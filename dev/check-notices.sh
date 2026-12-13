@@ -92,7 +92,7 @@ if [ -n "$deps_file" ]; then
   resolved="$(sed -n 's/^[| +\\-]*--- //p' "$deps_file" | grep -v ' (c)$' | grep -v '^project ' |
     sed -E -e 's/ \((\*|n)\)$//' -e 's/\{(strictly|require|prefer) ([^;}]*)[^}]*\}/\2/g' |
     awk '{ split($1, c, ":"); version = c[3]; if ($2 == "->") version = $3; print c[1] ":" c[2] ":" version }' |
-    sort -u)"
+    sort -u || true)"
   if [ -z "$resolved" ]; then
     echo "::error::No dependencies found in $deps_file"
     exit 1
