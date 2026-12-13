@@ -181,9 +181,8 @@ class CheckNoticesTest(unittest.TestCase):
 
     def test_empty_dependency_report_fails(self):
         result = self.check_deps("releaseRuntimeClasspath - nothing here\n")
-        # The script has an "::error::No dependencies found" branch, but under `set -eo pipefail` the empty
-        # `grep -v` pipeline aborts the assignment first, so today it exits 1 without printing a message.
         self.assertEqual(result.returncode, 1)
+        self.assertIn("::error::No dependencies found in", result.stdout)
         self.assertNotIn("covers every checked dependency", result.stdout)
         self.assertNotIn("Resolved release runtime dependencies", result.stdout)
 
