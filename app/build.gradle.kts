@@ -133,6 +133,7 @@ dependencies {
     implementation(libs.element.call.matrix)
     implementation(libs.element.call.ui)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)
