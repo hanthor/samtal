@@ -2660,11 +2660,8 @@ class MatrixRepository(context: Context) {
                 connection.instanceFollowRedirects = true
                 connection.setRequestProperty("Accept", "application/json")
                 if (connection.responseCode != java.net.HttpURLConnection.HTTP_OK) return null
-                val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
-                if (body.isEmpty() || body.length > 65536) return null
-                val baseUrl = org.json.JSONObject(body).optJSONObject("m.homeserver")?.optString("base_url")?.trim().orEmpty()
-                if (baseUrl.isBlank()) return null
-                runCatching { normalizeHomeserverUrl(baseUrl) }.getOrNull()
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                parseWellKnownBaseUrl(body)?.let { runCatching { normalizeHomeserverUrl(it) }.getOrNull() }
             } finally {
                 connection.disconnect()
             }
@@ -2742,21 +2739,7 @@ class MatrixRepository(context: Context) {
                 connection.disconnect()
             }
         }
-        val cause = probe.exceptionOrNull()
-        val detail = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "HTTP ${probe.getOrNull()}"
-        val explanation = when {
-            cause is javax.net.ssl.SSLHandshakeException || cause is javax.net.ssl.SSLPeerUnverifiedException ||
-                cause?.message?.contains("certif", ignoreCase = true) == true || cause?.message?.contains("Trust anchor") == true ->
-                "Android doesn't trust $host's certificate. Browsers often hide this: the server may not be sending its intermediate certificate, or the certificate may be for a different name or from a private CA (Android ignores AIA fetching, so the full chain must be served)."
-            cause is java.net.UnknownHostException -> "The name $host couldn't be looked up on this device."
-            cause is java.net.ConnectException || cause is java.net.SocketTimeoutException || cause is java.net.NoRouteToHostException ->
-                "This device couldn't connect to $host (a firewall, or an IPv6 address that doesn't route from here)."
-            cause == null && probe.getOrNull() in 200..399 ->
-                "Android reaches $host, but the Matrix engine's TLS client (rustls) couldn't: the server may offer only TLS 1.0/1.1 or RSA-only key exchange, or cut off non-browser clients."
-            cause == null -> "$host answers /_matrix/client/versions with HTTP ${probe.getOrNull()}, so it may not be a Matrix homeserver at that address."
-            else -> "$host couldn't be reached from this device."
-        }
-        return "$explanation\n\nDetails: $detail\nMatrix engine: $sdkMessage"
+        return explainConnectionFailure(host, probe.exceptionOrNull(), probe.getOrNull(), sdkMessage)
     }
 
     private fun requireClient(): Client = client ?: error("Sign in to a Matrix account first.")
