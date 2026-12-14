@@ -28,3 +28,12 @@ jobs:
         run: python -m unittest discover -s dev/compare -p 'test_*.py' -v
       - name: dev/notices tests
         run: python -m unittest discover -s dev/notices -p 'test_*.py' -v
+
+  homeserver-auth:
+    # Live contract: the servers Send is used with still expose the login flows its sign-in relies on.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: dev/ci/check-homeserver-auth.sh matrix.org

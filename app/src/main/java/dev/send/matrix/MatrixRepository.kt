@@ -653,44 +653,93 @@ class MatrixRepository(context: Context) {
 
     @Volatile private var ssoClient: Client? = null
     @Volatile private var ssoHandler: SsoHandler? = null
+    @Volatile private var oauthData: uniffi.matrix_sdk.OAuthAuthorizationData? = null
 
+    /** What [homeserver] offers for signing in (OAuth/MAS, legacy SSO, password). */
+    internal suspend fun loginMethods(homeserver: String): LoginMethods = withContext(Dispatchers.IO) {
+        val sdk = createClient(resolveHomeserverUrl(homeserver))
+        try {
+            sdk.homeserverLoginDetails().use { LoginMethods(it.supportsOauthLogin(), it.supportsSsoLogin(), it.supportsPasswordLogin()) }
+        } finally {
+            sdk.close()
+        }
+    }
+
+    /**
+     * Starts the browser sign-in the server supports and returns the URL to open: OAuth for servers with
+     * next-gen auth (MAS), else the legacy SSO redirect. Fails with a readable message for password-only servers.
+     */
     suspend fun beginSsoLogin(homeserver: String): String = withContext(Dispatchers.IO) {
         cancelSsoLogin()
         discardUnrestorableStore()
         val sdk = createClient(resolveHomeserverUrl(homeserver))
         try {
-            val handler = sdk.startSsoLogin("dev.send.matrix://sso/callback", null)
-            ssoClient = sdk
-            ssoHandler = handler
-            handler.url()
+            val methods = sdk.homeserverLoginDetails().use { LoginMethods(it.supportsOauthLogin(), it.supportsSsoLogin(), it.supportsPasswordLogin()) }
+            when (chooseBrowserLogin(methods)) {
+                BrowserLogin.OAuth -> {
+                    val configuration = org.matrix.rustcomponents.sdk.OAuthConfiguration(
+                        clientName = "Send Android",
+                        redirectUri = LOGIN_REDIRECT_URI,
+                        clientUri = "https://github.com/hanthor/send-android",
+                        logoUri = null,
+                        tosUri = null,
+                        policyUri = null,
+                        staticRegistrations = emptyMap(),
+                    )
+                    val data = sdk.urlForOauth(configuration, null, null, null, null)
+                    ssoClient = sdk
+                    oauthData = data
+                    data.loginUrl()
+                }
+                BrowserLogin.Sso -> {
+                    val handler = sdk.startSsoLogin(LOGIN_REDIRECT_URI, null)
+                    ssoClient = sdk
+                    ssoHandler = handler
+                    handler.url()
+                }
+                null -> error(NO_BROWSER_LOGIN_MESSAGE)
+            }
         } catch (error: Exception) {
             sdk.close()
+            ssoClient = null
+            oauthData = null
+            ssoHandler = null
             throw error
         }
     }
 
     suspend fun finishSsoLogin(callback: String) = withContext(Dispatchers.IO) {
-        val sdk = ssoClient ?: error("This SSO sign-in has expired. Start again.")
-        val handler = ssoHandler ?: error("This SSO sign-in has expired. Start again.")
+        val sdk = ssoClient ?: error("This sign-in has expired. Start again.")
         try {
-            handler.finish(callback)
+            val handler = ssoHandler
+            if (handler != null) handler.finish(callback) else {
+                checkNotNull(oauthData) { "This sign-in has expired. Start again." }
+                sdk.loginWithOauthCallback(callback)
+            }
             val session = sdk.session()
             sdk.restoreSession(session)
             saveAuthenticatedClient(sdk)
             ssoClient = null
             ssoHandler = null
+            oauthData = null
         } catch (error: Exception) {
             sdk.close()
             ssoClient = null
             ssoHandler = null
+            oauthData = null
             throw error
         }
     }
 
     fun cancelSsoLogin() {
-        ssoClient?.close()
+        val sdk = ssoClient
+        val data = oauthData
+        if (sdk != null && data != null) {
+            repositoryScope.launch { runCatching { sdk.abortOauthAuth(data) }; sdk.close() }
+        } else sdk?.close()
         ssoClient = null
         ssoHandler = null
+        oauthData = null
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
