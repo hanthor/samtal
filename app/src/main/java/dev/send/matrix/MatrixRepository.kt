@@ -2280,7 +2280,7 @@ class MatrixRepository(context: Context) {
         val packs = mutableListOf<ImagePack>()
         val seen = HashSet<String>()
         fun add(id: String, fallbackName: String, json: org.json.JSONObject?) {
-            val pack = json?.let { parseImagePack(id, fallbackName, it) } ?: return
+            val pack = json?.let { parseImagePack(id, fallbackName, it, ::mediaSourceJson) } ?: return
             if (pack.images.isNotEmpty() && seen.add(pack.id)) packs += pack
         }
         add(USER_PACK_ID, "Your stickers", accountDataJson(USER_EMOTES_TYPE))
@@ -2303,32 +2303,7 @@ class MatrixRepository(context: Context) {
         packs
     }
 
-    private fun parseImagePack(id: String, fallbackName: String, json: org.json.JSONObject): ImagePack? {
-        val images = json.optJSONObject("images") ?: return null
-        val packUsage = json.optJSONObject("pack")?.optJSONArray("usage")?.let { usage -> List(usage.length()) { usage.optString(it) } }
-        val name = json.optJSONObject("pack")?.optString("display_name").orEmpty().ifBlank { fallbackName }
-        val parsed = images.keys().asSequence().mapNotNull { shortcode ->
-            val image = images.optJSONObject(shortcode) ?: return@mapNotNull null
-            val url = image.optString("url").takeIf { it.startsWith("mxc://") } ?: return@mapNotNull null
-            val info = image.optJSONObject("info")
-            val usage = image.optJSONArray("usage")?.let { list -> List(list.length()) { list.optString(it) } } ?: packUsage
-            val mimetype = info?.optString("mimetype")?.takeIf { it.isNotBlank() }
-            val sourceJson = runCatching { MediaSource.fromUrl(url).use { it.toJson() } }.getOrNull() ?: return@mapNotNull null
-            PackImage(
-                shortcode = shortcode,
-                body = image.optString("body").ifBlank { shortcode },
-                url = url,
-                sourceJson = sourceJson,
-                mimetype = mimetype,
-                width = info?.optInt("w")?.takeIf { it > 0 },
-                height = info?.optInt("h")?.takeIf { it > 0 },
-                sizeBytes = info?.optLong("size")?.takeIf { it > 0 },
-                animated = mimetype == "image/gif" || mimetype == "image/apng" || (mimetype == "image/webp" && image.optBoolean("animated", false)),
-                sticker = usage == null || usage.isEmpty() || "sticker" in usage,
-            )
-        }.toList()
-        return ImagePack(id, name, parsed)
-    }
+    private fun mediaSourceJson(url: String): String? = runCatching { MediaSource.fromUrl(url).use { it.toJson() } }.getOrNull()
 
     /** Sends [image] as an `m.sticker` (its body is the description); the pack's image is referenced, not re-uploaded. */
     suspend fun sendSticker(room: Room, image: PackImage) = withContext(Dispatchers.IO) {
@@ -2345,15 +2320,6 @@ class MatrixRepository(context: Context) {
             .put("filename", image.body.ifBlank { image.shortcode } + if (image.mimetype == "image/gif") ".gif" else "")
         room.sendRaw("m.room.message", content.toString())
         Unit
-    }
-
-    private fun stickerContent(body: String, url: String, mimetype: String?, width: Int?, height: Int?, size: Long?): org.json.JSONObject {
-        val info = org.json.JSONObject()
-        mimetype?.let { info.put("mimetype", it) }
-        width?.let { info.put("w", it) }
-        height?.let { info.put("h", it) }
-        size?.let { info.put("size", it) }
-        return org.json.JSONObject().put("body", body).put("url", url).put("info", info)
     }
 
     /**
