@@ -626,7 +626,7 @@ class MatrixRepository(context: Context) {
             check(sdk.isLoginWithQrCodeSupported()) { "This homeserver does not support Matrix QR sign-in." }
             val oauthConfiguration = org.matrix.rustcomponents.sdk.OAuthConfiguration(
                 clientName = "Send Android",
-                redirectUri = "dev.send.matrix://sso/callback",
+                redirectUri = LOGIN_REDIRECT_URI,
                 clientUri = "https://github.com/hanthor/send-android",
                 logoUri = null,
                 tosUri = null,
@@ -655,16 +655,6 @@ class MatrixRepository(context: Context) {
     @Volatile private var ssoHandler: SsoHandler? = null
     @Volatile private var oauthData: uniffi.matrix_sdk.OAuthAuthorizationData? = null
 
-    /** What [homeserver] offers for signing in (OAuth/MAS, legacy SSO, password). */
-    internal suspend fun loginMethods(homeserver: String): LoginMethods = withContext(Dispatchers.IO) {
-        val sdk = createClient(resolveHomeserverUrl(homeserver))
-        try {
-            sdk.homeserverLoginDetails().use { LoginMethods(it.supportsOauthLogin(), it.supportsSsoLogin(), it.supportsPasswordLogin()) }
-        } finally {
-            sdk.close()
-        }
-    }
-
     /**
      * Starts the browser sign-in the server supports and returns the URL to open: OAuth for servers with
      * next-gen auth (MAS), else the legacy SSO redirect. Fails with a readable message for password-only servers.
@@ -674,7 +664,7 @@ class MatrixRepository(context: Context) {
         discardUnrestorableStore()
         val sdk = createClient(resolveHomeserverUrl(homeserver))
         try {
-            val methods = sdk.homeserverLoginDetails().use { LoginMethods(it.supportsOauthLogin(), it.supportsSsoLogin(), it.supportsPasswordLogin()) }
+            val methods = loginMethods(sdk)
             when (chooseBrowserLogin(methods)) {
                 BrowserLogin.OAuth -> {
                     val configuration = org.matrix.rustcomponents.sdk.OAuthConfiguration(
@@ -706,6 +696,10 @@ class MatrixRepository(context: Context) {
             ssoHandler = null
             throw error
         }
+    }
+
+    private suspend fun loginMethods(sdk: Client): LoginMethods = sdk.homeserverLoginDetails().use {
+        LoginMethods(it.supportsOauthLogin(), it.supportsSsoLogin(), it.supportsPasswordLogin())
     }
 
     suspend fun finishSsoLogin(callback: String) = withContext(Dispatchers.IO) {
@@ -745,6 +739,9 @@ class MatrixRepository(context: Context) {
         discardUnrestorableStore()
         val sdk = createClient(resolveHomeserverUrl(effectiveServerInput(homeserver, user)))
         try {
+            // If the server can't be asked, the login attempt itself reports why.
+            val methods = runCatching { loginMethods(sdk) }.getOrNull()
+            check(methods == null || passwordLoginAllowed(methods)) { NO_PASSWORD_LOGIN_MESSAGE }
             sdk.login(user, password, "Send Android", null)
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {

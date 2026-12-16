@@ -1,0 +1,25 @@
+name: homeserver-auth
+
+# Live contract: the servers Send is used with still expose the login flows its sign-in relies on.
+# Kept off ordinary pull requests so a third-party outage can't fail unrelated changes.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/homeserver-auth.yml
+      - dev/ci/check-homeserver-auth.sh
+      - app/src/main/java/dev/send/matrix/LoginMethods.kt
+
+permissions:
+  contents: read
+
+jobs:
+  homeserver-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: dev/ci/check-homeserver-auth.sh matrix.org

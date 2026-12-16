@@ -419,7 +419,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun acceptSsoCallback(uri: Uri?) {
-        if (uri?.scheme == "dev.send.matrix" && uri.host == "sso" && uri.path == "/callback") {
+        if (uri != null && isLoginRedirect(uri.scheme, uri.host, uri.path)) {
             ssoCallback.value = uri
         }
     }
