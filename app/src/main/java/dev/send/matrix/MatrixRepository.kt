@@ -2563,7 +2563,8 @@ class MatrixRepository(context: Context) {
         if (file.isFile && file.length() > 0) return@withContext file
         val bytes = MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it) }
         file.parentFile?.mkdirs()
-        val partial = File(file.parentFile, "${file.name}.part")
+        // Per-download temp name: concurrent downloads of one attachment must not write the same partial file.
+        val partial = File(file.parentFile, "${file.name}.${java.util.UUID.randomUUID()}.part")
         partial.writeBytes(bytes)
         check(partial.renameTo(file)) { "Media could not be cached." }
         file
