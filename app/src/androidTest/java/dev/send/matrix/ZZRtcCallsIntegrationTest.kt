@@ -209,7 +209,7 @@ class ZZRtcCallsIntegrationTest {
         waitForUi("the call screen", 30_000, ::callState) {
             composeRule.onAllNodes(hasContentDescription("End call")).fetchSemanticsNodes().isNotEmpty()
         }
-        assertTrue(TelecomCalls.get(context).audio(roomId)?.endpoints?.value.orEmpty().isNotEmpty())
+        waitForUi("Telecom's audio devices", 30_000, ::callState) { TelecomCalls.get(context).audio(roomId)?.endpoints?.value.orEmpty().isNotEmpty() }
         // Media is best effort here (Bob publishes nothing); the log records how far the call got.
         runCatching {
             waitForUi("media", 30_000, ::callState) {
