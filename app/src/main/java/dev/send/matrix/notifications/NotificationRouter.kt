@@ -75,6 +75,8 @@ internal object NotificationRouter {
                     }
                 }
                 is ParsedNotification.Message -> notifyMessage(context, repository, parsed)
+                is ParsedNotification.Request ->
+                    if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) MessageNotifier.showRequest(context, parsed)
                 is ParsedNotification.IncomingCall ->
                     if (parsed.callerId != repository.ownUserId() && claim(context, parsed.eventId)) {
                         IncomingCalls.onIncomingCall(context, parsed)
@@ -102,6 +104,15 @@ internal object NotificationRouter {
             repository.hasReadSince(message.roomId, message.timestampMillis)
         if (skip || !claim(context, message.eventId)) return
         MessageNotifier.showMessage(context, message, ownUserId)
+    }
+
+    /** An invitation was answered or withdrawn: its notification goes, and a new one to the same place notifies again. */
+    fun onRequestGone(context: Context, roomId: String) {
+        MessageNotifier.cancelRequest(context, roomId)
+        synchronized(notifiedLock) {
+            val ids = loadNotified(context)
+            if (ids.remove(requestKey(roomId))) prefs(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
+        }
     }
 
     fun onSignedIn(context: Context) {

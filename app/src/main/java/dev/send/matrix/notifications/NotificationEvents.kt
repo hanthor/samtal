@@ -36,6 +36,17 @@ internal sealed interface ParsedNotification {
         override val eventId get() = undecrypted.eventId
     }
 
+    /** Someone invites this account to a conversation. Such events come without an ID of their own. */
+    data class Request(
+        override val roomId: String,
+        val inviterId: String,
+        val inviterName: String,
+        val roomName: String,
+        val direct: Boolean,
+    ) : ParsedNotification {
+        override val eventId get() = requestKey(roomId)
+    }
+
     /** An `m.rtc.notification` (MatrixRTC ring or call-started notice); see [IncomingCalls]. */
     data class IncomingCall(
         override val roomId: String,
@@ -51,13 +62,26 @@ internal sealed interface ParsedNotification {
     ) : ParsedNotification
 }
 
+/** What an invitation to [roomId] is remembered under once it has notified. */
+internal fun requestKey(roomId: String) = "invite:$roomId"
+
 internal const val UNDECRYPTED_BODY = "Encrypted message"
 
 /**
- * Copies the routing data out of [item] and releases its event. Invites and other event kinds return null:
- * Send notifies for messages, and hands calls to [IncomingCalls].
+ * Copies the routing data out of [item] and releases its event. Other event kinds return null:
+ * Send notifies for messages and invitations, and hands calls to [IncomingCalls].
  */
 internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNotification? {
+    (item.event as? NotificationEvent.Invite)?.let { invite ->
+        val inviterName = item.senderInfo.displayName?.takeIf { it.isNotBlank() } ?: invite.sender
+        return ParsedNotification.Request(
+            roomId = roomId,
+            inviterId = invite.sender,
+            inviterName = inviterName,
+            roomName = item.roomInfo.displayName.takeUnless { it.isNullOrBlank() } ?: inviterName,
+            direct = item.roomInfo.isDm,
+        )
+    }
     val timelineEvent = (item.event as? NotificationEvent.Timeline)?.event ?: return null
     return try {
         val eventId = timelineEvent.eventId()
