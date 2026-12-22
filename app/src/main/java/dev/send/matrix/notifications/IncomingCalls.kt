@@ -139,6 +139,13 @@ internal object IncomingCalls {
         NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
     }
 
+    /** Sign-out: nothing rings on, and no caller's name stays behind. */
+    fun clearAll(context: Context) {
+        _ringing.value.keys.forEach { stop(context, it) }
+        val manager = NotificationManagerCompat.from(context)
+        manager.activeNotifications.filter { it.id == MISSED_NOTIFICATION_ID && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
+    }
+
     /** Removes the missed-call notification for [roomId] (the conversation opened, or Call back was tapped). */
     fun cancelMissed(context: Context, roomId: String) {
         NotificationManagerCompat.from(context).cancel(roomId, MISSED_NOTIFICATION_ID)

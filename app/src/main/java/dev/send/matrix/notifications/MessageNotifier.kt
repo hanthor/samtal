@@ -187,11 +187,16 @@ internal object MessageNotifier {
     /** The tag of the notification for [roomId], or for one of its threads. */
     internal fun tag(roomId: String, threadRoot: String?): String = if (threadRoot == null) roomId else "$roomId thread $threadRoot"
 
-    /** Sign-out: removes every conversation notification and shortcut of the old session. */
+    /** Sign-out: removes every notification (calls included) and conversation shortcut of the old session. */
     fun clearAll(context: Context) {
+        IncomingCalls.clearAll(context)
         val manager = NotificationManagerCompat.from(context)
         manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID) && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
-        val ids = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }
+        val ids = ShortcutManagerCompat.getShortcuts(
+            context,
+            // Android keeps those with a notification or a bubble also after newer ones took their place.
+            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
+        ).map { it.id }
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
     }
