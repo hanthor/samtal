@@ -308,6 +308,11 @@ internal fun ThreadOverlay(
                     if (side == null) recording.file.delete()
                     else act("Voice message could not be sent.", upload = true) { repository.sendVoiceMessage(it.timeline, openRoom, recording) }
                 },
+                polls = PollActions(
+                    create = null,
+                    vote = { pollId, answers -> act("Your vote could not be sent.") { it.timeline.vote(openRoom, pollId, answers) } },
+                    end = { pollId -> act("The poll could not be ended.") { it.timeline.finishPoll(openRoom, pollId) } },
+                ),
                 onSendLocation = { place -> act("Your location could not be sent.") { repository.sendLocation(it.timeline, openRoom, place) } },
                 stickers = remember(repository, roomId) {
                     StickerActions(

@@ -214,6 +214,17 @@ class PollsTest {
     }
 
     @Test
+    fun aPollInAThreadIsAnsweredButNoneIsMadeThere() {
+        chat({ listOf(message("p", food, own = true)) }, polls = PollActions(create = null, vote = actions.vote, end = actions.end))
+        compose.onNodeWithText("Thai").performClick()
+        compose.runOnIdle { assertEquals(listOf("vote \$p [a]"), calls) }
+        compose.onNodeWithText("End poll").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Attach file").performClick()
+        compose.onNodeWithText("Files").assertExists()
+        compose.onNodeWithText("Poll").assertDoesNotExist()
+    }
+
+    @Test
     fun writesAPollFromTheAttachments() {
         chat({ emptyList() })
         compose.onNodeWithContentDescription("Attach file").performClick()

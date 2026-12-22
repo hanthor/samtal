@@ -163,8 +163,8 @@ internal suspend fun Timeline.finishPoll(room: Room, pollId: String) = withConte
 
 /** What a conversation does with polls. */
 internal class PollActions(
-    /** Sends a new poll; throws when it couldn't be. */
-    val create: suspend (PollDraft) -> Unit,
+    /** Sends a new poll; throws when it couldn't be. Null where none can be made, as in a thread. */
+    val create: (suspend (PollDraft) -> Unit)?,
     val vote: (pollId: String, optionIds: List<String>) -> Unit,
     val end: (pollId: String) -> Unit,
 )

@@ -107,10 +107,6 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
             threadRoot = threadRoot,
         )
         when (val content = (timelineEvent.content() as? TimelineEventContent.MessageLike)?.content) {
-            is MessageLikeEventContent.RoomMessage -> message(messageSummary(content.messageType))
-            is MessageLikeEventContent.Sticker -> message("Sticker")
-            is MessageLikeEventContent.Poll -> message(pollSummary(content.question))
-            is MessageLikeEventContent.CallInvite -> message(OLD_CALL_LINE)
             is MessageLikeEventContent.RoomEncrypted -> ParsedNotification.Encrypted(message(UNDECRYPTED_BODY))
             is MessageLikeEventContent.RtcNotification -> ParsedNotification.IncomingCall(
                 roomId = roomId,
@@ -122,7 +118,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
                 video = content.callIntent == RtcCallIntent.VIDEO,
                 expiresAtMillis = content.expirationTs.toLong(),
             )
-            else -> null
+            else -> content?.let(::notificationText)?.let(::message)
         }
     } catch (error: Exception) {
         Log.w(TAG, "Notification event in $roomId could not be read", error)
@@ -130,6 +126,15 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
     } finally {
         timelineEvent.close()
     }
+}
+
+/** What a notification says of an event that reads as a message; null for everything else, which doesn't notify. */
+internal fun notificationText(content: MessageLikeEventContent): String? = when (content) {
+    is MessageLikeEventContent.RoomMessage -> messageSummary(content.messageType)
+    is MessageLikeEventContent.Sticker -> "Sticker"
+    is MessageLikeEventContent.Poll -> pollSummary(content.question)
+    is MessageLikeEventContent.CallInvite -> OLD_CALL_LINE
+    else -> null
 }
 
 /** The event a Matrix push gateway forwarded (`event_id_only` pusher format). */

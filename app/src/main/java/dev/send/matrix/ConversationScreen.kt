@@ -1293,7 +1293,7 @@ internal fun ConversationScreen(
                         null -> Spacer(Modifier.fillMaxWidth())
                         ComposerPane.Attachments -> ComposerPanelSurface {
                             AttachmentPanel(
-                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls != null),
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls?.create != null),
                                 onPick = ::pickShortcut,
                                 modifier = Modifier.heightIn(max = 320.dp),
                             )
@@ -1715,9 +1715,9 @@ internal fun ConversationScreen(
             )
         }
     }
-    if (polls != null) AnimatedVisibility(visible = creatingPoll, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-        CreatePollScreen(create = polls.create, onClose = { creatingPoll = false })
-    }
+    polls?.create?.let { create -> AnimatedVisibility(visible = creatingPoll, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        CreatePollScreen(create = create, onClose = { creatingPoll = false })
+    } }
     reactionsFor?.let { id ->
         val reacted = messages.firstOrNull { it.id == id }
         if (reacted == null) reactionsFor = null else {
