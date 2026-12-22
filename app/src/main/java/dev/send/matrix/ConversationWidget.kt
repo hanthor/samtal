@@ -34,6 +34,10 @@ internal fun widgetConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<St
         WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount, it.pinned)
     }
 
+/** What the widget shows of one account, whether it shows that one or all of them. */
+internal fun widgetRows(rooms: List<MatrixRoom>, blocked: Set<String>, trashed: Map<String, TrashEntry>, chats: Map<String, ChatSettings>?): List<WidgetConversation> =
+    widgetConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys)
+
 /** The newest of every account's rows, by account; pinned ones first, as in the list. */
 internal fun mergeWidgetRows(accounts: Map<String, List<WidgetConversation>>): List<WidgetConversation> = accounts.flatMap { (id, rows) ->
     // Each account's rows keep their order: one that came back from a snooze stands above newer messages.
@@ -85,7 +89,7 @@ class ConversationWidget : AppWidgetProvider() {
         /** An account's rows as they are now, or were when it was last open. */
         private fun currentRows(repository: MatrixRepository): List<WidgetConversation> =
             if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
-            else widgetConversations(withSnoozes(repository.joinedRooms.value, repository.chatSettings.value.orEmpty()), repository.ignoredUsers.value, repository.trashed.value.keys)
+            else widgetRows(repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value, repository.chatSettings.value)
                 .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
 
         /** Every account in one widget. Each one's rows are kept with its own session, and go with it. */
@@ -131,7 +135,7 @@ class ConversationWidget : AppWidgetProvider() {
             var signedIn = false
             combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
                 // A snooze that ends changes the settings too ([SnoozeReturns]).
-                if (account == null) null else widgetConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys)
+                if (account == null) null else widgetRows(rooms, blocked, trashed, chats)
             }.distinctUntilChanged().debounce(1_000).collect { rows ->
                 try {
                     when {

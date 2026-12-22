@@ -187,6 +187,11 @@ internal object NotificationRouter {
 
     private fun state(context: Context) = AccountContext.of(context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Deletes the first account's part of the file it shares with [prefs]; the others' files go as a whole. */
+    internal fun wipeFirst(app: Context) {
+        prefs(app).edit().remove(KEY_SINCE).remove(KEY_NOTIFIED).commit()
+    }
+
     /** Whether Send asked for the notification permission: the app's, not an account's. */
     internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

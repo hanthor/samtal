@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** A question left open for days, brought up on its row in the list, as Messages and Gmail do. */
 data class Nudge(val kind: Kind, val days: Int) {
@@ -73,50 +75,61 @@ internal fun withNudges(rooms: List<MatrixRoom>, settings: NudgeSettings, skip: 
     return nudged + rooms.filter { it.id !in ids }
 }
 
-/** Nudge settings and dismissals, on this phone only. */
-internal class NudgeStore private constructor(context: Context) {
-    private val prefs = context.getSharedPreferences("nudges", Context.MODE_PRIVATE)
+/**
+ * Nudge settings and dismissals, on this phone only. What was dismissed is each account's own; the switches are the
+ * phone's, like the rest of Settings, and so that the list of all accounts goes by the same ones.
+ */
+internal class NudgeStore private constructor(context: AccountContext) {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** The first account's file too, where they have always been. */
+    private val switches = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(
         NudgeSettings(
-            prefs.getBoolean(REPLY, true),
-            prefs.getBoolean(FOLLOW_UP, true),
+            switches.getBoolean(REPLY, true),
+            switches.getBoolean(FOLLOW_UP, true),
             prefs.all.mapNotNull { (key, at) -> if (key.startsWith(DISMISSED) && at is Long) key.removePrefix(DISMISSED) to at else null }.toMap(),
         ),
     )
     val settings: StateFlow<NudgeSettings> = _settings.asStateFlow()
 
-    fun setKinds(reply: Boolean, followUp: Boolean) = synchronized(this) {
-        _settings.value = _settings.value.copy(reply = reply, followUp = followUp)
-        prefs.edit().putBoolean(REPLY, reply).putBoolean(FOLLOW_UP, followUp).apply()
+    /** For every account. */
+    fun setKinds(reply: Boolean, followUp: Boolean) {
+        switches.edit().putBoolean(REPLY, reply).putBoolean(FOLLOW_UP, followUp).apply()
+        (instances.made() + this).forEach { store -> store._settings.update { it.copy(reply = reply, followUp = followUp) } }
     }
 
     /** No more nudges about [room]'s newest message; a later one may bring a new nudge. */
     fun dismiss(room: MatrixRoom) = synchronized(this) {
         val at = room.lastTimestampMillis ?: return
-        _settings.value = _settings.value.run { copy(dismissed = dismissed + (room.id to at)) }
+        _settings.update { it.copy(dismissed = it.dismissed + (room.id to at)) }
         prefs.edit().putLong(DISMISSED + room.id, at).apply()
     }
 
     /** Sign-out: the switches stay, as the phone's other settings do. */
     fun clearDismissed() = synchronized(this) {
-        val edit = prefs.edit()
-        _settings.value.dismissed.keys.forEach { edit.remove(DISMISSED + it) }
-        edit.apply()
-        _settings.value = _settings.value.copy(dismissed = emptyMap())
+        prefs.edit().removeDismissed(prefs).apply()
+        _settings.update { it.copy(dismissed = emptyMap()) }
     }
 
     companion object {
+        private const val PREFS = "nudges"
         private const val REPLY = "reply"
         private const val FOLLOW_UP = "follow_up"
         private const val DISMISSED = "dismissed:"
-        @Volatile private var instance: NudgeStore? = null
+        private val instances = PerAccount(::NudgeStore)
 
-        fun get(context: Context): NudgeStore = instance ?: synchronized(this) {
-            instance ?: open(context).also { instance = it }
-        }
+        fun get(context: Context): NudgeStore = instances.get(context)
 
         /** As a new start of Send reads it. */
-        internal fun open(context: Context) = NudgeStore(context.applicationContext)
+        internal fun open(context: Context) = NudgeStore(AccountContext.of(context))
+
+        /** Deletes what the first account dismissed from the file it shares with the switches ([wipeAccount]). */
+        internal fun wipeFirst(app: Context) {
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.edit().removeDismissed(prefs).commit()
+        }
+
+        private fun SharedPreferences.Editor.removeDismissed(prefs: SharedPreferences) = apply { prefs.all.keys.filter { it.startsWith(DISMISSED) }.forEach(::remove) }
     }
 }
 

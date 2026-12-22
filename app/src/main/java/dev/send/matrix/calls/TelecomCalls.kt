@@ -162,6 +162,9 @@ internal class TelecomCalls(
                 throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "Telecom didn't take the call", error)
+            } catch (error: LinkageError) {
+                // The library asks for something this Android doesn't have.
+                Log.w(TAG, "Telecom can't be used here", error)
             } finally {
                 entry.ended = true
                 entry.added.complete(false)

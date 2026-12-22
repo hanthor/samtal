@@ -176,9 +176,9 @@ class AccountNotificationsTest {
         assertEquals("a.moreau", work.accountLabel())
     }
 
-    // The calling library needs a newer Android than the other tests run on.
+    // On 35 the calling library asks this unprocessed build for a field that Android doesn't have; it rings without it.
     @Test
-    @Config(sdk = [36])
+    @Config(sdk = [35, 36])
     fun aCallRingsForEitherAccount() {
         fun ring(eventId: String) = ParsedNotification.IncomingCall(ROOM, eventId, "@maya:example.org", "Maya", "Climbing", ring = true, video = false, expiresAtMillis = System.currentTimeMillis() + 60_000)
         IncomingCalls.onIncomingCall(first, ring("\$a"))

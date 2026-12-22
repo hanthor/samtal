@@ -77,8 +77,8 @@ internal fun parseQuietHours(json: String?): QuietHours = runCatching {
 
 private const val LAST_MINUTE = 24 * 60 - 1
 
-/** Each account's [QuietHours], on this phone only: another device may well be in another room. */
-internal class QuietHoursStore private constructor(context: Context) {
+/** An account's [QuietHours], on this phone only: another device may well be in another room. */
+internal class QuietHoursStore private constructor(context: AccountContext) {
     private val prefs = context.getSharedPreferences("quiet_hours", Context.MODE_PRIVATE)
     private val _schedules = MutableStateFlow(prefs.all.mapValues { (_, json) -> parseQuietHours(json as? String) })
     /** By user ID; an account without an entry has the default, which is off. */
@@ -98,10 +98,8 @@ internal class QuietHoursStore private constructor(context: Context) {
     }
 
     companion object {
-        @Volatile private var instance: QuietHoursStore? = null
+        private val instances = PerAccount(::QuietHoursStore)
 
-        fun get(context: Context): QuietHoursStore = instance ?: synchronized(this) {
-            instance ?: QuietHoursStore(context.applicationContext).also { instance = it }
-        }
+        fun get(context: Context): QuietHoursStore = instances.get(context)
     }
 }

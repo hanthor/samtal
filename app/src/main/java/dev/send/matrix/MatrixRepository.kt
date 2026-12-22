@@ -3864,14 +3864,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             for ((roomId, ids) in starred) rooms.put(roomId, org.json.JSONArray(ids))
             return org.json.JSONObject().put("rooms", rooms).toString()
         }
-        private val instances = HashMap<String, MatrixRepository>()
+        private val instances = PerAccount { MatrixRepository(it, it.accountId) }
 
         /** The account [context] stands for: the active one, unless it is an account's own or a window showing another. */
         fun get(context: Context): MatrixRepository = forAccount(context, context.accountId())
 
-        internal fun forAccount(context: Context, accountId: String): MatrixRepository = synchronized(instances) {
-            instances.getOrPut(accountId) { MatrixRepository(context, accountId) }
-        }
+        internal fun forAccount(context: Context, accountId: String): MatrixRepository = instances.get(AccountContext(context, accountId))
 
         /** Every account on this device, the one that has been here longest first. */
         internal fun accountRepositories(context: Context): List<MatrixRepository> =

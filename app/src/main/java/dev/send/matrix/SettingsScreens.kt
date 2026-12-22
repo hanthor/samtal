@@ -323,14 +323,12 @@ internal fun SettingsScreen(
         }
         return
     }
+    // Then it is among what is only this account's.
+    val several = LocalAccountChoice.current?.several == true
     SettingsPage("Settings", onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsRow("Notifications", notificationSummary, onClick = onNotifications) }
-            if (accountId != null) row {
-                val context = LocalContext.current
-                val schedules by remember { QuietHoursStore.get(context) }.schedules.collectAsState()
-                SettingsRow("Quiet hours", quietHoursSummary(context, schedules[accountId] ?: QuietHours()), onClick = { showingQuietHours = true })
-            }
+            if (accountId != null && !several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
             if (onBubbles != null) row { SettingsRow("Bubbles", onClick = onBubbles) }
             row { SettingsSwitchRow("Hear outgoing and incoming message sounds", sounds, onSounds) }
             row { SettingsSwitchRow("Pinch to zoom conversation text", pinchToZoom, onPinchToZoom) }
@@ -353,6 +351,7 @@ internal fun SettingsScreen(
         }
         AccountHeading(Modifier.padding(top = 8.dp))
         SettingsGroup {
+            if (accountId != null && several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
             row { SettingsRow("Security", securitySummary, onClick = onSecurity) }
             row { SettingsRow("Devices", "Sessions signed in to your account", onClick = onDevices) }
             row { SettingsRow("Spam & blocked", onClick = onBlocked) }

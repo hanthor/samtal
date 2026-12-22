@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,14 +68,22 @@ internal fun quietHoursSummary(context: Context, quiet: QuietHours): String = wh
     quiet.days.isEmpty() -> "No days chosen"
     else -> {
         val times = "${minuteLabel(context, quiet.startMinute)} – ${minuteLabel(context, quiet.endMinute)}"
-        if (quiet.days.size == DayOfWeek.entries.size) times else "$times · ${dayNames(quiet.days)}"
+        if (quiet.days.size == DayOfWeek.entries.size) times else "$times · ${dayNames(quiet.days, Locale.getDefault())}"
     }
 }
 
 /** The week in the order of the phone's language: Sunday comes first in some. */
-private fun week(): List<DayOfWeek> = WeekFields.of(Locale.getDefault()).firstDayOfWeek.let { first -> List(7) { first.plus(it.toLong()) } }
+private fun week(locale: Locale): List<DayOfWeek> = WeekFields.of(locale).firstDayOfWeek.let { first -> List(7) { first.plus(it.toLong()) } }
 
-private fun dayNames(days: Set<DayOfWeek>) = week().filter { it in days }.joinToString { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+private fun dayNames(days: Set<DayOfWeek>, locale: Locale) = week(locale).filter { it in days }.joinToString { it.getDisplayName(TextStyle.SHORT, locale) }
+
+/** [accountId]'s quiet hours among the settings. */
+@Composable
+internal fun QuietHoursRow(accountId: String, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val schedules by remember { QuietHoursStore.get(context) }.schedules.collectAsState()
+    SettingsRow("Quiet hours", quietHoursSummary(context, schedules[accountId] ?: QuietHours()), onClick = onClick)
+}
 
 /** Settings → Quiet hours, for [accountId]. */
 @Composable
@@ -96,6 +105,7 @@ internal fun QuietHoursPage(quiet: QuietHours, conversations: List<MatrixRoom>, 
         return
     }
     SettingsPage("Quiet hours", onBack) {
+        AccountHeading(Modifier.padding(top = 8.dp, bottom = 12.dp))
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsSwitchRow("Use quiet hours", quiet.enabled, { onChange(quiet.copy(enabled = it)) }) }
         }
@@ -126,16 +136,17 @@ internal fun QuietHoursPage(quiet: QuietHours, conversations: List<MatrixRoom>, 
 
 @Composable
 private fun StartDays(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("Starts on", style = MaterialTheme.typography.bodyLarge)
         if (days.isEmpty()) Text("Choose at least one day", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            week().forEach { day ->
-                val name = day.getDisplayName(TextStyle.FULL, Locale.getDefault())
+            week(locale).forEach { day ->
+                val name = day.getDisplayName(TextStyle.FULL, locale)
                 FilterChip(
                     selected = day in days,
                     onClick = { onChange(if (day in days) days - day else days + day) },
-                    label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault()), Modifier.semantics { contentDescription = name }) },
+                    label = { Text(day.getDisplayName(TextStyle.SHORT, locale), Modifier.semantics { contentDescription = name }) },
                     shape = CircleShape,
                 )
             }

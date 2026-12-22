@@ -37,6 +37,8 @@ class AccountsTest {
         preferences(app, "live_location", "shares" to "[]")
         preferences(app, "send_push", "endpoint" to "https://push")
         preferences(app, "send_notifications", "notified_events" to "\$a")
+        preferences(app, "quiet_hours", "@alice:example.org" to "{}")
+        app.getSharedPreferences("nudges", Context.MODE_PRIVATE).edit().putBoolean("reply", false).putLong("dismissed:!a:x", 1).commit()
     }
 
     private fun put(file: File, text: String) {
@@ -51,7 +53,7 @@ class AccountsTest {
     /** Every file and preference of the first account, with its contents. */
     private fun firstAccount(): Map<String, String> {
         val files = listOf("matrix", "scheduled").flatMap { app.filesDir.resolve(it).walkTopDown().filter(File::isFile) }.associate { it.relativeTo(app.filesDir).path to it.readText() }
-        val names = listOf("matrix_session_locator", "scheduled_messages", "message_reminders", "live_location", "send_push", "send_notifications")
+        val names = listOf("matrix_session_locator", "scheduled_messages", "message_reminders", "live_location", "send_push", "send_notifications", "quiet_hours", "nudges")
         return files + names.associateWith { app.getSharedPreferences(it, Context.MODE_PRIVATE).all.toSortedMap().toString() }
     }
 
@@ -203,6 +205,9 @@ class AccountsTest {
             assertEquals(id, registry.state.value.activeId)
             assertFalse(app.filesDir.resolve("matrix").exists())
             assertTrue(app.getSharedPreferences("matrix_session_locator", Context.MODE_PRIVATE).all.isEmpty())
+            assertTrue("killed at $killedAt", app.getSharedPreferences("quiet_hours", Context.MODE_PRIVATE).all.isEmpty())
+            assertEquals("the phone's switch stays, killed at $killedAt", setOf("reply"), app.getSharedPreferences("nudges", Context.MODE_PRIVATE).all.keys)
+            assertTrue(app.getSharedPreferences("send_notifications", Context.MODE_PRIVATE).all.isEmpty())
             val account = AccountContext(app, id)
             assertEquals("keys of $id", account.filesDir.resolve("matrix/data/matrix-sdk-crypto.sqlite3").readText())
             assertEquals("session of $id", account.getSharedPreferences("matrix_session_locator", Context.MODE_PRIVATE).getString("sdk_session", null))

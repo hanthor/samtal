@@ -513,11 +513,19 @@ private fun SendApp(
     val chatSettings = remember(storedChatSettings, rooms) { withoutEndedSnoozes(storedChatSettings, rooms) }
     // While the list shows every account, its rows go by account and room, and each acts for its own.
     val unified = LocalUnifiedInbox.current
+    /**
+     * Whatever lists conversations on screen takes them from here: forwarding and sharing from [ownRooms], since they go
+     * out from this account; the list, search, Archived, Snoozed and Trash from [allRooms]. The widget has [widgetRows].
+     */
+    val ownRooms = rooms
+    val allRooms = unified?.rooms ?: ownRooms
+    /** Merging left out whom each account blocked. */
+    val blockedInLists = if (unified == null) ignoredUsers else emptySet()
     val listSettings = unified?.settings ?: chatSettings
     val chatClock = rememberChatClock(listSettings)
     val mutedForNowIds = remember(listSettings, chatClock) { listSettings.filterValues { it.mutedAt(chatClock) }.keys }
     /** What the list shows: snoozed conversations are marked, those that came back are where they belong. */
-    val snoozedRooms = remember(rooms, unified, listSettings, chatClock) { withSnoozes(unified?.rooms ?: rooms, listSettings, chatClock) }
+    val snoozedRooms = remember(allRooms, listSettings, chatClock) { withSnoozes(allRooms, listSettings, chatClock) }
     val nudgeStore = remember { NudgeStore.get(activity) }
     val nudges by nudgeStore.settings.collectAsState()
     val today = rememberToday()
@@ -1124,8 +1132,7 @@ private fun SendApp(
                 newChatRequested = newChatRequested,
                 onNewChatShown = { activity.pendingNewChat.value = false },
                 mutedRoomIds = unified?.muted ?: mutedRoomIds,
-                // Merging left out whom each account blocked.
-                blockedUserIds = if (unified == null) ignoredUsers else emptySet(),
+                blockedUserIds = blockedInLists,
                 trashedRoomIds = (unified?.trashed ?: trashed).keys,
                 groups = listGroups,
                 listActions = inboxActions,
@@ -1564,7 +1571,7 @@ private fun SendApp(
             val shownForward = remember { mutableStateOf<List<MatrixMessage>?>(null) }.apply { if (forwardTarget != null) value = forwardTarget }
             AnimatedVisibility(visible = forwardTarget != null && timeline != null, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 ForwardScreen(
-                    rooms = encryptedTargets(rooms, ignoredUsers, exclude = activeRoomId),
+                    rooms = encryptedTargets(ownRooms, ignoredUsers, exclude = activeRoomId),
                     mutedRoomIds = mutedRoomIds,
                     preview = shownForward.value?.let { picked -> picked.singleOrNull()?.let(::messagePreviewText) ?: "${picked.size} messages" }.orEmpty(),
                     onPick = { target ->
@@ -1592,7 +1599,7 @@ private fun SendApp(
             if (share != null && sessionLive) {
                 ShareFlow(
                     share = share,
-                    rooms = encryptedTargets(rooms, ignoredUsers),
+                    rooms = encryptedTargets(ownRooms, ignoredUsers),
                     mutedRoomIds = mutedRoomIds,
                     onSend = { target ->
                         activity.pendingShare.value = null
@@ -1695,7 +1702,7 @@ private fun SendApp(
             // Account menu → Archived; on one pane hidden (not closed) while a conversation opened from it is on screen.
             AnimatedVisibility(visible = showArchived && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { ArchivedScreen(
-                    rooms = if (unified == null) archivedConversations(rooms, ignoredUsers, trashed.keys) else archivedConversations(unified.rooms, emptySet(), unified.trashed.keys),
+                    rooms = archivedConversations(allRooms, blockedInLists, (unified?.trashed ?: trashed).keys),
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     actions = inboxActions,
                     onOpen = { openFromInbox(it) },
@@ -1705,7 +1712,7 @@ private fun SendApp(
             // Account menu → Snoozed: conversations out of the list until later.
             AnimatedVisibility(visible = showSnoozed && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { SnoozedScreen(
-                    rooms = if (unified == null) snoozedConversations(listedRooms, ignoredUsers, trashed.keys) else snoozedConversations(listedRooms, emptySet(), unified.trashed.keys),
+                    rooms = snoozedConversations(listedRooms, blockedInLists, (unified?.trashed ?: trashed).keys),
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     snooze = { picked, choice -> inboxActions.snooze(listOf(picked), choice) },
                     onOpen = { openFromInbox(it) },
@@ -1715,7 +1722,7 @@ private fun SendApp(
             // Account menu → Trash: deleted conversations for 30 days, with Restore and Delete forever.
             AnimatedVisibility(visible = showTrash && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { TrashScreen(
-                    rooms = trashedConversations(unified?.rooms ?: rooms, unified?.trashed ?: trashed),
+                    rooms = trashedConversations(allRooms, unified?.trashed ?: trashed),
                     trashed = unified?.trashed ?: trashed,
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     onRestore = { picked -> forEachAccount(picked, "Conversation could not be restored.") { restoreFromTrash(it) } },
@@ -1769,7 +1776,7 @@ private fun SendApp(
                 )
             }
             AnimatedVisibility(visible = showAccount, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-                val unread = (unified?.rooms ?: rooms).filter { it.unreadCount > 0 || it.markedUnread }
+                val unread = allRooms.filter { it.unreadCount > 0 || it.markedUnread }
                 AccountSheet(
                     userId = account?.userId.orEmpty(),
                     profile = ownProfile,

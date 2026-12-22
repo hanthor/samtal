@@ -107,7 +107,7 @@ internal fun mergeInboxes(accounts: List<AccountInbox>): UnifiedInbox {
         rooms = sorted,
         trashed = keyed { it.trashed }, muted = ids { it.muted }, starred = ids { it.starred },
         settings = keyed { withoutEndedSnoozes(it.settings, it.rooms) }, drafts = keyed { it.drafts }, requests = requests, knownRequests = known,
-        groups = ListGroups(mergeSpaces(spaces), listLabels(sorted, emptyMap()), listNetworks(sorted)),
+        groups = ListGroups(mergeSpaces(spaces), listLabels(sorted, accounts.fold(emptyMap()) { all, account -> account.labelSettings + all }), listNetworks(sorted)),
         dismissedNudges = keyed { it.dismissedNudges }, scheduled = ids { it.scheduled },
     )
 }

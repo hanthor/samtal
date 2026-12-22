@@ -63,6 +63,8 @@ internal object AccountGroups {
     /** After a notification of this context's account was posted. */
     fun posted(context: Context) {
         val label = context.accountLabel() ?: return
+        // What was posted may be in another channel.
+        MessageNotifier.ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val summary = NotificationCompat.Builder(context, MessageNotifier.CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_message)

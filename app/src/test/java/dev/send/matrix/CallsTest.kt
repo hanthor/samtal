@@ -203,6 +203,16 @@ class CallsTest {
         assertFalse(calls(BusyTelecom(refusals = 2)).start(maya))
     }
 
+    /** The calling library may ask for something that only a newer Android has. */
+    @Test
+    fun aCallGoesOnWhereTheLibraryDoesNotFitAndroid() = runBlocking {
+        val calls = calls({ _, _, _, _ -> throw NoSuchFieldError("SDK_INT_FULL") })
+        assertFalse(calls.start(maya))
+        calls.ring(maya)
+        withTimeout(2_000) { while (!calls.idle) delay(10) }
+        assertFalse(calls.contains(maya.roomId))
+    }
+
     @Test
     fun aRingAnsweredInSendIsAnsweredForTheSystemToo() = runBlocking {
         val telecom = FakeTelecom()

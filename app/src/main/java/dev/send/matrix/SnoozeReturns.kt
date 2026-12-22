@@ -19,9 +19,13 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import dev.send.matrix.notifications.AccountGroups
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationActionReceiver
 import dev.send.matrix.notifications.NotificationRouter
+import dev.send.matrix.notifications.accountNotifies
+import dev.send.matrix.notifications.ofAccount
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
@@ -72,11 +76,15 @@ private class RepositoryAccount(private val repository: MatrixRepository) : Snoo
 
 /**
  * Brings snoozed conversations back on time. The list does that by itself while Send is open; a WorkManager job for
- * each time marks them unread and notifies, with Send closed and after a restart of the phone too.
+ * each time marks them unread and notifies, with Send closed and after a restart of the phone too. Every account has
+ * jobs of its own; each [Context] here is an account's, or stands for the active one.
  */
 internal object SnoozeReturns {
     private const val TAG = "SnoozeReturns"
     private const val WORK_TAG = "snooze-return"
+
+    /** The first account's jobs keep the name they had when there was only one. */
+    internal fun workTag(context: Context) = context.accountKey(WORK_TAG)
 
     /** Makes sure there is a job for every snooze in [settings]. One that finds nothing to bring back does nothing. */
     fun schedule(context: Context, settings: Map<String, ChatSettings>, nowMillis: Long = System.currentTimeMillis()) {
@@ -84,15 +92,16 @@ internal object SnoozeReturns {
             val request = OneTimeWorkRequestBuilder<SnoozeReturnWorker>()
                 .setInitialDelay((at - nowMillis).coerceAtLeast(0), TimeUnit.MILLISECONDS)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .addTag(WORK_TAG)
+                .setInputData(workDataOf(WORK_ACCOUNT to context.accountId()))
+                .addTag(workTag(context))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("$WORK_TAG-$at", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("${workTag(context)}-$at", ExistingWorkPolicy.KEEP, request)
         }
     }
 
-    /** Sign-out: nothing of the old account comes up later. */
+    /** Sign-out: nothing of the old account comes up later; the others' snoozes go on. */
     fun clear(context: Context) {
-        WorkManager.getInstance(context).cancelAllWorkByTag(WORK_TAG)
+        WorkManager.getInstance(context).cancelAllWorkByTag(workTag(context))
     }
 
     /** Brings back what is due. Throws while the homeserver can't be told; the notifications are out by then. */
@@ -107,7 +116,7 @@ internal object SnoozeReturns {
             val room = account.conversation(id)
             val listed = room != null && !room.archived && id !in trashed && (room.dmUserId == null || room.dmUserId !in blocked)
             val action = snoozeReturn(snooze, room, listed, now)
-            val onScreen = NotificationRouter.visibleRoomId == id
+            val onScreen = NotificationRouter.visibleRoomId == id && NotificationRouter.openAccountId == context.accountId()
             if (action == SnoozeReturn.Drop) ended[id] = snooze to null
             if (action == SnoozeReturn.BringBack) {
                 ended[id] = snooze to snooze.copy(returned = true)
@@ -124,6 +133,8 @@ internal object SnoozeReturns {
 
     /** Takes the place of the conversation's message notification, so opening it clears this one as well. */
     fun showReturned(context: Context, room: MatrixRoom) {
+        // Its conversations still come back; it just doesn't say so.
+        if (!context.accountNotifies()) return
         MessageNotifier.ensureRemindersChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         fun builder() = NotificationCompat.Builder(context, MessageNotifier.CHANNEL_REMINDERS)
@@ -132,17 +143,18 @@ internal object SnoozeReturns {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
         val open = MessageNotifier.conversationIntent(context, room.id)
         NotificationManagerCompat.from(context).notify(
-            room.id, MessageNotifier.NOTIFICATION_ID,
+            context.accountKey(room.id), MessageNotifier.NOTIFICATION_ID,
             builder()
                 .setContentTitle(room.name)
                 .setContentText(room.lastMessage ?: "Back in your conversations")
-                .setSubText("Snoozed until now")
+                .ofAccount(context, detail = "Snoozed until now")
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(builder().setContentTitle("Send").setContentText("A snoozed conversation is back").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .build(),
         )
+        AccountGroups.posted(context)
     }
 
     internal suspend fun run(context: Context): Boolean {
@@ -161,7 +173,7 @@ internal object SnoozeReturns {
 
 class SnoozeReturnWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = when {
-        SnoozeReturns.run(applicationContext) -> Result.success()
+        SnoozeReturns.run(applicationContext.forWork(inputData)) -> Result.success()
         // The next start of Send schedules it again.
         runAttemptCount >= MAX_ATTEMPTS -> Result.failure()
         else -> Result.retry()

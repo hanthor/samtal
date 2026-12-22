@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.util.Log
+import dev.send.matrix.notifications.NotificationRouter
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
@@ -64,11 +65,22 @@ internal fun Context.forWork(input: androidx.work.Data): AccountContext = Accoun
 /** One [T] for each account, made when first asked for. */
 internal class PerAccount<T : Any>(private val create: (AccountContext) -> T) {
     private val instances = HashMap<String, T>()
+    private var app: Context? = null
 
     fun get(context: Context): T {
         val account = AccountContext.of(context)
-        return synchronized(instances) { instances.getOrPut(account.accountId) { create(account) } }
+        return synchronized(instances) {
+            // Those of one run of the app; tests have several in one process.
+            if (app !== account.applicationContext) {
+                app = account.applicationContext
+                instances.clear()
+            }
+            instances.getOrPut(account.accountId) { create(account) }
+        }
     }
+
+    /** Those made so far. */
+    fun made(): List<T> = synchronized(instances) { instances.values.toList() }
 }
 
 /**
@@ -301,7 +313,7 @@ private fun hasSession(app: Context, id: String): Boolean =
     app.getSharedPreferences(accountPreferences(id, MatrixRepository.PREFS), Context.MODE_PRIVATE).contains(MatrixRepository.KEY_SESSION)
 
 /** The first account's preferences; the others' are found by their name. */
-private val FIRST_ACCOUNT_PREFERENCES = listOf(MatrixRepository.PREFS, "scheduled_messages", "message_reminders", "live_location", "send_push")
+private val FIRST_ACCOUNT_PREFERENCES = listOf(MatrixRepository.PREFS, "scheduled_messages", "message_reminders", "live_location", "send_push", "quiet_hours")
 
 /** Deletes everything [id] kept on this device. Can be repeated after an interruption. */
 internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) {
@@ -314,6 +326,11 @@ internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) 
             app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
             step(it)
         }
+        // These two files hold something of the phone's as well.
+        NudgeStore.wipeFirst(app)
+        step("nudges")
+        NotificationRouter.wipeFirst(app)
+        step("notified")
     } else {
         accountDir(app.filesDir, id).deleteRecursively()
         step("files")

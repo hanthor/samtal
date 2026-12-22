@@ -187,7 +187,7 @@ internal object MessageNotifier {
         val manager = NotificationManagerCompat.from(context)
         val active = manager.activeNotifications.firstOrNull { it.id == REQUEST_ID && it.tag == context.accountKey(roomId) } ?: return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        manager.notify(context.accountKey(roomId), REQUEST_ID, NotificationCompat.Builder(context, active.notification).setSubText(status).setOnlyAlertOnce(true).build())
+        manager.notify(context.accountKey(roomId), REQUEST_ID, NotificationCompat.Builder(context, active.notification).setSubText(listOfNotNull(status, context.accountLabel()).joinToString(" · ")).setOnlyAlertOnce(true).build())
     }
 
     /** Takes away everything about new messages in [roomId], in its threads as well. */
