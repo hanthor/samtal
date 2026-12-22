@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -197,13 +199,20 @@ class ZZNotificationsIntegrationTest {
                     repository.messages.value.any { it.text == unmuted }
             }
             assertNull(notificationState(roomId), conversationNotification(roomId))
-            waitFor("the bubbled conversation on screen", 30_000, { "found=${bubbleShows(unmuted)}" }) { bubbleShows(unmuted) }
+            waitFor("the bubbled conversation on screen", 30_000, ::bubbleState) { bubbleShows(unmuted) }
         }
     }
 
     /** Whether the bubble's window shows [text] (the main activity's compose rule sees every window's tree). */
     private fun bubbleShows(text: String): Boolean =
         runCatching { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+
+    /** What the bubble's window shows instead, for the failure message. */
+    private fun bubbleState(): String = runCatching {
+        val shown = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+            .flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+        "shown=$shown messages=${repository.messages.value.map { it.text }}"
+    }.getOrElse { "shown=$it" }
 
     @Test
     fun unifiedPushEndpointBecomesAPusherAndAPushedEventNotifiesFromAColdStart() {

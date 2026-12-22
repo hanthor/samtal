@@ -1,76 +1,81 @@
-# Automated feature walkthrough
+# Gallery
 
-GitHub Actions provisions a fresh Synapse server, creates demo users, and runs
-Send in an Android emulator. Instrumentation taps through the Pixel onboarding
-hero, signs into `@alice:send.test` with a bare `http://10.0.2.2:8008` test
-address, creates an encrypted direct conversation with `@bob:send.test`, sends
-a sample message through the Matrix Rust SDK, and verifies it appears in the
-local timeline. Screenshots are captured at native emulator resolution.
+Send's own screens with made-up people, in the light and the dark theme.
+`ShowcaseTest` draws them on the JVM and `dev/readme/frame.py` adds the phone, its
+status bar and its gesture bar; the
+[Screenshots workflow](../.github/workflows/screenshots.yml) updates them when a
+screen changes ([how it works](../DEVELOPMENT.md#ui-design-and-screenshots)).
 
-## Screenshots
+## Conversations
 
-### Onboarding hero
+The list: pinned first, unread in bold, Start chat within reach of a thumb.
 
-![Pixel onboarding hero](screenshots/onboarding-hero.png)
+<img src="screenshots/chats-light.webp" width="270" alt="Conversations, light"> <img src="screenshots/chats-dark.webp" width="270" alt="Conversations, dark">
 
-### Homeserver setup
+## Conversation
 
-![Homeserver setup](screenshots/sign-in.png)
+Grouped bubbles, a photo with its caption, a reply, reactions and Read.
 
-Bare server names, full Matrix IDs, and full URLs are all accepted; connection
-details resolve via `.well-known/matrix/client`.
+<img src="screenshots/conversation-light.webp" width="270" alt="Conversation, light"> <img src="screenshots/conversation-dark.webp" width="270" alt="Conversation, dark">
 
-### Conversation list
+## Group
 
-![Conversation list](screenshots/conversations.png)
+Names and pictures beside messages, a mention, and a voice message with its transcript.
 
-### New encrypted conversation
+<img src="screenshots/group-light.webp" width="270" alt="Group, light"> <img src="screenshots/group-dark.webp" width="270" alt="Group, dark">
 
-![Create encrypted conversation](screenshots/new-chat.png)
+## Chat theme and emoji panel
 
-The UI test checks that Create remains disabled without a Matrix user ID and
-becomes enabled after a valid ID is entered.
+One chat in Teal, with the Emoji / GIFs / Stickers panel.
 
-### Encrypted message send
+<img src="screenshots/theme-light.webp" width="270" alt="Chat theme and emoji panel, light"> <img src="screenshots/theme-dark.webp" width="270" alt="Chat theme and emoji panel, dark">
 
-![Encrypted conversation](screenshots/conversation.png)
+## Photo editor
 
-Grouped bubbles (primary for sent, `surfaceContainerHigh` for received),
-overlapping reaction pills, timestamps per cluster, and the filled pill
-composer with its circular send button.
+Tap a photo waiting in the composer to crop, turn or draw on it.
 
-### Reaction picker
+<img src="screenshots/photo-editor-light.webp" width="270" alt="Photo editor, light"> <img src="screenshots/photo-editor-dark.webp" width="270" alt="Photo editor, dark">
 
-![Reaction picker](screenshots/reaction-picker.png)
+## Video call
 
-The UI test long-presses a message, selects 😂, and verifies the event ID and
-reaction passed to the handler.
+A group call; the ring marks who is speaking.
 
-### Live Synapse walkthrough
+<img src="screenshots/video-call-light.webp" width="270" alt="Video call, light"> <img src="screenshots/video-call-dark.webp" width="270" alt="Video call, dark">
 
-![Create encrypted conversation with Bob](screenshots/demo-create-chat.png)
+## Incoming call
 
-![Live demo conversation list](screenshots/demo-conversations.png)
+Fills the screen, also over the lock screen.
 
-![Live encrypted message](screenshots/demo-conversation.png)
+<img src="screenshots/incoming-call-light.webp" width="270" alt="Incoming call, light"> <img src="screenshots/incoming-call-dark.webp" width="270" alt="Incoming call, dark">
 
-## Automation coverage and limits
+## Details
 
-The UI suite verifies homeserver validation (including bare server names and
-Matrix-ID-derived servers), new-chat recipient validation, long-press reaction
-selection, legal notices, and the sign-in/home/conversation screens. The live
-Synapse walkthrough proves password authentication, encrypted room creation,
-navigation, and encrypted message send/render in the local timeline, plus
-delivery/decryption of that message and a 👍 reaction on Bob's independent SDK
-client after Bob joins the room. It does not verify reliable background
-room-list synchronization.
+People, media, theme, snooze and notifications.
 
-Synapse is not configured with MatrixRTC/LiveKit; this does not verify calls.
-Push notifications, Android Auto, widgets, dictation, and AI are roadmap items,
-not implemented features. CI cannot resolve `matrix.reilly.asia`, so production
-SSO/login is not covered.
+<img src="screenshots/details-light.webp" width="270" alt="Details, light"> <img src="screenshots/details-dark.webp" width="270" alt="Details, dark">
 
-`UiComparisonScreenshotTest` and `LocalSynapseIntegrationTest` capture the
-screenshots. GitHub Actions uploads their original PNGs as `Send-UI-Screenshots`;
-the PNGs checked into this folder are taken from that artifact, not recreated
-or edited from mockups.
+## Settings
+
+<img src="screenshots/settings-light.webp" width="270" alt="Settings, light"> <img src="screenshots/settings-dark.webp" width="270" alt="Settings, dark">
+
+## Welcome
+
+The first screen of a new install.
+
+<img src="screenshots/welcome-light.webp" width="270" alt="Welcome, light"> <img src="screenshots/welcome-dark.webp" width="270" alt="Welcome, dark">
+
+## Tablet
+
+The list and the open conversation side by side, on tablets and unfolded foldables.
+
+<img src="screenshots/tablet-light.webp" width="800" alt="Tablet, light">
+
+<img src="screenshots/tablet-dark.webp" width="800" alt="Tablet, dark">
+
+## Pictures from the real server run
+
+The emulator tests also take screenshots, of fixtures and of the walkthrough against a
+real Synapse: Alice signs in, starts an encrypted chat with Bob, and they exchange
+messages, reactions, a captioned photo, a voice message and calls. Every `Android CI`
+run uploads those as `Send-UI-Screenshots`. They are evidence for reviewers rather than
+pictures for a page: 320×640 pixels, on the emulator's software renderer.

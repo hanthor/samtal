@@ -3,8 +3,8 @@ name: Autorelease
 # Cuts the next release candidate automatically: once `Android CI` is green on `main`, this tags that commit
 # `vMAJOR.MINOR.PATCH-rc.N` (the next N after the newest tag, or `-rc.1` of the next patch after a final release)
 # and starts release.yml on the tag, which builds, signs, re-tests on the R8 build and publishes a GitHub
-# pre-release. A final release is still cut by hand: `git tag vX.Y.Z && git push origin vX.Y.Z` (DEVELOPMENT.md,
-# "Releases"). A commit that already carries a v* tag is left alone.
+# pre-release. A commit that already carries a v* tag is left alone. Run by hand it always cuts one, and with
+# "final" it cuts vMAJOR.MINOR.PATCH itself, which needs the release key (DEVELOPMENT.md, "Releases").
 on:
   workflow_run:
     workflows: ['Android CI']
@@ -14,6 +14,10 @@ on:
     inputs:
       dry_run:
         description: Compute the next tag without creating it
+        type: boolean
+        default: false
+      final:
+        description: Cut the final release instead of another candidate
         type: boolean
         default: false
 
@@ -39,7 +43,8 @@ jobs:
       - name: Choose the next tag
         id: next
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
+          FINAL: ${{ inputs.final }}
+          HAS_KEY: ${{ secrets.SEND_KEYSTORE_BASE64 != '' }}
         run: |
           set -euo pipefail
           git fetch --tags --force --quiet
@@ -49,12 +54,29 @@ jobs:
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if existing="$(git tag --points-at HEAD --list 'v*' | head -n1)" && [ -n "$existing" ]; then
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && existing="$(git tag --points-at HEAD --list 'v*' | head -n1)" && [ -n "$existing" ]; then
             echo "::notice::$(git rev-parse --short HEAD) is already $existing; nothing to release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          latest="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
+          # By version, not by commit: a commit can carry a candidate and the final release cut from it.
+          latest="$(git tag --merged HEAD --list 'v*' | sed -E '/-rc\./!s/$/-zz/' | sort -V | tail -n1 | sed 's/-zz$//')"
+          if [ "$FINAL" = true ]; then
+            if [ "$HAS_KEY" != true ]; then
+              echo "::error::A final release needs the release key: run dev/release/setup-signing.sh first."
+              exit 1
+            fi
+            if ! [[ "$latest" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)-rc\.[0-9]+$ ]]; then
+              echo "::error::There is no release candidate after ${latest:-the beginning} to make final."
+              exit 1
+            fi
+            echo "Newest tag: $latest; final: ${BASH_REMATCH[1]}"
+            {
+              echo "tag=${BASH_REMATCH[1]}"
+              echo "previous=$(git tag --merged HEAD --list 'v*' | grep -v -e '-rc\.' | sort -V | tail -n1 || true)"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$latest" ]; then
             next=v0.1.0-rc.1
           elif [[ "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)-rc\.([0-9]+)$ ]]; then

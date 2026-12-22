@@ -1,149 +1,118 @@
+<div align="center">
+
+<img src="docs/brand/send-icon-rounded.svg" width="96" alt="">
+
 # Send
 
+### The Matrix messenger that looks like it came with your phone.
+
+Google Messages' look, feel and motion. End-to-end encrypted, always.<br>
+On an account and a server you choose.
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.send.matrix%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsend-android%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Send%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium"></a>
+
+[![Release](https://img.shields.io/github/v/release/hanthor/send-android?include_prereleases&label=release&color=415F91)](https://github.com/hanthor/send-android/releases)
+[![Android 14+](https://img.shields.io/badge/Android-14%2B-376934)](#get-send)
 [![Android CI](https://github.com/hanthor/send-android/actions/workflows/android.yml/badge.svg)](https://github.com/hanthor/send-android/actions/workflows/android.yml)
-[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-415F91)](LICENSE)
 
-**Messages that stay yours.** Send is an Android [Matrix](https://matrix.org)
-client that looks and behaves like Google Messages — and every conversation is
-end-to-end encrypted. It is built on the Matrix Rust SDK, with Element Call for
-voice and video calls. Unencrypted rooms are never opened.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.webp"><img src="docs/screenshots/hero-light.webp" width="900" alt="Send's conversation list, an encrypted chat with a photo and reply, and a group with a transcribed voice message"></picture>
 
-| Conversations | Chat | Details |
-|---|---|---|
-| [![Conversation list](docs/screenshots/conversations.png)](docs/screenshots/conversations.png) | [![Encrypted conversation](docs/screenshots/conversation.png)](docs/screenshots/conversation.png) | [![Group details](docs/screenshots/details.png)](docs/screenshots/details.png) |
+</div>
 
-## Features
+## Native, down to the springs
 
-**Messaging**
-- Text, photos, videos, files and hold-to-record voice messages (slide up to
-  record hands-free), with an in-app photo/video viewer.
-- Voice message transcripts, made on the phone itself; phones without
-  on-device speech recognition don't show the option.
-- GIFs and stickers from the composer's Emoji / GIFs / Stickers panel, backed
-  by Matrix image packs (yours, the room's, and packs you enabled from other
-  rooms); add your own from your photos. Stickers show without a bubble and
-  GIFs play in place.
-- Long-press for reactions and Reply, Forward, Copy, Edit, Delete, Select more
-  and Info; swipe a message to reply.
-- Typing dots, "Read" / "Seen by N" receipts, link previews, a full emoji
-  picker and search inside a conversation; older history loads as you scroll
-  up, and a round button jumps back to the newest message, counting what
-  arrived meanwhile.
-- Encrypted direct chats and groups; star messages and find them later.
-- Type @ in a group to mention someone: they are notified by name, and mentions
-  show in bold.
-- Unsent text is kept as a draft, also after a restart, and shows in the list as
-  "Draft: …".
-- Long-press a message → Remind me, for a notification about it later.
-- Turn off read receipts or typing indicators in Settings.
-- Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
-- Send your location once or share it live for up to 8 hours, or send a contact,
-  encrypted; tap a reaction to see who left it.
-- Suggested replies to common English messages, worked out on the device.
-- A color theme per conversation, pinch to zoom the text, large emoji, and
-  full-screen effects for festive messages (Settings can turn them off).
-- Tap a picked photo to crop, turn or draw on it; text under a single photo or
-  video goes out as its caption. Settings → Photo quality sends photos smaller
-  (the default) or as the original file.
-- Picked photos, videos and files wait in the composer beside your text until
-  you tap Send (or hold it to schedule them together).
-- Hold Send to schedule a message for later (quick times or a date and
-  time); it waits on your phone, shows under the conversation with Send now /
-  Update / Delete, and goes out encrypted when the time comes.
+Most Matrix apps bring their own idea of a messenger to your phone. Send goes the
+other way: it sets out to be the most at-home Matrix client on Android, by
+measuring itself against Google Messages.
 
-**Conversation list**
-- Snippets, relative times and unread badges; search across every conversation's
-  messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
-- A home screen widget with your newest conversations, and New chat on a long press
-  of Send's icon.
-- Snooze a conversation for a few hours, or until you turn it back on.
-- Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),
-  long-press to select, pin, mark unread, mute, delete, block or report spam
-  (Spam & blocked lists who you've blocked). Deleted conversations wait in
-  the Trash for 30 days with Restore, Delete forever and Empty Trash.
+- **Same layout, measured.** A workflow runs Google Messages and Send on the same
+  emulator and compares bounds, colors and timing side by side.
+- **Same motion.** Springs, easing curves and thresholds match Messages': swipes
+  that catch, the avatar that travels into the chat, predictive back, the Start
+  chat button that folds away as you scroll.
+- **Same Android.** Conversation notifications with inline reply, bubbles, direct
+  share, a home screen widget, two panes on tablets and foldables, TalkBack and
+  200% text.
+- **All Kotlin and Compose.** No web view around a web app, for chats or for calls.
 
-**Calls and notifications**
-- Voice and video calls through Element Call (MatrixRTC), registered with
-  Android's own call system (Telecom), so watches, cars and headsets can answer
-  and hang up; a call screen laid out like Google Meet's, with reactions, raised
-  hands, screen sharing and picture-in-picture
-- A full-screen incoming-call screen with Answer and Decline, "Calling…",
-  "Call declined" and "No answer", and a missed-call notification with Call back.
-- Conversation notifications with inline Reply and Mark as read, delivered by
-  UnifiedPush or periodic background sync; per-conversation mute; bubbles
-  (let a conversation float over other apps, from the notification's bubble
-  settings).
-- Share text, photos and files into Send from other apps.
+<div align="center">
 
-**Account and security**
-- Sign in with a QR code, SSO or password. Type a bare server
-  (`reilly.asia`), a Matrix ID (`@you:reilly.asia`) or a URL — the server is
-  found via `.well-known`, and password managers can fill the Matrix ID alone.
-- Key backup with a recovery key, emoji verification of new devices,
-  "Waiting for this message…" explanations for undecryptable messages, a
-  device list with remote sign-out, and an encrypted on-device store.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tablet-dark.webp"><img src="docs/screenshots/tablet-light.webp" width="820" alt="Send on a tablet: the conversation list beside an open chat"></picture>
 
-**Look and feel**
-- Google Messages layout and palette, light and dark themes, Messages-derived
-  motion (screen transitions, springs, shared avatar, predictive back,
-  collapsing Start chat button), two-pane layout on tablets and foldables,
-  TalkBack labels and 200% font support.
+</div>
 
-## Screenshots
+## Made for conversations
 
-| Message actions | Swipe to reply | Voice message |
-|---|---|---|
-| [![Long-press actions](docs/screenshots/message-actions.png)](docs/screenshots/message-actions.png) | [![Reply preview](docs/screenshots/reply.png)](docs/screenshots/reply.png) | [![Locked voice recording](docs/screenshots/voice.png)](docs/screenshots/voice.png) |
+<table>
+<tr>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/group-dark.webp"><img src="docs/screenshots/group-light.webp" width="250" alt="Group chat with a voice message and its transcript"></picture><br><b>Read a voice message</b><br>Transcribed on your phone. The audio never leaves it.</td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/theme-dark.webp"><img src="docs/screenshots/theme-light.webp" width="250" alt="A teal chat theme with the emoji panel open"></picture><br><b>A color for everyone</b><br>Themes per chat, GIFs, stickers, reactions and effects.</td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/photo-editor-dark.webp"><img src="docs/screenshots/photo-editor-light.webp" width="250" alt="Drawing on a photo before sending it"></picture><br><b>Edit, then send</b><br>Crop, turn and draw. Add a caption. Pick the quality.</td>
+</tr>
+<tr>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/video-call-dark.webp"><img src="docs/screenshots/video-call-light.webp" width="250" alt="A group video call with five people"></picture><br><b>Calls, together</b><br>Voice and video, one to one or in groups, with screen sharing and raised hands.</td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/incoming-call-dark.webp"><img src="docs/screenshots/incoming-call-light.webp" width="250" alt="An incoming video call filling the screen"></picture><br><b>It rings like a phone</b><br>Over the lock screen, through Android's own call system, so a watch, car or headset can answer.</td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/details-dark.webp"><img src="docs/screenshots/details-light.webp" width="250" alt="Details of a group: people, media, theme and notifications"></picture><br><b>Everything in reach</b><br>Media, starred messages, snooze and people, one tap from the chat.</td>
+</tr>
+</table>
 
-| Link preview | Incoming call | Notification |
-|---|---|---|
-| [![Link preview card](docs/screenshots/link-preview.png)](docs/screenshots/link-preview.png) | [![Incoming call](docs/screenshots/incoming-call.png)](docs/screenshots/incoming-call.png) | [![Message notification](docs/screenshots/notification.png)](docs/screenshots/notification.png) |
+Also here: replies, edits, @mentions, drafts, reminders, scheduled messages, live
+location, smart replies, search across every chat, archive, trash and swipe actions.
+**[See everything Send does →](docs/FEATURES.md)**
 
-| Select conversations | Device verification | Settings |
-|---|---|---|
-| [![Selection mode](docs/screenshots/selection.png)](docs/screenshots/selection.png) | [![Emoji verification](docs/screenshots/verification.png)](docs/screenshots/verification.png) | [![Settings](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+## Yours, not ours
 
-| Welcome | Sign in | Dark theme |
-|---|---|---|
-| [![Onboarding](docs/screenshots/onboarding-hero.png)](docs/screenshots/onboarding-hero.png) | [![Homeserver setup](docs/screenshots/sign-in.png)](docs/screenshots/sign-in.png) | [![Dark conversation](docs/screenshots/dark.png)](docs/screenshots/dark.png) |
+- **Encrypted, or not at all.** Send never opens an unencrypted room.
+- **Any Matrix server.** matrix.org, a friend's or your own. Sign in with a QR code,
+  single sign-on or a password.
+- **Push without Google.** Notifications arrive through
+  [UnifiedPush](https://unifiedpush.org) and carry no message content.
+- **Nothing to sell.** No ads, no analytics, no crash reporting, no Send account.
 
-[![Tablet two-pane layout](docs/screenshots/tablet.png)](docs/screenshots/tablet.png)
+[PRIVACY.md](PRIVACY.md) lists everything that leaves your phone, and why.
 
-Every image is captured by CI on the Android emulator from the real app — no
-mockups. Each green run uploads the full set as the `Send-UI-Screenshots`
-artifact; [the walkthrough](docs/SCREENSHOT_WALKTHROUGH.md) explains them.
+## Get Send
 
-## Install
+**With [Obtainium](https://obtainium.imranr.dev) (recommended):** install Obtainium, then
+[add Send](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.send.matrix%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsend-android%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Send%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D).
+It picks the right file for your phone and offers every new release.
 
-Releases are published on the [Releases page](https://github.com/hanthor/send-android/releases)
-with per-ABI APKs (arm64-v8a for most phones), an AAB and SHA-256 sums.
-Builds signed with a key labelled `UNOFFICIAL-ci-signed` are test builds only.
+**By hand:** take the APK from the
+[releases page](https://github.com/hanthor/send-android/releases). `arm64-v8a` fits almost
+every phone.
 
-## Build and verify
+You need Android 14 or newer and a Matrix account. Send is in active development, so
+releases are candidates (`-rc`) for now.
 
-CI is the reference build and test run (to build locally, see
-[DEVELOPMENT.md](DEVELOPMENT.md#building-and-testing-locally)):
+> [!NOTE]
+> Files with `UNOFFICIAL-ci-signed` in their name are test builds signed with a one-time
+> key. No other build can update them, so Obtainium skips them. If it finds no file at all, the
+> first release signed with Send's own key isn't out yet.
 
-- **[Android CI](.github/workflows/android.yml)** — assemble, unit tests, lint,
-  then the full instrumentation suite on an emulator against a disposable
-  Synapse with LiveKit/MatrixRTC (two test users, real encryption, calls,
-  notifications, push registration, recovery and verification).
-- **[Release](.github/workflows/release.yml)** — on a `v*` tag: R8-shrunk
-  per-ABI APKs and AAB, the full suite run on a minified build, then a GitHub
-  Release with the mapping file.
-- **[Google Messages comparison](.github/workflows/messages-comparison.yml)** —
-  drives Google Messages and Send on the same emulator and reports side-by-side
-  screenshots and measured differences.
+## Under the hood
 
-## Docs
+Send is built on the [Matrix Rust SDK](https://github.com/matrix-org/matrix-rust-sdk) and
+[Element Call](https://github.com/element-hq/element-call-android), with Jetpack Compose on
+top. Every change runs against a real Synapse and LiveKit server on an emulator: two people,
+real encryption, calls, push, recovery and verification. When `main` passes, the next
+release candidate is tagged, built, tested again in its optimized form and published.
 
-- [ROADMAP.md](ROADMAP.md) — what's done, phase by phase, with the CI runs that verify it.
-- [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) — implemented paths and known limits.
-- [DEVELOPMENT.md](DEVELOPMENT.md) — local Synapse/MatrixRTC backend and comparison tooling.
-- [ANDROID_INTEGRATIONS.md](ANDROID_INTEGRATIONS.md) — Android surfaces: bubbles, the widget and Android Auto messaging.
-- [PRIVACY.md](PRIVACY.md) — what leaves the device and why; also shown in the app under About.
-- [docs/accessibility.md](docs/accessibility.md) — accessibility checks and contrast ratios.
-- [fastlane/metadata/android/en-US](fastlane/metadata/android/en-US) — store listing for F-Droid and Google Play.
+The pictures on this page are drawn by [a test](app/src/test/java/dev/send/matrix/ShowcaseTest.kt)
+from the app's own screens, with made-up people, and update themselves when a screen
+changes. Only the phone around them is added.
+
+| | |
+|---|---|
+| [Features](docs/FEATURES.md) | Everything Send does |
+| [Gallery](docs/SCREENSHOT_WALKTHROUGH.md) | Every screen, light and dark |
+| [Roadmap](ROADMAP.md) | What's done, what's next |
+| [Development](DEVELOPMENT.md) | Building, testing, releasing |
+| [Implementation status](IMPLEMENTATION_STATUS.md) | How each part works, and known limits |
+| [Android integrations](ANDROID_INTEGRATIONS.md) | Notifications, bubbles, widget, Android Auto |
+| [Accessibility](docs/accessibility.md) | What is checked, and contrast ratios |
+
+Found a bug or missing something? [Open an issue](https://github.com/hanthor/send-android/issues).
 
 ## License
 
@@ -157,3 +126,6 @@ repository is the Corresponding Source for distributed builds. Other bundled
 libraries are listed in
 [app/src/main/assets/THIRD_PARTY_NOTICES.txt](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 and in the app under About & licenses.
+
+Send is an independent project. It isn't affiliated with or endorsed by Google, Element or
+the Matrix.org Foundation, and uses no code or artwork from Google Messages.

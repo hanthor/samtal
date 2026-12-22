@@ -1,0 +1,80 @@
+# Everything Send does
+
+The short version is in the [README](../README.md); what is still missing is in the
+[roadmap](../ROADMAP.md) and the known limits in
+[IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md#known-implementation-limits).
+
+## Messaging
+- Text, photos, videos, files and hold-to-record voice messages (slide up to
+  record hands-free), with an in-app photo/video viewer.
+- Voice message transcripts, made on the phone itself; phones without
+  on-device speech recognition don't show the option.
+- GIFs and stickers from the composer's Emoji / GIFs / Stickers panel, backed
+  by Matrix image packs (yours, the room's, and packs you enabled from other
+  rooms); add your own from your photos. Stickers show without a bubble and
+  GIFs play in place.
+- Long-press for reactions and Reply, Forward, Copy, Edit, Delete, Select more
+  and Info; swipe a message to reply.
+- Typing dots, "Read" / "Seen by N" receipts, link previews, a full emoji
+  picker and search inside a conversation; older history loads as you scroll
+  up, and a round button jumps back to the newest message, counting what
+  arrived meanwhile.
+- Encrypted direct chats and groups; star messages and find them later.
+- Type @ in a group to mention someone: they are notified by name, and mentions
+  show in bold.
+- Unsent text is kept as a draft, also after a restart, and shows in the list as
+  "Draft: …".
+- Long-press a message → Remind me, for a notification about it later.
+- Turn off read receipts or typing indicators in Settings.
+- Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
+- Send your location once or share it live for up to 8 hours, or send a contact,
+  encrypted; tap a reaction to see who left it.
+- Suggested replies to common English messages, worked out on the device.
+- A color theme per conversation, pinch to zoom the text, large emoji, and
+  full-screen effects for festive messages (Settings can turn them off).
+- Tap a picked photo to crop, turn or draw on it; text under a single photo or
+  video goes out as its caption. Settings → Photo quality sends photos smaller
+  (the default) or as the original file.
+- Picked photos, videos and files wait in the composer beside your text until
+  you tap Send (or hold it to schedule them together).
+- Hold Send to schedule a message for later (quick times or a date and
+  time); it waits on your phone, shows under the conversation with Send now /
+  Update / Delete, and goes out encrypted when the time comes.
+
+## Conversation list
+- Snippets, relative times and unread badges; search across every conversation's
+  messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
+- A home screen widget with your newest conversations, and New chat on a long press
+  of Send's icon.
+- Snooze a conversation for a few hours, or until you turn it back on.
+- Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),
+  long-press to select, pin, mark unread, mute, delete, block or report spam
+  (Spam & blocked lists who you've blocked). Deleted conversations wait in
+  the Trash for 30 days with Restore, Delete forever and Empty Trash.
+
+## Calls and notifications
+- Voice and video calls through Element Call (MatrixRTC), registered with
+  Android's own call system (Telecom), so watches, cars and headsets can answer
+  and hang up; a call screen laid out like Google Meet's, with reactions, raised
+  hands, screen sharing and picture-in-picture.
+- A full-screen incoming-call screen with Answer and Decline, "Calling…",
+  "Call declined" and "No answer", and a missed-call notification with Call back.
+- Conversation notifications with inline Reply and Mark as read, delivered by
+  UnifiedPush or periodic background sync; per-conversation mute; bubbles
+  (let a conversation float over other apps, from the notification's bubble
+  settings).
+- Share text, photos and files into Send from other apps.
+
+## Account and security
+- Sign in with a QR code, SSO or password. Type a bare server
+  (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
+  found via `.well-known`, and password managers can fill the Matrix ID alone.
+- Key backup with a recovery key, emoji verification of new devices,
+  "Waiting for this message…" explanations for undecryptable messages, a
+  device list with remote sign-out, and an encrypted on-device store.
+
+## Look and feel
+- Google Messages layout and palette, light and dark themes, Messages-derived
+  motion (screen transitions, springs, shared avatar, predictive back,
+  collapsing Start chat button), two-pane layout on tablets and foldables,
+  TalkBack labels and 200% font support.

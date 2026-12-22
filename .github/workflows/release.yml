@@ -197,11 +197,19 @@ jobs:
               cat "$changelog"
               echo
             elif [ "$GITHUB_REF_TYPE" = tag ] &&
-              previous="$(git describe --tags --match 'v*' --abbrev=0 --exclude "$GITHUB_REF_NAME" HEAD 2>/dev/null)"; then
-              # No written changelog (autorelease candidates): the commits since the previous tag.
+              skip="$(case "$GITHUB_REF_NAME" in *-rc.*) echo "$GITHUB_REF_NAME" ;; *) echo '*-rc.*' ;; esac)" &&
+              previous="$(git describe --tags --match 'v*' --abbrev=0 --exclude "$GITHUB_REF_NAME" --exclude "$skip" HEAD 2>/dev/null)"; then
+              # No written changelog (autorelease candidates): the commits since the previous tag, or for a final
+              # release since the final release before it.
               echo "## Changes since $previous"
               echo
               git log --no-merges --format='- %s' "$previous..HEAD"
+              echo
+            fi
+            if [ "$OFFICIAL" = true ]; then
+              echo '## Get updates'
+              echo
+              echo "[Add Send to Obtainium]($(dev/release/obtainium.py)) and it installs this and every later release."
               echo
             fi
             echo '## Which file?'

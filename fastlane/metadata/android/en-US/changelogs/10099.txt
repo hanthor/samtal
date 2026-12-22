@@ -1,0 +1,6 @@
+The first release of Send, an end-to-end encrypted Matrix messenger that looks at home on Android.
+• Chats and groups with replies, edits, reactions, @mentions, drafts and scheduled messages
+• Photos with captions and an editor, voice messages with transcripts, live location
+• Voice and video calls with screen sharing
+• Search, archive, snooze, chat themes, widget and bubbles
+• Push through UnifiedPush, without Google

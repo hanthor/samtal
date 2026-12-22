@@ -1,0 +1,10 @@
+<!-- send-icon.svg with rounded corners, for the README. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="14 14 80 80">
+  <rect id="background" x="14" y="14" width="80" height="80" rx="22" fill="#415F91"/>
+  <g id="foreground">
+    <path id="bubble" fill="#FFFFFF"
+        d="M42,30H66A14,14 0 0 1 80,44V58A14,14 0 0 1 66,72H46L34,80L33,68.7A14,14 0 0 1 28,58V44A14,14 0 0 1 42,30Z"/>
+    <path id="arrow" fill="none" stroke="#415F91" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"
+        d="M41,51H65M55,41L65,51L55,61"/>
+  </g>
+</svg>

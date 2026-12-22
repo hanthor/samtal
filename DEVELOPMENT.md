@@ -97,9 +97,23 @@ their shortcut exists (after a message notification, or after sending there).
 ## UI design and screenshots
 
 - Use `app/src/main/java/dev/send/matrix/UiPreviews.kt` for static Compose previews.
-- `docs/SCREENSHOT_WALKTHROUGH.md` documents the automated emulator walkthrough.
-  CI captures fixture sign-in visuals and live Synapse conversations at the
-  emulator's full resolution, then uploads them with the APK and test reports.
+- **The pictures in the README, the gallery and the store listing** come from
+  `ShowcaseTest`, which draws Send's screens with made-up conversations in both
+  themes. To update them (Android SDK and `pip install -r dev/readme/requirements.txt`,
+  no emulator):
+
+  ```sh
+  dev/readme/screenshots.sh
+  ```
+
+  `dev/readme/frame.py` adds the phone and writes `docs/screenshots/*.webp` and
+  `fastlane/.../images/{phone,tenInch}Screenshots`. It leaves a picture alone when less
+  than 0.2% of it changed. `.github/workflows/screenshots.yml` does the same on every
+  push to `main` that touches the app, and commits what changed; on a pull request it
+  uploads the result as `Send-Showcase` instead. To show another screen, add a test to
+  `ShowcaseTest` and its name to `SCREENS` in `frame.py`.
+- The emulator tests capture fixtures and the live Synapse walkthrough at the emulator's
+  own resolution; CI uploads them as `Send-UI-Screenshots`.
 - `LargeScreenUiTest` resizes the emulator's display with `wm size` / `wm density` (reset after each test; the CI
   emulator caps each side at 1920px, so sizes are chosen by dp) to capture the list-detail layout at tablet size
   (`send-tablet-list-detail-device.png`), fold/unfold with a draft open (`send-fold-unfolded-device.png`,
@@ -120,11 +134,9 @@ their shortcut exists (after a message notification, or after sending there).
   Render the store images from the SVGs:
   `rsvg-convert -w 512 -h 512 docs/brand/send-icon.svg -o fastlane/metadata/android/en-US/images/icon.png` and
   `rsvg-convert -w 1024 -h 500 docs/brand/send-feature-graphic.svg -o fastlane/metadata/android/en-US/images/featureGraphic.png`.
-- Phone screenshots come from `StoreScreenshotsTest`, which asks for a 1080x2400 / 420 dpi display with a
-  demo-mode status bar (the CI emulator delivers 1080x1920 captures). Copy `send-store-<n>-<name>-device.png`
-  from a green run's `Send-UI-Screenshots` artifact to `images/phoneScreenshots/<n>.png`, and
-  `StoreTabletScreenshotsTest`'s `send-store-tablet-<n>-<name>-device.png` (1920x1200 at 240 dpi) to
-  `images/tenInchScreenshots/<n>.png`.
+- The screenshots come from `ShowcaseTest` (see above); their headlines are `STORE` in
+  `dev/readme/frame.py`. `StoreScreenshotsTest` still captures the main screens on the
+  emulator (`send-store-*-device.png` in `Send-UI-Screenshots`).
 
 ## Google Messages comparison
 
@@ -170,14 +182,18 @@ candidate (`-rc.N+1` after a candidate, `vX.Y.(Z+1)-rc.1` after a final release;
 a commit that already carries a `v*` tag is skipped) and starts release.yml on
 the tag, so each candidate is a signed, R8-tested GitHub pre-release. Without a
 changelog file for its version code, the release notes list the commits since
-the previous tag. *Run workflow* with "dry run" shows the tag it would create.
+the previous tag. *Run workflow* cuts one right away; with "dry run" it only
+shows the tag it would create.
 
-**Cutting a final release.** From an up-to-date `main` whose `Android CI` run is green:
+**Cutting a final release.** *Actions → Autorelease → Run workflow* with "final"
+ticked, or:
 
 ```sh
-git tag v0.1.0 origin/main
-git push origin v0.1.0
+gh workflow run autorelease.yml -f final=true
 ```
+
+It turns the newest candidate's version into a final one (`v0.1.0-rc.19` →
+`v0.1.0`). It refuses without the release key.
 
 The workflow then builds `:app:assembleRelease :app:bundleRelease` with R8
 (`app/proguard-rules.pro`), checks every APK with `apksigner verify --print-certs`
@@ -227,8 +243,18 @@ for download size:
 **Signing.** Gradle signs the release build only when `SEND_KEYSTORE_FILE`
 (path), `SEND_KEYSTORE_PASSWORD`, `SEND_KEY_ALIAS` and `SEND_KEY_PASSWORD` are
 set in the environment; otherwise it stays unsigned. No key is ever committed.
-For official builds the owner adds four repository secrets (*Settings → Secrets
-and variables → Actions*):
+
+**The owner does this once**, on their own computer:
+
+```sh
+dev/release/setup-signing.sh
+```
+
+It creates the key, stores it and its password in `~/send-signing`, and sets the four
+repository secrets through the GitHub CLI. Back that folder up offline: every future
+update must be signed with this key (or with the Play upload key, if Play App Signing
+is used). It never replaces an existing key. By hand, the secrets go under *Settings →
+Secrets and variables → Actions*:
 
 | Secret | Value |
 | --- | --- |
@@ -237,17 +263,18 @@ and variables → Actions*):
 | `SEND_KEY_ALIAS` | the key's alias |
 | `SEND_KEY_PASSWORD` | the key's password (the same as the store password for PKCS12) |
 
-A key can be created once, offline, with
-`keytool -genkeypair -keystore send-release.jks -storetype PKCS12 -alias send -keyalg RSA -keysize 4096 -validity 10000`.
-Back it up somewhere safe: every future update must be signed with it (or with
-the Play upload key, if Play App Signing is used).
-
 Setting only some of the four secrets fails the workflow. With none of them set,
 the workflow generates a throwaway key for that run (certificate CN
 `Send CI throwaway – NOT FOR DISTRIBUTION`), names the files
 `Send-<version>-UNOFFICIAL-ci-signed.*` and puts a warning at the top of the
 release notes. Such builds can't be updated by any other build (each run's key
-is different and discarded) and must not be distributed.
+is different and discarded) and must not be distributed. The first release signed
+with the real key can't update them either: uninstall the test build first.
+
+**Obtainium.** `dev/release/obtainium.py` prints the link behind "Get it on Obtainium"
+in the README and in the notes of signed releases. It opens Obtainium with Send filled
+in: candidates included, the APK for the phone's processor, and only files without
+`UNOFFICIAL` in their name. `test_release.py` fails when the README's copy is out of date.
 
 ## Third-party notices
 
