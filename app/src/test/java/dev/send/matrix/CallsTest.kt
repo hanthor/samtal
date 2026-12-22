@@ -57,13 +57,13 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,10 +110,11 @@ class CallsTest {
             check(!refuses) { "No Telecom" }
             this.attributes = attributes
             answer = onAnswer
-            disconnect = onDisconnect
             val over = CompletableDeferred<Unit>()
+            disconnect = { cause -> onDisconnect(cause); over.complete(Unit) }
+            // Like Core-Telecom's: returns only once everything [block] launched is done, which nobody does for it.
             coroutineScope {
-                val call = launch {
+                launch {
                     val context = coroutineContext
                     object : CallControlScope {
                         override val coroutineContext: CoroutineContext = context
@@ -127,10 +128,8 @@ class CallsTest {
                         override val availableEndpoints: Flow<List<CallEndpointCompat>> = endpoints
                         override val isMuted: Flow<Boolean> = muted
                     }.block()
-                    awaitCancellation()
+                    over.await()
                 }
-                over.await()
-                call.cancel()
             }
         }
 
@@ -182,6 +181,20 @@ class CallsTest {
         assertTrue(calls.start(maya))
         assertEquals(2, telecom.added)
         assertTrue(calls.contains(maya.roomId))
+    }
+
+    @Test
+    fun anEndedCallIsLetGo() = runBlocking {
+        val telecom = FakeTelecom()
+        val calls = calls(telecom)
+        calls.ring(maya)
+        calls.end(maya.roomId, SystemCallEnd.Missed)
+        withTimeout(2_000) { while (!calls.idle) delay(10) }
+        // Also when a watch hangs up.
+        calls.ring(maya)
+        assertFalse(calls.idle)
+        telecom.disconnect(DisconnectCause(DisconnectCause.LOCAL))
+        withTimeout(2_000) { while (!calls.idle) delay(10) }
     }
 
     @Test

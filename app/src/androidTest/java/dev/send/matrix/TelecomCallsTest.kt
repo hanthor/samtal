@@ -39,7 +39,15 @@ class TelecomCallsTest {
     )
     private val call = SystemCall("!telecom:example.org", "Maya", "@maya:example.org", video = false, incoming = false)
 
-    @After fun tearDown() = scope.cancel()
+    /** Telecom must hold none of these calls any more: one left behind would keep out every later call of this process. */
+    @After
+    fun tearDown() {
+        try {
+            runBlocking { withTimeout(10_000) { while (!calls.idle) delay(50) } }
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun anOutgoingCallRunsAndRoutes() = runBlocking {

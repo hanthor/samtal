@@ -92,6 +92,9 @@ internal class TelecomCalls(
     /** Every call Telecom still holds, ended ones on their way out included. */
     private val held: MutableSet<Entry> = ConcurrentHashMap.newKeySet()
 
+    /** Telecom holds none of the calls given to it. */
+    internal val idle: Boolean get() = held.isEmpty()
+
     /** Tells Telecom that [call] is ringing here. */
     fun ring(call: SystemCall) {
         if (entries[call.roomId]?.ended == false) return
@@ -124,6 +127,7 @@ internal class TelecomCalls(
         if (entry.ended) return
         entry.ended = true
         entry.actions.trySend { disconnect(DisconnectCause(why.cause)) }
+        entry.actions.close()
     }
 
     /** Audio devices of the call in [roomId] while Telecom runs it. */
@@ -180,15 +184,23 @@ internal class TelecomCalls(
                     },
                     onDisconnect = {
                         entry.ended = true
+                        entry.actions.close()
                         requests.onDisconnect(call, entry.ringing)
                     },
                 ) {
                     entry.added.complete(true)
-                    launch { for (action in entry.actions) action() }
-                    launch { availableEndpoints.collect { entry.endpoints.value = it } }
-                    launch { currentCallEndpoint.collect { entry.current.value = it } }
-                    // Telecom starts with "not muted", which isn't anyone's request.
-                    launch { isMuted.dropWhile { !it }.collect { requests.onMuted(call, it) } }
+                    val following = listOf(
+                        launch { availableEndpoints.collect { entry.endpoints.value = it } },
+                        launch { currentCallEndpoint.collect { entry.current.value = it } },
+                        // Telecom starts with "not muted", which isn't anyone's request.
+                        launch { isMuted.dropWhile { !it }.collect { requests.onMuted(call, it) } },
+                    )
+                    launch {
+                        for (action in entry.actions) action()
+                        // The last action was hanging up. addCall returns only once nothing here runs any more.
+                        entry.gone.complete(Unit)
+                        following.forEach { it.cancel() }
+                    }
                 }
                 return
             } catch (refused: CallException) {
