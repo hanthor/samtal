@@ -798,6 +798,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         val roomId = activeRoomId
         if (roomId.isBlank()) null else ConversationDetailsActions(
             load = { repository.roomDetails(roomId) },
+            openShared = { repository.openSharedContent(roomId) },
             setNotifications = { level -> repository.setRoomNotifications(roomId, level) },
             invite = { userId -> repository.inviteToRoom(roomId, userId) },
             rename = { name -> repository.renameRoom(roomId, name) },

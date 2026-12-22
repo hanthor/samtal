@@ -1624,7 +1624,7 @@ internal fun ConversationScreen(
         )
     }
     if (details != null) {
-        val media = remember(messages) { messages.asReversed().filter { it.attachment != null && !it.deleted } }
+        val shared = rememberSharedContent(showDetails || showMediaGrid, messages, details.openShared)
         // Photos and videos open in the viewer; files and audio in the app that handles them.
         fun openMedia(message: MatrixMessage) {
             val attachment = message.attachment ?: return
@@ -1648,7 +1648,7 @@ internal fun ConversationScreen(
                 actions = details,
                 refreshKey = detailsRefreshKey,
                 muted = muted,
-                media = media,
+                shared = shared,
                 loadMedia = loadMedia,
                 onCall = { video -> showDetails = false; onCall(video) },
                 onSearch = {
@@ -1670,11 +1670,12 @@ internal fun ConversationScreen(
             )
         }
         AnimatedVisibility(visible = showMediaGrid, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-            MediaGridScreen(
-                media = media,
+            SharedContentScreen(
+                shared = shared,
+                nameOf = { message -> if (message.own) "You" else message.senderName ?: if (isDirect) title else message.sender },
                 loadMedia = loadMedia,
                 onOpen = { message -> openMedia(message) },
-                onLoadOlder = onOlder,
+                onShowInConversation = { message -> showMediaGrid = false; showDetails = false; jumpTo(message.id) },
                 onBack = { showMediaGrid = false },
             )
         }
@@ -1782,6 +1783,7 @@ internal fun ConversationScreen(
                 timestampMillis = message.timestampMillis,
                 loadMedia = loadMedia,
                 onDismiss = { viewing = null },
+                onShowInConversation = if (showDetails || showMediaGrid) ({ viewing = null; showMediaGrid = false; showDetails = false; jumpTo(message.id) }) else null,
             )
         }
     }

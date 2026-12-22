@@ -9,10 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,10 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,7 +38,6 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.NotificationsPaused
@@ -135,6 +128,8 @@ internal class ConversationDetailsActions(
     val muteUntil: (untilMillis: Long?) -> Unit = {},
     /** Takes the conversation out of the list until a time, and returns there; null ends the snooze. */
     val snooze: (SnoozeFor?) -> Unit = {},
+    /** Looks up the conversation's photos, files and links, also in messages that aren't loaded. */
+    val openShared: (suspend () -> SharedContent)? = null,
 )
 
 private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, MuteFor, Translate, Block, Delete, Leave }
@@ -154,8 +149,8 @@ internal fun ConversationDetailsScreen(
     /** Changes whenever the room changes on the server (its list entry); details reload then. */
     refreshKey: Any?,
     muted: Boolean,
-    /** Messages with attachments in the loaded timeline, newest first. */
-    media: List<MatrixMessage>,
+    /** The conversation's photos, files and links. */
+    shared: SharedContentHolder,
     loadMedia: MediaLoader,
     onCall: (video: Boolean) -> Unit,
     onSearch: () -> Unit,
@@ -319,35 +314,7 @@ internal fun ConversationDetailsScreen(
                         }
                     }
                 }
-                item(key = "media") {
-                    SettingsGroup {
-                        row {
-                            Column(Modifier.fillMaxWidth().clickable(onClick = onMedia)) {
-                                SettingsRow(
-                                    "Media & files",
-                                    if (media.isEmpty()) "None in loaded messages" else if (media.size == 1) "1 item" else "${media.size} items",
-                                    icon = Icons.Outlined.PermMedia,
-                                )
-                                if (media.isNotEmpty()) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-                                    ) {
-                                        media.take(4).forEach { message ->
-                                            val attachment = message.attachment ?: return@forEach
-                                            MediaTile(
-                                                attachment,
-                                                loadMedia,
-                                                Modifier.weight(1f).aspectRatio(1f).clickable { onOpenMedia(message) },
-                                            )
-                                        }
-                                        repeat(4 - media.take(4).size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                item(key = "media") { SharedContentCard(shared, loadMedia, onSeeAll = onMedia, onOpen = onOpenMedia) }
                 // Messages: one card of what you can change here, blocking last and red.
                 item(key = "settings") {
                     SettingsGroup {
@@ -559,7 +526,7 @@ internal fun ConversationDetailsScreen(
     }
 }
 
-/** Media & files grid: Messages' four columns with 2dp gaps, edge to edge. */
+/** The photo grid: Messages' four columns with 2dp gaps, edge to edge. */
 internal const val MEDIA_COLUMNS = 4
 internal val MEDIA_GAP = 2.dp
 
@@ -792,48 +759,4 @@ internal fun TextEntryDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
     )
-}
-
-/** Details → Media & files: every attachment in the loaded messages, newest first; tap to view or open. */
-@Composable
-internal fun MediaGridScreen(
-    media: List<MatrixMessage>,
-    loadMedia: MediaLoader,
-    onOpen: (MatrixMessage) -> Unit,
-    onLoadOlder: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val leaving = rememberPredictiveBack(onBack = onBack)
-    Scaffold(
-        modifier = Modifier.predictiveBack(leaving),
-        containerColor = colors.surfaceContainer,
-        topBar = { ListScreenTopBar("Media & files", onBack) },
-    ) { padding ->
-        // Messages: a four-column edge-to-edge grid with hairline gaps.
-        Surface(modifier = Modifier.fillMaxSize().padding(padding), color = colors.surface) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(MEDIA_COLUMNS),
-                modifier = Modifier.testTag(MEDIA_GRID_TAG),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-                verticalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-            ) {
-                if (media.isEmpty()) {
-                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyListText("Photos, videos and files in this conversation appear here.")
-                    }
-                }
-                items(media, key = { it.id }) { message ->
-                    val attachment = message.attachment ?: return@items
-                    MediaTile(attachment, loadMedia, Modifier.fillMaxWidth().aspectRatio(1f).clickable { onOpen(message) }, rounded = false)
-                }
-                item(key = "older", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = onLoadOlder) { Text("Load older messages") }
-                    }
-                }
-            }
-        }
-    }
 }

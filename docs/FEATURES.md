@@ -69,6 +69,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   (the default) or as the original file.
 - Picked photos, videos and files wait in the composer beside your text until
   you tap Send (or hold it to schedule them together).
+- Details gathers a conversation's photos and videos, files and links, looking
+  further back as you scroll; each leads back to its message.
 - Undo send (off by default, in Settings): a message waits 5, 10 or 30 seconds
   with Undo next to it, which puts text and attachments back in the composer.
   It still goes out if you close Send meanwhile.

@@ -500,7 +500,7 @@ class ScreenUiTest {
         show {
             ConversationDetailsScreen(
                 title = "Maya", isDirect = true, avatarUrl = null, actions = detailsActions(loaded), refreshKey = 0, muted = false,
-                media = emptyList(), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = {}, starredCount = 1,
+                shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = {}, starredCount = 1,
                 onMedia = {}, onOpenMedia = {}, onBack = {}, settings = ChatSettings(theme = "Violet", mutedUntilMillis = MUTE_FOREVER),
                 onChatTheme = { calls += "pickTheme" },
             )

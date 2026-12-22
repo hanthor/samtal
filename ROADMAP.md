@@ -170,7 +170,7 @@ In this order; each step needs the one before it.
 
 ### 14. Richer conversations
 - [x] **Pinned messages**: a bar under the title, pin and unpin by role, all of them in Details ([#144](https://github.com/hanthor/send-android/issues/144))
-- [ ] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
+- [x] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
 - [x] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146)): from the long-press menu, or offered under every message in another language; only Android's on-device translation, and hidden without it. (`TranslationTest`, `LanguageUiTest`, `ZZTranslateOfferIntegrationTest`; not yet tried on a phone that can translate.)
 - [x] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147)): from the long-press menu or the first unread message, with pause and stop; voices that need no network first, others only after asking. (`ReadAloudTest`, `LanguageUiTest`; not yet heard on a phone.)
 

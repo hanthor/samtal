@@ -2716,7 +2716,7 @@ class MatrixRepository(context: Context) {
             UtdCause.UNKNOWN, UtdCause.MALFORMED, null -> DecryptionFailure.MissingKey
         }
 
-    private fun attachmentOf(type: MessageType): MatrixAttachment? = when (type) {
+    internal fun attachmentOf(type: MessageType): MatrixAttachment? = when (type) {
         is MessageType.Image -> type.content.let { image ->
             MatrixAttachment(
                 kind = AttachmentKind.Image,
@@ -2965,6 +2965,9 @@ class MatrixRepository(context: Context) {
 
     /** Searches the text of every conversation's messages; the caller closes it. */
     internal suspend fun openMessageSearch(): MessageSearch = withContext(Dispatchers.IO) { SdkMessageSearch.open(requireClient()) }
+
+    /** The photos, files and links of a conversation; the caller closes it. */
+    internal suspend fun openSharedContent(roomId: String): SharedContent = withContext(Dispatchers.IO) { SdkSharedContent.open(openEncryptedRoom(roomId), ::attachmentOf) }
 
     private val linkPreviews = android.util.LruCache<String, java.util.Optional<LinkPreview>>(64)
 

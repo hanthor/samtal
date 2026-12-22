@@ -11,7 +11,6 @@ import android.media.AudioManager
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -26,7 +25,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -338,17 +336,21 @@ class DetailsSettingsUiTest {
         composeRule.onNodeWithContentDescription("More options").performClick()
         composeRule.onNodeWithText("Details").performClick()
         waitForText("4 people")
-        scrollDetailsTo("Media & files")
-        waitForText("6 items")
-        // The row and its thumbnail strip are one tappable card; tap the row itself (a thumbnail would open the viewer).
-        composeRule.onNodeWithText("6 items").performTouchInput { click(Offset(center.x, 24f)) }
+        scrollDetailsTo("Photos, files and links")
+        // The card has the photos; the file is under its own tab.
+        waitForText("See all")
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 5 }
+        composeRule.onNodeWithText("See all").performClick()
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(MEDIA_GRID_TAG).fetchSemanticsNodes().isNotEmpty() }
-        // The details strip (four newest) stays beneath the grid (all six).
-        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Itinerary.pdf").fetchSemanticsNodes().size >= 2 }
-        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size >= 8 }
+        // Details stays beneath the grid, which has all five photos too.
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 10 }
         // Let every thumbnail decode before the shot.
         Thread.sleep(1_500)
         composeRule.auditShot("media-grid")
+        composeRule.onNodeWithText("Files").performClick()
+        waitForText("Itinerary.pdf")
+        composeRule.onNodeWithContentDescription("Show in conversation").performClick()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Photos, files and links").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

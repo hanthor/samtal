@@ -320,7 +320,7 @@ internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: Media
 }
 
 /**
- * Square tile for conversation details' Media & files: the photo/video thumbnail cropped (play badge on videos), or
+ * Square tile for the photos in conversation details: the photo/video thumbnail cropped (play badge on videos), or
  * the file's icon and name for anything else.
  */
 @Composable
