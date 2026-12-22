@@ -198,8 +198,14 @@ class ThreadsTest {
         assertEquals("Thread", thread.extras.getCharSequence("android.subText").toString())
         assertNull(thread.bubbleMetadata)
         // Its tap and its actions are about the thread, and don't change those of the conversation's own notification.
-        for (intent in listOf(thread.contentIntent) + thread.actions.map { it.actionIntent }) {
+        assertEquals(listOf("Mark as read", "Reply", "Snooze"), thread.actions.map { it.title.toString() })
+        for (intent in listOf(thread.contentIntent) + thread.actions.take(2).map { it.actionIntent }) {
             assertEquals("\$1", shadowOf(intent).savedIntent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT))
+        }
+        // Snooze is about the whole conversation: a thread has no place in the list to leave.
+        with(shadowOf(thread.actions[2].actionIntent).savedIntent) {
+            assertEquals(SnoozeActivity::class.java.name, component?.className)
+            assertEquals("!a:example.org", getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
         }
         val conversation = checkNotNull(shown(null))
         for (intent in listOf(conversation.contentIntent) + conversation.actions.map { it.actionIntent }) {
