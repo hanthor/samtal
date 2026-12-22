@@ -164,6 +164,8 @@ data class MatrixRoom(
     val labels: Set<String> = emptySet(),
     /** One of [labels] keeps it out of the main list. */
     val hiddenByLabel: Boolean = false,
+    /** The network a bridge brings it from; null for a conversation on Matrix itself. */
+    val bridge: BridgedNetwork? = null,
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -395,6 +397,8 @@ data class RoomDetails(
     val canSetAvatar: Boolean,
     val dmUserId: String?,
     val dmIdentity: IdentityState?,
+    /** The network a bridge brings it from; its bot isn't among [people]. */
+    val bridge: BridgedNetwork? = null,
 )
 
 /** One of this account's sessions (devices) as the homeserver lists them. */
@@ -491,13 +495,16 @@ class MatrixRepository(context: Context) {
     private val joinedSpaces = JoinedSpaces(repositoryScope)
     /** The spaces this account joined, for filtering the conversations; they are no conversations themselves. */
     val spaces: StateFlow<List<JoinedSpace>> get() = joinedSpaces.spaces
-    /** Labels, which the SDK's sync leaves out. */
+    /** Labels and bridged networks, which the SDK's sync leaves out. */
     internal val roomMarks = RoomMarkStore(
         userId = { runCatching { client?.userId() }.getOrNull() },
         api = ::clientApi,
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
-        changed = { synchronized(roomEntries) { publishRooms(roomEntries.toList()) } },
+        changed = { renamed ->
+            synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
+            renamed.forEach(::refreshRoom)
+        },
     )
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
     private val pendingRoomFlags = HashMap<String, PendingRoomFlags>()
@@ -1684,9 +1691,11 @@ class MatrixRepository(context: Context) {
         val direct = room.isDirect()
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
+        val bot = roomMarks.current().bridge(room.id())?.botId
+        val person = if (direct) info?.heroes?.singleOrNull { it.userId != bot } else null
         val matrixRoom = MatrixRoom(
             id = room.id(),
-            name = room.displayName().orEmpty().ifBlank { room.id() },
+            name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
             encrypted = room.isEncrypted(),
             direct = direct,
             lastMessage = snippet,
@@ -1703,12 +1712,20 @@ class MatrixRepository(context: Context) {
             pinned = info?.isFavourite == true,
             archived = info?.isLowPriority == true,
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
-            dmUserId = if (direct) info?.heroes?.singleOrNull()?.userId else null,
-            avatarUrl = info?.avatarUrl ?: if (direct) info?.heroes?.singleOrNull()?.avatarUrl else null,
+            dmUserId = person?.userId,
+            avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
         return matrixRoom
     }
+
+    private fun nameWithoutBot(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bot: String?): String = if (info == null || bot == null) name else nameWithoutBot(
+        name,
+        hasOwnName = !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank(),
+        members = info.heroes.map { NamedMember(it.userId, it.displayName) },
+        others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
+        botId = bot,
+    )
 
     /** Snippet + timestamp for the conversation list, Messages-style ("You: …" for own messages). */
     private fun summarize(latest: LatestEventValue): Pair<String?, Long?> = when (latest) {
@@ -3359,6 +3376,7 @@ class MatrixRepository(context: Context) {
         room.use {
             val info = room.roomInfo()
             val ownUserId = room.ownUserId()
+            val bridge = roomMarks.current().bridge(roomId)
             val iterator = try {
                 room.members()
             } catch (error: Exception) {
@@ -3374,7 +3392,7 @@ class MatrixRepository(context: Context) {
                     }
                 }
             }
-            val people = members.filter { it.membership is MembershipState.Join || it.membership is MembershipState.Invite }
+            val people = members.filter { (it.membership is MembershipState.Join || it.membership is MembershipState.Invite) && it.userId != bridge?.botId }
                 .map { member ->
                     RoomPerson(
                         userId = member.userId,
@@ -3392,7 +3410,8 @@ class MatrixRepository(context: Context) {
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
             val direct = room.isDirect()
-            val dmUserId = if (direct) info.heroes.singleOrNull()?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
+            val person = if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
+            val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->
                 try {
                     requireEncryption().userIdentity(userId, true)?.use { identity ->
@@ -3412,9 +3431,9 @@ class MatrixRepository(context: Context) {
             room.getPowerLevels().use { power ->
                 RoomDetails(
                     roomId = roomId,
-                    name = room.displayName().orEmpty().ifBlank { roomId },
+                    name = nameWithoutBot(room.displayName().orEmpty().ifBlank { roomId }, info, bridge?.botId),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
-                    avatarUrl = info.avatarUrl ?: if (direct) info.heroes.singleOrNull()?.avatarUrl else null,
+                    avatarUrl = info.avatarUrl ?: person?.avatarUrl,
                     direct = direct,
                     encrypted = room.isEncrypted(),
                     people = people,
@@ -3425,6 +3444,7 @@ class MatrixRepository(context: Context) {
                     canSetAvatar = power.canOwnUserSendState(StateEventType.RoomAvatar),
                     dmUserId = dmUserId,
                     dmIdentity = identity,
+                    bridge = bridge,
                 )
             }
         }

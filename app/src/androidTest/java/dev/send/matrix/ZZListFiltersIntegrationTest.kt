@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -105,6 +106,26 @@ class ZZListFiltersIntegrationTest {
         }
         assertEquals(setOf("im.other.app"), tags(family))
         waitForUi("the conversation back") { has("Family $stamp") }
+    }
+
+    @Test
+    fun aBridgedConversationShowsItsNetwork() {
+        signIn()
+        val bridged = createRoom("Bridged $stamp")
+        createRoom("Plain $stamp")
+        val network = "Net $stamp"
+        val content = JSONObject().put("bridgebot", BOB).put("protocol", JSONObject().put("id", "net$stamp").put("displayname", network))
+        BRIDGE_EVENT_TYPES.forEach { setState(bridged, it, "test://$stamp", content) }
+        waitForUi("the network") { repository.joinedRooms.value.firstOrNull { it.id == bridged }?.bridge?.name == network }
+        waitForUi("the network's chip") { has(network) }
+        composeRule.onAllNodesWithText(network).onFirst().performClick()
+        waitForUi("only the network's conversation") { has("Bridged $stamp") && !has("Plain $stamp") }
+        composeRule.auditShot("live-network-filter")
+        assertEquals(network, runBlocking { repository.roomDetails(bridged) }.bridge?.name)
+
+        BRIDGE_EVENT_TYPES.forEach { setState(bridged, it, "test://$stamp", JSONObject()) }
+        waitForUi("the bridge gone") { repository.joinedRooms.value.firstOrNull { it.id == bridged }?.let { it.bridge == null } == true }
+        waitForUi("everything again") { has("Plain $stamp") }
     }
 
     private fun setTag(room: String, tag: String) {

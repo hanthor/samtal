@@ -48,6 +48,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   own. A label is a chip above the list; the pencil after the chips renames or
   deletes it, keeps its conversations out of the main list, or limits what they
   notify for. Your other devices have the same labels.
+- Bridged conversations carry the mark of their network (WhatsApp, Signal,
+  Telegram and so on), each network has a chip, and Details says that messages
+  are encrypted to the bridge and not all the way to the person.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as

@@ -18,11 +18,16 @@ internal data class RoomMarks(
     val labels: Map<String, Set<String>> = emptyMap(),
     /** What this account chose for its labels (account data [LABELS_EVENT_TYPE]). */
     val labelSettings: Map<String, LabelSettings> = emptyMap(),
+    /** The networks of bridged conversations, by room ID and then by the state event that says so. */
+    val bridges: Map<String, Map<String, BridgedNetwork>> = emptyMap(),
 ) {
+    /** The network [roomId] is bridged to; the same one each time if there are several. */
+    fun bridge(roomId: String): BridgedNetwork? = bridges[roomId]?.minByOrNull { it.key }?.value
+
     /** [room] as the list shows it. */
     fun applyTo(room: MatrixRoom): MatrixRoom {
         val own = labels[room.id].orEmpty()
-        return room.copy(labels = own, hiddenByLabel = own.any { labelSettings[it]?.hidden == true })
+        return room.copy(labels = own, hiddenByLabel = own.any { labelSettings[it]?.hidden == true }, bridge = bridge(room.id))
     }
 
     /** Whether the labels of [roomId] let a message notify; [mention] is null when it isn't known. The strictest counts. */
@@ -41,7 +46,7 @@ internal data class RoomMarks(
 
     /** With what a sliding sync [response] says is new. */
     fun updatedBy(response: JSONObject): RoomMarks {
-        var next = this
+        var next = withBridgesFrom(response.optJSONObject("rooms") ?: JSONObject())
         val accountData = response.optJSONObject("extensions")?.optJSONObject("account_data") ?: return next
         accountData.optJSONArray("global").objects().lastOrNull { it.optString("type") == LABELS_EVENT_TYPE }?.let {
             next = next.copy(labelSettings = parseLabelSettings(it.optJSONObject("content")))
@@ -54,16 +59,41 @@ internal data class RoomMarks(
         return next
     }
 
+    private fun withBridgesFrom(rooms: JSONObject): RoomMarks {
+        val next = bridges.toMutableMap()
+        for (roomId in rooms.keys()) {
+            val room = rooms.optJSONObject(roomId) ?: continue
+            // A room sent anew comes with all its state, any other only with what changed.
+            val networks = if (room.optBoolean("initial")) mutableMapOf() else next[roomId].orEmpty().toMutableMap()
+            for (event in room.optJSONArray("required_state").objects()) {
+                val type = event.optString("type")
+                if (type !in BRIDGE_EVENT_TYPES) continue
+                val key = "$type ${event.optString("state_key")}"
+                val network = parseBridge(event.optJSONObject("content"))
+                if (network == null) networks -= key else networks[key] = network
+            }
+            if (networks.isEmpty()) next -= roomId else next[roomId] = networks
+        }
+        return copy(bridges = next)
+    }
+
     fun toJson(): JSONObject = JSONObject()
+        .put("bridges", JSONObject().also { all ->
+            bridges.forEach { (room, networks) -> all.put(room, JSONObject().also { byEvent -> networks.forEach { (event, network) -> byEvent.put(event, network.toJson()) } }) }
+        })
         .put("labels", JSONObject().also { all -> labels.forEach { (room, tags) -> all.put(room, JSONArray(tags.toList())) } })
         .put("settings", labelSettingsJson(labelSettings))
 
     companion object {
         fun fromJson(json: JSONObject): RoomMarks {
             val labels = json.optJSONObject("labels") ?: JSONObject()
+            val bridges = json.optJSONObject("bridges") ?: JSONObject()
             return RoomMarks(
                 labels = labels.keys().asSequence().associateWith { room -> labels.getJSONArray(room).let { tags -> List(tags.length()) { tags.getString(it) }.toSet() } },
                 labelSettings = parseLabelSettings(json.optJSONObject("settings")),
+                bridges = bridges.keys().asSequence().associateWith { room ->
+                    bridges.getJSONObject(room).let { byEvent -> byEvent.keys().asSequence().associateWith { bridgeFromJson(byEvent.getJSONObject(it)) } }
+                },
             )
         }
     }
@@ -86,8 +116,8 @@ internal class RoomMarkStore(
     private val api: (method: String, path: String, body: String?) -> Pair<Int, String>,
     private val load: () -> String?,
     private val save: (String) -> Unit,
-    /** The marks changed; the conversation list has to be shown anew. */
-    private val changed: () -> Unit = {},
+    /** The marks changed; the conversation list has to be shown anew, and [renamed] rooms have another bot to leave out. */
+    private val changed: (renamed: Set<String>) -> Unit = {},
 ) {
     private val _marks = MutableStateFlow(RoomMarks())
     val marks: StateFlow<RoomMarks> = _marks.asStateFlow()
@@ -129,22 +159,30 @@ internal class RoomMarkStore(
         _marks.value = RoomMarks()
     }
 
+    private fun publish(user: String, next: RoomMarks, position: String?, window: Int) {
+        val before = replace(user, next, position, window) ?: return
+        if (before == next) return
+        changed((before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it)?.botId != next.bridge(it)?.botId })
+    }
+
+    /** Keeps [next]; returns what was there before, or null when the session ended meanwhile. */
     @Synchronized
-    private fun publish(user: String, next: RoomMarks, position: String?, window: Int): Boolean {
-        if (owner != user) return false
-        val new = next != _marks.value
+    private fun replace(user: String, next: RoomMarks, position: String?, window: Int): RoomMarks? {
+        if (owner != user) return null
+        val before = _marks.value
+        val new = next != before
         if (new || position != this.position) save(JSONObject().put("pos", position).put("window", window).put("marks", next.toJson()).toString())
         this.position = position
         this.window = window
         _marks.value = next
-        return new
+        return before
     }
 
     /** Asks the homeserver what changed. */
     suspend fun refresh() = request { user ->
         val known = current()
         val (next, position, window) = position?.let { fetch(known, it, window) } ?: checkNotNull(fetch(RoomMarks(), null, 0))
-        if (publish(user, next, position, window)) changed()
+        publish(user, next, position, window)
     }
 
     /** What is new on top of [base] since [from]; null when the homeserver no longer knows that position. */
@@ -176,7 +214,7 @@ internal class RoomMarkStore(
                 JSONObject()
                     .put("ranges", JSONArray().put(JSONArray().put(0).put(window - 1)))
                     .put("timeline_limit", 0)
-                    .put("required_state", JSONArray())
+                    .put("required_state", JSONArray().also { state -> BRIDGE_EVENT_TYPES.forEach { state.put(JSONArray().put(it).put("*")) } })
                     .put("filters", JSONObject().put("is_invite", false)),
             ),
         )
@@ -251,7 +289,7 @@ internal class RoomMarkStore(
     }
 
     private fun show(user: String, change: (RoomMarks) -> RoomMarks) {
-        if (publish(user, change(current()), position, window)) changed()
+        publish(user, change(current()), position, window)
     }
 
     private suspend fun request(block: suspend (user: String) -> Unit) = withContext(Dispatchers.IO) {

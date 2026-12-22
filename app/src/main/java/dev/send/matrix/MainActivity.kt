@@ -460,7 +460,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         activity.pendingCall.value = null
     }
     val runningCall = callSession?.controller?.state?.collectAsState()?.value
-    // Labels may change on another device: asked for while Send is in front, sooner when conversations come or go.
+    // Labels may change on another device, bridges with a conversation: asked for while Send is in front, sooner when conversations come or go.
     val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     LaunchedEffect(sessionLive, inFront, remember(rooms) { rooms.mapTo(HashSet()) { it.id } }) {
         if (sessionLive && inFront) while (true) {
@@ -470,7 +470,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                android.util.Log.w("Send", "Labels could not be read", failure)
+                android.util.Log.w("Send", "Labels and networks could not be read", failure)
             }
             delay(ROOM_MARKS_REFRESH_MS)
         }
@@ -947,7 +947,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 mutedRoomIds = mutedRoomIds,
                 blockedUserIds = ignoredUsers,
                 trashedRoomIds = trashed.keys,
-                groups = remember(rooms, spaces, roomMarks) { ListGroups(spaces, listLabels(rooms, roomMarks.labelSettings)) },
+                groups = remember(rooms, spaces, roomMarks) { ListGroups(spaces, listLabels(rooms, roomMarks.labelSettings), listNetworks(rooms)) },
                 listActions = listActions,
                 swipeActions = swipeActions,
                 snoozedRoomIds = snoozedRoomIds,
@@ -2294,7 +2294,7 @@ internal fun ConversationRow(
                     Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary)
                 }
             } else {
-                Box(Modifier.sendSharedElement(sharedAvatarKey(room.id))) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) }
+                BridgedAvatar(room.bridge, mark = 18.dp) { Box(Modifier.sendSharedElement(sharedAvatarKey(room.id))) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } }
             }
         }
         Spacer(modifier = Modifier.width(16.dp))
@@ -2365,7 +2365,7 @@ internal fun ConversationRow(
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
                 }
                 Text(
-                    text = room.lastMessage ?: "End-to-end encrypted",
+                    text = room.lastMessage ?: room.bridge?.name ?: "End-to-end encrypted",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,

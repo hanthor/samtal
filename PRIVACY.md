@@ -150,8 +150,16 @@ conversation can.
 Labels you put on conversations are room tags in your account on your
 homeserver, and whether a label hides or silences its conversations is kept in
 your account data, so your other devices follow. Your homeserver's operator can
-read both, names included; nobody else in the conversation can. The last state
-is also kept on your device, encrypted like your session, until you sign out.
+read both, names included; nobody else in the conversation can. The last state,
+and which network a bridged conversation comes from, is also kept on your
+device, encrypted like your session, until you sign out.
+
+### Bridged conversations
+
+If you or your homeserver run a bridge to another network, such as WhatsApp,
+messages are encrypted between Send and the bridge. The bridge reads them and
+passes them on, and that network's own policy applies there. Send marks such
+conversations and says so in their details.
 
 ### Links and files you open
 

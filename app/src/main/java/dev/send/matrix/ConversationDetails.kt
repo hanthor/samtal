@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -250,7 +251,8 @@ internal fun ConversationDetailsScreen(
             item(key = "header") {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
-                        Avatar(name = name, size = 96.dp, url = shown?.avatarUrl ?: avatarUrl)
+                        // The group photo's button has the corner; the network is named further down anyway.
+                        BridgedAvatar(shown?.bridge?.takeUnless { shown.canSetAvatar && !direct }, mark = 28.dp) { Avatar(name = name, size = 96.dp, url = shown?.avatarUrl ?: avatarUrl) }
                         if (shown?.canSetAvatar == true && !direct) {
                             FilledTonalIconButton(
                                 onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -413,7 +415,11 @@ internal fun ConversationDetailsScreen(
                     }
                 }
                 item(key = "encryption") {
-                    SettingsGroup {
+                    val network = shown.bridge
+                    if (network != null) SettingsGroup {
+                        row { SettingsRow("Network", listOfNotNull(network.name, network.part).joinToString(" · "), icon = Icons.Outlined.Hub) }
+                        row { SettingsRow("Encrypted to the bridge", bridgeEncryptionSummary(network), icon = Icons.Outlined.Lock) }
+                    } else SettingsGroup {
                         row {
                             SettingsRow(
                                 "End-to-end encrypted",

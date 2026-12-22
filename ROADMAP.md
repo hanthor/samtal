@@ -159,7 +159,7 @@ In this order; each step needs the one before it.
 - [ ] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
 - [ ] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
 - [ ] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
-- [ ] **Networks**: show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
+- [x] **Networks**: marks and filters that show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
 
 ### 13. A calmer inbox
 - [ ] **Snooze a conversation** out of the list until later (today snoozing only silences it) ([#140](https://github.com/hanthor/send-android/issues/140))

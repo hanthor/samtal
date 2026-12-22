@@ -33,10 +33,17 @@ internal enum class FilterKind(val icon: ImageVector?) {
     State(null),
     Space(Icons.Outlined.Workspaces),
     Label(Icons.AutoMirrored.Outlined.Label),
+    Network(null),
 }
 
 /** One filter, shown as a chip. [id] tells it from the others of its [kind]. */
-internal data class ListFilter(val kind: FilterKind, val id: String, val label: String)
+internal data class ListFilter(
+    val kind: FilterKind,
+    val id: String,
+    val label: String,
+    /** For a network, whose mark the chip shows. */
+    val network: BridgedNetwork? = null,
+)
 
 /** What the search can be narrowed to in every account. */
 internal enum class StateFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }
@@ -48,7 +55,13 @@ internal enum class StateFilter(val label: String) { Unread("Unread"), Starred("
 internal data class ListGroups(
     val spaces: List<JoinedSpace> = emptyList(),
     val labels: List<ListLabel> = emptyList(),
+    /** The networks that conversations are bridged to, one of each. */
+    val networks: List<BridgedNetwork> = emptyList(),
 )
+
+/** The networks among [rooms], by name. */
+internal fun listNetworks(rooms: List<MatrixRoom>): List<BridgedNetwork> =
+    rooms.filter { it.encrypted }.mapNotNull { it.bridge }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
 
 /** The filters that are on, by kind. */
 internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap()) {
@@ -58,13 +71,14 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
 
     fun toggle(filter: ListFilter): FilterSelection = FilterSelection(if (filter in this) ids - filter.kind else ids + (filter.kind to filter.id))
 
-    /** Without filters whose space or label is gone: their chip is gone too, so nobody could turn them off. */
+    /** Without filters whose space, label or network is gone: their chip is gone too, so nobody could turn them off. */
     fun among(groups: ListGroups): FilterSelection = FilterSelection(
         ids.filter { (kind, id) ->
             when (kind) {
                 FilterKind.State -> true
                 FilterKind.Space -> groups.spaces.any { it.id == id }
                 FilterKind.Label -> groups.labels.any { it.tag == id && it.conversations > 0 }
+                FilterKind.Network -> groups.networks.any { it.id == id }
             }
         },
     )
@@ -78,6 +92,7 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
             }
             FilterKind.Space -> groups.spaces.any { it.id == id && room.id in it.roomIds }
             FilterKind.Label -> id in room.labels
+            FilterKind.Network -> room.bridge?.id == id
         }
     }
 
@@ -103,7 +118,8 @@ internal fun groupFilters(groups: ListGroups, selection: FilterSelection): List<
     val spaces = groups.spaces.filter { it.parentId == null || it.parentId == chosen?.id || it.parentId == chosen?.parentId }
         .distinctBy { it.id }
         .map { ListFilter(FilterKind.Space, it.id, it.name) }
-    return spaces + groups.labels.filter { it.conversations > 0 }.map { ListFilter(FilterKind.Label, it.tag, it.name) }
+    return spaces + groups.labels.filter { it.conversations > 0 }.map { ListFilter(FilterKind.Label, it.tag, it.name) } +
+        groups.networks.map { ListFilter(FilterKind.Network, it.id, it.name, it) }
 }
 
 /** The [filters] in a row that scrolls sideways. */
@@ -126,7 +142,8 @@ internal fun FilterChips(
                 selected = filter in selection,
                 onClick = { onSelection(selection.toggle(filter)) },
                 label = { Text(filter.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp)) },
-                leadingIcon = filter.kind.icon?.let { icon -> { Icon(icon, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } },
+                leadingIcon = filter.kind.icon?.let { icon -> { Icon(icon, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } }
+                    ?: filter.network?.let { network -> { NetworkMark(network, FilterChipDefaults.IconSize, described = false) } },
                 shape = CircleShape,
             )
         }

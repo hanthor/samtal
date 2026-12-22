@@ -204,6 +204,19 @@ class ListFiltersTest {
     }
 
     @Test
+    @Config(fontScale = 2f)
+    fun everyChipCanBeReachedWithLargeText() {
+        compose.setContent { LabelledHome() }
+        compose.onNodeWithText("Family").performScrollTo().performClick()
+        compose.onNodeWithText("Camping").assertIsDisplayed()
+        saveScreenshot(compose, "filters-large-text")
+        compose.onNodeWithContentDescription("Edit labels").performScrollTo().performClick()
+        compose.waitForIdle()
+        saveScreenshot(compose, "labels-screen-large-text")
+        compose.onNodeWithText("Delete label").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun withoutSpacesThereAreNoChips() {
         compose.setContent { SendTheme(ThemeChoice.Light) { Home(ListGroups()) } }
         compose.onNodeWithText("Maya").assertIsDisplayed()
