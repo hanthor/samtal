@@ -949,14 +949,17 @@ internal fun ConversationScreen(
                                 Box(avatarModifier) { Avatar(name = title, size = 40.dp, url = avatarUrl) }
                                 Spacer(modifier = Modifier.width(12.dp))
                             }
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
-                                color = colors.onSurface,
-                                maxLines = if (largeText) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (sharedKey != null) Modifier.sendSharedBounds(sharedTitleKey(sharedKey)) else Modifier,
-                            )
+                            Column {
+                                Text(
+                                    title,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                                    color = colors.onSurface,
+                                    maxLines = if (largeText) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (sharedKey != null) Modifier.sendSharedBounds(sharedTitleKey(sharedKey)) else Modifier,
+                                )
+                                WrittenFrom()
+                            }
                             }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.

@@ -129,13 +129,13 @@ internal fun NetworkMark(network: BridgedNetwork, size: Dp, modifier: Modifier =
     }
 }
 
-/** [avatar] with the network's mark at its lower corner. */
+/** [avatar] with the network's mark at one of its corners. */
 @Composable
-internal fun BridgedAvatar(network: BridgedNetwork?, mark: Dp, avatar: @Composable () -> Unit) {
+internal fun BridgedAvatar(network: BridgedNetwork?, mark: Dp, at: Alignment = Alignment.BottomEnd, avatar: @Composable () -> Unit) {
     Box {
         avatar()
         if (network != null) {
-            Box(Modifier.align(Alignment.BottomEnd).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) { NetworkMark(network, mark) }
+            Box(Modifier.align(at).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) { NetworkMark(network, mark) }
         }
     }
 }

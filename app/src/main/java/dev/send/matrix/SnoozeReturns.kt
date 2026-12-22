@@ -173,7 +173,9 @@ class SnoozeReturnWorker(context: Context, params: WorkerParameters) : Coroutine
 }
 
 /** A message notification's Snooze: asks until when, over whatever is on screen. */
-class SnoozeActivity : ComponentActivity() {
+class SnoozeActivity : ComponentActivity(), AccountWindow {
+    override val shownAccountId: String get() = intent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return finish()
@@ -189,8 +191,9 @@ class SnoozeActivity : ComponentActivity() {
 
     internal companion object {
         fun intent(context: Context, roomId: String): Intent = Intent(context, SnoozeActivity::class.java)
-            .setData(MessageNotifier.roomUri(roomId))
+            .setData(MessageNotifier.roomUri(context.accountKey(roomId)))
             .putExtra(MessageNotifier.EXTRA_ROOM_ID, roomId)
+            .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }

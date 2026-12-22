@@ -123,6 +123,9 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Several accounts (up to five) in one Send, each with its own data and keys:
   add one on the account page, switch there or by swiping the picture at the
   top, and choose whose conversation a new chat or a share becomes.
+- All accounts in one list, if you like: by time, each picture marked with its
+  account; search, Archived, Trash, message requests and the widget include
+  every account, and a conversation says which one you write from.
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.

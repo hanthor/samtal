@@ -142,6 +142,15 @@ internal class AccountRegistry(
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AccountsState> = _state.asStateFlow()
 
+    private val _unified = MutableStateFlow(prefs.getBoolean(KEY_UNIFIED, false))
+    /** Whether the list shows every account at once; it has a meaning only with several. */
+    val unified: StateFlow<Boolean> = _unified.asStateFlow()
+
+    fun setUnified(on: Boolean) {
+        prefs.edit().putBoolean(KEY_UNIFIED, on).apply()
+        _unified.value = on
+    }
+
     init {
         finishInterrupted()
     }
@@ -236,6 +245,7 @@ internal class AccountRegistry(
     companion object {
         internal const val PREFS = "accounts"
         private const val KEY = "state"
+        private const val KEY_UNIFIED = "unified"
 
         @Volatile private var instance: AccountRegistry? = null
 

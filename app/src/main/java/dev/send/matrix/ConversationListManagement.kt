@@ -103,6 +103,8 @@ internal class ConversationListActions(
     val labels: LabelActions? = null,
     /** Stops nudging about the conversation's newest message. */
     val dismissNudge: (room: MatrixRoom) -> Unit = {},
+    /** In place of [block] where the list holds several accounts: only the one in that conversation blocks. */
+    val blockIn: ((room: MatrixRoom, userId: String) -> Unit)? = null,
 )
 
 /** Unread for the list: new messages, or marked unread by the user. */
@@ -196,12 +198,13 @@ internal fun rememberConversationListState(forever: Boolean = false): Conversati
  *
  * Where the user left the list is recorded when a scroll ends (row insertions don't scroll), and the list returns
  * to the top after layout. Requesting the position during composition isn't safe here: the list is subcomposed
- * inside Scaffold's measure pass, and `requestScrollToItem` forces a remeasure.
+ * inside Scaffold's measure pass, and `requestScrollToItem` forces a remeasure. [kept] is a state that outlives the list.
  */
 @Composable
-internal fun rememberTopAnchoredListState(topKey: Any?): LazyListState {
-    val state = rememberLazyListState()
-    var leftAtTop by remember { mutableStateOf(true) }
+internal fun rememberTopAnchoredListState(topKey: Any?, kept: LazyListState? = null): LazyListState {
+    val state = kept ?: rememberLazyListState()
+    // A list that comes back scrolled (another account was shown meanwhile) stays where it was.
+    var leftAtTop by remember(state) { mutableStateOf(state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
             if (!scrolling) leftAtTop = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
@@ -488,7 +491,7 @@ internal fun ConversationListDialogs(state: ConversationListState, actions: Conv
         BlockDialog(room.name, userId, canReport = true, onConfirm = { report ->
             state.confirmBlock = null
             state.clearSelection()
-            if (report) actions.reportSpam(room) else actions.block(userId)
+            if (report) actions.reportSpam(room) else actions.blockIn?.invoke(room, userId) ?: actions.block(userId)
         }, onDismiss = { state.confirmBlock = null })
     }
     state.mutingFor?.let { rooms ->

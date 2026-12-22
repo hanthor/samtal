@@ -69,6 +69,34 @@ class AccountsTest {
         app.dataDir.walkTopDown().filter { it.isFile && id in it.path }.map { it.path }.toList() +
             listOfNotNull(app.filesDir.resolve("accounts/$id").takeIf { it.exists() }?.path)
 
+    @Test
+    fun scheduledMessagesAndRemindersStayWithTheirAccount() {
+        androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        val other = AccountContext(app, "0123456789ab")
+        val later = System.currentTimeMillis() + 3_600_000
+        val mine = ScheduledMessages.get(app).also { it.clear() }
+        val theirs = ScheduledMessages.get(other)
+        assertTrue("nothing of the first account shows", theirs.messages.value.isEmpty())
+        val photo = File(app.cacheDir, "photo.jpg").also { put(it, "theirs") }
+        mine.schedule("!a:x", "from me", later)
+        val sent = theirs.schedule("!a:x", "from them", later, listOf(SharedFile(photo, "photo.jpg", "image/jpeg")))
+        assertEquals(listOf("from me"), mine.forRoom("!a:x").map { it.text })
+        assertEquals(listOf("from them"), theirs.forRoom("!a:x").map { it.text })
+        assertTrue("0123456789ab" in sent.attachments.single().path)
+        // An ID of the other account is nobody's here.
+        mine.cancel(sent.id)
+        assertEquals(1, theirs.messages.value.size)
+
+        val reminder = MessageReminder("!a:x", "\$e", "Maya", "Call back", later)
+        MessageReminders.get(app).set(reminder)
+        assertTrue(MessageReminders.get(other).reminders.value.isEmpty())
+        MessageReminders.get(other).set(reminder.copy(text = "Theirs"))
+        MessageReminders.get(other).clear()
+        theirs.clear()
+        assertEquals(listOf("Call back"), MessageReminders.get(app).reminders.value.map { it.text })
+        assertEquals(listOf("from me"), mine.messages.value.map { it.text })
+    }
+
     private class Killed : RuntimeException()
 
     /**

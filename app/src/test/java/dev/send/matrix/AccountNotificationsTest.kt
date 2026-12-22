@@ -100,7 +100,7 @@ class AccountNotificationsTest {
 
         // Everything on it is for its account.
         val intents = other.actions.map { shadowOf(it.actionIntent).savedIntent } + shadowOf(other.contentIntent).savedIntent + shadowOf(other.bubbleMetadata!!.intent).savedIntent
-        assertEquals(4, intents.size)
+        assertEquals("read, reply, snooze, open and the bubble", 5, intents.size)
         assertTrue(intents.all { it.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) == second && it.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) == ROOM })
 
         MessageNotifier.cancel(work, ROOM)

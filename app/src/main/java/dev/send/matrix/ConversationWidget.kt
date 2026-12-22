@@ -26,22 +26,31 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A conversation as the widget shows it. */
-internal data class WidgetConversation(val roomId: String, val name: String, val snippet: String, val timestampMillis: Long?, val unread: Int)
+internal data class WidgetConversation(val roomId: String, val name: String, val snippet: String, val timestampMillis: Long?, val unread: Int, val pinned: Boolean = false, /** Null: the account the widget shows. */ val accountId: String? = null)
 
 /** The newest conversations of the main list, as the widget shows them. */
 internal fun widgetConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String>): List<WidgetConversation> =
     inboxConversations(rooms, blockedUserIds, trashedRoomIds).take(MAX_WIDGET_ROWS).map {
-        WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount)
+        WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount, it.pinned)
     }
 
+/** The newest of every account's rows, by account; pinned ones first, as in the list. */
+internal fun mergeWidgetRows(accounts: Map<String, List<WidgetConversation>>): List<WidgetConversation> = accounts.flatMap { (id, rows) ->
+    // Each account's rows keep their order: one that came back from a snooze stands above newer messages.
+    rows.groupBy { it.pinned }.values.flatMap { group ->
+        var newest = 0L
+        group.asReversed().map { row -> newest = maxOf(newest, row.timestampMillis ?: 0L); newest to row.copy(accountId = id) }.asReversed()
+    }
+}.sortedWith(compareByDescending<Pair<Long, WidgetConversation>> { it.second.pinned }.thenByDescending { it.first }).map { it.second }.take(MAX_WIDGET_ROWS)
+
 internal fun widgetJson(rows: List<WidgetConversation>): String = JSONArray().also { array ->
-    rows.forEach { array.put(JSONObject().put("room", it.roomId).put("name", it.name).put("snippet", it.snippet).put("at", it.timestampMillis ?: 0L).put("unread", it.unread)) }
+    rows.forEach { array.put(JSONObject().put("room", it.roomId).put("name", it.name).put("snippet", it.snippet).put("at", it.timestampMillis ?: 0L).put("unread", it.unread).put("pinned", it.pinned)) }
 }.toString()
 
 internal fun parseWidget(json: String?): List<WidgetConversation> = runCatching {
     val array = JSONArray(json ?: return emptyList())
     List(array.length()) { index ->
-        array.getJSONObject(index).run { WidgetConversation(getString("room"), getString("name"), getString("snippet"), getLong("at").takeIf { it > 0 }, getInt("unread")) }
+        array.getJSONObject(index).run { WidgetConversation(getString("room"), getString("name"), getString("snippet"), getLong("at").takeIf { it > 0 }, getInt("unread"), optBoolean("pinned")) }
     }
 }.getOrDefault(emptyList())
 
@@ -57,10 +66,9 @@ class ConversationWidget : AppWidgetProvider() {
         val pending = goAsync()
         scope.launch {
             try {
-                val repository = MatrixRepository.get(context)
-                val rows = if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
-                else widgetConversations(withSnoozes(repository.joinedRooms.value, repository.chatSettings.value.orEmpty()), repository.ignoredUsers.value, repository.trashed.value.keys)
-                    .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
+                val accounts = AccountRegistry.get(context)
+                val rows = if (accounts.unified.value && accounts.state.value.several) mergeWidgetRows(accounts.state.value.accounts.associate { it.id to currentRows(MatrixRepository.forAccount(context, it.id)) })
+                else currentRows(MatrixRepository.get(context))
                 manager.updateAppWidget(appWidgetIds, widgetViews(context, rows))
             } catch (error: Exception) {
                 android.util.Log.w("SendWidget", "The widget could not be drawn", error)
@@ -74,11 +82,40 @@ class ConversationWidget : AppWidgetProvider() {
         private const val SNAPSHOT = "widget"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+        /** An account's rows as they are now, or were when it was last open. */
+        private fun currentRows(repository: MatrixRepository): List<WidgetConversation> =
+            if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
+            else widgetConversations(withSnoozes(repository.joinedRooms.value, repository.chatSettings.value.orEmpty()), repository.ignoredUsers.value, repository.trashed.value.keys)
+                .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
+
+        /** Every account in one widget. Each one's rows are kept with its own session, and go with it. */
+        @OptIn(FlowPreview::class)
+        private suspend fun followAll(context: Context, ids: List<String>) {
+            val repositories = ids.map { MatrixRepository.forAccount(context, it) }
+            combine(repositories.map { repository -> combine(repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { _, _, _, _ -> } }) { }
+                .debounce(1_000).collect {
+                    val manager = AppWidgetManager.getInstance(context) ?: return@collect
+                    if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return@collect
+                    try {
+                        draw(context, mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }))
+                    } catch (error: Exception) {
+                        android.util.Log.w("SendWidget", "The widget could not be updated", error)
+                    }
+                }
+        }
+
         /** Keeps the widgets on the home screen up to date while the process lives. */
         fun follow(context: Context) {
             scope.launch {
                 var shown: String? = null
-                AccountRegistry.get(context).state.map { it.activeId }.distinctUntilChanged().collectLatest { id ->
+                val registry = AccountRegistry.get(context)
+                // One account, or all of them while the list shows them all.
+                combine(registry.state, registry.unified) { state, unified -> if (unified && state.several) state.accounts.map { it.id } else listOf(state.activeId) }.distinctUntilChanged().collectLatest { ids ->
+                    val id = ids.singleOrNull()
+                    if (id == null) {
+                        shown = ""
+                        return@collectLatest followAll(context, ids)
+                    }
                     val account = AccountContext(context, id)
                     // Another account's conversations go at once, also before this one's are loaded.
                     if (shown != null) runCatching { publish(account, parseWidget(MatrixRepository.get(account).loadSealed(SNAPSHOT))) }
@@ -118,7 +155,13 @@ class ConversationWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))
             if (ids.isEmpty()) return
             if (rows.isNotEmpty()) MatrixRepository.get(context).saveSealed(SNAPSHOT, widgetJson(rows))
-            manager.updateAppWidget(ids, widgetViews(context, rows))
+            draw(context, rows)
+        }
+
+        private fun draw(context: Context, rows: List<WidgetConversation>) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))
+            if (ids.isNotEmpty()) manager.updateAppWidget(ids, widgetViews(context, rows))
         }
     }
 }
@@ -138,7 +181,7 @@ internal fun widgetViews(context: Context, rows: List<WidgetConversation>): Remo
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
     )
     val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
-    rows.forEach { items.addItem(it.roomId.hashCode().toLong(), widgetRow(context, it)) }
+    rows.forEach { items.addItem(accountKey(it.accountId ?: FIRST_ACCOUNT, it.roomId).hashCode().toLong(), widgetRow(context, it)) }
     return RemoteViews(context.packageName, R.layout.widget_conversations).apply {
         setOnClickPendingIntent(R.id.widget_title, open)
         setOnClickPendingIntent(R.id.widget_empty, open)
@@ -166,7 +209,7 @@ internal fun widgetRow(context: Context, conversation: WidgetConversation): Remo
         setViewVisibility(R.id.widget_badge, if (unread) View.VISIBLE else View.GONE)
         setTextViewText(R.id.widget_badge, if (conversation.unread > 99) "99+" else conversation.unread.toString())
         setContentDescription(R.id.widget_badge, "${conversation.unread} unread")
-        setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId).putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId()))
+        setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId).putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, conversation.accountId ?: context.accountId()))
     }
 }
 

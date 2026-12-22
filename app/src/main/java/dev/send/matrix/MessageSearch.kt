@@ -144,7 +144,7 @@ private fun MessageHitRow(room: MatrixRoom, hit: MessageHit, query: String, onCl
             .padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(name = room.name, size = 52.dp, url = room.avatarUrl)
+        RowAvatar(room)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

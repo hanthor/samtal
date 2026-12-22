@@ -118,7 +118,7 @@ class AccountsUiTest {
         assertEquals("chess-club", picture.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
         // TalkBack has the same as actions.
         val actions = picture.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Switch to Alice Moreau", "Switch to Alice (Volunteer coordination)"), actions.map { it.label })
+        assertEquals(listOf("Switch to Alice Moreau", "Switch to Alice (Volunteer coordination)", "Show all accounts"), actions.map { it.label })
         compose.runOnIdle { actions.first().action() }
         assertEquals(FIRST_ACCOUNT, current)
         picture.performClick()

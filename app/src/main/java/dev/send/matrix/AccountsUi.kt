@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
@@ -34,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -63,12 +67,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.send.matrix.notifications.PushRegistration
 import kotlin.math.roundToInt
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -98,6 +104,12 @@ internal class AccountChoice(
     val onNewChatFrom: (id: String, typed: String) -> Unit = { id, _ -> onPick(id) },
     /** What was typed in another account's New chat, once. */
     val takeTyped: () -> String? = { null },
+    /** The list shows every account, not only [currentId]. */
+    val unified: Boolean = false,
+    /** Shows every account in one list. */
+    val onAll: () -> Unit = {},
+    /** Shows only that account; [onPick] leaves the one list as it is. */
+    val onOnly: (String) -> Unit = onPick,
     /** Pictures come from each account's own homeserver. */
     val loader: (String) -> AvatarLoader? = { null },
 ) {
@@ -105,7 +117,17 @@ internal class AccountChoice(
     val several: Boolean get() = entries.size > 1
 
     /** The account [step] places on from the current one, round and round. */
-    fun neighbour(step: Int): AccountEntry? = if (!several) null else entries[(entries.indexOfFirst { it.id == currentId } + step).mod(entries.size)]
+    fun neighbour(step: Int): AccountEntry? = when {
+        !several -> null
+        unified -> if (step > 0) entries.first() else entries.last()
+        else -> entries[(entries.indexOfFirst { it.id == currentId } + step).mod(entries.size)]
+    }
+
+    /** What tells [id] from the others: its name, or its Matrix ID where two share a name. */
+    fun labelOf(id: String): String {
+        val entry = entries.firstOrNull { it.id == id } ?: return ""
+        return if (entries.any { it.id != id && it.label == entry.label }) entry.userId else entry.label
+    }
 }
 
 /** Null where there are no accounts to choose from (previews, single screens in tests). */
@@ -117,10 +139,10 @@ internal fun accountEntries(context: Context): Flow<List<AccountEntry>> = Accoun
     combine(
         state.accounts.map { account ->
             val repository = MatrixRepository.forAccount(context, account.id)
-            combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed) { session, rooms, blocked, trashed ->
+            combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { session, rooms, blocked, trashed, chats ->
                 AccountEntry(
                     account.id, session?.userId ?: account.userId.orEmpty(), account.name, account.avatarUrl,
-                    unread = inboxConversations(rooms, blocked, trashed.keys).count { it.isUnread },
+                    unread = inboxConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys).count { it.isUnread },
                 )
             }
         },
@@ -150,6 +172,30 @@ internal object AccountSync {
                 } catch (failure: Exception) {
                     // Offline, say: tried again when Send comes to the front.
                     Log.w("SendAccounts", "Another account could not be synced", failure)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * What the account on screen asks its homeserver for now and then, for the others too while [activity] is in front:
+ * themes, mutes and snoozes, and labels. Their notifications and the list of all accounts go by these.
+ */
+@Composable
+internal fun FollowOtherAccounts(activity: MainActivity, accountIds: List<String>) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    for (id in accountIds) androidx.compose.runtime.key(id) {
+        LaunchedEffect(lifecycle) {
+            val repository = MatrixRepository.forAccount(activity, id)
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                // Its session opens in the background ([AccountSync]).
+                repository.account.collectLatest { session ->
+                    if (session == null) return@collectLatest
+                    kotlinx.coroutines.coroutineScope {
+                        launch { repository.followChatSettings() }
+                        launch { repository.roomMarks.follow() }
+                    }
                 }
             }
         }
@@ -202,7 +248,7 @@ internal fun AccountButton(onClick: () -> Unit) {
                     onDragEnd = {
                         val step = if (dragged <= -far) 1 else if (dragged >= far) -1 else 0
                         release()
-                        if (step != 0) latest.neighbour(step)?.let { latest.onPick(it.id) }
+                        if (step != 0) latest.neighbour(step)?.let { latest.onOnly(it.id) }
                     },
                     onDragCancel = { release() },
                 ) { change, amount ->
@@ -212,42 +258,62 @@ internal fun AccountButton(onClick: () -> Unit) {
             }
             .semantics {
                 contentDescription = "Account"
-                stateDescription = current.label
-                customActions = latest.entries.filter { it.id != latest.currentId }.map { entry ->
-                    CustomAccessibilityAction("Switch to ${entry.label}") { latest.onPick(entry.id); true }
-                }
+                stateDescription = if (choice.unified) "All accounts" else choice.labelOf(current.id)
+                customActions = choice.entries.filter { choice.unified || it.id != choice.currentId }.map { entry ->
+                    CustomAccessibilityAction("Switch to ${choice.labelOf(entry.id)}") { latest.onOnly(entry.id); true }
+                } + if (choice.unified) emptyList() else listOf(CustomAccessibilityAction("Show all accounts") { latest.onAll(); true })
             },
     ) {
         Box(Modifier.offset { IntOffset(0, (dragged.coerceIn(-SWITCH_DISTANCE.toPx(), SWITCH_DISTANCE.toPx()) + settle.value).roundToInt() / 2) }.clearAndSetSemantics { }) {
-            AccountAvatar(current, 32.dp)
+            if (choice.unified) AllAccountsPicture(32.dp) else AccountAvatar(current, 32.dp)
         }
+    }
+}
+
+@Composable
+private fun AllAccountsPicture(size: androidx.compose.ui.unit.Dp) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(size).background(colors.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.People, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(size * 0.62f))
     }
 }
 
 private fun unreadText(count: Int) = if (count == 1) "1 unread conversation" else "$count unread conversations"
 
-/** The other accounts and Add account, on the account page under the current one. [onLeave] closes the page. */
+/** All accounts at once, the other accounts and Add account, on the account page under the current one. [onLeave] closes the page. */
 @Composable
 internal fun OtherAccounts(onLeave: () -> Unit) {
     val choice = LocalAccountChoice.current ?: return
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        choice.entries.filter { it.id != choice.currentId }.forEach { entry ->
+        if (choice.several) {
             Row(
                 Modifier.fillMaxWidth().background(colors.surfaceContainerLowest)
-                    .clickable(onClickLabel = "Switch account") { onLeave(); choice.onPick(entry.id) }
+                    .selectable(choice.unified) { onLeave(); choice.onAll() }
+                    .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { AllAccountsPicture(36.dp) }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("All accounts", style = MaterialTheme.typography.titleSmall)
+                    Text("Every conversation in one list", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                if (choice.unified) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) else UnreadBadge(choice.entries.sumOf { it.unread })
+            }
+        }
+        // From the one list, the account the page is about can be shown alone too.
+        choice.entries.filter { choice.unified || it.id != choice.currentId }.forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().background(colors.surfaceContainerLowest)
+                    .clickable(onClickLabel = "Switch account") { onLeave(); choice.onOnly(entry.id) }
                     .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { AccountAvatar(entry, 36.dp) }
                 Spacer(Modifier.width(16.dp))
                 AccountNames(entry, Modifier.weight(1f))
-                if (entry.unread > 0) {
-                    Badge(
-                        containerColor = colors.primary, contentColor = colors.onPrimary,
-                        modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics { contentDescription = unreadText(entry.unread) },
-                    ) { Text(if (entry.unread > 99) "99+" else "${entry.unread}") }
-                }
+                UnreadBadge(entry.unread)
             }
         }
         if (choice.onAdd != null) {
@@ -262,6 +328,28 @@ internal fun OtherAccounts(onLeave: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun UnreadBadge(count: Int) {
+    if (count == 0) return
+    Badge(
+        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics { contentDescription = unreadText(count) },
+    ) { Text(if (count > 99) "99+" else "$count") }
+}
+
+/** "From Alice at work": whose messages are written here. Null with only one account. */
+@Composable
+internal fun writtenFrom(): String? = LocalAccountChoice.current?.takeIf { it.several }?.let { "From ${it.labelOf(it.currentId)}" }
+
+/** [writtenFrom] under a conversation's name. */
+@Composable
+internal fun WrittenFrom() {
+    Text(
+        writtenFrom() ?: return, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -286,7 +374,13 @@ internal fun AccountHeading(modifier: Modifier = Modifier) {
 
 /** "From" on New chat and on a share: whose conversation it will be. Nothing with only one account. */
 @Composable
-internal fun AccountPicker(onPick: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun AccountPicker(
+    onPick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    /** Nothing says which account is meant: none is shown as chosen. */
+    asking: Boolean = false,
+) {
     val choice = LocalAccountChoice.current?.takeIf { it.several } ?: return
     val current = choice.current ?: return
     var open by remember { mutableStateOf(false) }
@@ -299,9 +393,13 @@ internal fun AccountPicker(onPick: (String) -> Unit, modifier: Modifier = Modifi
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("From:", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.width(12.dp))
-                AccountAvatar(current, 32.dp)
-                Spacer(Modifier.width(12.dp))
-                AccountNames(current, Modifier.weight(1f))
+                if (asking) {
+                    Text("Choose an account", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                } else {
+                    AccountAvatar(current, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    AccountNames(current, Modifier.weight(1f))
+                }
                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
             }
         }
@@ -312,7 +410,7 @@ internal fun AccountPicker(onPick: (String) -> Unit, modifier: Modifier = Modifi
                     leadingIcon = { AccountAvatar(entry, 32.dp) },
                     onClick = {
                         open = false
-                        if (entry.id != choice.currentId) onPick(entry.id)
+                        if (asking || entry.id != choice.currentId) onPick(entry.id)
                     },
                 )
             }
@@ -324,8 +422,10 @@ internal fun AccountPicker(onPick: (String) -> Unit, modifier: Modifier = Modifi
 @Composable
 internal fun rememberAccountChoice(activity: MainActivity, accountId: String): AccountChoice? {
     val entries by remember(activity) { accountEntries(activity.applicationContext) }.collectAsState(emptyList())
+    val registry = remember(activity) { AccountRegistry.get(activity) }
+    val unified by registry.unified.collectAsState()
     if (entries.none { it.id == accountId }) return null
-    return remember(entries, accountId) {
+    return remember(entries, accountId, unified) {
         AccountChoice(
             entries = entries,
             currentId = accountId,
@@ -336,6 +436,9 @@ internal fun rememberAccountChoice(activity: MainActivity, accountId: String): A
                 activity.pendingNewChat.value = true
                 activity.showAccount(id)
             },
+            unified = unified && entries.size > 1 && !activity.bubble,
+            onAll = { registry.setUnified(true) },
+            onOnly = { id -> registry.setUnified(false); activity.showAccount(id) },
             takeTyped = { activity.pendingNewChatText.also { activity.pendingNewChatText = null } },
             loader = { id -> MatrixRepository.forAccount(activity, id).let { repository -> if (repository.account.value != null) repository::avatarBitmap else null } },
         )

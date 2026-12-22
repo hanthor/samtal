@@ -395,7 +395,7 @@ internal fun threadUndoSend(store: ScheduledMessages, scheduled: List<ScheduledM
 internal fun ThreadTitle(conversation: String) {
     Column {
         Text("Thread", style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        Text(conversation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(listOfNotNull(conversation, writtenFrom()).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

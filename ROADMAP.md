@@ -158,7 +158,7 @@ In this order; each step needs the one before it.
 - [x] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
 - [x] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
 - [x] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
-- [ ] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
+- [x] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
 - [x] **Networks**: marks and filters that show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
 
 ### 13. A calmer inbox

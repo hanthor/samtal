@@ -44,6 +44,7 @@ class ZZAccountsIntegrationTest {
     @After
     fun cleanUp() {
         // Later suites expect Alice alone.
+        registry.setUnified(false)
         bobId?.let { id ->
             runCatching { runBlocking { MatrixRepository.forAccount(context, id).logout() } }
             registry.abandon(id)
@@ -134,6 +135,51 @@ class ZZAccountsIntegrationTest {
         assertTrue("two accounts, two notifications", notification("$id|$roomId") != null)
     }
 
+    @Test
+    fun oneListShowsBothAccountsAndSwitchingKeepsWhatWasTyped() {
+        composeRule.signInAsAliceIfNeeded()
+        val aliceId = registry.state.value.activeId
+        val alice = MatrixRepository.forAccount(context, aliceId)
+        waitForUi("Alice's session", 60_000) { alice.account.value != null }
+        val id = registry.prepare().also { bobId = it }
+        val bob = MatrixRepository.forAccount(context, id)
+        runBlocking(Dispatchers.IO) {
+            bob.passwordLogin(SYNAPSE_URL, BOB, DEMO_PASSWORD)
+            bob.startSync()
+        }
+        composeRule.runOnUiThread { composeRule.activity.showAccount(aliceId) }
+        val stamp = System.currentTimeMillis()
+        val aliceRoom = runBlocking(Dispatchers.IO) { alice.createEncryptedGroup("Hers $stamp", listOf(BOB)) }
+        val bobRoom = runBlocking(Dispatchers.IO) { bob.createEncryptedGroup("His $stamp", listOf(ALICE)) }
+        waitForUi("each account's group", 60_000) { alice.joinedRooms.value.any { it.id == aliceRoom } && bob.joinedRooms.value.any { it.id == bobRoom } }
+        waitForUi("Alice's list alone", 60_000) { has("Hers $stamp") && !has("His $stamp") }
+
+        composeRule.onNodeWithContentDescription("Account").performClick()
+        composeRule.onNodeWithText("All accounts").performScrollTo().performClick()
+        waitForUi("both in one list", 60_000) { has("Hers $stamp") && has("His $stamp") }
+        composeRule.auditShot("live-unified")
+
+        // Alice's conversation, with something typed in it; then Bob's, each saying who writes.
+        composeRule.onNodeWithText("Hers $stamp").performClick()
+        waitForUi("Alice's conversation", 60_000) { has("From ", substring = true) && composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(hasSetTextAction()).performTextInput("not sent $stamp")
+        composeRule.runOnUiThread { composeRule.activity.openConversationOf(id, bobRoom) }
+        waitForUi("Bob's conversation", 60_000) { composeRule.activity.shownAccountId == id && has("His $stamp") && composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse("Alice's text shows in Bob's conversation", has("not sent $stamp"))
+        composeRule.onNode(hasSetTextAction()).performTextInput("from Bob $stamp")
+        composeRule.onNodeWithContentDescription("Send").performClick()
+        waitForUi("Bob's message kept by his account", 60_000) { bob.joinedRooms.value.first { it.id == bobRoom }.lastMessage.orEmpty().contains("from Bob $stamp") }
+        composeRule.runOnUiThread { composeRule.activity.showAccount(aliceId) }
+        waitForUi("what Alice typed", 60_000) { has("not sent $stamp") }
+
+        // Off again: one account at a time.
+        composeRule.runOnUiThread {
+            registry.setUnified(false)
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        waitForUi("Alice's list alone again", 60_000) { has("Hers $stamp") && !has("His $stamp") }
+    }
+
     private fun notification(tag: String): StatusBarNotification? =
         context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag && it.id == MessageNotifier.NOTIFICATION_ID }
 
@@ -184,7 +230,7 @@ class ZZAccountsIntegrationTest {
         assertTrue(alice.isSyncStarted)
     }
 
-    private fun has(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String, substring: Boolean = false) = composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitForUi(what: String, timeoutMillis: Long, condition: () -> Boolean) {
         try {

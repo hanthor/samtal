@@ -2,7 +2,9 @@ package dev.send.matrix
 
 import java.io.IOException
 import java.net.URLEncoder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -178,6 +180,21 @@ internal class RoomMarkStore(
         return before
     }
 
+    /** Keeps asking, while Send is in front. */
+    suspend fun follow() {
+        while (true) {
+            delay(SETTLE_MS)
+            try {
+                refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w(TAG, "Labels and networks could not be read", failure)
+            }
+            delay(REFRESH_MS)
+        }
+    }
+
     /** Asks the homeserver what changed. */
     suspend fun refresh() = request { user ->
         val known = current()
@@ -303,5 +320,8 @@ internal class RoomMarkStore(
         const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
         const val FIRST_WINDOW = 100
         const val WINDOW_STEP = 200
+        /** How often [follow] asks, and how long the list may settle first. */
+        const val REFRESH_MS = 60_000L
+        const val SETTLE_MS = 1_000L
     }
 }
