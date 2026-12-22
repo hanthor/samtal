@@ -9,6 +9,10 @@ The short version is in the [README](../README.md); what is still missing is in 
   record hands-free), with an in-app photo/video viewer.
 - Voice message transcripts, made on the phone itself; phones without
   on-device speech recognition don't show the option.
+- Translate: long-press a message in another language; the original is one tap
+  away. The phone does it itself, offline once Android has the language, and
+  phones that can't don't show it. Details → Translate messages offers it under
+  every such message, or never, per conversation.
 - Read aloud: long-press a message, or ⋮ → Read unread aloud, with pause and
   stop. It uses the phone's text-to-speech and asks before using a voice that
   needs the network.

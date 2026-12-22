@@ -26,6 +26,8 @@ class ChatFeaturesTest {
             "!b:x" to ChatSettings(snoozedUntilMillis = now + 1),
             "!c:x" to ChatSettings(snoozedUntilMillis = now - 1),
             "!d:x" to ChatSettings(snoozedUntilMillis = SNOOZE_FOREVER),
+            "!e:x" to ChatSettings(translate = TranslateOffer.Always),
+            "!f:x" to ChatSettings(theme = "Rose", translate = TranslateOffer.Never),
         )
         assertEquals(settings - "!c:x", parseChatSettings(chatSettingsJson(settings, now), now))
     }

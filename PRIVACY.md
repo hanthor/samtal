@@ -52,6 +52,11 @@ device log (logcat); nothing is uploaded.
   or doesn't say, Send asks first, because the engine may then send the text to
   its maker. To choose the voice, Android's text classifier on the phone tells
   which language a message is in.
+- **Translations.** Translate uses only the translation that your phone does
+  itself, and isn't offered on phones without it, so the text of a message
+  isn't sent to anyone for this. Android's text classifier on the phone tells
+  which language a message is in. Android may download a language when you ask
+  for it in its settings. Translations aren't saved.
 - **Link previews.** When "Show web link previews" is on (Settings → Automatic
   previews; on by default), Send asks your homeserver for a preview of the
   first link in a message. Your homeserver then fetches that web page, so it
@@ -133,10 +138,10 @@ MatrixRTC.
   take them, so they are dropped on your device. (Checked against the Element
   Call Android `v0.2.0` and matrix-rust-rtc `v0.6.1` sources.)
 
-### Chat themes and snoozed conversations
+### Chat themes, snoozed conversations and translation choices
 
-The color theme you pick for a conversation, and until when you snoozed it,
-are kept in your account data on your homeserver so your other devices
+The color theme you pick for a conversation, until when you snoozed it, and
+whether it offers translations are kept in your account data on your homeserver so your other devices
 follow. Your homeserver's operator can read them; nobody else in the
 conversation can.
 

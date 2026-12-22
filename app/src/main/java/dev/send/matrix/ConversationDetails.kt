@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
@@ -124,13 +125,14 @@ internal class ConversationDetailsActions(
     /** Starts a group with a DM's other person and someone else, and opens it. */
     val createGroup: suspend (userIds: List<String>) -> Unit = {},
     val setTheme: (ChatTheme) -> Unit = {},
+    val setTranslate: (TranslateOffer) -> Unit = {},
     /** Compares emoji with a DM's other person; null when this device can't. */
     val verify: ((userId: String) -> Unit)? = null,
     /** Silences message notifications until then; null ends the snooze. */
     val snooze: (untilMillis: Long?) -> Unit = {},
 )
 
-private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, Block, Delete, Leave }
+private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, Translate, Block, Delete, Leave }
 
 /**
  * Messages' conversation Details: large avatar and name, call/search actions, starred messages, media, one card of
@@ -163,6 +165,8 @@ internal fun ConversationDetailsScreen(
     /** What this account chose for the conversation: chat theme and snooze. */
     settings: ChatSettings = ChatSettings(),
     onChatTheme: () -> Unit = {},
+    /** Whether the phone can translate by itself; without it there is nothing to choose. */
+    canTranslate: Boolean = false,
     onAddPeopleShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -339,6 +343,7 @@ internal fun ConversationDetailsScreen(
                         row {
                             SettingsRow("Notifications", shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
                         }
+                        if (canTranslate) row { SettingsRow("Translate messages", settings.translate.label, icon = Icons.Outlined.Translate, onClick = { dialog = DetailsDialog.Translate }) }
                         if (!direct && shown.canRename) {
                             row { SettingsRow("Group name", shown.name, icon = Icons.Outlined.Edit, onClick = { dialogError = ""; dialog = DetailsDialog.Rename }) }
                         }
@@ -427,6 +432,18 @@ internal fun ConversationDetailsScreen(
                 onDismiss = { dialog = null },
             )
         }
+        DetailsDialog.Translate -> ChoiceDialog(
+            title = "Translate messages",
+            options = TranslateOffer.entries.map { it.label },
+            summaries = TranslateOffer.entries.map { it.summary },
+            selected = settings.translate.ordinal,
+            onSelect = { index ->
+                dialog = null
+                actions.setTranslate(TranslateOffer.entries[index])
+            },
+            onDismiss = { dialog = null },
+            footnote = "Your phone translates them itself. The text isn't sent anywhere.",
+        )
         DetailsDialog.Rename -> TextEntryDialog(
             title = "Group name",
             initial = current?.name.orEmpty(),

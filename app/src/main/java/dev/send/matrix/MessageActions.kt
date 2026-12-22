@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NoiseAware
 import androidx.compose.material.icons.outlined.NoiseControlOff
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -220,6 +221,8 @@ internal fun MessageActionsOverlay(
     reminded: Boolean = false,
     /** Reads the message out; null hides it. */
     onReadAloud: (() -> Unit)? = null,
+    /** Translates the message on the phone; null hides it. */
+    onTranslate: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -253,7 +256,7 @@ internal fun MessageActionsOverlay(
                     if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
-                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud)
+                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud, onTranslate)
                 }
             },
         ) { measurables, constraints ->
@@ -305,6 +308,7 @@ private fun MessageActionMenu(
     onRemind: (() -> Unit)?,
     reminded: Boolean,
     onReadAloud: (() -> Unit)?,
+    onTranslate: (() -> Unit)?,
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -319,6 +323,7 @@ private fun MessageActionMenu(
             if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
             if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
             if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
+            if (onTranslate != null) MessageActionItem(Icons.Outlined.Translate, "Translate", onTranslate)
             if (onReadAloud != null) MessageActionItem(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onReadAloud)
             if (actions.edit) MessageActionItem(Icons.Outlined.Edit, "Edit", onEdit)
             if (actions.delete) MessageActionItem(Icons.Outlined.Delete, "Delete", onDelete)

@@ -760,6 +760,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
             verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
             setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
+            setTranslate = { offer -> listAction("The translation setting could not be saved.") { repository.setTranslateOffer(roomId, offer) } },
             snooze = { until ->
                 listAction("Conversation could not be snoozed.") { repository.setSnoozed(listOf(roomId), until) }
             },

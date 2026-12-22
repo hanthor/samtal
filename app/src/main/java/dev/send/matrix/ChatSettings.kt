@@ -51,6 +51,8 @@ data class ChatSettings(
     val theme: String? = null,
     /** No notifications until then ([SNOOZE_FOREVER]: until it is turned off); null when not snoozed. */
     val snoozedUntilMillis: Long? = null,
+    /** Whether messages in other languages come with an offer to translate them. */
+    val translate: TranslateOffer = TranslateOffer.OnRequest,
 ) {
     fun snoozedAt(nowMillis: Long): Boolean = snoozedUntilMillis != null && snoozedUntilMillis > nowMillis
 }
@@ -68,6 +70,7 @@ internal fun parseChatSettings(json: String?, nowMillis: Long = System.currentTi
                 entry.optBoolean("snoozed") -> SNOOZE_FOREVER
                 else -> entry.optLong("snoozed_until", 0L).takeIf { it > nowMillis }
             },
+            translate = TranslateOffer.of(entry.optString("translate")),
         )
         if (settings == ChatSettings()) null else id to settings
     }.toMap()
@@ -78,6 +81,7 @@ internal fun chatSettingsJson(settings: Map<String, ChatSettings>, nowMillis: Lo
     settings.forEach { (id, chat) ->
         val entry = JSONObject()
         if (chat.theme != null) entry.put("theme", chat.theme)
+        if (chat.translate.key != null) entry.put("translate", chat.translate.key)
         when {
             chat.snoozedUntilMillis == SNOOZE_FOREVER -> entry.put("snoozed", true)
             chat.snoozedAt(nowMillis) -> entry.put("snoozed_until", chat.snoozedUntilMillis)

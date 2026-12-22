@@ -1921,6 +1921,8 @@ class MatrixRepository(context: Context) {
     internal suspend fun setChatTheme(roomId: String, theme: ChatTheme) =
         updateChatSettings(listOf(roomId)) { it.copy(theme = theme.name.takeIf { theme != ChatTheme.Default }) }
 
+    internal suspend fun setTranslateOffer(roomId: String, offer: TranslateOffer) = updateChatSettings(listOf(roomId)) { it.copy(translate = offer) }
+
     /** Silences message notifications of [roomIds] until [untilMillis]; null ends the snooze. */
     internal suspend fun setSnoozed(roomIds: List<String>, untilMillis: Long?) {
         updateChatSettings(roomIds) { it.copy(snoozedUntilMillis = untilMillis) }

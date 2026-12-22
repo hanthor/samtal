@@ -274,6 +274,8 @@ internal fun ConversationScreen(
     readingVoice: ReadingVoice? = null,
     /** Tells the language of a message; the phone's own text classifier when null. */
     messageLanguage: MessageLanguage? = null,
+    /** Translates messages; the phone's own on-device translation when null. */
+    translator: MessageTranslator? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -369,6 +371,9 @@ internal fun ConversationScreen(
     val transcripts = rememberTranscripts(transcriber)
     val languages = remember(messageLanguage) { messageLanguage ?: DeviceMessageLanguage(context.applicationContext) }
     val readAloud = rememberReadAloud(readingVoice, languages)
+    /** Null on phones that can't translate by themselves. */
+    val phoneTranslations = rememberTranslations(translator, languages)
+    val translations = phoneTranslations.takeUnless { chatSettings.translate == TranslateOffer.Never }
     val recorder = remember(voiceCapture) { voiceCapture ?: VoiceRecorder(context.applicationContext) }
     var recording by remember { mutableStateOf(false) }
     var recordingLocked by remember { mutableStateOf(false) }
@@ -389,7 +394,8 @@ internal fun ConversationScreen(
     fun startReading(what: List<MatrixMessage>, nameSpeakers: Boolean) {
         playback.stop()
         composerHint = ""
-        readAloud?.start(spokenMessages(what, nameSpeakers))
+        // What is on the screen is what is read.
+        readAloud?.start(spokenMessages(what.map { message -> translations?.shown(message)?.let { message.copy(text = it) } ?: message }, nameSpeakers))
     }
     val clipToDiscard by rememberUpdatedState(recordedClip)
     DisposableEffect(recorder) {
@@ -808,13 +814,17 @@ internal fun ConversationScreen(
                     composerHint = "Reminder removed"
                 } else remindOf = selected
             }),
+            onTranslate = if (translations?.from(selected) == null || translations.shown(selected) != null) null else ({
+                selectedId = null
+                translations.translate(selected)
+            }),
             onReadAloud = if (readAloud == null || recording || !actionsFor(selected).copy || selected.location != null) null else ({
                 selectedId = null
                 startReading(listOf(selected), nameSpeakers = false)
             }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Message", selected.text))
+                    ?.setPrimaryClip(ClipData.newPlainText("Message", translations?.shown(selected) ?: selected.text))
                 selectedId = null
             },
             onEdit = { startEdit(selected) },
@@ -1394,6 +1404,8 @@ internal fun ConversationScreen(
                                             loadMedia = loadMedia,
                                             playback = playback,
                                             transcripts = transcripts,
+                                            translations = translations,
+                                            offerTranslation = chatSettings.translate == TranslateOffer.Always,
                                             loadLinkPreview = loadLinkPreview,
                                             decryptionActionLabel = decryptionActionLabel,
                                             onDecryptionAction = onDecryptionAction,
@@ -1586,6 +1598,7 @@ internal fun ConversationScreen(
                 addPeople = addPeople,
                 onAddPeopleShown = { addPeople = false },
                 settings = chatSettings,
+                canTranslate = phoneTranslations != null,
                 onChatTheme = { choosingTheme = true },
             )
         }
@@ -1790,6 +1803,9 @@ private fun MessageItem(
     loadMedia: MediaLoader,
     playback: VoicePlayback,
     transcripts: Transcripts?,
+    translations: Translations?,
+    /** Offers to translate under the message, not only on a long press. */
+    offerTranslation: Boolean,
     loadLinkPreview: (suspend (String) -> LinkPreview?)?,
     decryptionActionLabel: String?,
     onDecryptionAction: () -> Unit,
@@ -1889,7 +1905,8 @@ private fun MessageItem(
                             }
                         } else if (attachment == null || message.text.isNotBlank()) {
                             MessageBubble(
-                                text = message.text,
+                                // A search looks through, and marks, what was written.
+                                text = translations?.shown(message)?.takeIf { query.isBlank() } ?: message.text,
                                 isFromMe = message.own,
                                 isFirstInGroup = isFirstInGroup,
                                 isLastInGroup = isLastInGroup,
@@ -1903,6 +1920,7 @@ private fun MessageItem(
                                 mentions = message.mentions,
                                 bubbleModifier = Modifier.part(2).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
                             )
+                            if (translations != null && !message.own) TranslationPart(translations, message, offerTranslation)
                         }
                     }
                 }
