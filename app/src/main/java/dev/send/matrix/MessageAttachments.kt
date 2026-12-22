@@ -22,23 +22,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Image as ImageIcon
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,13 +71,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -601,21 +602,23 @@ private fun FileRow(attachment: MatrixAttachment, isFromMe: Boolean, shape: Shap
     val colors = MaterialTheme.colorScheme
     val container = if (isFromMe) colors.primaryContainer else colors.surfaceContainer
     val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
+    val contact = isContactCard(attachment.mimetype, attachment.filename)
     Surface(shape = shape, color = container, contentColor = content, modifier = Modifier.widthIn(max = 280.dp).then(modifier)) {
         Row(Modifier.padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(content.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = "File")
+                    if (contact) Icon(Icons.Outlined.Person, contentDescription = "Contact")
+                    else Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = "File")
                 }
             }
             Spacer(Modifier.width(12.dp))
             Column(verticalArrangement = Arrangement.Center) {
-                Text(attachment.filename, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                attachment.sizeBytes?.let { size ->
+                Text(if (contact) attachment.filename.removeSuffix(".vcf") else attachment.filename, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                (if (contact) "Contact" else attachment.sizeBytes?.let { android.text.format.Formatter.formatShortFileSize(context, it) })?.let { detail ->
                     Text(
-                        android.text.format.Formatter.formatShortFileSize(context, size),
+                        detail,
                         style = MaterialTheme.typography.bodySmall,
                         color = content.copy(alpha = 0.75f),
                     )

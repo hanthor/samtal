@@ -114,7 +114,7 @@ internal fun messageText(text: String, links: List<TextLink>, query: String, lin
         val linkStyle = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
         for (link in links) addLink(LinkAnnotation.Url(link.url, linkStyle), link.start, link.end)
         for (range in matchRanges(text, query)) {
-            addStyle(SpanStyle(background = highlight, fontWeight = FontWeight.SemiBold), range.first, range.last + 1)
+            addStyle(SpanStyle(background = highlight), range.first, range.last + 1)
         }
     }
 

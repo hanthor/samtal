@@ -144,20 +144,19 @@ class ListManagementUiTest {
         composeRule.onNodeWithText("Design studio").performTouchInput {
             swipe(start = center, end = Offset(centerX - width * 0.6f, centerY), durationMillis = 300)
         }
-        composeRule.waitUntil(5_000) { hasText("Delete 1 conversation?") }
+        composeRule.waitUntil(5_000) { hasText("Move chat to trash?") }
         composeRule.auditShot("swipe-delete-confirm")
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("Design studio").assertIsDisplayed()
         assertTrue(calls.deleted.isEmpty())
 
-        // Report spam on a DM: confirmation, then the report and the block.
+        // Blocking a DM also reports it as spam unless that is unticked.
         longPress("Sam")
         composeRule.onNodeWithContentDescription("More options").performClick()
-        composeRule.onNodeWithText("Report spam").performClick()
-        composeRule.waitUntil(5_000) { hasText("Report spam?") }
-        composeRule.onNodeWithText("Unblock them any time from Spam & blocked", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Block").performClick()
+        composeRule.waitUntil(5_000) { hasText("Report as spam") }
         composeRule.auditShot("report-spam-confirm")
-        composeRule.onNodeWithText("Report").performClick()
+        composeRule.onNodeWithText("Yes").performClick()
         composeRule.runOnIdle { assertEquals(listOf("!sam:example.org"), calls.reported) }
         composeRule.waitUntil(5_000) { !hasText("Sam") }
     }
@@ -291,7 +290,7 @@ class ListManagementUiTest {
         composeRule.onNodeWithText("1").assertIsDisplayed()
         composeRule.onNodeWithText("Design studio").performClick()
         composeRule.onNodeWithText("2").assertIsDisplayed()
-        listOf("Close", "Pin", "Archive", "Delete", "More options").forEach {
+        listOf("Close", "Pin", "Snooze", "Archive", "Trash", "More options").forEach {
             composeRule.onNodeWithContentDescription(it).assertIsDisplayed()
         }
         composeRule.auditShot("conversation-selection")
@@ -330,19 +329,20 @@ class ListManagementUiTest {
         composeRule.onNodeWithText("Block Sam?").assertIsDisplayed()
         composeRule.onNodeWithText("Unblock them any time from Spam & blocked", substring = true).assertIsDisplayed()
         composeRule.auditShot("block-confirm")
+        composeRule.onNodeWithText("Report as spam").performClick()
         composeRule.onNodeWithText("Yes").performClick()
         composeRule.runOnIdle { assertEquals(listOf("@sam:example.org"), calls.blockedCalls) }
         composeRule.waitUntil(5_000) { !hasText("Sam") }
 
-        // Delete asks first, then leaves and forgets.
+        // Trash asks first.
         longPress("Design studio")
-        composeRule.onNodeWithContentDescription("Delete").performClick()
-        composeRule.onNodeWithText("Delete 1 conversation?").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Trash").performClick()
+        composeRule.onNodeWithText("Move chat to trash?").assertIsDisplayed()
         composeRule.auditShot("delete-conversation-confirm")
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.runOnIdle { assertTrue(calls.deleted.isEmpty()) }
-        composeRule.onNodeWithContentDescription("Delete").performClick()
-        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithContentDescription("Trash").performClick()
+        composeRule.onNodeWithText("Move to trash").performClick()
         composeRule.runOnIdle { assertEquals(listOf(listOf("!studio:example.org")), calls.deleted) }
         composeRule.waitUntil(5_000) { !hasText("Design studio") }
     }

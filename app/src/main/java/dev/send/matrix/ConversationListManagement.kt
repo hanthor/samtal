@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
@@ -8,33 +7,40 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -50,7 +56,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +95,8 @@ internal class ConversationListActions(
     val block: (userId: String) -> Unit,
     /** Reports a DM as spam to the homeserver and blocks the sender (after the user confirmed). */
     val reportSpam: (room: MatrixRoom) -> Unit = {},
+    /** Silences message notifications until then; null ends the snooze. */
+    val setSnoozed: (rooms: List<MatrixRoom>, untilMillis: Long?) -> Unit = { _, _ -> },
 )
 
 /** Unread for the list: new messages, or marked unread by the user. */
@@ -118,7 +126,7 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
     var selectedIds by mutableStateOf<List<String>>(emptyList())
     var confirmDelete by mutableStateOf<List<MatrixRoom>?>(null)
     var confirmBlock by mutableStateOf<MatrixRoom?>(null)
-    var confirmSpam by mutableStateOf<MatrixRoom?>(null)
+    var snoozing by mutableStateOf<List<MatrixRoom>?>(null)
     val selecting: Boolean get() = selectedIds.isNotEmpty()
 
     fun toggle(room: MatrixRoom) {
@@ -195,6 +203,7 @@ internal fun LazyListScope.managedConversationRows(
     openRoomId: String? = null,
     /** Settings → Swipe actions; the Archived screen always unarchives. */
     swipeActions: SwipeActions = SwipeActions(),
+    snoozedRoomIds: Set<String> = emptySet(),
 ) {
     items(rooms, key = { it.id }) { room ->
         val selecting = state.selecting
@@ -222,6 +231,7 @@ internal fun LazyListScope.managedConversationRows(
                     muted = room.id in mutedRoomIds,
                     selected = room.id in state.selectedIds,
                     open = room.id == openRoomId,
+                    snoozed = room.id in snoozedRoomIds,
                     lifted = lifted,
                     onClick = { if (selecting) state.toggle(room) else onOpen(room) },
                     onLongClick = if (actions != null) ({ state.toggle(room) }) else null,
@@ -364,6 +374,7 @@ internal fun ConversationSelectionBar(
     state: ConversationListState,
     actions: ConversationListActions,
     archivedView: Boolean,
+    snoozedRoomIds: Set<String> = emptySet(),
 ) {
     val colors = MaterialTheme.colorScheme
     var showMenu by remember { mutableStateOf(false) }
@@ -381,6 +392,10 @@ internal fun ConversationSelectionBar(
                 IconButton(onClick = { actions.setPinned(selected, !unpin); state.clearSelection() }) {
                     Icon(if (unpin) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (unpin) "Unpin" else "Pin")
                 }
+                val unsnooze = selected.isNotEmpty() && selected.all { it.id in snoozedRoomIds }
+                IconButton(onClick = { if (unsnooze) { actions.setSnoozed(selected, null); state.clearSelection() } else state.snoozing = selected }) {
+                    Icon(if (unsnooze) Icons.Filled.Snooze else Icons.Outlined.Snooze, contentDescription = if (unsnooze) "Unsnooze" else "Snooze")
+                }
             }
             IconButton(onClick = { state.archive(selected, archived = !archivedView, actions) }) {
                 Icon(
@@ -388,7 +403,7 @@ internal fun ConversationSelectionBar(
                     contentDescription = if (archivedView) "Unarchive" else "Archive",
                 )
             }
-            IconButton(onClick = { state.confirmDelete = selected }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete") }
+            IconButton(onClick = { state.confirmDelete = selected }) { Icon(Icons.Outlined.Delete, contentDescription = "Trash") }
             Box {
                 IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
                 SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
@@ -399,7 +414,6 @@ internal fun ConversationSelectionBar(
                     val dm = selected.singleOrNull()?.takeIf { it.dmUserId != null }
                     if (dm != null) {
                         SendMenuItem("Block") { showMenu = false; state.confirmBlock = dm }
-                        SendMenuItem("Report spam") { showMenu = false; state.confirmSpam = dm }
                     }
                 }
             }
@@ -411,74 +425,39 @@ internal fun ConversationSelectionBar(
 @Composable
 internal fun ConversationListDialogs(state: ConversationListState, actions: ConversationListActions) {
     state.confirmDelete?.let { rooms ->
-        AlertDialog(
-            onDismissRequest = { state.confirmDelete = null },
+        val confirm = {
+            state.confirmDelete = null
+            state.clearSelection()
+            actions.delete(rooms)
+        }
+        val dismiss = { state.confirmDelete = null }
+        if (!state.forever) TrashDialog(rooms.size, onConfirm = confirm, onDismiss = dismiss) else AlertDialog(
+            onDismissRequest = dismiss,
             title = { Text(if (rooms.size == 1) "Delete 1 conversation?" else "Delete ${rooms.size} conversations?") },
             text = {
                 Text(
-                    if (state.forever) {
-                        if (rooms.size == 1) "You'll leave this conversation for good and it will be removed from your list on all your devices."
-                        else "You'll leave these conversations for good and they will be removed from your list on all your devices."
-                    } else {
-                        // Messages: deleted conversations wait in the Trash for 30 days.
-                        if (rooms.size == 1) "It moves to the Trash, where you can restore it for 30 days. After that it's deleted for good on all your devices."
-                        else "They move to the Trash, where you can restore them for 30 days. After that they're deleted for good on all your devices."
-                    },
+                    if (rooms.size == 1) "You'll leave this conversation for good and it will be removed from your list on all your devices."
+                    else "You'll leave these conversations for good and they will be removed from your list on all your devices.",
                 )
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.confirmDelete = null
-                    state.clearSelection()
-                    actions.delete(rooms)
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { state.confirmDelete = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = confirm) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
         )
     }
     state.confirmBlock?.let { room ->
         val userId = room.dmUserId ?: return@let
-        // Messages' wording: "Block …?", what blocking does, Cancel / Yes.
-        AlertDialog(
-            onDismissRequest = { state.confirmBlock = null },
-            title = { Text("Block ${room.name}?") },
-            text = {
-                Text(
-                    "You won't receive calls or messages from $userId on any of your devices, and your conversations " +
-                        "with them leave your list. Unblock them any time from Spam & blocked.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.confirmBlock = null
-                    state.clearSelection()
-                    actions.block(userId)
-                }) { Text("Yes") }
-            },
-            dismissButton = { TextButton(onClick = { state.confirmBlock = null }) { Text("Cancel") } },
-        )
+        BlockDialog(room.name, userId, canReport = true, onConfirm = { report ->
+            state.confirmBlock = null
+            state.clearSelection()
+            if (report) actions.reportSpam(room) else actions.block(userId)
+        }, onDismiss = { state.confirmBlock = null })
     }
-    state.confirmSpam?.let { room ->
-        val userId = room.dmUserId ?: return@let
-        // Messages: "Report spam?" — the report goes to the service, the sender is blocked.
-        AlertDialog(
-            onDismissRequest = { state.confirmSpam = null },
-            title = { Text("Report spam?") },
-            text = {
-                Text(
-                    "Your homeserver is told this conversation is spam, and $userId is blocked: you won't receive calls or " +
-                        "messages from them, and your conversations with them leave your list. Unblock them any time from Spam & blocked.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.confirmSpam = null
-                    state.clearSelection()
-                    actions.reportSpam(room)
-                }) { Text("Report") }
-            },
-            dismissButton = { TextButton(onClick = { state.confirmSpam = null }) { Text("Cancel") } },
-        )
+    state.snoozing?.let { rooms ->
+        SnoozeDialog(rooms.size, onPick = { until ->
+            state.snoozing = null
+            state.clearSelection()
+            actions.setSnoozed(rooms, until)
+        }, onDismiss = { state.snoozing = null })
     }
 }
 
@@ -722,11 +701,26 @@ internal fun StarredMessagesScreen(
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = colors.surfaceContainer,
-        topBar = { ListScreenTopBar("Starred", onBack) },
+        // Messages shows starred messages as a search: a pill with the filter as a chip in it.
+        topBar = {
+            Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    Box(Modifier.background(colors.surfaceContainer, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text("Starred", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onBack) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+                }
+            }
+        },
     ) { padding ->
-        ContentSheet(padding) {
+        Box(Modifier.fillMaxSize()) {
             val result = loaded
-            LazyColumn(contentPadding = sheetContentPadding(padding)) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 when {
                     result == null -> item(key = "loading") { EmptyListText("Loading starred messages…") }
                     result.isFailure -> item(key = "error") {
@@ -742,34 +736,31 @@ internal fun StarredMessagesScreen(
                             else -> starred.sender.ifBlank { title }
                         }
                         Row(
-                            sendItemPlacement().fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(28.dp))
-                                .clickable { onOpen(starred.eventId) }.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
+                            sendItemPlacement().fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surface)
+                                .clickable { onOpen(starred.eventId) }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Avatar(name = sender, size = 40.dp)
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(sender, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
-                                    starred.timestampMillis?.let { time ->
-                                        Text(
-                                            " · " + DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                                Text(sender, style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     starred.text ?: "Message unavailable",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (starred.text == null) colors.onSurfaceVariant else colors.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            starred.timestampMillis?.let { time ->
+                                Text(conversationTimestamp(context, time), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+                            }
                             IconButton(onClick = { onUnstar(starred.eventId) }) {
-                                Icon(Icons.Filled.Star, contentDescription = "Unstar", tint = colors.primary)
+                                Box(Modifier.size(24.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Star, contentDescription = "Unstar", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+                                }
+                            }
                             }
                         }
                     }

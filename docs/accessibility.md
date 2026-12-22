@@ -62,7 +62,8 @@ background). Body text needs 4.5:1, large text and icons/component boundaries 3:
 | Composer icons | `onSurfaceVariant` on `surfaceContainer` | 8.05 | 9.67 | 3 |
 | Chosen composer panel tab | `onSecondary` on `secondary` | 6.45 | 7.73 | 4.5 |
 | Voice button glyph | `onTertiaryContainer` on `tertiaryContainer` | 13.23 | 7.22 | 3 |
-| Search match | `onSurface` on `tertiaryContainer` | 13.25 | 7.26 | 4.5 |
+| Search match | bubble text on yellow (`FDE68A` / `6B5300`) | 13.71 | 5.69 | 4.5 |
+| Chat themes (7, each light and dark) | every pair above | ≥ AA, checked by `ThemeContrastTest` | same | as above |
 | Reaction pill | `onSurface` on `surfaceContainerLow` | 15.58 | 13.32 | 4.5 |
 | Outline (field/boundary) | `outline` on `surface` | 4.28 | 5.85 | 3 |
 | Disabled text (38%) | `onSurface` on `surface` | 2.35 | 3.04 | exempt |

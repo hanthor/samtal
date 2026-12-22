@@ -10,9 +10,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -22,16 +33,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -39,48 +47,39 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.saveable.rememberSaveable
-import java.io.File
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.testTag
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -91,42 +90,56 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.draw.blur
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.delay
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -220,6 +233,16 @@ internal fun ConversationScreen(
     dmUserId: String? = null,
     /** Sends a message that failed ("Not sent. Check options") again; null offers only deleting it. */
     onResend: ((MatrixMessage) -> Unit)? = null,
+    /** This account's chat theme and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
+    chatSettings: ChatSettings = ChatSettings(),
+    ownUserId: String? = null,
+    /** Text size pinched to; [onTextZoom] saves a new one, null turns pinching off. */
+    textZoom: Float = 1f,
+    onTextZoom: ((Float) -> Unit)? = null,
+    /** Full-screen effects for festive messages (Settings). */
+    expressive: Boolean = false,
+    /** Sends this device's place; null leaves Location out of the attachments. */
+    onSendLocation: ((SharedLocation) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -242,6 +265,13 @@ internal fun ConversationScreen(
     var notSent by remember { mutableStateOf<MatrixMessage?>(null) }
     var menuDialog by remember { mutableStateOf<ConversationMenuDialog?>(null) }
     var addPeople by remember { mutableStateOf(false) }
+    var choosingTheme by remember { mutableStateOf(false) }
+    var sharingLocation by remember { mutableStateOf(false) }
+    /** The message whose reactions are listed. */
+    var reactionsFor by remember { mutableStateOf<String?>(null) }
+    /** The text size while pinching; saved when the fingers lift. */
+    var zoom by remember { mutableFloatStateOf(textZoom) }
+    LaunchedEffect(textZoom) { zoom = textZoom }
     /** The first message that was unread on opening; stays put while the conversation is open. */
     var firstUnread by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(messages) { if (firstUnread == null) firstUnread = firstUnreadId(messages, unreadCount) }
@@ -358,6 +388,21 @@ internal fun ConversationScreen(
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) takePhoto() else composerHint = "Camera access is needed to take photos."
     }
+    val contactPicker = rememberLauncherForActivityResult(PickPhoneNumber()) { picked ->
+        if (picked != null) scope.launch {
+            try {
+                attachments += withContext(Dispatchers.IO) { contactCard(context, picked) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                composerHint = failure.message ?: "This contact couldn't be read."
+            }
+        }
+    }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        // "Approximate" is enough.
+        if (granted.values.any { it }) sharingLocation = true else composerHint = "Location access is needed to send where you are."
+    }
     fun pickShortcut(shortcut: AttachmentShortcut) {
         when (shortcut) {
             AttachmentShortcut.Gallery -> mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
@@ -367,6 +412,14 @@ internal fun ConversationScreen(
             AttachmentShortcut.Files -> documentPicker.launch(arrayOf("*/*"))
             AttachmentShortcut.Gifs -> panel = ComposerPane.Gifs
             AttachmentShortcut.Stickers -> panel = ComposerPane.Stickers
+            AttachmentShortcut.Location ->
+                if (LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) sharingLocation = true
+                else locationPermission.launch(LOCATION_PERMISSIONS)
+            AttachmentShortcut.Contacts -> try {
+                contactPicker.launch(Unit)
+            } catch (_: android.content.ActivityNotFoundException) {
+                composerHint = "No contacts app is available."
+            }
             AttachmentShortcut.Schedule ->
                 if (draft.isBlank() && attachments.isEmpty()) composerHint = "Write a message first, then schedule it."
                 else showSchedulePicker = true
@@ -739,15 +792,17 @@ internal fun ConversationScreen(
                                     panel = null
                                     action()
                                 }
-                                if (details != null && !isDirect) SendMenuItem("Add people", choose { addPeople = true; showDetails = true })
+                                if (details != null) SendMenuItem("Add people", choose { addPeople = true; showDetails = true })
                                 if (details != null) SendMenuItem("Details", choose { showDetails = true })
                                 if (loadStarred != null) SendMenuItem("Starred", choose { showStarred = true })
                                 SendMenuItem("Search", choose { searching = true })
+                                if (details != null) SendMenuItem("Chat theme", choose { choosingTheme = true })
                                 if (onToggleMute != null) SendMenuItem(if (muted) "Unmute" else "Mute", choose(onToggleMute))
                                 if (details != null) {
                                     SendMenuItem("Archive", choose(details.archive))
-                                    SendMenuItem(if (isDirect) "Delete" else "Leave group", choose { menuDialog = ConversationMenuDialog.Delete })
-                                    if (isDirect && dmUserId != null) SendMenuItem("Block", choose { menuDialog = ConversationMenuDialog.Block })
+                                    SendMenuItem("Trash", choose { menuDialog = ConversationMenuDialog.Delete })
+                                    if (!isDirect) SendMenuItem("Leave group", choose { menuDialog = ConversationMenuDialog.Leave })
+                                    if (isDirect && dmUserId != null) SendMenuItem("Block & report spam", choose { menuDialog = ConversationMenuDialog.Block })
                                 }
                             }
                         }
@@ -756,11 +811,13 @@ internal fun ConversationScreen(
             }
         } },
         bottomBar = {
+            val barsShare by animateFloatAsState(if (panel == null) 1f else 0f, SendMotion.snappy(), label = "composerBottom")
             Surface(color = colors.surface, modifier = backdrop.imePadding()) {
                 Column {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp).padding(top = 6.dp, bottom = 8.dp)
-                            .then(if (panel == null) Modifier.navigationBarsPadding() else Modifier),
+                            // The panel reaches the screen's bottom edge itself; the composer settles as the panel comes and goes.
+                            .windowInsetsPadding(WindowInsets.navigationBars.scaledBottom { barsShare }),
                     ) {
                         if (error.isNotBlank()) {
                             Text(error, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp))
@@ -826,10 +883,13 @@ internal fun ConversationScreen(
                                                 }
                                             },
                                         ) {
+                                            // Messages turns the + into a filled × as the panel opens.
+                                            val turn by animateFloatAsState(if (open) 45f else 0f, SendMotion.spatialFast(), label = "attachTurn")
                                             Icon(
-                                                imageVector = if (open) Icons.Filled.Cancel else Icons.Outlined.AddCircleOutline,
+                                                imageVector = if (open) Icons.Filled.AddCircle else Icons.Outlined.AddCircleOutline,
                                                 contentDescription = if (open) "Close attachments" else "Attach file",
                                                 tint = colors.onSurfaceVariant,
+                                                modifier = Modifier.graphicsLayer { rotationZ = turn },
                                             )
                                         }
                                     }
@@ -918,6 +978,13 @@ internal fun ConversationScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.width(8.dp))
+                            // Send, record and close swap with a small pop.
+                            val action = when {
+                                recordingLocked -> if (recordingAttached) 1 else 2
+                                draft.isNotBlank() || (attachments.isNotEmpty() && editing == null) || updatingScheduled?.attachments?.isNotEmpty() == true -> 3
+                                else -> 0
+                            }
+                            Box(Modifier.popOnChange(action)) {
                             // Messages' 56dp circular action: Send with a draft (or an attached recording), hold-to-record otherwise;
                             // while the locked recorder is open it closes it, discarding the take.
                             val sendColors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
@@ -994,6 +1061,7 @@ internal fun ConversationScreen(
                                     },
                                 )
                             }
+                            }
                         }
                         if (recordingLocked && !recordingAttached) {
                             LockedRecordingPanel(
@@ -1024,11 +1092,19 @@ internal fun ConversationScreen(
                         }
                     }
                     // The panels take the keyboard's place: full width, down to the bottom edge of the screen.
-                    when (val open = panel) {
-                        null -> Unit
+                    AnimatedContent(
+                        targetState = panel,
+                        transitionSpec = {
+                            (fadeIn(SendMotion.effectsDefault()) togetherWith fadeOut(SendMotion.effectsFast()))
+                                .using(SizeTransform(clip = true) { _, _ -> SendMotion.snappy() })
+                        },
+                        contentAlignment = Alignment.TopCenter,
+                        label = "composerPanel",
+                    ) { open -> when (open) {
+                        null -> Spacer(Modifier.fillMaxWidth())
                         ComposerPane.Attachments -> ComposerPanelSurface {
                             AttachmentPanel(
-                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null),
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null),
                                 onPick = ::pickShortcut,
                                 modifier = Modifier.heightIn(max = 320.dp),
                             )
@@ -1047,7 +1123,7 @@ internal fun ConversationScreen(
                                 )
                             }
                         }
-                    }
+                    } }
                 }
             }
         },
@@ -1055,7 +1131,8 @@ internal fun ConversationScreen(
         // The composer below has the sheet's colour, so the sheet ends where the composer starts.
         Surface(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            // Under the search results bar the sheet has no corners of its own.
+            shape = if (searching && query.isNotBlank()) RectangleShape else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = colors.surface,
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -1063,8 +1140,15 @@ internal fun ConversationScreen(
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(
+                val density = LocalDensity.current
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().pinchTextZoom(
+                        enabled = onTextZoom != null,
+                        onZoom = { factor -> zoom = (zoom * factor).coerceIn(TEXT_ZOOM_RANGE) },
+                        onEnd = { onTextZoom?.invoke(zoom) },
+                    ),
+                ) {
+                CompositionLocalProvider(LocalDensity provides if (zoom == 1f) density else ZoomedTextDensity(density, zoom)) { LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(TIMELINE_TAG),
                     reverseLayout = true,
@@ -1195,17 +1279,8 @@ internal fun ConversationScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     // Overlapping rounded reaction pill at the bubble's bottom corner.
-                                    if (message.reactions.isNotEmpty()) Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = colors.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, colors.surface),
-                                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Reactions" },
-                                    ) {
-                                        Text(
-                                            message.reactions.joinToString(" "),
-                                            fontSize = 12.sp,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        )
+                                    if (message.reactions.isNotEmpty()) {
+                                        ReactionPill(message, onClick = { if (selecting) toggleMulti(message) else reactionsFor = message.id })
                                     }
                                     // Messages: a star in a filled circle on the bubble's edge.
                                     if (starred) Box(
@@ -1237,6 +1312,8 @@ internal fun ConversationScreen(
                         }
                     }
                 }
+                }
+                ScreenEffects(messages, enabled = expressive)
                 // Messages: a small round button at the bottom end once the newest message is off screen; a count
                 // of messages that arrived meanwhile sits on it. Tapping returns to the newest message.
                 JumpToNewestButton(
@@ -1274,9 +1351,13 @@ internal fun ConversationScreen(
         )
     }
     if (details != null) when (menuDialog) {
-        ConversationMenuDialog.Delete -> DeleteConversationDialog(isDirect, onConfirm = { menuDialog = null; details.delete() }, onDismiss = { menuDialog = null })
+        ConversationMenuDialog.Leave -> LeaveGroupDialog(onConfirm = { menuDialog = null; details.leave() }, onDismiss = { menuDialog = null })
+        ConversationMenuDialog.Delete -> TrashDialog(onConfirm = { menuDialog = null; details.delete() }, onDismiss = { menuDialog = null })
         ConversationMenuDialog.Block -> if (dmUserId != null) {
-            BlockDialog(title, dmUserId, onConfirm = { menuDialog = null; details.block(dmUserId) }, onDismiss = { menuDialog = null })
+            BlockDialog(title, dmUserId, canReport = true, onConfirm = { report ->
+                menuDialog = null
+                if (report) details.reportSpam(dmUserId) else details.block(dmUserId)
+            }, onDismiss = { menuDialog = null })
         }
         null -> Unit
     }
@@ -1318,7 +1399,6 @@ internal fun ConversationScreen(
                 actions = details,
                 refreshKey = detailsRefreshKey,
                 muted = muted,
-                onToggleMute = onToggleMute,
                 media = media,
                 loadMedia = loadMedia,
                 onCall = { video -> showDetails = false; onCall(video) },
@@ -1333,6 +1413,8 @@ internal fun ConversationScreen(
                 onBack = { showDetails = false },
                 addPeople = addPeople,
                 onAddPeopleShown = { addPeople = false },
+                settings = chatSettings,
+                onChatTheme = { choosingTheme = true },
             )
         }
         AnimatedVisibility(visible = showMediaGrid, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
@@ -1359,6 +1441,29 @@ internal fun ConversationScreen(
                 },
                 onUnstar = { eventId -> onToggleStar?.invoke(eventId, false) },
                 onBack = { showStarred = false },
+            )
+        }
+    }
+    if (choosingTheme && details != null) {
+        ChatThemeSheet(ChatTheme.of(chatSettings.theme), onSelect = details.setTheme, onDismiss = { choosingTheme = false })
+    }
+    if (sharingLocation && onSendLocation != null) {
+        ShareLocationSheet(
+            find = { currentLocation(context) },
+            onSend = { place -> sharingLocation = false; onSendLocation(place) },
+            onDismiss = { sharingLocation = false },
+        )
+    }
+    reactionsFor?.let { id ->
+        val reacted = messages.firstOrNull { it.id == id }
+        if (reacted == null) reactionsFor = null else {
+            val names = remember(messages) { messages.filter { it.senderName != null }.associate { it.sender to senderLabel(it) } }
+            ReactionsSheet(
+                message = reacted,
+                ownUserId = ownUserId,
+                nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
+                onRemove = { emoji -> onReact(id, emoji) },
+                onDismiss = { reactionsFor = null },
             )
         }
     }
@@ -1420,7 +1525,7 @@ private val SELECTION_WIDTH = 52.dp
 /** Under the composer in place of the keyboard: the attachment shortcuts, or the emoji panel on one of its tabs. */
 private enum class ComposerPane(val tab: ComposerTab = ComposerTab.Emoji) { Attachments, Emoji, Gifs(ComposerTab.Gifs), Stickers(ComposerTab.Stickers) }
 
-private enum class ConversationMenuDialog { Delete, Block }
+private enum class ConversationMenuDialog { Delete, Leave, Block }
 
 /** [text] without its last character as the user sees it: an emoji sequence goes as a whole. */
 internal fun dropLastGrapheme(text: String): String {
@@ -1530,7 +1635,18 @@ private fun MessageItem(
                                 ) }
                             }
                         }
-                        if (attachment == null || message.text.isNotBlank()) {
+                        val location = message.location
+                        if (location != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+                                contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
+                            ) {
+                                LocationBubble(
+                                    location, message.own, shape, onLongPress,
+                                    Modifier.part(1).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
+                                )
+                            }
+                        } else if (attachment == null || message.text.isNotBlank()) {
                             MessageBubble(
                                 text = message.text,
                                 isFromMe = message.own,
@@ -1592,8 +1708,28 @@ fun MessageBubble(
     val colors = MaterialTheme.colorScheme
     val content = (if (isFromMe) colors.onPrimaryContainer else colors.onSurface).let { if (faded) it.copy(alpha = 0.7f) else it }
     val links = remember(text) { findLinks(text) }
-    val annotated = remember(text, links, query, content) {
-        messageText(text, links, query, linkColor = content, highlight = colors.tertiaryContainer)
+    // Messages marks matches in yellow, whatever the chat's colours.
+    val highlight = if (colors.surface.luminance() < 0.5f) Color(0xFF6B5300) else Color(0xFFFDE68A)
+    val annotated = remember(text, links, query, content, highlight) {
+        messageText(text, links, query, linkColor = content, highlight = highlight)
+    }
+    val jumbo = remember(text) { jumboEmoji(text) }
+    if (jumbo > 0 && replyTo == null) {
+        // Messages: one to three emoji on their own are drawn large, without a bubble.
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+            contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Text(
+                text.trim(),
+                fontSize = if (jumbo == 1) 56.sp else 44.sp,
+                lineHeight = if (jumbo == 1) 68.sp else 54.sp,
+                modifier = bubbleModifier.graphicsLayer { alpha = if (faded) 0.6f else 1f }.clip(RoundedCornerShape(20.dp))
+                    .combinedClickable(onClickLabel = "Show time", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongPress)
+                    .padding(horizontal = 8.dp),
+            )
+        }
+        return
     }
     val previewUrl = links.firstOrNull { it.url.startsWith("http://") || it.url.startsWith("https://") }?.url
     val preview by produceState<LinkPreview?>(null, previewUrl, loadLinkPreview) {
@@ -1608,7 +1744,6 @@ fun MessageBubble(
             // Messages uses tonal blue for sent bubbles, not a saturated primary fill.
             color = if (isFromMe) colors.primaryContainer else colors.surfaceContainer,
             contentColor = content,
-            border = if (query.isNotBlank() && annotated.spanStyles.isNotEmpty()) BorderStroke(1.dp, colors.tertiary) else null,
             // Tap reveals the message's time/status (as in Messages); long-press selects it for actions.
             // Clipped before the click, so that the pressed state has the bubble's shape.
             modifier = bubbleModifier.widthIn(max = 280.dp).clip(bubbleShape(isFromMe, isFirstInGroup, isLastInGroup))

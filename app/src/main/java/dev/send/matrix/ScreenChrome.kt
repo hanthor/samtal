@@ -16,6 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -71,4 +75,19 @@ internal fun SendMenuItem(label: String, onClick: () -> Unit) {
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 16.dp),
     )
+}
+
+/** Messages' Start chat glyph: a round speech bubble whose tail points down to the left. */
+internal val StartChatGlyph: ImageVector by lazy {
+    ImageVector.Builder("StartChat", 24.dp, 24.dp, 24f, 24f).path(
+        stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(7.5f, 21f)
+        lineTo(7.5f, 16.6f)
+        curveTo(4.6f, 15.7f, 3f, 13.2f, 3f, 10.4f)
+        curveTo(3f, 6.4f, 6.6f, 4f, 12f, 4f)
+        curveTo(17.4f, 4f, 21f, 6.4f, 21f, 10.4f)
+        curveTo(21f, 14.4f, 17.4f, 16.9f, 12.4f, 16.9f)
+        close()
+    }.build()
 }

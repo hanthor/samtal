@@ -248,6 +248,12 @@ internal fun SettingsScreen(
     onLinkPreviews: (Boolean) -> Unit,
     swipeActions: SwipeActions = SwipeActions(),
     onSwipeActions: (SwipeActions) -> Unit = {},
+    pinchToZoom: Boolean = true,
+    onPinchToZoom: (Boolean) -> Unit = {},
+    expressive: Boolean = true,
+    onExpressive: (Boolean) -> Unit = {},
+    /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
+    onBubbles: (() -> Unit)? = null,
     securitySummary: String,
     onSecurity: () -> Unit,
     onDevices: () -> Unit,
@@ -282,7 +288,10 @@ internal fun SettingsScreen(
     SettingsPage("Settings", onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsRow("Notifications", notificationSummary, onClick = onNotifications) }
+            if (onBubbles != null) row { SettingsRow("Bubbles", onClick = onBubbles) }
             row { SettingsSwitchRow("Hear outgoing and incoming message sounds", sounds, onSounds) }
+            row { SettingsSwitchRow("Pinch to zoom conversation text", pinchToZoom, onPinchToZoom) }
+            row { SettingsSwitchRow("Show expressive animations", expressive, onExpressive) }
             row { SettingsRow("Choose theme", theme.label, onClick = { choosingTheme = true }) }
             row { SettingsRow("Automatic previews", previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
@@ -306,6 +315,17 @@ internal fun SettingsScreen(
             onSelect = { index -> choosingTheme = false; onTheme(ThemeChoice.entries[index]) },
             onDismiss = { choosingTheme = false },
         )
+    }
+}
+
+/** Android's settings for whether this app's conversations may open as bubbles. */
+internal fun openBubbleSettings(context: android.content.Context) {
+    val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    try {
+        context.startActivity(intent)
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "This device doesn't support bubbles.", android.widget.Toast.LENGTH_LONG).show()
     }
 }
 

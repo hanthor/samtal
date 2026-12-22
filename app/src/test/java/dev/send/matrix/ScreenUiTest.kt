@@ -7,13 +7,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -22,12 +24,17 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,9 +84,12 @@ class ScreenUiTest {
     )
 
     private val calls = mutableListOf<String>()
-    private val details = ConversationDetailsActions(
+    private val details = detailsActions()
+
+    private fun detailsActions(loaded: RoomDetails? = null) = ConversationDetailsActions(
+        leave = { calls += "leave" }, reportSpam = { calls += "report:$it" }, setTheme = { calls += "theme:$it" }, snooze = { calls += "snooze" },
         load = {
-            RoomDetails(
+            loaded ?: RoomDetails(
                 roomId = "!a:example.org", name = "Camping", topic = null, avatarUrl = null, direct = false, encrypted = true,
                 people = listOf(RoomPerson("@me:example.org", "Me", null, isMe = true)), notifications = NotificationLevel.All,
                 canInvite = true, canRename = true, canSetTopic = true, canSetAvatar = true, dmUserId = null, dmIdentity = null,
@@ -109,7 +119,11 @@ class ScreenUiTest {
         starred: Set<String> = emptySet(),
         dark: Boolean = false,
         text: String = "",
-    ) = show(dark) {
+        settings: ChatSettings = ChatSettings(),
+        ownUserId: String? = null,
+        expressive: Boolean = false,
+        onTextZoom: ((Float) -> Unit)? = null,
+    ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
         ConversationScreen(
             title = if (direct) "Maya" else "Camping",
@@ -120,7 +134,7 @@ class ScreenUiTest {
             onBack = { calls += "back" },
             onSend = { calls += "send:$draft" },
             onOlder = {},
-            onReact = { _, _ -> },
+            onReact = { id, emoji -> calls += "react:$id:$emoji" },
             onCall = {},
             onSendAttachment = {},
             onSendVoice = {},
@@ -140,8 +154,13 @@ class ScreenUiTest {
             unreadCount = unread,
             dmUserId = "@maya:example.org".takeIf { direct },
             onResend = { calls += "resend:${it.id}" },
+            chatSettings = settings,
+            ownUserId = ownUserId,
+            expressive = expressive,
+            onTextZoom = onTextZoom,
+            onSendLocation = { calls += "location:${it.geoUri}" },
         )
-    }
+    } }
 
     @Test
     fun conversationListShowsNamesSnippetsAndUnreadCounts() {
@@ -196,7 +215,7 @@ class ScreenUiTest {
         compose.onNodeWithContentDescription("Attach file").performClick()
         compose.onNodeWithTag(ATTACHMENT_PANEL_TAG).assertIsDisplayed()
         shot("attachments")
-        for (label in listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Schedule send")) compose.onNodeWithText(label).assertIsDisplayed()
+        for (label in listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Location", "Contacts", "Schedule send")) compose.onNodeWithText(label).assertIsDisplayed()
         compose.onNodeWithContentDescription("Close attachments").performClick()
         compose.onNodeWithTag(ATTACHMENT_PANEL_TAG).assertDoesNotExist()
     }
@@ -231,26 +250,254 @@ class ScreenUiTest {
         compose.onNodeWithText("Stickers").assertDoesNotExist()
     }
 
-    @Test
-    fun aDirectChatsMenuBlocksAndDeletesAfterConfirming() {
-        showChat()
+    private fun menu(item: String) {
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Add people").assertDoesNotExist()
-        compose.onNodeWithText("Block").performClick()
+        compose.onNodeWithText(item).performClick()
+    }
+
+    @Test
+    fun blockingFromADirectChatReportsSpamUnlessUnticked() {
+        showChat()
+        menu("Block & report spam")
         compose.onNodeWithText("Block Maya?").assertIsDisplayed()
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("Yes").performClick()
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Delete").performClick()
-        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
-        compose.runOnIdle { assertEquals(listOf("block:@maya:example.org", "delete"), calls) }
+        menu("Block & report spam")
+        compose.onNodeWithText("Report as spam").performClick()
+        compose.onNodeWithText("Yes").performClick()
+        compose.runOnIdle { assertEquals(listOf("report:@maya:example.org", "block:@maya:example.org"), calls) }
+    }
+
+    @Test
+    fun trashAsksFirst() {
+        showChat()
+        menu("Trash")
+        compose.onNodeWithText("Move chat to trash?").assertIsDisplayed()
+        compose.onNodeWithText("Move to trash").performClick()
+        compose.runOnIdle { assertEquals(listOf("delete"), calls) }
+    }
+
+    @Test
+    fun theMenuOpensTheChatThemes() {
+        showChat(settings = ChatSettings(theme = "Teal"))
+        shot("theme-teal")
+        menu("Chat theme")
+        compose.onNodeWithTag(CHAT_THEME_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Violet").performClick()
+        compose.runOnIdle { assertEquals(listOf("theme:Violet"), calls) }
+    }
+
+    @Test
+    fun searchCountsResultsAndStepsThroughThem() {
+        showChat(chat + message("6", "Dinner it is", own = true, minute = 8))
+        menu("Search")
+        compose.onNode(hasSetTextAction() and hasText("Search messages")).performTextInput("dinner")
+        compose.onNodeWithText("1/2 results found").assertIsDisplayed()
+        shot("search")
+        compose.onNodeWithContentDescription("Older match").performClick()
+        compose.onNodeWithText("2/2 results found").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Newer match").performClick()
+        compose.onNodeWithText("1/2 results found").assertIsDisplayed()
+    }
+
+    @Test
+    fun emojiAloneAreLargeAndReactionsAndPlacesShow() {
+        showChat(
+            chat.dropLast(1) + listOf(
+                message("e", "🎉🥳", minute = 6),
+                message("p", "Location: geo:52.52,13.405", minute = 7).copy(location = SharedLocation(52.52, 13.405, null)),
+                message("r", "See you there", own = true, minute = 8).copy(
+                    reactions = listOf("👍", "❤️"),
+                    reactionSenders = mapOf("👍" to listOf("@maya:example.org", "@me:example.org"), "❤️" to listOf("@maya:example.org")),
+                ),
+            ),
+            ownUserId = "@me:example.org",
+        )
+        shot("rich")
+        compose.onNodeWithContentDescription("Reactions").performClick()
+        compose.onNodeWithTag(REACTIONS_SHEET_TAG).assertIsDisplayed()
+        // Only your own reaction can be taken back.
+        compose.onAllNodesWithText("Tap to remove").assertCountEquals(1)
+        compose.onNodeWithText("Tap to remove").performClick()
+        compose.runOnIdle { assertEquals(listOf("react:\$r:👍"), calls) }
+    }
+
+    @Test
+    fun aFestiveMessagePlaysAnEffectOnlyWhenItArrives() {
+        val messages = mutableStateOf(chat + message("old", "Happy birthday!", minute = 7))
+        compose.setContent { SendTheme(ThemeChoice.Light) { ScreenEffects(messages.value, enabled = true) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SCREEN_EFFECT_TAG).assertDoesNotExist()
+        compose.mainClock.autoAdvance = false
+        val arrived = message("new", "Congratulations!", minute = 8).copy(timestampMillis = System.currentTimeMillis() + 1_000)
+        compose.runOnUiThread { messages.value += arrived }
+        repeat(5) {
+            compose.runOnUiThread { Snapshot.sendApplyNotifications() }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithTag(SCREEN_EFFECT_TAG).assertExists()
+        System.getProperty("send.screenshots")?.takeIf { it.isNotBlank() }?.let {
+            File(it, "confetti.png").outputStream().use { out -> compose.onNodeWithTag(SCREEN_EFFECT_TAG).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out) }
+        }
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.onNodeWithTag(SCREEN_EFFECT_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun pinchingGrowsTheTextAndKeepsTheSize() {
+        val zooms = mutableListOf<Float>()
+        showChat(onTextZoom = { zooms += it })
+        val node = compose.onNodeWithText("Sure thing")
+        val before = node.fetchSemanticsNode().size.height
+        compose.onRoot().performTouchInput {
+            pinch(center - Offset(100f, 0f), center - Offset(200f, 0f), center + Offset(100f, 0f), center + Offset(200f, 0f), durationMillis = 300)
+        }
+        compose.waitForIdle()
+        assertEquals(1, zooms.size)
+        assertTrue("zoomed to ${zooms[0]}", zooms[0] > 1.4f)
+        assertTrue(node.fetchSemanticsNode().size.height > before)
+        shot("zoomed")
+        // A second pinch starts from that size.
+        compose.onRoot().performTouchInput {
+            pinch(center - Offset(200f, 0f), center - Offset(100f, 0f), center + Offset(200f, 0f), center + Offset(100f, 0f), durationMillis = 300)
+        }
+        compose.waitForIdle()
+        assertTrue("back to ${zooms.last()}", zooms.size == 2 && zooms[1] < zooms[0])
+    }
+
+    @Test
+    fun theListMarksFailedAndSnoozedAndFilters() {
+        val now = System.currentTimeMillis()
+        show {
+            HomeScreen(
+                rooms = listOf(
+                    MatrixRoom("!a:x", "Maya Chen", encrypted = true, direct = true, lastMessage = "You: Sure thing", lastTimestampMillis = now - 5 * 60_000L - 1_000, lastMessageFailed = true),
+                    MatrixRoom("!b:x", "Camping", encrypted = true, direct = false, lastMessage = "Sam: And the stove", lastTimestampMillis = now, unreadCount = 3),
+                    MatrixRoom("!c:x", "Sam", encrypted = true, direct = true, lastMessage = "Ok", lastTimestampMillis = now - 26 * 3_600_000L),
+                ),
+                onOpen = {}, error = "", notice = "", creatingDirectRoom = false,
+                onCreateDirectRoom = {}, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null,
+                snoozedRoomIds = setOf("!c:x"), starredRoomIds = setOf("!a:x"),
+                listActions = ConversationListActions({ _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, setSnoozed = { rooms, until -> calls += "snooze:${rooms.single().name}:${until != null}" }),
+            )
+        }
+        shot("home-states")
+        compose.onNodeWithText("5 min").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Not sent").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Snoozed").assertIsDisplayed()
+        // Selecting: snooze asks how long, unsnooze doesn't.
+        compose.onNodeWithText("Camping").performTouchInput { longClick() }
+        shot("home-selection")
+        compose.onNodeWithContentDescription("Snooze").performClick()
+        compose.onNodeWithText("8 hours").performClick()
+        compose.onNodeWithText("Sam").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Unsnooze").performClick()
+        compose.runOnIdle { assertEquals(listOf("snooze:Camping:true", "snooze:Sam:false"), calls) }
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithText("Groups").performClick()
+        shot("home-search")
+        compose.onNodeWithText("Camping").assertIsDisplayed()
+        compose.onNodeWithText("Maya Chen").assertDoesNotExist()
+        compose.onNodeWithText("Starred").performClick()
+        compose.onNodeWithText("Maya Chen").assertIsDisplayed()
+        compose.onNodeWithText("Camping").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.onNodeWithText("Camping").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPersonsCardMessagesAndBlocks() {
+        show { PersonCard(RoomPerson("@sam:example.org", "Sam", null), onMessage = { calls += "message" }, onBlock = { calls += "block" }) }
+        shot("person")
+        compose.onNodeWithText("Message").performClick()
+        compose.onNodeWithText("Block").performClick()
+        assertEquals(listOf("message", "block"), calls)
+    }
+
+    @Test
+    fun sharingAPlaceShowsItBeforeSending() {
+        show { ShareLocationContent(find = { SharedLocation(52.52, 13.405, 12.0) }, onSend = { calls += it.geoUri }, onDismiss = {}) }
+        shot("location")
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(1, calls.size)
+        assertTrue(calls[0], calls[0].startsWith("geo:52.52"))
+    }
+
+    @Test
+    fun detailsShowThemeSnoozeAndPeople() {
+        val maya = RoomPerson("@maya:example.org", "Maya", null)
+        val loaded = RoomDetails(
+            roomId = "!a:example.org", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
+            people = listOf(maya, RoomPerson("@me:example.org", "Me", null, isMe = true)), notifications = NotificationLevel.All,
+            canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = maya.userId, dmIdentity = null,
+        )
+        show {
+            ConversationDetailsScreen(
+                title = "Maya", isDirect = true, avatarUrl = null, actions = detailsActions(loaded), refreshKey = 0, muted = false,
+                media = emptyList(), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = {}, starredCount = 1,
+                onMedia = {}, onOpenMedia = {}, onBack = {}, settings = ChatSettings(theme = "Violet", snoozedUntilMillis = SNOOZE_FOREVER),
+                onChatTheme = { calls += "pickTheme" },
+            )
+        }
+        shot("details")
+        val list = compose.onNodeWithTag(DETAILS_LIST_TAG)
+        list.performScrollToNode(hasText("Chat theme"))
+        compose.onNodeWithText("Chat theme").performClick()
+        compose.onNodeWithText("Turn off").performClick()
+        list.performScrollToNode(hasText("Create group"))
+        shot("details-people")
+        compose.onNodeWithText("1 other person").assertIsDisplayed()
+        assertEquals(listOf("pickTheme", "snooze"), calls)
+    }
+
+    @Test
+    fun starredMessagesOpenAndUnstar() {
+        show {
+            StarredMessagesScreen(
+                title = "Maya", isDirect = true,
+                starredIds = setOf("\$4"),
+                load = { listOf(StarredMessage("\$4", "Maya", false, "Dinner on Thursday?", System.currentTimeMillis() - 5 * 60_000L)) },
+                onOpen = { calls += "open:$it" }, onUnstar = { calls += "unstar:$it" }, onBack = { calls += "back" },
+            )
+        }
+        shot("starred")
+        compose.onNodeWithText("Dinner on Thursday?").performClick()
+        compose.onNodeWithContentDescription("Unstar").performClick()
+        compose.onNodeWithContentDescription("Close").performClick()
+        assertEquals(listOf("open:\$4", "unstar:\$4", "back"), calls)
+    }
+
+    @Test
+    fun settingsSwitchPinchToZoomAndEffects() {
+        show {
+            SettingsScreen(
+                notificationSummary = "On", onNotifications = {}, sounds = true, onSounds = {}, theme = ThemeChoice.System, onTheme = {},
+                linkPreviews = true, onLinkPreviews = {}, securitySummary = "Device verified", onSecurity = {}, onDevices = {}, onBlocked = {},
+                onArchived = {}, onAbout = {}, onBack = {},
+                pinchToZoom = true, onPinchToZoom = { calls += "zoom:$it" }, expressive = false, onExpressive = { calls += "effects:$it" }, onBubbles = { calls += "bubbles" },
+            )
+        }
+        shot("settings")
+        compose.onNodeWithText("Bubbles").performClick()
+        compose.onNodeWithText("Pinch to zoom conversation text").performClick()
+        compose.onNodeWithText("Show expressive animations").performClick()
+        assertEquals(listOf("bubbles", "zoom:false", "effects:true"), calls)
+    }
+
+    @Test
+    fun aChatThemeIsPicked() {
+        show { ChatThemePicker(ChatTheme.Rose) { calls += it.name } }
+        shot("theme-picker")
+        compose.onNodeWithText("Default").performClick()
+        assertEquals(listOf("Default"), calls)
     }
 
     @Test
     fun aGroupsMenuOffersLeavingInsteadOfBlocking() {
         showChat(groupChat, direct = false)
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Block").assertDoesNotExist()
+        compose.onNodeWithText("Block & report spam").assertDoesNotExist()
         compose.onNodeWithText("Leave group").performClick()
         compose.onNodeWithText("Leave this group?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()

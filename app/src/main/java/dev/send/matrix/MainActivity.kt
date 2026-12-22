@@ -7,23 +7,14 @@ import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -31,67 +22,74 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.InputChip
+import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -103,40 +101,46 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextAlign
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationPermissionDialog
@@ -147,22 +151,23 @@ import dev.send.matrix.notifications.markNotificationPermissionPrompted
 import dev.send.matrix.notifications.notificationPermissionPrompted
 import dev.send.matrix.notifications.notificationSummary
 import dev.send.matrix.notifications.notificationsAllowed
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
+import io.element.android.call.api.ElementCallController
+import io.element.android.call.impl.ElementCallPictureInPicture
+import io.element.android.call.ui.ElementCallOverlay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.RecoveryState
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.Timeline
 import org.matrix.rustcomponents.sdk.VerificationState
-import io.element.android.call.ui.ElementCallOverlay
-import io.element.android.call.impl.ElementCallPictureInPicture
-import io.element.android.call.api.ElementCallController
 
 /** A typing notice lapses after this long without changes to the draft. */
 private const val TYPING_IDLE_MILLIS = 5_000L
@@ -366,6 +371,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val ignoredUsers by repository.ignoredUsers.collectAsState()
     val starredEvents by repository.starredEvents.collectAsState()
     val trashed by repository.trashed.collectAsState()
+    val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
+    val snoozedRoomIds = activeSnoozes(chatSettings)
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showBlocked by rememberSaveable { mutableStateOf(false) }
@@ -377,6 +384,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val sounds by settings.sounds.collectAsState()
     val linkPreviews by settings.linkPreviews.collectAsState()
     val swipeActions by settings.swipeActions.collectAsState()
+    val pinchToZoom by settings.pinchToZoom.collectAsState()
+    val textZoom by settings.textZoom.collectAsState()
+    val expressive by settings.expressiveAnimations.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -582,6 +592,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     repository.setRoomsMuted(picked.map { it.id }, muted)
                 }
             },
+            setSnoozed = { picked, until ->
+                listAction(if (until != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
+                    repository.setSnoozed(picked.map { it.id }, until)
+                }
+            },
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
                 listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
@@ -619,6 +634,19 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             block = { userId ->
                 listAction("$userId could not be blocked.") { repository.blockUser(userId) }
                 if (rooms.firstOrNull { it.id == roomId }?.dmUserId == userId) closeConversation()
+            },
+            reportSpam = { userId ->
+                listAction("The conversation could not be reported.") { repository.reportSpam(roomId, userId) }
+                if (rooms.firstOrNull { it.id == roomId }?.dmUserId == userId) closeConversation()
+            },
+            leave = {
+                listAction("The group could not be left.") { repository.deleteForever(listOf(roomId)) }
+                closeConversation()
+            },
+            createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
+            setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
+            snooze = { until ->
+                listAction("Conversation could not be snoozed.") { repository.setSnoozed(listOf(roomId), until) }
             },
             message = { userId ->
                 scope.launch {
@@ -762,6 +790,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 trashedRoomIds = trashed.keys,
                 listActions = listActions,
                 swipeActions = swipeActions,
+                snoozedRoomIds = snoozedRoomIds,
+                starredRoomIds = starredEvents.filterValues { it.isNotEmpty() }.keys,
                 onOpen = openFromList,
                 error = error,
                 notice = notice,
@@ -856,7 +886,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 }
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
-            else -> androidx.compose.runtime.key(shownRoomId) { ConversationScreen(
+            else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
@@ -1037,7 +1067,22 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId },
                 sounds = sounds,
                 sharedKey = shownRoomId,
-            ) }
+                chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
+                ownUserId = account?.userId,
+                textZoom = if (pinchToZoom) textZoom else 1f,
+                onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
+                expressive = expressive,
+                onSendLocation = { place ->
+                    val currentRoom = room
+                    val currentTimeline = timeline
+                    if (currentRoom != null && currentTimeline != null) scope.launch {
+                        error = ""
+                        try { repository.sendLocation(currentTimeline, currentRoom, place) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "Your location could not be sent." }
+                    }
+                },
+            ) } }
         }
         }
         if (signedIn) {
@@ -1117,6 +1162,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onLinkPreviews = settings::setLinkPreviews,
                     swipeActions = swipeActions,
                     onSwipeActions = settings::setSwipeActions,
+                    pinchToZoom = pinchToZoom,
+                    onPinchToZoom = settings::setPinchToZoom,
+                    expressive = expressive,
+                    onExpressive = settings::setExpressiveAnimations,
+                    onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },
                     onDevices = { showDevices = true },
@@ -1745,50 +1795,51 @@ internal fun HomeScreen(
     openRoomId: String? = null,
     /** Settings → Swipe actions. */
     swipeActions: SwipeActions = SwipeActions(),
+    /** Conversations snoozed now; their rows show it. */
+    snoozedRoomIds: Set<String> = emptySet(),
+    /** Conversations with starred messages, for the search's Starred filter. */
+    starredRoomIds: Set<String> = emptySet(),
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
     var verifyBannerDismissed by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf<HomeFilter?>(null) }
     val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds)
-    val visibleRooms = if (query.isBlank()) inboxRooms else inboxRooms.filter { it.name.contains(query, ignoreCase = true) }
+    val visibleRooms = inboxRooms.filter { room ->
+        (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && when (filter) {
+            null -> true
+            HomeFilter.Unread -> room.unreadCount > 0 || room.markedUnread
+            HomeFilter.Starred -> room.id in starredRoomIds
+            HomeFilter.Groups -> !room.direct
+        }
+    }
     val colors = MaterialTheme.colorScheme
     val listState = rememberConversationListState()
     val rows = rememberTopAnchoredListState(visibleRooms.firstOrNull()?.id)
     val fabExpanded = rememberFabExpanded(rows)
     PruneSelection(listState, visibleRooms)
     val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
-    BackHandler(enabled = searching && !listState.selecting) { searching = false; query = "" }
+    fun closeSearch() {
+        searching = false
+        query = ""
+        filter = null
+    }
+    BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
     Scaffold(
         containerColor = colors.surfaceContainer,
         snackbarHost = { androidx.compose.material3.SnackbarHost(listState.snackbar) },
         topBar = { if (listActions != null && listState.selecting) {
-            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false)
+            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, snoozedRoomIds = snoozedRoomIds)
         } else {
-            // Messages: plain top bar — wordmark left, search + account right; no pill.
-            Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (searching) {
-                    IconButton(onClick = { searching = false; query = "" }) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
-                    }
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Search conversations") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    )
-                } else {
+            Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
+                if (search) HomeSearchBar(query, { query = it }, filter, { filter = it }, onClose = ::closeSearch)
+                // Messages: plain top bar — wordmark left, search + account right; no pill.
+                else Row(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     SendBrandLogo(size = 28.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -1808,6 +1859,7 @@ internal fun HomeScreen(
             }
         } },
         floatingActionButton = {
+            if (!searching)
             // Messages: "Start chat" collapses to its icon while scrolling down and expands scrolling up or at the top.
             CollapsingExtendedFab(
                 expanded = fabExpanded,
@@ -1815,7 +1867,7 @@ internal fun HomeScreen(
                 containerColor = colors.primaryContainer,
                 contentColor = colors.onPrimaryContainer,
                 shape = RoundedCornerShape(16.dp),
-                icon = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) },
+                icon = { Icon(StartChatGlyph, contentDescription = null) },
                 text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
             )
         },
@@ -1838,6 +1890,7 @@ internal fun HomeScreen(
                 item {
                     Text(
                         when {
+                            inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
                             inboxRooms.isNotEmpty() -> "No conversations match “$query”."
                             rooms.any { it.encrypted && it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
                             rooms.any { !it.encrypted } -> "Unencrypted rooms are hidden. Send only opens end-to-end encrypted conversations."
@@ -1849,7 +1902,7 @@ internal fun HomeScreen(
                     )
                 }
             } else {
-                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions)
+                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, snoozedRoomIds = snoozedRoomIds)
             }
         }
         }
@@ -1873,6 +1926,43 @@ internal fun HomeScreen(
                 showingNewChat = false
             },
         )
+    }
+}
+
+/** What the list's search can be narrowed to, as chips under its field. */
+private enum class HomeFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }
+
+/** The list's search: a field in a pill with the filters under it, ready to type in. */
+@Composable
+private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filter: HomeFilter?, onFilter: (HomeFilter?) -> Unit, onClose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search") }
+                TextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    placeholder = { Text("Search conversations") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                )
+                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFilter.entries.forEach { option ->
+                FilterChip(selected = option == filter, onClick = { onFilter(option.takeIf { it != filter }) }, label = { Text(option.label) }, shape = CircleShape)
+            }
+        }
     }
 }
 
@@ -2105,6 +2195,8 @@ internal fun ConversationRow(
     accessibilityActions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
     /** Open beside the list (two panes): tonal row, announced as selected. */
     open: Boolean = false,
+    /** Message notifications are off for a while (Snooze). */
+    snoozed: Boolean = false,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -2190,6 +2282,14 @@ internal fun ConversationRow(
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
                 }
+                if (snoozed) {
+                    Icon(
+                        imageVector = Icons.Outlined.Snooze,
+                        contentDescription = "Snoozed",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
                 if (room.callActive) {
                     // A MatrixRTC call is running in this conversation (activeRoomCallParticipants).
                     Icon(
@@ -2205,6 +2305,10 @@ internal fun ConversationRow(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Messages: a red mark before a message that couldn't be sent.
+                if (room.lastMessageFailed) {
+                    Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                }
                 Text(
                     text = room.lastMessage ?: "End-to-end encrypted",
                     style = MaterialTheme.typography.bodyMedium,
@@ -2238,10 +2342,11 @@ internal fun ConversationRow(
     }
 }
 
-/** Messages-style list timestamp: "Now", time today, weekday this week, otherwise the date. */
+/** Messages-style list timestamp: "Now", "5 min" within the hour, time today, weekday this week, otherwise the date. */
 internal fun conversationTimestamp(context: android.content.Context, timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
     val age = nowMillis - timestampMillis
     if (age in -DateUtils.MINUTE_IN_MILLIS until DateUtils.MINUTE_IN_MILLIS) return "Now"
+    if (age in 0 until DateUtils.HOUR_IN_MILLIS) return "${age / DateUtils.MINUTE_IN_MILLIS} min"
     if (DateUtils.isToday(timestampMillis)) return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_TIME)
     if (age in 0 until 6 * DateUtils.DAY_IN_MILLIS) {
         return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
@@ -2265,7 +2370,7 @@ internal val LocalAvatarLoader = androidx.compose.runtime.staticCompositionLocal
 private val AvatarBitmaps = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(96)
 
 @Composable
-internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String? = null) {
+internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String? = null, shape: androidx.compose.ui.graphics.Shape = CircleShape) {
     val loader = LocalAvatarLoader.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val key = url?.let { "$it@$sizePx" }
@@ -2286,14 +2391,15 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String
             bitmap = bitmap,
             contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(shape),
         )
         return
     }
     // Messages: saturated solid circle, white initial (person glyph when there is no name).
     val (bg, fg) = avatarPalette(name)
-    Box(modifier = Modifier.size(size).background(bg, CircleShape), contentAlignment = Alignment.Center) {
-        val initial = name.firstOrNull { it.isLetterOrDigit() }?.uppercase()
+    Box(modifier = Modifier.size(size).background(bg, shape), contentAlignment = Alignment.Center) {
+        // A number or symbols are no name: those get the person glyph, as in Messages.
+        val initial = name.firstOrNull { it.isLetter() }?.uppercase()
         if (initial != null) {
             // Large avatars (details, profile) scale the initial with the circle.
             val style = if (size > 64.dp) MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.42f).sp) else MaterialTheme.typography.titleLarge

@@ -83,6 +83,13 @@ MatrixRTC.
   reporting. (Checked against the Element Call Android `v0.1.0-rc.7` and
   matrix-rust-rtc `v0.5.0-rc.2` sources.)
 
+### Chat themes and snoozed conversations
+
+The color theme you pick for a conversation, and until when you snoozed it,
+are kept in your account data on your homeserver so your other devices
+follow. Your homeserver's operator can read them; nobody else in the
+conversation can.
+
 ### Links and files you open
 
 Tapping a link opens it in your browser. Opening an attachment hands a
@@ -118,7 +125,15 @@ Your recovery key is shown to you once and is never stored by Send.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
 
-Send does not ask for contacts, location, storage or phone-state access.
+- **Location** (asked when needed): only when you choose Location among the
+  attachments. Send asks Android for your position once, shows it to you, and
+  sends it, encrypted like any message, only after you tap Send. "Approximate"
+  works too. Send draws its own sketch rather than loading a map, so no map
+  service learns the place; opening a shared place hands it to your maps app.
+
+Send does not ask for contacts, storage or phone-state access. To send a
+contact you pick one in your phone's own contacts list, and Send gets that
+one name and number.
 
 ## Children
 

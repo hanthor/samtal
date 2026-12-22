@@ -141,6 +141,8 @@ data class MatrixRoom(
     val dmUserId: String? = null,
     /** Room avatar (`m.room.avatar`), or for a DM without one the other person's avatar; `mxc://` URL. */
     val avatarUrl: String? = null,
+    /** [lastMessage] is an own message that couldn't be sent. */
+    val lastMessageFailed: Boolean = false,
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -289,6 +291,10 @@ data class MatrixMessage(
      * remote event, so list rows keep their state and don't replay entry animations.
      */
     val key: String = id,
+    /** Who left each reaction in [reactions], by emoji: Matrix IDs, first reaction first. */
+    val reactionSenders: Map<String, List<String>> = emptyMap(),
+    /** Set for a shared location (`m.location`). */
+    val location: SharedLocation? = null,
 )
 
 /** The signed-in Matrix account and this device's session. */
@@ -464,6 +470,11 @@ class MatrixRepository(context: Context) {
     private val _trashed = MutableStateFlow<Map<String, TrashEntry>>(emptyMap())
     /** Conversations in the Trash (account data [TRASH_EVENT_TYPE]), by room ID. */
     val trashed: StateFlow<Map<String, TrashEntry>> = _trashed.asStateFlow()
+    /** Null until read in this process; a cold push then reads the store's copy ([isSnoozed]). */
+    private val _chatSettings = MutableStateFlow<Map<String, ChatSettings>?>(null)
+    /** Chat themes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
+    val chatSettings: StateFlow<Map<String, ChatSettings>?> = _chatSettings.asStateFlow()
+    private val chatSettingsLock = Mutex()
     private val trashLock = Mutex()
     private val _starredEvents = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Starred messages per room, oldest star first, from the account data event [STARRED_EVENT_TYPE]. */
@@ -772,6 +783,7 @@ class MatrixRepository(context: Context) {
         _ownProfile.value = null
         _starredEvents.value = emptyMap()
         _trashed.value = emptyMap()
+        _chatSettings.value = null
         starredWrite = null
         syncService?.close()
         syncService = null
@@ -923,6 +935,11 @@ class MatrixRepository(context: Context) {
                 refreshStarred()
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "Starred messages could not be read", error)
+            }
+            try {
+                refreshChatSettings()
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Chat themes and snoozes could not be read", error)
             }
             try {
                 refreshTrash()
@@ -1449,13 +1466,15 @@ class MatrixRepository(context: Context) {
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
         val direct = room.isDirect()
-        val (snippet, timestamp) = summarize(room.latestEvent())
+        val latest = room.latestEvent()
+        val (snippet, timestamp) = summarize(latest)
         val matrixRoom = MatrixRoom(
             id = room.id(),
             name = room.displayName().orEmpty().ifBlank { room.id() },
             encrypted = room.isEncrypted(),
             direct = direct,
             lastMessage = snippet,
+            lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
             lastTimestampMillis = timestamp,
             unreadCount = unread.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
             callActive = info?.hasRoomCall == true,
@@ -1696,6 +1715,55 @@ class MatrixRepository(context: Context) {
         }
         if (fromServer.isSuccess) return fromServer.getOrNull()
         return client.accountData(type)?.let { json -> runCatching { org.json.JSONObject(json) }.getOrNull() }
+    }
+
+    // ---- Chat themes and snoozes (account data dev.send.chats) -----------------------------------------------------
+
+    /** Re-reads [chatSettings] from the server, or from the store's copy while offline. */
+    suspend fun refreshChatSettings(): Map<String, ChatSettings> = withContext(Dispatchers.IO) {
+        val sdk = requireClient()
+        chatSettingsLock.withLock {
+            val stored = parseChatSettings(accountDataJson(CHAT_SETTINGS_EVENT_TYPE)?.toString())
+            if (client === sdk) _chatSettings.value = stored
+            stored
+        }
+    }
+
+    /** Changes what is kept for [roomIds]. Starts from the server's copy if this process hasn't read it yet. */
+    private suspend fun updateChatSettings(roomIds: List<String>, change: (ChatSettings) -> ChatSettings) = withContext(Dispatchers.IO) {
+        val sdk = requireClient()
+        chatSettingsLock.withLock {
+            val current = _chatSettings.value ?: parseChatSettings(accountDataJson(CHAT_SETTINGS_EVENT_TYPE)?.toString())
+            val next = (current + roomIds.associateWith { change(current[it] ?: ChatSettings()) }).filterValues { it != ChatSettings() }
+            // Shown at once; taken back if the server refuses it.
+            _chatSettings.value = next
+            try {
+                sdk.setAccountData(CHAT_SETTINGS_EVENT_TYPE, chatSettingsJson(next))
+            } catch (failure: Throwable) {
+                if (client === sdk) _chatSettings.value = current
+                throw failure
+            }
+        }
+    }
+
+    internal suspend fun setChatTheme(roomId: String, theme: ChatTheme) =
+        updateChatSettings(listOf(roomId)) { it.copy(theme = theme.name.takeIf { theme != ChatTheme.Default }) }
+
+    /** Silences message notifications of [roomIds] until [untilMillis]; null ends the snooze. */
+    internal suspend fun setSnoozed(roomIds: List<String>, untilMillis: Long?) {
+        updateChatSettings(roomIds) { it.copy(snoozedUntilMillis = untilMillis) }
+        if (untilMillis != null) roomIds.forEach { MessageNotifier.cancel(appContext, it) }
+    }
+
+    /** Whether [roomId] is snoozed; a cold push has only the store's copy of the setting to go by. */
+    internal suspend fun isSnoozed(roomId: String): Boolean = withContext(Dispatchers.IO) {
+        val settings = _chatSettings.value ?: try {
+            parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE))
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Snooze state for $roomId unavailable", error)
+            emptyMap()
+        }
+        settings[roomId]?.snoozedAt(System.currentTimeMillis()) == true
     }
 
     // ---- Trash: Messages' Delete moves a conversation to Trash for 30 days (account data dev.send.trash) ----
@@ -2127,6 +2195,7 @@ class MatrixRepository(context: Context) {
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
                 reactions = event.reactions.map { it.key },
+                reactionSenders = reactionSendersOf(event),
                 status = status,
                 decryptionFailure = decryptionFailureOf(kind.msg),
                 senderName = senderName,
@@ -2144,6 +2213,7 @@ class MatrixRepository(context: Context) {
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
                 reactions = event.reactions.map { it.key },
+                reactionSenders = reactionSendersOf(event),
                 attachment = MatrixAttachment(
                     kind = AttachmentKind.Sticker,
                     filename = kind.body.ifBlank { "Sticker" },
@@ -2166,6 +2236,7 @@ class MatrixRepository(context: Context) {
         }
         val message = (kind as MsgLikeKind.Message).content
         val attachment = attachmentOf(message.msgType)
+        val location = (message.msgType as? MessageType.Location)?.content?.let { parseGeoUri(it.geoUri) }
         val text = when (val type = message.msgType) {
             is MessageType.Image -> type.content.caption.orEmpty()
             is MessageType.Video -> type.content.caption.orEmpty()
@@ -2180,7 +2251,9 @@ class MatrixRepository(context: Context) {
             own = event.isOwn,
             timestampMillis = event.timestamp.toLong(),
             reactions = event.reactions.map { it.key },
+                reactionSenders = reactionSendersOf(event),
             attachment = attachment,
+            location = location,
             status = status,
             senderName = senderName,
             senderAvatarUrl = senderAvatarUrl,
@@ -2218,6 +2291,9 @@ class MatrixRepository(context: Context) {
             else -> ReplyQuote(quotedId, sender = null, own = false, text = null)
         }
     }
+
+    private fun reactionSendersOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): Map<String, List<String>> =
+        event.reactions.associate { reaction -> reaction.key to reaction.senders.map { it.senderId } }
 
     private fun decryptionFailureOf(message: EncryptedMessage): DecryptionFailure =
         when ((message as? EncryptedMessage.MegolmV1AesSha2)?.cause) {
@@ -2604,6 +2680,19 @@ class MatrixRepository(context: Context) {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    /** Shares a place as an encrypted `m.location` event (MSC3488: this device's own position). */
+    internal suspend fun sendLocation(timeline: Timeline, room: Room, location: SharedLocation) = withContext(Dispatchers.IO) {
+        check(room.isEncrypted()) { "Sharing your location is disabled because this room is not encrypted." }
+        timeline.sendLocation(
+            body = "Location: ${location.geoUri}",
+            geoUri = location.geoUri,
+            description = null,
+            zoomLevel = null,
+            assetType = org.matrix.rustcomponents.sdk.AssetType.SENDER,
+            repliedToEventId = null,
+        )
     }
 
     /** Sends a recorded Ogg/Opus clip as an MSC3245 voice message and deletes the local recording. */
@@ -3144,6 +3233,8 @@ class MatrixRepository(context: Context) {
         /** Global account data holding this account's starred messages: `{"rooms": {roomId: [eventId, …]}}`. */
         const val STARRED_EVENT_TYPE = "dev.send.starred"
         const val TRASH_EVENT_TYPE = "dev.send.trash"
+        /** `{"rooms": {roomId: {"theme": name, "snoozed_until": ms | "snoozed": true}}}`. */
+        const val CHAT_SETTINGS_EVENT_TYPE = "dev.send.chats"
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val AVATAR_MIMETYPE = "image/jpeg"
@@ -3224,7 +3315,7 @@ internal fun messageSummary(type: MessageType): String = when (type) {
     is MessageType.Text -> type.content.body
     is MessageType.Emote -> type.content.body
     is MessageType.Notice -> type.content.body
-    is MessageType.Location -> type.content.body
+    is MessageType.Location -> "Location"
     is MessageType.Gallery -> type.content.body
     is MessageType.Other -> type.body
 }

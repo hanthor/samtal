@@ -97,6 +97,7 @@ internal object NotificationRouter {
             message.timestampMillis < since(context) ||
             isNotified(context, message.eventId) ||
             repository.isRoomMuted(message.roomId) ||
+            repository.isSnoozed(message.roomId) ||
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis)
         if (skip || !claim(context, message.eventId)) return

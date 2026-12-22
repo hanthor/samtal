@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Asked for only when someone shares where they are from the attachment panel. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Incoming MatrixRTC rings take over the screen. Special app access on Android 14+: without it a ring is a
          heads-up notification, and Account → Notifications links to the setting. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />

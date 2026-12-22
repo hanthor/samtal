@@ -41,5 +41,10 @@ class ThemeContrastTest {
 
     @Test fun lightPaletteMeetsAa() = check("light", GoogleLightColors)
 
+    @Test fun chatThemesMeetAa() = ChatTheme.entries.forEach {
+        check("light $it", it.over(GoogleLightColors))
+        check("dark $it", it.over(GoogleDarkColors))
+    }
+
     @Test fun darkPaletteMeetsAa() = check("dark", GoogleDarkColors)
 }

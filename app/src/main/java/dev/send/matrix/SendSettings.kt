@@ -60,6 +60,33 @@ class SendSettings private constructor(context: Context) {
     /** Messages' Settings → Swipe actions. */
     val swipeActions: StateFlow<SwipeActions> = _swipeActions.asStateFlow()
 
+    private val _pinchToZoom = MutableStateFlow(prefs.getBoolean(KEY_PINCH_TO_ZOOM, true))
+    /** Messages' "Pinch to zoom conversation text". */
+    val pinchToZoom: StateFlow<Boolean> = _pinchToZoom.asStateFlow()
+
+    private val _textZoom = MutableStateFlow(prefs.getFloat(KEY_TEXT_ZOOM, 1f).coerceIn(TEXT_ZOOM_RANGE))
+    /** The size pinched to, on top of the system's font size; the same in every conversation. */
+    val textZoom: StateFlow<Float> = _textZoom.asStateFlow()
+
+    private val _expressiveAnimations = MutableStateFlow(prefs.getBoolean(KEY_EXPRESSIVE, true))
+    /** Messages' "Show expressive animations": full-screen effects for festive messages. */
+    val expressiveAnimations: StateFlow<Boolean> = _expressiveAnimations.asStateFlow()
+
+    fun setPinchToZoom(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PINCH_TO_ZOOM, enabled).apply()
+        _pinchToZoom.value = enabled
+    }
+
+    fun setTextZoom(zoom: Float) {
+        prefs.edit().putFloat(KEY_TEXT_ZOOM, zoom).apply()
+        _textZoom.value = zoom
+    }
+
+    fun setExpressiveAnimations(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EXPRESSIVE, enabled).apply()
+        _expressiveAnimations.value = enabled
+    }
+
     fun setSwipeActions(actions: SwipeActions) {
         prefs.edit().putString(KEY_SWIPE_START, actions.start.name).putString(KEY_SWIPE_END, actions.end.name).apply()
         _swipeActions.value = actions
@@ -87,6 +114,9 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_SWIPE_START = "swipe_start"
         private const val KEY_SWIPE_END = "swipe_end"
         private const val KEY_LINK_PREVIEWS = "link_previews"
+        private const val KEY_PINCH_TO_ZOOM = "pinch_to_zoom"
+        private const val KEY_TEXT_ZOOM = "text_zoom"
+        private const val KEY_EXPRESSIVE = "expressive_animations"
 
         @Volatile private var instance: SendSettings? = null
 

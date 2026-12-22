@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
@@ -14,6 +16,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -39,17 +42,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 // ---- Top-level screens and the shared conversation avatar/name -------------------------------------------------
 
@@ -327,4 +330,42 @@ internal class SwipeThreshold(private val view: View) {
 internal fun rememberSwipeThreshold(): SwipeThreshold {
     val view = LocalView.current
     return remember(view) { SwipeThreshold(view) }
+}
+
+// ---- Small touches ----------------------------------------------------------------------------------------------
+
+/** Shrinks and springs back whenever [key] changes (not on first showing): Messages' swap of the round composer button. */
+@Composable
+internal fun Modifier.popOnChange(key: Any): Modifier {
+    val scale = remember { Animatable(1f) }
+    val shown = remember { mutableStateOf(key) }
+    LaunchedEffect(key) {
+        if (shown.value == key) return@LaunchedEffect
+        shown.value = key
+        scale.snapTo(0.7f)
+        scale.animateTo(1f, SendMotion.spatialFast())
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+/** Fades in what replaces a top bar (selection, search) when it first appears. */
+@Composable
+internal fun Modifier.fadeInOnce(): Modifier {
+    val fade = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, SendMotion.effectsDefault()) }
+    return graphicsLayer { alpha = fade.value }
+}
+
+/** These insets with only [share] (0..1, read during layout) of the bottom one. */
+internal fun WindowInsets.scaledBottom(share: () -> Float): WindowInsets {
+    val all = this
+    return object : WindowInsets {
+        override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getTop(density: Density) = 0
+        override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getBottom(density: Density) = (all.getBottom(density) * share()).roundToInt()
+    }
 }

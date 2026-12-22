@@ -73,10 +73,10 @@ class TimelineLayoutTest {
     @Test
     fun attachmentShortcutsFollowWhatTheConversationSupports() {
         assertEquals(
-            listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Schedule send"),
-            attachmentShortcuts(stickers = true, schedule = true).map { it.label },
+            listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Location", "Contacts", "Schedule send"),
+            attachmentShortcuts(stickers = true, schedule = true, location = true).map { it.label },
         )
-        assertEquals(listOf("Gallery", "Camera", "Files"), attachmentShortcuts(stickers = false, schedule = false).map { it.label })
+        assertEquals(listOf("Gallery", "Camera", "Files", "Contacts"), attachmentShortcuts(stickers = false, schedule = false).map { it.label })
     }
 
     @Test
