@@ -415,7 +415,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val chatClock = rememberChatClock(chatSettings)
     val mutedForNowIds = remember(chatSettings, chatClock) { chatSettings.filterValues { it.mutedAt(chatClock) }.keys }
     /** What the list shows: snoozed conversations are marked, those that came back are where they belong. */
-    val listedRooms = remember(rooms, chatSettings, chatClock) { withSnoozes(rooms, chatSettings, chatClock) }
+    val snoozedRooms = remember(rooms, chatSettings, chatClock) { withSnoozes(rooms, chatSettings, chatClock) }
+    val nudgeStore = remember { NudgeStore.get(activity) }
+    val nudges by nudgeStore.settings.collectAsState()
+    val today = rememberToday()
+    val listedRooms = remember(snoozedRooms, nudges, today, mutedRoomIds, mutedForNowIds, trashed, ignoredUsers, scheduledMessages) {
+        val blocked = snoozedRooms.filter { it.dmUserId in ignoredUsers }.map { it.id }
+        withNudges(snoozedRooms, nudges, skip = mutedRoomIds + mutedForNowIds + trashed.keys + blocked + scheduledMessages.map { it.roomId }, today)
+    }
     var showSnoozed by rememberSaveable { mutableStateOf(false) }
     val spaces by repository.spaces.collectAsState()
     val roomMarks by repository.roomMarks.marks.collectAsState()
@@ -767,6 +774,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 }
                 if (choice != null && picked.any { it.id == activeRoomId }) closeConversation()
             },
+            dismissNudge = nudgeStore::dismiss,
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
                 listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
@@ -2284,6 +2292,8 @@ internal fun ConversationRow(
     open: Boolean = false,
     /** Message notifications are off for a while ("Mute for…"). */
     mutedForNow: Boolean = false,
+    /** Dismisses [MatrixRoom.nudge]; null leaves the button out. */
+    onDismissNudge: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -2432,6 +2442,14 @@ internal fun ConversationRow(
                             .clearAndSetSemantics { contentDescription = "Marked unread" },
                     )
                 }
+            }
+            room.nudge?.let { nudge ->
+                Text(nudge.text, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        if (onDismissNudge != null) {
+            IconButton(onClick = onDismissNudge, modifier = Modifier.padding(start = 4.dp).size(48.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Dismiss suggestion", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
     }

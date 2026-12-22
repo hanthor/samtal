@@ -187,6 +187,9 @@ read-only copy to the app you pick. Those apps have their own policies.
   time comes. Neither is sent to a server early.
 - **Quiet hours.** The hours and days you set for your account, and the people
   and groups that may still alert you then, are kept on this phone only.
+- **Nudges.** Send finds questions left open in the conversation list on this
+  phone and tells no server. It keeps which nudges you dismissed (the
+  conversation and the time of its message), here only.
 - **Media cache.** Media you open is cached, decrypted, in Send's private cache
   folder so it can be shown and handed to viewer apps.
 - **Preferences.** Theme, sounds, link previews, recent emoji, the push
@@ -194,7 +197,8 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **No backups.** Send sets `android:allowBackup="false"`, so Android does not
   copy any of this into cloud or device-transfer backups.
 - **Sign out** deletes the Matrix database, the media cache, the saved session,
-  drafts, reminders, scheduled messages, quiet hours, what the widget showed,
+  drafts, reminders, scheduled messages, quiet hours,
+  dismissed nudges, what the widget showed,
   and the Keystore key. Uninstalling Send deletes everything.
 
 Your recovery key is shown to you once and is never stored by Send.

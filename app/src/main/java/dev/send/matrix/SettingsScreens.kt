@@ -291,6 +291,11 @@ internal fun SettingsScreen(
         QuietHoursPage(accountId, conversations, onBack = { showingQuietHours = false })
         return
     }
+    var showingNudges by rememberSaveable { mutableStateOf(false) }
+    if (showingNudges) {
+        NudgesPage(onBack = { showingNudges = false })
+        return
+    }
     if (choosingPreviews) {
         // Messages: Automatic previews is its own page of switches.
         SettingsPage("Automatic previews", onBack = { choosingPreviews = false }) {
@@ -328,6 +333,11 @@ internal fun SettingsScreen(
             row { SettingsSwitchRow("Pinch to zoom conversation text", pinchToZoom, onPinchToZoom) }
             row { SettingsSwitchRow("Show expressive animations", expressive, onExpressive) }
             row { SettingsSwitchRow("Suggest replies", smartReplies, onSmartReplies) }
+            row {
+                val context = LocalContext.current
+                val nudges by remember { NudgeStore.get(context) }.settings.collectAsState()
+                SettingsRow("Nudges", nudgeSummary(nudges), onClick = { showingNudges = true })
+            }
             row { SettingsRow("Choose theme", theme.label, onClick = { choosingTheme = true }) }
             row { SettingsRow("Automatic previews", previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }

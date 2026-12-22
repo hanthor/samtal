@@ -101,6 +101,8 @@ internal class ConversationListActions(
     val snooze: (rooms: List<MatrixRoom>, choice: SnoozeFor?) -> Unit = { _, _ -> },
     /** Labels in the selection bar's menu and what the label screen does; without them there are none. */
     val labels: LabelActions? = null,
+    /** Stops nudging about the conversation's newest message. */
+    val dismissNudge: (room: MatrixRoom) -> Unit = {},
 )
 
 /** Unread for the list: new messages, or marked unread by the user. */
@@ -258,6 +260,7 @@ internal fun LazyListScope.managedConversationRows(
                     open = room.id == openRoomId,
                     mutedForNow = room.id in mutedForNowIds,
                     lifted = lifted,
+                    onDismissNudge = if (actions != null && !selecting && room.nudge != null) ({ actions.dismissNudge(room) }) else null,
                     onClick = { if (selecting) state.toggle(room) else onOpen(room) },
                     onLongClick = if (actions != null) ({ state.toggle(room) }) else null,
                     // TalkBack can't swipe the row: the swipe actions are custom actions on it.

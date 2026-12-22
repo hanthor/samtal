@@ -83,6 +83,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   and comes back to the top, unread and with a notification. A new message
   brings it back early unless you choose otherwise. From the selection bar, a
   swipe, its details or a message notification; your other devices follow.
+- Nudges for questions left open for three days: "Reply?" or "Follow up?" on the
+  row, a few at a time, worked out on the phone. Dismiss one, or turn either
+  kind off in Settings.
 - Mute a conversation for a few hours, or until you turn it back on; it stays
   in the list.
 - Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),

@@ -170,6 +170,8 @@ data class MatrixRoom(
     val lastMessageOwn: Boolean = false,
     /** Snoozed: out of the list until then ([withSnoozes]). */
     val snoozedUntilMillis: Long? = null,
+    /** A question left open here ([withNudges]). */
+    val nudge: Nudge? = null,
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -1463,6 +1465,7 @@ class MatrixRepository(context: Context) {
         MessageReminders.get(appContext).clear()
         SnoozeReturns.clear(appContext)
         QuietHoursStore.get(appContext).clear()
+        NudgeStore.get(appContext).clearDismissed()
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)
