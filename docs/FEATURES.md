@@ -27,7 +27,8 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Long-press a message → Remind me, for a notification about it later.
 - Turn off read receipts or typing indicators in Settings.
 - Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
-- Send your location once or share it live for up to 8 hours, or send a contact,
+- Send your location once, or share it in real time for an hour, the rest of the
+  day, a time you set or until you turn it off, on a live map; or send a contact,
   encrypted; tap a reaction to see who left it.
 - Suggested replies to common English messages, worked out on the device.
 - A color theme per conversation, pinch to zoom the text, large emoji, and

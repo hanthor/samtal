@@ -254,9 +254,9 @@ class UiComparisonScreenshotTest {
         composeRule.onNodeWithContentDescription("Attach file").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Gallery").assertIsDisplayed()
         composeRule.auditShot("attachments")
-        // Empty draft: the round action is the voice recorder; a plain tap explains the hold gesture.
+        // Empty draft: the round action is the voice recorder; a plain tap opens its panel.
         composeRule.onNodeWithContentDescription("Voice message").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithText("Hold to record, release to send").assertIsDisplayed()
+        composeRule.onNodeWithText("Tap to record your voice").assertIsDisplayed()
         composeRule.auditShot("voice-hint")
     }
 

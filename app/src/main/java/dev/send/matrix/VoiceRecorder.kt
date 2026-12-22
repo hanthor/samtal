@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.File
 
@@ -20,6 +22,9 @@ internal interface VoiceCapture {
     fun stop(): VoiceRecording?
     /** Stops and discards the recording. */
     fun cancel()
+    /** Whether the running recording has background noise taken out; null where the phone can't. */
+    val noiseCancellation: Boolean? get() = null
+    fun setNoiseCancellation(on: Boolean) {}
 }
 
 /**
@@ -31,6 +36,29 @@ internal class VoiceRecorder(private val context: Context) : VoiceCapture {
     private var output: File? = null
     private var startedAt = 0L
     private val amplitudes = ArrayList<Float>()
+    private var noiseSuppressor: NoiseSuppressor? = null
+    override val noiseCancellation: Boolean? get() = noiseSuppressor?.enabled
+
+    override fun setNoiseCancellation(on: Boolean) {
+        noiseSuppressor?.enabled = on
+    }
+
+    /** Android's own noise suppression, on again for each recording as in Messages, on the recording's audio session; without it recording goes on as it is. */
+    private fun suppressNoiseOf(recording: MediaRecorder) {
+        noiseSuppressor = try {
+            val session = recording.activeRecordingConfiguration?.clientAudioSessionId
+            if (session == null || !NoiseSuppressor.isAvailable()) null
+            else NoiseSuppressor.create(session)?.also { it.enabled = true }
+        } catch (failure: RuntimeException) {
+            Log.w("Send", "Noise can't be suppressed", failure)
+            null
+        }
+    }
+
+    private fun releaseNoiseSuppressor() {
+        noiseSuppressor?.release()
+        noiseSuppressor = null
+    }
 
     val isRecording: Boolean get() = recorder != null
 
@@ -58,6 +86,7 @@ internal class VoiceRecorder(private val context: Context) : VoiceCapture {
             throw IllegalStateException("The microphone could not be started.", failure)
         }
         recorder = mediaRecorder
+        suppressNoiseOf(mediaRecorder)
         output = file
         amplitudes.clear()
         startedAt = SystemClock.elapsedRealtime()
@@ -77,6 +106,7 @@ internal class VoiceRecorder(private val context: Context) : VoiceCapture {
         val file = output
         val duration = elapsedMillis
         recorder = null
+        releaseNoiseSuppressor()
         output = null
         val stopped = try {
             mediaRecorder.stop()
@@ -98,6 +128,7 @@ internal class VoiceRecorder(private val context: Context) : VoiceCapture {
     override fun cancel() {
         val mediaRecorder = recorder ?: return
         recorder = null
+        releaseNoiseSuppressor()
         try {
             mediaRecorder.stop()
         } catch (_: RuntimeException) {

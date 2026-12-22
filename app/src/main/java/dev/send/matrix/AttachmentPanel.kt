@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.ShareLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,17 +56,19 @@ internal enum class AttachmentShortcut(val label: String, val icon: ImageVector)
     Gifs("GIFs", Icons.Outlined.GifBox),
     Stickers("Stickers", Icons.AutoMirrored.Outlined.StickyNote2),
     Files("Files", Icons.Outlined.AttachFile),
-    Location("Location", Icons.Outlined.LocationOn),
+    LiveLocation("Real-time location", Icons.Outlined.ShareLocation),
+    Location("One-time location", Icons.Outlined.LocationOn),
     Contacts("Contacts", Icons.Outlined.Contacts),
     Schedule("Schedule send", Icons.Outlined.Schedule),
 }
 
 /** The shortcuts this conversation supports: GIFs and stickers need image packs, Schedule send a scheduler, Location a sender. */
-internal fun attachmentShortcuts(stickers: Boolean, schedule: Boolean, location: Boolean = false): List<AttachmentShortcut> = AttachmentShortcut.entries.filter {
+internal fun attachmentShortcuts(stickers: Boolean, schedule: Boolean, location: Boolean = false, liveLocation: Boolean = false): List<AttachmentShortcut> = AttachmentShortcut.entries.filter {
     when (it) {
         AttachmentShortcut.Gifs, AttachmentShortcut.Stickers -> stickers
         AttachmentShortcut.Schedule -> schedule
         AttachmentShortcut.Location -> location
+        AttachmentShortcut.LiveLocation -> liveLocation
         else -> true
     }
 }

@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
@@ -77,6 +79,18 @@ internal object SendMotion {
     val close: ContentTransform
         get() = (scaleIn(screen(), initialScale = 1.1f) + fadeIn(tween(50, delayMillis = 66, easing = LinearEasing)))
             .togetherWith(scaleOut(screen(), targetScale = 0.9f) + fadeOut(tween(50, delayMillis = 66, easing = LinearEasing)))
+
+    // Android setup's shared X axis (setupdesign's anim-v34): a quarter of the width over 450ms, out fast and in after.
+    private const val SETUP_MS = 450
+    private fun setupStep(direction: Int): ContentTransform {
+        val slide = tween<IntOffset>(SETUP_MS, easing = emphasized)
+        return (slideInHorizontally(slide) { direction * it / 4 } + fadeIn(tween(350, delayMillis = 100, easing = LinearEasing)))
+            .togetherWith(slideOutHorizontally(slide) { -direction * it / 4 } + fadeOut(tween(100, easing = LinearEasing)))
+    }
+
+    /** From one setup page to the next, and back. */
+    val setupForward: ContentTransform get() = setupStep(1)
+    val setupBack: ContentTransform get() = setupStep(-1)
 
     val openEnter: EnterTransition
         get() = scaleIn(screen(), initialScale = 0.85f) + fadeIn(tween(50, delayMillis = 50, easing = LinearEasing))

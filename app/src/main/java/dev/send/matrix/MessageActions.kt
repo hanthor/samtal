@@ -2,6 +2,7 @@ package dev.send.matrix
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -10,8 +11,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,8 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Forward
@@ -38,24 +40,30 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AddReaction
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NoiseAware
+import androidx.compose.material.icons.outlined.NoiseControlOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -99,8 +107,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -555,90 +566,171 @@ internal fun ForwardScreen(
     }
 }
 
+/** What the recorder panel is doing. */
+private enum class RecorderState { Ready, Recording, Stopped }
+
 /**
- * Messages' locked voice recording panel above the composer: red dot and timer, a live level line, then Restart,
- * a red Stop pill and Attach. Once stopped, the pill plays the clip back over its waveform; Attach puts the clip
- * in the composer for the round send button.
+ * Messages' recorder panel under the composer. Opened with a tap it waits for the microphone; while recording (also
+ * after sliding up to lock) it shows the time and the level; stopped, the clip can be played. Attach puts the clip in
+ * the composer for the round send button.
  */
 @Composable
 internal fun LockedRecordingPanel(
+    recording: Boolean,
     elapsedMillis: Long,
     levels: List<Float>,
     clip: VoiceRecording?,
     playback: VoicePlayback,
     playing: Boolean,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
     onRestart: () -> Unit,
     onStop: () -> Unit,
     onTogglePlay: () -> Unit,
     onAttach: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether background noise is taken out; null where the phone can't. */
+    noiseCancellation: Boolean? = null,
+    onNoiseCancellation: (Boolean) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    val state = if (clip != null) RecorderState.Stopped else if (recording) RecorderState.Recording else RecorderState.Ready
     LaunchedEffect(playing) {
         while (playing) {
             playback.tick()
             delay(50)
         }
     }
-    Column(modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Column(modifier.fillMaxWidth().padding(top = 16.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (clip == null) {
-                        Box(Modifier.size(12.dp).background(colors.error, CircleShape))
-                        Spacer(Modifier.width(10.dp))
+            // One height for all three, so that the panel doesn't jump between them.
+            Crossfade(state, Modifier.heightIn(min = 232.dp), animationSpec = SendMotion.effectsDefault(), label = "recorder") { shown ->
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 232.dp).padding(horizontal = 12.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (shown == RecorderState.Recording) Arrangement.Top else Arrangement.Center,
+                ) {
+                    when (shown) {
+                        RecorderState.Ready -> {
+                            Box(Modifier.size(88.dp).background(colors.tertiaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(44.dp))
+                            }
+                            Text("Tap to record your voice", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.padding(top = 20.dp))
+                        }
+                        RecorderState.Recording -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+                                Spacer(Modifier.width(10.dp))
+                                Text(recordingClock(elapsedMillis), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            LevelDots(levels, colors.onSurface, Modifier.fillMaxWidth().height(90.dp).semantics { contentDescription = "Audio recording waveform" })
+                            if (noiseCancellation != null) Box(Modifier.padding(top = 16.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                                NoiseCancellationChip(noiseCancellation, onNoiseCancellation)
+                            }
+                        }
+                        RecorderState.Stopped -> if (clip != null) ClipPlayer(
+                            clip, playback, playing, onTogglePlay, Modifier.padding(horizontal = 4.dp), buttonSize = 56.dp, waveformHeight = 72.dp,
+                        )
                     }
-                    val shown = when {
-                        clip == null -> elapsedMillis
-                        playing -> playback.positionMillis
-                        else -> clip.durationMillis
-                    }
-                    val seconds = shown / 1000
-                    Text("%02d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
-                }
-                Spacer(Modifier.height(16.dp))
-                val waveformModifier = Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = "Audio recording waveform" }
-                if (clip == null) {
-                    LevelDots(levels, colors.onSurface, waveformModifier)
-                } else {
-                    Waveform(
-                        samples = clip.waveform,
-                        progress = if (playing) playback.progress else 0f,
-                        played = colors.primary,
-                        pending = colors.outline,
-                        modifier = waveformModifier,
-                    )
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        // Messages: three pills in their own row under the panel.
+        Spacer(Modifier.height(8.dp))
+        // Messages: three equal pills in their own row under the panel.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The icon-only Stop pill gives width to the labelled pills so "Restart"/"Attach" fit on small phones.
-            val labelledPill = Modifier.weight(1.15f).height(56.dp)
-            val pill = Modifier.weight(0.7f).height(56.dp)
+            val pill = Modifier.weight(1f).height(56.dp)
             val pillPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-            FilledTonalButton(onClick = onRestart, modifier = labelledPill, contentPadding = pillPadding) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Restart", maxLines = 1, softWrap = false)
+            val ready = state == RecorderState.Ready
+            Button(
+                onClick = if (ready) onCancel else onRestart,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh, contentColor = colors.primary),
+                modifier = pill,
+                contentPadding = pillPadding,
+            ) {
+                Icon(if (ready) Icons.Filled.Close else Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                PillLabel(if (ready) "Cancel" else "Restart")
             }
             Button(
-                onClick = if (clip == null) onStop else onTogglePlay,
+                onClick = if (ready) onStart else onStop,
+                enabled = state != RecorderState.Stopped,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
                 modifier = pill,
             ) {
-                when {
-                    clip == null -> Icon(Icons.Filled.Stop, contentDescription = "Stop recording")
-                    playing -> Icon(Icons.Filled.Pause, contentDescription = "Pause recording")
-                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play recording")
+                Crossfade(ready, animationSpec = SendMotion.effectsDefault(), label = "recordStop") { toStart ->
+                    if (toStart) Icon(Icons.Filled.Mic, contentDescription = "Start recording", modifier = Modifier.size(28.dp))
+                    else Icon(Icons.Filled.Stop, contentDescription = "Stop recording", modifier = Modifier.size(28.dp))
                 }
             }
-            Button(onClick = onAttach, modifier = labelledPill, contentPadding = pillPadding) {
-                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Attach", maxLines = 1, softWrap = false)
+            Button(onClick = onAttach, enabled = state != RecorderState.Ready, modifier = pill, contentPadding = pillPadding) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                PillLabel("Attach")
             }
+        }
+    }
+}
+
+private fun recordingClock(millis: Long): String = (millis / 1000).let { "%02d:%02d".format(it / 60, it % 60) }
+
+/** A recorded clip to listen to: round play button, waveform and length. */
+@Composable
+private fun ClipPlayer(
+    clip: VoiceRecording,
+    playback: VoicePlayback,
+    playing: Boolean,
+    onTogglePlay: () -> Unit,
+    modifier: Modifier,
+    buttonSize: androidx.compose.ui.unit.Dp,
+    waveformHeight: androidx.compose.ui.unit.Dp,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(buttonSize)) {
+            Crossfade(playing, animationSpec = SendMotion.effectsDefault(), label = "playPause") { on ->
+                Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (on) "Pause recording" else "Play recording")
+            }
+        }
+        Waveform(
+            samples = clip.waveform,
+            progress = if (playing) playback.progress else 0f,
+            played = colors.primary,
+            pending = colors.outline,
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(waveformHeight).semantics { contentDescription = "Audio recording waveform" },
+        )
+        Text(formatDuration(if (playing) playback.positionMillis else clip.durationMillis), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+    }
+}
+
+/** A pill's label, smaller where a narrow phone or large text leaves no room. */
+@Composable
+private fun PillLabel(text: String) = Text(
+    text, maxLines = 1, softWrap = false,
+    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+)
+
+@Composable
+private fun NoiseCancellationChip(on: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        checked = on,
+        onCheckedChange = onChange,
+        shape = CircleShape,
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        modifier = Modifier.height(32.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (on) Icons.Outlined.NoiseControlOff else Icons.Outlined.NoiseAware, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(
+                buildAnnotatedString {
+                    append("Noise cancellation ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (on) "ON" else "OFF") }
+                },
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = 10.dp),
+            )
         }
     }
 }
@@ -661,20 +753,22 @@ private fun LevelDots(levels: List<Float>, color: Color, modifier: Modifier) {
 }
 
 /** How many recent levels [LevelDots] shows across its width. */
-internal const val LIVE_LEVELS = 56
+internal const val LIVE_LEVELS = 53
 
 /** A finished clip attached to the composer, sent with the round send button. */
 @Composable
-internal fun AttachedRecordingBar(clip: VoiceRecording, playing: Boolean, onDelete: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AttachedRecordingBar(clip: VoiceRecording, playback: VoicePlayback, playing: Boolean, onDelete: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = "Delete recording", tint = colors.onSurfaceVariant) }
-        IconButton(onClick = onTogglePlay) {
-            Icon(
-                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (playing) "Pause recording" else "Play recording",
-            )
+    LaunchedEffect(playing) {
+        while (playing) {
+            playback.tick()
+            delay(50)
         }
-        Text("Voice message · ${formatDuration(clip.durationMillis)}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
+    }
+    Row(modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHighest, modifier = Modifier.weight(1f)) {
+            ClipPlayer(clip, playback, playing, onTogglePlay, Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), buttonSize = 40.dp, waveformHeight = 32.dp)
+        }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, contentDescription = "Delete recording", tint = colors.onSurfaceVariant) }
     }
 }

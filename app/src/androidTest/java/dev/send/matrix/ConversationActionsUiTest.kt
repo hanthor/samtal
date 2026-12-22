@@ -628,7 +628,7 @@ class ConversationActionsUiTest {
         composeRule.onNodeWithText("Attach").performClick()
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onAllNodesWithText("Restart").assertCountEquals(0)
-        composeRule.onNodeWithText("Voice message · ", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Audio recording waveform").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete recording").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Send voice message").performClick()
         composeRule.mainClock.advanceTimeBy(500)

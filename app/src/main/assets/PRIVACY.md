@@ -161,16 +161,17 @@ Your recovery key is shown to you once and is never stored by Send.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
 
-- **Location** (asked when needed): only when you choose Location among the
-  attachments. Send asks Android for your position once, shows it to you, and
+- **Location** (asked when needed): only when you choose One-time location or
+  Real-time location among the attachments. Send asks Android for your position once, shows it to you, and
   sends it, encrypted like any message, only after you tap Send. "Approximate"
   works too. Send draws its own sketch rather than loading a map, so no map
   service learns the place; opening a shared place hands it to your maps app.
-  If you pick a time to share your live location for, Send keeps sending where
-  you are until then, also while it is closed, behind a notification that can
-  stop it. The places are encrypted; that you share, since when and for how
+  With Real-time location, Send keeps sending where you are for the time you
+  pick (an hour, the rest of the day, a time of your own, or until you turn it
+  off), also while it is closed, behind a notification that can stop it. The places are encrypted; that you share, since when and for how
   long is not, so your homeserver sees it. Sharing ends when you stop it, when
-  the time is up or when you sign out.
+  the time is up or when you sign out. Matrix needs an end time for every share,
+  so "until you turn this off" ends after a year at the latest.
 
 Send does not ask for contacts, storage or phone-state access. To send a
 contact you pick one in your phone's own contacts list, and Send gets that

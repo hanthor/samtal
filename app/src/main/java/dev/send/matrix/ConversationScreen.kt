@@ -15,10 +15,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AddCircleOutline
@@ -93,8 +96,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -125,6 +126,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -133,6 +135,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -288,6 +292,9 @@ internal fun ConversationScreen(
     var addPeople by remember { mutableStateOf(false) }
     var choosingTheme by remember { mutableStateOf(false) }
     var sharingLocation by remember { mutableStateOf(false) }
+    /** The sheet shares the place for a while rather than once. */
+    var sharingLive by remember { mutableStateOf(false) }
+    var liveMap by remember { mutableStateOf(false) }
     /** The message whose reactions are listed. */
     var reactionsFor by remember { mutableStateOf<String?>(null) }
     /** The text size while pinching; saved when the fingers lift. */
@@ -360,6 +367,8 @@ internal fun ConversationScreen(
     var recordedClip by remember { mutableStateOf<VoiceRecording?>(null) }
     var recordingElapsed by remember { mutableLongStateOf(0L) }
     var cancellingRecording by remember { mutableStateOf(false) }
+    var cancelSlide by remember { mutableFloatStateOf(0f) }
+    var noiseCancellation by remember { mutableStateOf<Boolean?>(null) }
     var composerHint by remember { mutableStateOf("") }
     val clipToDiscard by rememberUpdatedState(recordedClip)
     DisposableEffect(recorder) {
@@ -456,6 +465,11 @@ internal fun ConversationScreen(
         // "Approximate" is enough.
         if (granted.values.any { it }) sharingLocation = true else composerHint = "Location access is needed to send where you are."
     }
+    fun askWhere(live: Boolean) {
+        sharingLive = live
+        if (LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) sharingLocation = true
+        else locationPermission.launch(LOCATION_PERMISSIONS)
+    }
     fun pickShortcut(shortcut: AttachmentShortcut) {
         when (shortcut) {
             AttachmentShortcut.Gallery -> mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
@@ -465,9 +479,8 @@ internal fun ConversationScreen(
             AttachmentShortcut.Files -> documentPicker.launch(arrayOf("*/*"))
             AttachmentShortcut.Gifs -> panel = ComposerPane.Gifs
             AttachmentShortcut.Stickers -> panel = ComposerPane.Stickers
-            AttachmentShortcut.Location ->
-                if (LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) sharingLocation = true
-                else locationPermission.launch(LOCATION_PERMISSIONS)
+            AttachmentShortcut.LiveLocation -> askWhere(live = true)
+            AttachmentShortcut.Location -> askWhere(live = false)
             AttachmentShortcut.Contacts -> try {
                 contactPicker.launch(Unit)
             } catch (_: android.content.ActivityNotFoundException) {
@@ -480,7 +493,8 @@ internal fun ConversationScreen(
         if (shortcut != AttachmentShortcut.Gifs && shortcut != AttachmentShortcut.Stickers) panel = null
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        composerHint = if (granted) "Hold to record, release to send" else "Microphone access is needed to record voice messages."
+        composerHint = if (granted) "" else "Microphone access is needed to record voice messages."
+        if (granted) recordingLocked = true
     }
 
     // Newest first, as the list is laid out bottom-up; the typing bubble sits below the newest message.
@@ -674,12 +688,27 @@ internal fun ConversationScreen(
             cancellingRecording = false
             recordingElapsed = 0L
             liveLevels.clear()
+            noiseCancellation = recorder.noiseCancellation
             composerHint = ""
         }
     } catch (failure: Exception) {
         composerHint = failure.message ?: "The microphone could not be started."
         false
     }
+    /** [startRecording], asking for the microphone first where that is still needed. */
+    fun startRecordingIfAllowed(): Boolean =
+        if (voiceCapture == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            false
+        } else startRecording()
+    /** The panel with its big microphone, for recording without holding. */
+    fun openRecorder() {
+        keyboard?.hide()
+        panel = null
+        composerHint = ""
+        recordingLocked = true
+    }
+    fun closeRecorder() = discardRecording(if (recording || recordedClip != null) "Voice message discarded" else "")
     fun togglePlayRecording() {
         val clip = recordedClip
         if (playback.activeId == RECORDED_CLIP_ID) {
@@ -711,7 +740,7 @@ internal fun ConversationScreen(
             multiSelected.isNotEmpty() -> multiSelected = emptyList()
             panel != null -> panel = null
             searching -> closeSearch()
-            recordingLocked -> discardRecording("Voice message discarded")
+            recordingLocked -> closeRecorder()
             editing != null -> cancelEdit()
             updatingScheduled != null -> cancelUpdateScheduled()
             replyingTo != null -> replyingTo = null
@@ -884,8 +913,9 @@ internal fun ConversationScreen(
         } },
         bottomBar = {
             val barsShare by animateFloatAsState(if (panel == null) 1f else 0f, SendMotion.snappy(), label = "composerBottom")
-            Surface(color = colors.surface, modifier = backdrop.imePadding()) {
-                Column {
+            // Not a Surface, which would cut off the voice button's lock where it rises over the messages.
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
+                Column(backdrop.imePadding().background(colors.surface).pointerInput(Unit) {}) {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp).padding(top = 6.dp, bottom = 8.dp)
                             // The panel reaches the screen's bottom edge itself; the composer settles as the panel comes and goes.
@@ -931,16 +961,19 @@ internal fun ConversationScreen(
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, onEdit = { editingPhoto = it }, modifier = Modifier.padding(bottom = 8.dp))
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            // While recording is held the pill runs on under the button.
+                            val pillEnd by animateDpAsState(if (recording && !recordingLocked) 0.dp else 28.dp, SendMotion.effectsFast(), label = "pillEnd")
                             // Messages composer: 56dp pill with attach, field, emoji and gallery actions.
                             Surface(
                                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(28.dp),
+                                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = pillEnd, bottomEnd = pillEnd),
                                 color = colors.surfaceContainer,
                             ) {
                                 val clip = recordedClip
                                 if (recordingLocked && recordingAttached && clip != null) {
                                     AttachedRecordingBar(
                                         clip = clip,
+                                        playback = playback,
                                         playing = playback.activeId == RECORDED_CLIP_ID,
                                         onDelete = { discardRecording("Voice message discarded") },
                                         onTogglePlay = ::togglePlayRecording,
@@ -950,7 +983,8 @@ internal fun ConversationScreen(
                                     RecordingIndicator(
                                         elapsedMillis = recordingElapsed,
                                         cancelling = cancellingRecording,
-                                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                                        modifier = Modifier.fillMaxWidth().height(56.dp).fadeInOnce(),
+                                        slide = { cancelSlide },
                                     )
                                 } else {
                                     val attachButton = @Composable {
@@ -1088,11 +1122,11 @@ internal fun ConversationScreen(
                                 }
                             } else if (recordingLocked) {
                                 FilledIconButton(
-                                    onClick = { discardRecording("Voice message discarded") },
+                                    onClick = ::closeRecorder,
                                     modifier = Modifier.size(56.dp),
                                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer),
                                 ) {
-                                    Icon(imageVector = Icons.Filled.GraphicEq, contentDescription = "Hide voice recorder")
+                                    Icon(imageVector = Icons.Filled.Mic, contentDescription = "Hide voice recorder")
                                 }
                             } else if (draft.isNotBlank() || (attachments.isNotEmpty() && editing == null) || (updatingScheduled?.attachments?.isNotEmpty() == true)) {
                                 // Messages: tap sends, hold opens "Schedule send" (while updating a scheduled message
@@ -1118,25 +1152,22 @@ internal fun ConversationScreen(
                             } else {
                                 VoiceRecordButton(
                                     recording = recording,
-                                    onStart = {
-                                        if (voiceCapture == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                            false
-                                        } else startRecording()
-                                    },
+                                    onStart = ::startRecordingIfAllowed,
                                     onSlideOutside = { cancellingRecording = it },
+                                    onSlide = { cancelSlide = it },
+                                    level = { liveLevels.lastOrNull() ?: 0f },
                                     onFinish = { send ->
                                         recording = false
                                         cancellingRecording = false
                                         if (send) {
                                             val clip = recorder.stop()
-                                            if (clip != null) onSendVoice(clip) else composerHint = "Hold to record, release to send"
+                                            if (clip != null) onSendVoice(clip) else openRecorder()
                                         } else {
                                             recorder.cancel()
                                             composerHint = "Voice message discarded"
                                         }
                                     },
-                                    onTap = { composerHint = "Hold to record, release to send" },
+                                    onTap = ::openRecorder,
                                     onLock = {
                                         recordingLocked = true
                                         cancellingRecording = false
@@ -1146,11 +1177,21 @@ internal fun ConversationScreen(
                             }
                             }
                         }
-                        if (recordingLocked && !recordingAttached) {
+                        // What the panel showed last, for its way out.
+                        val panelClip = remember { arrayOfNulls<VoiceRecording>(1) }
+                        if (recordingLocked) panelClip[0] = recordedClip
+                        AnimatedVisibility(
+                            visible = recordingLocked && !recordingAttached,
+                            enter = fadeIn(SendMotion.effectsDefault()) + expandVertically(SendMotion.snappy(), expandFrom = Alignment.Top),
+                            exit = fadeOut(SendMotion.effectsFast()) + shrinkVertically(SendMotion.snappy(), shrinkTowards = Alignment.Top),
+                        ) {
                             LockedRecordingPanel(
+                                recording = recording,
+                                onStart = { startRecordingIfAllowed() },
+                                onCancel = ::closeRecorder,
                                 elapsedMillis = recordingElapsed,
                                 levels = liveLevels,
-                                clip = recordedClip,
+                                clip = panelClip[0],
                                 playback = playback,
                                 playing = playback.activeId == RECORDED_CLIP_ID,
                                 onRestart = {
@@ -1162,6 +1203,11 @@ internal fun ConversationScreen(
                                     if (!startRecording()) {
                                         recordingLocked = false
                                     }
+                                },
+                                noiseCancellation = noiseCancellation,
+                                onNoiseCancellation = {
+                                    recorder.setNoiseCancellation(it)
+                                    noiseCancellation = recorder.noiseCancellation
                                 },
                                 onStop = { stopLockedRecording() },
                                 onTogglePlay = ::togglePlayRecording,
@@ -1187,7 +1233,7 @@ internal fun ConversationScreen(
                         null -> Spacer(Modifier.fillMaxWidth())
                         ComposerPane.Attachments -> ComposerPanelSurface {
                             AttachmentPanel(
-                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null),
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null),
                                 onPick = ::pickShortcut,
                                 modifier = Modifier.heightIn(max = 320.dp),
                             )
@@ -1220,7 +1266,7 @@ internal fun ConversationScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
-                if (live != null) LiveLocationBanner(live, backdrop)
+                if (live != null) LiveLocationBanner(live, backdrop) { liveMap = true }
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
@@ -1339,7 +1385,8 @@ internal fun ConversationScreen(
                                             },
                                             onReply = { startReply(message) },
                                             onQuote = { eventId -> if (multiSelected.isEmpty()) jumpTo(eventId) else toggleMulti(message) },
-                                            onStopLive = live?.onStop,
+                                            me = live?.me ?: OwnProfile(null, null),
+                                            onOpenLive = if (live?.shares.isNullOrEmpty()) null else ({ liveMap = true }),
                                             onOpenVisual = {
                                                 when {
                                                     multiSelected.isNotEmpty() -> toggleMulti(message)
@@ -1538,7 +1585,15 @@ internal fun ConversationScreen(
             find = { currentLocation(context) },
             onSend = { place -> sharingLocation = false; onSendLocation(place) },
             onDismiss = { sharingLocation = false },
-            onShareLive = live?.onShare?.let { share -> { place, duration -> sharingLocation = false; share(place, duration) } },
+            onShareLive = live?.onShare?.takeIf { sharingLive }?.let { share -> { place, duration -> sharingLocation = false; share(place, duration) } },
+            me = live?.me ?: OwnProfile(null, null),
+        )
+    }
+    if (liveMap && live != null) {
+        LiveLocationSheet(
+            live,
+            onShareBack = if (live.onShare == null) null else ({ liveMap = false; askWhere(live = true) }),
+            onDismiss = { liveMap = false },
         )
     }
     reactionsFor?.let { id ->
@@ -1687,7 +1742,8 @@ private fun MessageItem(
     onLongPress: () -> Unit,
     onReply: () -> Unit,
     onQuote: (String) -> Unit,
-    onStopLive: (() -> Unit)?,
+    onOpenLive: (() -> Unit)?,
+    me: OwnProfile,
     onOpenVisual: () -> Unit,
     /** Non-null while selected: receives the on-screen bounds of the bubble's pieces. */
     reportBounds: ((List<Rect>) -> Unit)?,
@@ -1760,7 +1816,9 @@ private fun MessageItem(
                                     location, message.own, shape, onLongPress,
                                     Modifier.part(1).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
                                     live = message.live,
-                                    onStop = onStopLive.takeIf { message.own },
+                                    senderName = message.senderName.takeUnless { message.own },
+                                    onOpenLive = onOpenLive,
+                                    me = me,
                                 )
                             }
                         } else if (attachment == null || message.text.isNotBlank()) {

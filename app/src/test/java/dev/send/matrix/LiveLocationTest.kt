@@ -7,16 +7,21 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import kotlin.time.Duration.Companion.hours
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +34,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,8 +54,7 @@ class LiveLocationTest {
 
     private fun show(content: @Composable () -> Unit) = compose.setContent { SendTheme(ThemeChoice.Light) { content() } }
 
-    private fun showBanner(vararg shares: LiveShare) =
-        show { LiveLocationBanner(LiveLocationActions(shares.toList(), onShare = null, onStop = { calls += "stop" })) }
+    private fun actions(vararg shares: LiveShare) = LiveLocationActions(shares.toList(), onShare = null, onStop = { calls += "stop" })
 
     @Test
     fun distancesAreInMeters() {
@@ -82,70 +90,119 @@ class LiveLocationTest {
     }
 
     @Test
-    fun aPlaceIsSentOnceUnlessATimeIsPicked() {
-        show {
-            ShareLocationContent(
-                find = { berlin }, onSend = { calls += "once" }, onDismiss = {},
-                onShareLive = { place, duration -> calls += "live:${place.geoUri}:$duration" },
-            )
-        }
-        compose.onNodeWithText("Send").performClick()
-        compose.onNodeWithText("1 hour").performClick()
-        compose.onNodeWithText("follow where you are for 1 hour", substring = true).assertIsDisplayed()
+    fun sharesLastAsLongAsPicked() {
+        val evening = ZonedDateTime.of(2026, 3, 20, 21, 30, 0, 0, ZoneId.of("Europe/Berlin"))
+        assertEquals(1.hours, LiveDuration.Hour.from(evening, 5))
+        assertEquals(150.minutes, LiveDuration.Today.from(evening, 5))
+        assertEquals(5.minutes, LiveDuration.Custom.from(evening, 5))
+        // The night the clocks go forward is an hour shorter.
+        assertEquals(23.hours, LiveDuration.Today.from(ZonedDateTime.of(2026, 3, 29, 0, 0, 0, 0, ZoneId.of("Europe/Berlin")), 5))
+        assertEquals("Sharing until turned off", sharingUntil(now + LiveDuration.UntilOff.from(evening, 5).inWholeMilliseconds, now))
+        assertEquals("Sharing until ${clockTime(now + 60_000)}", sharingUntil(now + 60_000, now))
+        assertEquals(listOf("2 h 15 min", "1 h", "30 min"), listOf(135, 60, 30).map(::durationLabel))
+    }
+
+    @Test
+    fun theMapKeepsPeopleWhereTheyStandToEachOther() {
+        assertEquals(listOf(Offset.Zero), placeOnMap(listOf(berlin)))
+        val (south, north) = placeOnMap(listOf(berlin, berlin.copy(latitude = berlin.latitude + 0.01)))
+        assertEquals(0.3f, south.y, 1e-3f)
+        assertEquals(-0.3f, north.y, 1e-3f)
+        // Across the date line is next door, and neighbours don't fly to the edges.
+        val (west, east) = placeOnMap(listOf(SharedLocation(0.0, 179.9999), SharedLocation(0.0, -179.9999)))
+        assertTrue(west.x < 0 && east.x > 0 && east.x < 0.1f)
+    }
+
+    @Test
+    fun aRealTimeLocationIsSharedForTheTimePicked() {
+        show { ShareLocationContent(find = { berlin }, onSend = { calls += "once" }, onShareLive = { place, duration -> calls += "live:${place.geoUri}:$duration" }) }
         saveScreenshot(compose, "live-share")
-        compose.onNodeWithText("Share live").performClick()
-        assertEquals(listOf("once", "live:${berlin.geoUri}:${1.hours}"), calls)
+        compose.onNodeWithText("Send").performClick()
+        compose.onNodeWithText("For 1 hour").performClick()
+        for (label in listOf("Today only", "Until you turn this off")) compose.onNodeWithText(label).assertIsDisplayed()
+        saveScreenshot(compose, "live-durations")
+        compose.onNodeWithText("Custom").performClick()
+        compose.onNodeWithText("Set custom duration").assertIsDisplayed()
+        saveScreenshot(compose, "live-custom")
+        compose.onNodeWithText("Set").performClick()
+        compose.onNodeWithText("For 30 min").assertIsDisplayed()
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(listOf("live:${berlin.geoUri}:${1.hours}", "live:${berlin.geoUri}:${30.minutes}"), calls)
     }
 
     @Test
-    fun withoutPermissionOnlySendingOnceIsOffered() {
-        show { ShareLocationContent(find = { berlin }, onSend = {}, onDismiss = {}) }
-        compose.onAllNodesWithText("1 hour").assertCountEquals(0)
+    fun aOneTimeLocationIsSentOnce() {
+        show { ShareLocationContent(find = { berlin }, onSend = { calls += "once" }) }
+        compose.onAllNodesWithText("For 1 hour").assertCountEquals(0)
+        saveScreenshot(compose, "location-once")
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(listOf("once"), calls)
     }
 
     @Test
-    fun theBannerShowsWhoSharesAndStopsOwnSharing() {
-        showBanner(share("Maya"), share("Me", own = true), share("Sam", ends = now - 1))
-        compose.onNodeWithText("Maya is sharing their live location").assertIsDisplayed()
-        compose.onNodeWithText("Updated 2 min ago", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("You're sharing your live location").assertIsDisplayed()
+    fun aPlaceThatIsNotFoundCannotBeSent() {
+        show { ShareLocationContent(find = { error("Turn on Location.") }, onSend = { calls += "once" }) }
+        compose.onNodeWithText("Turn on Location.").assertIsDisplayed()
+        compose.onNodeWithText("Send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun theBannerSaysWhoSharesAndOpensTheMap() {
+        var live by mutableStateOf(actions(share("Me", own = true), share("Sam", ends = now - 1)))
+        show { Column { LiveLocationBanner(live) { calls += "open" } } }
+        compose.onNodeWithText("Your location • Sharing until ${clockTime(now + 3_600_000)}").assertIsDisplayed()
         saveScreenshot(compose, "live-banner")
+        compose.onNodeWithText("Your location", substring = true).performClick()
+        assertEquals(listOf("open"), calls)
+        live = actions(share("Maya"))
+        compose.onNodeWithText("Maya's location • Sharing until ${clockTime(now + 3_600_000)}").assertIsDisplayed()
+        live = actions(share("Maya"), share("Me", own = true))
+        compose.onNodeWithText("2 people are sharing their location").assertIsDisplayed()
+        live = actions(share("Maya", ends = now - 1))
+        compose.onAllNodesWithText("location", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theLiveMapStopsOwnSharingOnceConfirmed() {
+        val near = berlin.copy(latitude = berlin.latitude + 0.004, longitude = berlin.longitude + 0.006)
+        show { Surface { LiveLocationContent(listOf(share("Maya"), share("Sam", location = null, updated = null), share("Me", own = true, location = near)), now, { calls += "stop" }, null) } }
+        compose.onNodeWithText("Updated 2 min ago", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Waiting for the first place…").assertIsDisplayed()
+        compose.onAllNodesWithText("Open in Maps").assertCountEquals(1)
+        saveScreenshot(compose, "live-map")
         compose.onNodeWithText("Stop").performClick()
+        assertEquals(emptyList<String>(), calls)
+        compose.onNodeWithText("Stop sharing").performClick()
         assertEquals(listOf("stop"), calls)
     }
 
     @Test
-    fun severalPeopleAreListed() {
-        showBanner(share("Maya"), share("Sam", location = null, updated = null))
-        compose.onNodeWithText("2 people are sharing their live location").assertIsDisplayed()
-        compose.onNodeWithText("View").performClick()
-        compose.onNodeWithText("Live locations").assertIsDisplayed()
-        compose.onNodeWithText("Waiting for the first place…").assertIsDisplayed()
+    fun whoeverSeesALiveLocationCanShareBack() {
+        show { LiveLocationContent(listOf(share("Maya")), now, {}, { calls += "share" }) }
+        compose.onNodeWithText("Share").performClick()
+        assertEquals(listOf("share"), calls)
     }
 
     @Test
-    fun theBannerGoesWhenEveryoneIsDone() {
-        showBanner(share("Maya", ends = now - 1))
-        compose.onAllNodesWithText("live location", substring = true).assertCountEquals(0)
-    }
-
-    @Test
-    fun aLiveLocationMessageSaysWhetherItStillRuns() {
+    fun aLiveLocationCardClosesToALineWhenItEnds() {
         val shape = RoundedCornerShape(20.dp)
+        var stopped by mutableStateOf(false)
         show {
             Column {
-                LocationBubble(berlin, true, shape, {}, live = LiveLocationMessage(now + 3_600_000, stopped = false), onStop = { calls += "stop" })
-                LocationBubble(null, false, shape, {}, live = LiveLocationMessage(now + 3_600_000, stopped = false))
-                LocationBubble(berlin, true, shape, {}, live = LiveLocationMessage(now + 3_600_000, stopped = true), onStop = { calls += "no" })
+                LocationBubble(berlin, true, shape, {}, live = LiveLocationMessage(now + 3_600_000, stopped), onOpenLive = { calls += "open" })
+                LocationBubble(null, false, shape, {}, live = LiveLocationMessage(now + 3_600_000, stopped = false), senderName = "Maya")
                 LocationBubble(null, false, shape, {}, live = LiveLocationMessage(now - 1, stopped = false))
             }
         }
         saveScreenshot(compose, "live-bubbles")
-        compose.onAllNodesWithText("Live location").assertCountEquals(2)
-        compose.onAllNodesWithText("Live location ended").assertCountEquals(2)
-        compose.onNodeWithText("Waiting for the first place…").assertExists()
-        compose.onNodeWithText("Stop sharing").performClick()
-        assertEquals(listOf("stop"), calls)
+        compose.onNodeWithText("Maya's location").assertIsDisplayed()
+        compose.onNodeWithText("Waiting for the first place…").assertIsDisplayed()
+        compose.onAllNodesWithText("Location share ended").assertCountEquals(1)
+        compose.onNodeWithText("Your location").performClick()
+        assertEquals(listOf("open"), calls)
+        stopped = true
+        compose.onAllNodesWithText("Location share ended").assertCountEquals(2)
+        compose.onNodeWithText("Your location").assertDoesNotExist()
     }
 
     @Test

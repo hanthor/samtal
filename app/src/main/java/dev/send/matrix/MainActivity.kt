@@ -1198,6 +1198,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         }
                     }),
                     onStop = { LiveLocationSharing.get(activity).stop(shownRoomId) },
+                    me = OwnProfile(ownProfile?.displayName?.takeIf { it.isNotBlank() } ?: account?.userId, ownProfile?.avatarUrl),
                 ),
                 onSendLocation = { place ->
                     val currentRoom = room
