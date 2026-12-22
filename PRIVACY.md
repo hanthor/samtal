@@ -145,6 +145,14 @@ whether it offers translations are kept in your account data on your homeserver 
 follow. Your homeserver's operator can read them; nobody else in the
 conversation can.
 
+### Labels
+
+Labels you put on conversations are room tags in your account on your
+homeserver, and whether a label hides or silences its conversations is kept in
+your account data, so your other devices follow. Your homeserver's operator can
+read both, names included; nobody else in the conversation can. The last state
+is also kept on your device, encrypted like your session, until you sign out.
+
 ### Links and files you open
 
 Tapping a link opens it in your browser. Opening an attachment hands a

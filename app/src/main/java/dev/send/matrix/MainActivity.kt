@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
@@ -411,6 +412,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
     val snoozedRoomIds = activeSnoozes(chatSettings)
     val spaces by repository.spaces.collectAsState()
+    val roomMarks by repository.roomMarks.marks.collectAsState()
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
@@ -458,6 +460,21 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         activity.pendingCall.value = null
     }
     val runningCall = callSession?.controller?.state?.collectAsState()?.value
+    // Labels may change on another device: asked for while Send is in front, sooner when conversations come or go.
+    val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(sessionLive, inFront, remember(rooms) { rooms.mapTo(HashSet()) { it.id } }) {
+        if (sessionLive && inFront) while (true) {
+            delay(ROOM_MARKS_SETTLE_MS)
+            try {
+                repository.roomMarks.refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("Send", "Labels could not be read", failure)
+            }
+            delay(ROOM_MARKS_REFRESH_MS)
+        }
+    }
     val callNotices = remember { androidx.compose.material3.SnackbarHostState() }
     LaunchedEffect(callSession) {
         callSession?.notices?.collect { callNotices.showSnackbar(it) }
@@ -730,6 +747,12 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     repository.setSnoozed(picked.map { it.id }, until)
                 }
             },
+            labels = LabelActions(
+                set = { picked, add, remove -> listAction("The labels could not be changed.") { repository.roomMarks.setLabels(picked.map { it.id }, add, remove) } },
+                change = { tag, settings -> listAction("The label could not be changed.") { repository.roomMarks.setLabelSettings(tag, settings) } },
+                rename = { tag, name -> listAction("The label could not be renamed.") { repository.roomMarks.renameLabel(tag, name) } },
+                delete = { tag -> listAction("The label could not be deleted.") { repository.roomMarks.deleteLabel(tag) } },
+            ),
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
                 listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
@@ -924,7 +947,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 mutedRoomIds = mutedRoomIds,
                 blockedUserIds = ignoredUsers,
                 trashedRoomIds = trashed.keys,
-                groups = remember(spaces) { ListGroups(spaces) },
+                groups = remember(rooms, spaces, roomMarks) { ListGroups(spaces, listLabels(rooms, roomMarks.labelSettings)) },
                 listActions = listActions,
                 swipeActions = swipeActions,
                 snoozedRoomIds = snoozedRoomIds,
@@ -1766,6 +1789,7 @@ internal fun HomeScreen(
     }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
     var verifyBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    var showingLabels by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     // The list keeps its filter; the search starts with it and has its own from there.
@@ -1774,7 +1798,7 @@ internal fun HomeScreen(
     val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
     fun matchesFilter(room: MatrixRoom) = filter.matches(room, groups, starredRoomIds)
-    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds)
+    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty)
     val visibleRooms = inboxRooms.filter { room ->
         (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
     }
@@ -1886,8 +1910,11 @@ internal fun HomeScreen(
                 }
             }
             val filters = if (searching) emptyList() else groupFilters(groups, filter)
-            if (filters.isNotEmpty()) item(key = "filters") {
-                FilterChips(filters, filter, { listSelection = it }, sendItemPlacement())
+            val editLabels = !searching && listActions?.labels != null && groups.labels.isNotEmpty()
+            if (filters.isNotEmpty() || editLabels) item(key = "filters") {
+                FilterChips(filters, filter, { listSelection = it }, sendItemPlacement()) {
+                    if (editLabels) IconButton(onClick = { showingLabels = true }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit labels", tint = colors.onSurfaceVariant) }
+                }
             }
             if (messageRequests.isNotEmpty() && !searching && filter.isEmpty) {
                 item(key = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
@@ -1900,6 +1927,7 @@ internal fun HomeScreen(
                         when {
                             inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
                             inboxRooms.isNotEmpty() -> if (openMessageSearch != null) "No results for “$query”." else "No conversations match “$query”."
+                            rooms.any { it.encrypted && it.hiddenByLabel && !it.archived } -> "Your labels keep the conversations out of this list. Choose a label above to see them."
                             rooms.any { it.encrypted && it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
                             rooms.any { !it.encrypted } -> "Unencrypted rooms are hidden. Send only opens end-to-end encrypted conversations."
                             else -> "No conversations are available yet."
@@ -1922,6 +1950,19 @@ internal fun HomeScreen(
         }
     }
     if (listActions != null) ConversationListDialogs(listState, listActions)
+    val labelActions = listActions?.labels
+    if (labelActions != null) {
+        listState.labelling?.let { picked ->
+            LabelDialog(picked, groups.labels, onSave = { add, remove ->
+                listState.labelling = null
+                listState.clearSelection()
+                labelActions.set(picked, add, remove)
+            }, onDismiss = { listState.labelling = null })
+        }
+        AnimatedVisibility(visible = showingLabels, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+            LabelsScreen(groups.labels, labelActions, onBack = { showingLabels = false })
+        }
+    }
     BackHandler(enabled = showingNewChat && !creatingDirectRoom) { showingNewChat = false }
     // Messages opens "New chat" with its fragment open transition and closes it with the close one.
     AnimatedVisibility(visible = showingNewChat, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
@@ -1945,6 +1986,10 @@ internal fun HomeScreen(
 
 /** How long an accepted conversation may take to come through sync before it is left to the list. */
 private const val REQUEST_SYNC_MS = 20_000L
+
+/** How often labels are asked for while Send is in front, and how long the list may settle first. */
+private const val ROOM_MARKS_REFRESH_MS = 60_000L
+private const val ROOM_MARKS_SETTLE_MS = 1_000L
 
 /** The list's search: a field in a pill with the filters under it, ready to type in. */
 @Composable

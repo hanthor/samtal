@@ -97,6 +97,8 @@ internal class ConversationListActions(
     val reportSpam: (room: MatrixRoom) -> Unit = {},
     /** Silences message notifications until then; null ends the snooze. */
     val setSnoozed: (rooms: List<MatrixRoom>, untilMillis: Long?) -> Unit = { _, _ -> },
+    /** Labels in the selection bar's menu and what the label screen does; without them there are none. */
+    val labels: LabelActions? = null,
 )
 
 /** Unread for the list: new messages, or marked unread by the user. */
@@ -104,9 +106,12 @@ internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnrea
 
 private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserId != null && dmUserId in blockedUserIds
 
-/** The main list: encrypted, not archived, no blocked person's DM; pinned first, otherwise the SDK's recency order. */
-internal fun inboxConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =
-    rooms.filter { it.encrypted && !it.archived && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }.sortedByDescending { it.pinned }
+/**
+ * The main list: encrypted, not archived, no blocked person's DM; pinned first, otherwise the SDK's recency order.
+ * What a label hides is left out unless [withHidden], for search and filters.
+ */
+internal fun inboxConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet(), withHidden: Boolean = false): List<MatrixRoom> =
+    rooms.filter { it.encrypted && !it.archived && (withHidden || !it.hiddenByLabel) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }.sortedByDescending { it.pinned }
 
 /** The Archived screen's list, in the SDK's recency order. */
 internal fun archivedConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =
@@ -127,6 +132,7 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
     var confirmDelete by mutableStateOf<List<MatrixRoom>?>(null)
     var confirmBlock by mutableStateOf<MatrixRoom?>(null)
     var snoozing by mutableStateOf<List<MatrixRoom>?>(null)
+    var labelling by mutableStateOf<List<MatrixRoom>?>(null)
     val selecting: Boolean get() = selectedIds.isNotEmpty()
 
     fun toggle(room: MatrixRoom) {
@@ -411,6 +417,7 @@ internal fun ConversationSelectionBar(
                     SendMenuItem(if (markRead) "Mark as read" else "Mark as unread") { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() }
                     val unmute = selected.isNotEmpty() && selected.all { it.id in mutedRoomIds }
                     SendMenuItem(if (unmute) "Unmute" else "Mute") { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() }
+                    if (actions.labels != null && !archivedView) SendMenuItem("Labels") { showMenu = false; state.labelling = selected }
                     val dm = selected.singleOrNull()?.takeIf { it.dmUserId != null }
                     if (dm != null) {
                         SendMenuItem("Block") { showMenu = false; state.confirmBlock = dm }

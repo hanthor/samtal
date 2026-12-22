@@ -2,13 +2,21 @@ package dev.send.matrix
 
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,6 +67,52 @@ class ZZListFiltersIntegrationTest {
         composeRule.onNodeWithText("Inner $stamp").performClick()
         waitForUi("everything again") { has("Outside $stamp") }
     }
+
+    @Test
+    fun labelsGoBothWaysAndLeaveOtherTagsAlone() {
+        signIn()
+        val family = createRoom("Family $stamp")
+        createRoom("Other $stamp")
+        waitForUi("the conversations") { has("Family $stamp") && has("Other $stamp") }
+        setTag(family, "im.other.app")
+
+        // Made in Send: the tag is on the homeserver, beside the other app's.
+        composeRule.onNodeWithText("Family $stamp").performTouchInput { longClick() }
+        waitForUi("the selection bar") { composeRule.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Labels").performClick()
+        composeRule.onNodeWithTag(NEW_LABEL_TAG).performTextInput("Mine $stamp")
+        composeRule.onNodeWithText("Save").performClick()
+        waitForUi("the label on the homeserver") { tags(family) == setOf("im.other.app", "u.Mine $stamp") }
+        waitForUi("the label's chip") { has("Mine $stamp") }
+        composeRule.onNodeWithText("Mine $stamp").performClick()
+        waitForUi("only the label's conversation") { has("Family $stamp") && !has("Other $stamp") }
+        composeRule.auditShot("live-label-filter")
+        composeRule.onNodeWithText("Mine $stamp").performClick()
+
+        // Made on another device, with its setting: Send takes both over within a minute.
+        setTag(family, "u.Theirs $stamp")
+        http(
+            "PUT", "/_matrix/client/v3/user/${encode(ALICE)}/account_data/$LABELS_EVENT_TYPE",
+            labelSettingsJson(mapOf("u.Theirs $stamp" to LabelSettings(hidden = true, notifications = NotificationLevel.Off))),
+        )
+        waitForUi("the other device's label") { has("Theirs $stamp") }
+        waitForUi("the hidden conversation gone from the list") { !has("Family $stamp") }
+
+        runBlocking {
+            repository.roomMarks.deleteLabel("u.Theirs $stamp")
+            repository.roomMarks.deleteLabel("u.Mine $stamp")
+        }
+        assertEquals(setOf("im.other.app"), tags(family))
+        waitForUi("the conversation back") { has("Family $stamp") }
+    }
+
+    private fun setTag(room: String, tag: String) {
+        http("PUT", "/_matrix/client/v3/user/${encode(ALICE)}/rooms/${encode(room)}/tags/${encode(tag)}", JSONObject())
+    }
+
+    private fun tags(room: String): Set<String> =
+        http("GET", "/_matrix/client/v3/user/${encode(ALICE)}/rooms/${encode(room)}/tags", null).getJSONObject("tags").keys().asSequence().toSet()
 
     private fun signIn() {
         composeRule.signInAsAliceIfNeeded()

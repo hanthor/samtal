@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Workspaces
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 internal enum class FilterKind(val icon: ImageVector?) {
     State(null),
     Space(Icons.Outlined.Workspaces),
+    Label(Icons.AutoMirrored.Outlined.Label),
 }
 
 /** One filter, shown as a chip. [id] tells it from the others of its [kind]. */
@@ -45,6 +47,7 @@ internal enum class StateFilter(val label: String) { Unread("Unread"), Starred("
  */
 internal data class ListGroups(
     val spaces: List<JoinedSpace> = emptyList(),
+    val labels: List<ListLabel> = emptyList(),
 )
 
 /** The filters that are on, by kind. */
@@ -55,12 +58,13 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
 
     fun toggle(filter: ListFilter): FilterSelection = FilterSelection(if (filter in this) ids - filter.kind else ids + (filter.kind to filter.id))
 
-    /** Without filters whose space is gone: their chip is gone too, so nobody could turn them off. */
+    /** Without filters whose space or label is gone: their chip is gone too, so nobody could turn them off. */
     fun among(groups: ListGroups): FilterSelection = FilterSelection(
         ids.filter { (kind, id) ->
             when (kind) {
                 FilterKind.State -> true
                 FilterKind.Space -> groups.spaces.any { it.id == id }
+                FilterKind.Label -> groups.labels.any { it.tag == id && it.conversations > 0 }
             }
         },
     )
@@ -73,6 +77,7 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
                 StateFilter.Groups -> !room.direct
             }
             FilterKind.Space -> groups.spaces.any { it.id == id && room.id in it.roomIds }
+            FilterKind.Label -> id in room.labels
         }
     }
 
@@ -95,9 +100,10 @@ internal val StateFilters: List<ListFilter> = StateFilter.entries.map { ListFilt
 /** The filters this account's conversations offer. The spaces inside a space show once that space is chosen. */
 internal fun groupFilters(groups: ListGroups, selection: FilterSelection): List<ListFilter> {
     val chosen = groups.spaces.firstOrNull { it.id == selection.ids[FilterKind.Space] }
-    return groups.spaces.filter { it.parentId == null || it.parentId == chosen?.id || it.parentId == chosen?.parentId }
+    val spaces = groups.spaces.filter { it.parentId == null || it.parentId == chosen?.id || it.parentId == chosen?.parentId }
         .distinctBy { it.id }
         .map { ListFilter(FilterKind.Space, it.id, it.name) }
+    return spaces + groups.labels.filter { it.conversations > 0 }.map { ListFilter(FilterKind.Label, it.tag, it.name) }
 }
 
 /** The [filters] in a row that scrolls sideways. */

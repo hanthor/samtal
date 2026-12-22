@@ -3,6 +3,9 @@ package dev.send.matrix
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -109,6 +113,94 @@ class ListFiltersTest {
         compose.waitForIdle()
         compose.onNodeWithText("Camping").assertIsDisplayed()
         compose.onNodeWithText("Rota").assertDoesNotExist()
+    }
+
+    private val labelled = rooms.map { room -> if (room.name in setOf("Maya", "Camping")) room.copy(labels = setOf("u.Family")) else room }
+    private val answers = mutableListOf<String>()
+    private val listActions = ConversationListActions(
+        setArchived = { _, _ -> }, setPinned = { _, _ -> }, setUnread = { _, _ -> }, setMuted = { _, _ -> }, delete = {}, block = {},
+        labels = LabelActions(
+            set = { picked, add, remove -> answers += "set ${picked.map { it.name }} $add $remove" },
+            change = { tag, settings -> answers += "change $tag $settings" },
+            rename = { tag, name -> answers += "rename $tag $name" },
+            delete = { tag -> answers += "delete $tag" },
+        ),
+    )
+
+    @Composable
+    private fun LabelledHome(settings: Map<String, LabelSettings> = emptyMap(), theme: ThemeChoice = ThemeChoice.Light) = SendTheme(theme) {
+        val shown = labelled.map(RoomMarks(labelled.associate { it.id to it.labels }, settings)::applyTo)
+        HomeScreen(
+            rooms = shown, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            onAccount = {}, onVerifyDevice = null, groups = ListGroups(spaces, listLabels(shown, settings)), listActions = listActions,
+        )
+    }
+
+    @Test
+    fun aHiddenLabelKeepsItsConversationsToItsChipAndTheSearch() {
+        compose.setContent { LabelledHome(mapOf("u.Family" to LabelSettings(hidden = true))) }
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.onNodeWithText("Rota").assertIsDisplayed()
+        compose.onNodeWithText("Family").performClick()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onNodeWithText("Rota").assertDoesNotExist()
+        saveScreenshot(compose, "labels-chip")
+        compose.onNodeWithText("Family").performClick()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    /** The dialog's contents without its window: a text field in one never settles under Robolectric. */
+    @Test
+    fun conversationsGoUnderLabelsAndOut() {
+        val chosen = labelled.take(2)
+        val edits = LabelEdits(chosen, listLabels(labelled.map { if (it.name == "Icons") it.copy(labels = setOf("u.Pinboard")) else it }, emptyMap()))
+        compose.setContent { SendTheme(ThemeChoice.Light) { androidx.compose.material3.Surface { LabelChoices(edits) } } }
+        saveScreenshot(compose, "labels-choices")
+        assertFalse(edits.canSave)
+        compose.onNodeWithTag(NEW_LABEL_TAG).performTextInput("family")
+        compose.onNodeWithText("You already have a label with this name.").assertIsDisplayed()
+        assertFalse(edits.canSave)
+        compose.onNodeWithTag(NEW_LABEL_TAG).performTextReplacement(" Trip ")
+        // Only Maya is under Family: the first tap puts both there, the next takes both out.
+        compose.onNodeWithText("Family").performClick()
+        compose.runOnIdle {
+            assertTrue(edits.canSave)
+            assertEquals(setOf("u.Family", "u.Trip"), edits.add)
+        }
+        compose.onNodeWithText("Family").performClick()
+        compose.runOnIdle {
+            assertEquals(setOf("u.Trip"), edits.add)
+            assertEquals(setOf("u.Family"), edits.remove)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-420dpi")
+    fun thePencilOpensWhatLabelsDo() {
+        compose.setContent { LabelledHome(mapOf("u.Family" to LabelSettings(notifications = NotificationLevel.Mentions)), ThemeChoice.Dark) }
+        compose.onNodeWithContentDescription("Edit labels").performScrollTo().performClick()
+        compose.waitForIdle()
+        saveScreenshot(compose, "labels-screen")
+        compose.onNodeWithText("2 conversations").assertIsDisplayed()
+        compose.onNodeWithText("Hide from the main list").performClick()
+        compose.onNodeWithText("Mentions only").performClick()
+        compose.onNodeWithText("Off").performClick()
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithText("Delete label").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(
+                    "change u.Family ${LabelSettings(hidden = true, notifications = NotificationLevel.Mentions)}",
+                    "change u.Family ${LabelSettings(notifications = NotificationLevel.Off)}",
+                    "delete u.Family",
+                ),
+                answers,
+            )
+        }
     }
 
     @Test

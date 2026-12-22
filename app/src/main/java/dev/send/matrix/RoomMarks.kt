@@ -1,0 +1,269 @@
+package dev.send.matrix
+
+import java.io.IOException
+import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What the homeserver keeps about the conversations and the SDK doesn't hand out. */
+internal data class RoomMarks(
+    /** Labels (room tags starting with `u.`) by room ID. */
+    val labels: Map<String, Set<String>> = emptyMap(),
+    /** What this account chose for its labels (account data [LABELS_EVENT_TYPE]). */
+    val labelSettings: Map<String, LabelSettings> = emptyMap(),
+) {
+    /** [room] as the list shows it. */
+    fun applyTo(room: MatrixRoom): MatrixRoom {
+        val own = labels[room.id].orEmpty()
+        return room.copy(labels = own, hiddenByLabel = own.any { labelSettings[it]?.hidden == true })
+    }
+
+    /** Whether the labels of [roomId] let a message notify; [mention] is null when it isn't known. The strictest counts. */
+    fun allowNotification(roomId: String, mention: Boolean?): Boolean = labels[roomId].orEmpty().all { label ->
+        when (labelSettings[label]?.notifications) {
+            NotificationLevel.Off -> false
+            NotificationLevel.Mentions -> mention != false
+            NotificationLevel.All, null -> true
+        }
+    }
+
+    fun withLabels(roomId: String, change: (Set<String>) -> Set<String>): RoomMarks {
+        val next = change(labels[roomId].orEmpty())
+        return copy(labels = if (next.isEmpty()) labels - roomId else labels + (roomId to next))
+    }
+
+    /** With what a sliding sync [response] says is new. */
+    fun updatedBy(response: JSONObject): RoomMarks {
+        var next = this
+        val accountData = response.optJSONObject("extensions")?.optJSONObject("account_data") ?: return next
+        accountData.optJSONArray("global").objects().lastOrNull { it.optString("type") == LABELS_EVENT_TYPE }?.let {
+            next = next.copy(labelSettings = parseLabelSettings(it.optJSONObject("content")))
+        }
+        val rooms = accountData.optJSONObject("rooms") ?: return next
+        for (roomId in rooms.keys()) {
+            val tags = rooms.optJSONArray(roomId).objects().lastOrNull { it.optString("type") == "m.tag" } ?: continue
+            next = next.withLabels(roomId) { tags.optJSONObject("content")?.optJSONObject("tags")?.keys()?.asSequence().orEmpty().filter(::isLabelTag).toSet() }
+        }
+        return next
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("labels", JSONObject().also { all -> labels.forEach { (room, tags) -> all.put(room, JSONArray(tags.toList())) } })
+        .put("settings", labelSettingsJson(labelSettings))
+
+    companion object {
+        fun fromJson(json: JSONObject): RoomMarks {
+            val labels = json.optJSONObject("labels") ?: JSONObject()
+            return RoomMarks(
+                labels = labels.keys().asSequence().associateWith { room -> labels.getJSONArray(room).let { tags -> List(tags.length()) { tags.getString(it) }.toSet() } },
+                labelSettings = parseLabelSettings(json.optJSONObject("settings")),
+            )
+        }
+    }
+}
+
+private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+/**
+ * Keeps [RoomMarks] for the signed-in account. The SDK's own sync leaves these out, so this asks the same sliding sync
+ * endpoint over a connection of its own: the first answer holds every conversation, later ones only what changed. It
+ * asks for nothing that a second connection could take away from the SDK, encryption keys above all.
+ *
+ * The last state is kept (sealed, see [MatrixRepository.saveSealed]) for a start without a connection, and for
+ * notifications that arrive while Send isn't running.
+ */
+internal class RoomMarkStore(
+    /** Null while nobody is signed in. */
+    private val userId: () -> String?,
+    /** A client-server API call: method, path and body to status code and answer. */
+    private val api: (method: String, path: String, body: String?) -> Pair<Int, String>,
+    private val load: () -> String?,
+    private val save: (String) -> Unit,
+    /** The marks changed; the conversation list has to be shown anew. */
+    private val changed: () -> Unit = {},
+) {
+    private val _marks = MutableStateFlow(RoomMarks())
+    val marks: StateFlow<RoomMarks> = _marks.asStateFlow()
+    /** One request at a time, so that an answer from before a change made here can't undo it. */
+    private val lock = Mutex()
+    /** Whose marks these are; null before they are read. */
+    private var owner: String? = null
+    private var position: String? = null
+    /** How many conversations the list asked for spans. */
+    private var window = 0
+
+    /** The marks as far as they are known, without asking the homeserver. */
+    @Synchronized
+    fun current(): RoomMarks {
+        val user = userId() ?: return RoomMarks()
+        if (owner != user) {
+            owner = user
+            position = null
+            window = 0
+            _marks.value = try {
+                val saved = load()?.let(::JSONObject)
+                position = saved?.optString("pos")?.ifBlank { null }
+                window = saved?.optInt("window") ?: 0
+                saved?.optJSONObject("marks")?.let(RoomMarks::fromJson) ?: RoomMarks()
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "The saved marks are unreadable", error)
+                position = null
+                RoomMarks()
+            }
+        }
+        return _marks.value
+    }
+
+    /** The session is over; the next one starts from what is saved for it. */
+    @Synchronized
+    fun close() {
+        owner = null
+        position = null
+        _marks.value = RoomMarks()
+    }
+
+    @Synchronized
+    private fun publish(user: String, next: RoomMarks, position: String?, window: Int): Boolean {
+        if (owner != user) return false
+        val new = next != _marks.value
+        if (new || position != this.position) save(JSONObject().put("pos", position).put("window", window).put("marks", next.toJson()).toString())
+        this.position = position
+        this.window = window
+        _marks.value = next
+        return new
+    }
+
+    /** Asks the homeserver what changed. */
+    suspend fun refresh() = request { user ->
+        val known = current()
+        val (next, position, window) = position?.let { fetch(known, it, window) } ?: checkNotNull(fetch(RoomMarks(), null, 0))
+        if (publish(user, next, position, window)) changed()
+    }
+
+    /** What is new on top of [base] since [from]; null when the homeserver no longer knows that position. */
+    private fun fetch(base: RoomMarks, from: String?, spans: Int): Triple<RoomMarks, String, Int>? {
+        var marks = base
+        var position = from
+        var window = maxOf(spans, FIRST_WINDOW)
+        while (true) {
+            val query = "?timeout=0" + position?.let { "&pos=${segment(it)}" }.orEmpty()
+            val (code, text) = api("POST", SYNC_PATH + query, request(window).toString())
+            val answer = runCatching { JSONObject(text) }.getOrNull()
+            if (from != null && code == 400 && answer?.optString("errcode") == "M_UNKNOWN_POS") return null
+            if (code !in 200..299 || answer == null) throw IOException("The homeserver answered HTTP $code")
+            marks = marks.updatedBy(answer)
+            position = answer.getString("pos")
+            val count = answer.optJSONObject("lists")?.optJSONObject("all")?.optInt("count") ?: 0
+            if (count <= window) return Triple(marks, position, window)
+            // In steps: a homeserver takes long over hundreds of conversations at once.
+            window = minOf(count + FIRST_WINDOW, window + WINDOW_STEP)
+        }
+    }
+
+    private fun request(window: Int) = JSONObject()
+        .put("conn_id", "send-marks")
+        .put(
+            "lists",
+            JSONObject().put(
+                "all",
+                JSONObject()
+                    .put("ranges", JSONArray().put(JSONArray().put(0).put(window - 1)))
+                    .put("timeline_limit", 0)
+                    .put("required_state", JSONArray())
+                    .put("filters", JSONObject().put("is_invite", false)),
+            ),
+        )
+        .put("extensions", JSONObject().put("account_data", JSONObject().put("enabled", true)))
+
+    // ---- Labels ----------------------------------------------------------------------------------------------------
+
+    /** Puts [add] on the conversations and takes [remove] off. Other tags, such as those Element sets, stay as they are. */
+    suspend fun setLabels(roomIds: List<String>, add: Set<String>, remove: Set<String>) = request { user ->
+        for (roomId in roomIds) relabel(user, roomId, add, remove)
+    }
+
+    private fun relabel(user: String, roomId: String, add: Set<String>, remove: Set<String>) {
+        val labels = current().labels[roomId].orEmpty()
+        for (tag in add - labels) {
+            tagApi("PUT", user, roomId, tag)
+            show(user) { marks -> marks.withLabels(roomId) { it + tag } }
+        }
+        for (tag in remove intersect labels) {
+            tagApi("DELETE", user, roomId, tag)
+            show(user) { marks -> marks.withLabels(roomId) { it - tag } }
+        }
+    }
+
+    private fun tagApi(method: String, user: String, roomId: String, tag: String) {
+        check(isLabelTag(tag)) { "$tag is no label" }
+        val (code, _) = api(method, "/_matrix/client/v3/user/${segment(user)}/rooms/${segment(roomId)}/tags/${segment(tag)}", if (method == "PUT") "{}" else null)
+        if (code !in 200..299) throw IOException("The homeserver answered HTTP $code")
+    }
+
+    suspend fun setLabelSettings(tag: String, settings: LabelSettings) = request { user ->
+        val before = current().labelSettings
+        // Shown at once; taken back if the homeserver refuses it.
+        show(user) { it.copy(labelSettings = before + (tag to settings)) }
+        try {
+            writeSettings(user) { it + (tag to settings) }
+        } catch (failure: Throwable) {
+            show(user) { it.copy(labelSettings = before) }
+            throw failure
+        }
+    }
+
+    /** Gives a label another name, on every conversation under it. */
+    suspend fun renameLabel(tag: String, name: String) = request { user ->
+        val renamed = labelTag(name)
+        if (renamed == tag) return@request
+        // First, so that nothing the label hides or silences shows up in between.
+        current().labelSettings[tag]?.let { settings -> writeSettings(user) { it + (renamed to settings) } }
+        for (roomId in current().labels.filterValues { tag in it }.keys) relabel(user, roomId, setOf(renamed), setOf(tag))
+        if (tag in current().labelSettings) writeSettings(user) { it - tag }
+    }
+
+    /** Takes a label off every conversation; the conversations stay. */
+    suspend fun deleteLabel(tag: String) = request { user ->
+        for (roomId in current().labels.filterValues { tag in it }.keys) relabel(user, roomId, emptySet(), setOf(tag))
+        if (tag in current().labelSettings) writeSettings(user) { it - tag }
+    }
+
+    /** Changes the settings the homeserver has now, which another device may have changed meanwhile. */
+    private fun writeSettings(user: String, change: (Map<String, LabelSettings>) -> Map<String, LabelSettings>) {
+        val path = "/_matrix/client/v3/user/${segment(user)}/account_data/$LABELS_EVENT_TYPE"
+        val (found, text) = api("GET", path, null)
+        val stored = when (found) {
+            in 200..299 -> parseLabelSettings(JSONObject(text))
+            404 -> emptyMap()
+            else -> throw IOException("The homeserver answered HTTP $found")
+        }
+        val next = change(stored).filterValues { it != LabelSettings() }
+        val (code, _) = api("PUT", path, labelSettingsJson(next).toString())
+        if (code !in 200..299) throw IOException("The homeserver answered HTTP $code")
+        show(user) { it.copy(labelSettings = next) }
+    }
+
+    private fun show(user: String, change: (RoomMarks) -> RoomMarks) {
+        if (publish(user, change(current()), position, window)) changed()
+    }
+
+    private suspend fun request(block: suspend (user: String) -> Unit) = withContext(Dispatchers.IO) {
+        lock.withLock { block(userId() ?: error("Sign in to a Matrix account first.")) }
+    }
+
+    private fun segment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    private companion object {
+        const val TAG = "RoomMarks"
+        const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
+        const val FIRST_WINDOW = 100
+        const val WINDOW_STEP = 200
+    }
+}

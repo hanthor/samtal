@@ -160,6 +160,10 @@ data class MatrixRoom(
     val avatarUrl: String? = null,
     /** [lastMessage] is an own message that couldn't be sent. */
     val lastMessageFailed: Boolean = false,
+    /** The room's `u.` tags. */
+    val labels: Set<String> = emptySet(),
+    /** One of [labels] keeps it out of the main list. */
+    val hiddenByLabel: Boolean = false,
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -487,6 +491,14 @@ class MatrixRepository(context: Context) {
     private val joinedSpaces = JoinedSpaces(repositoryScope)
     /** The spaces this account joined, for filtering the conversations; they are no conversations themselves. */
     val spaces: StateFlow<List<JoinedSpace>> get() = joinedSpaces.spaces
+    /** Labels, which the SDK's sync leaves out. */
+    internal val roomMarks = RoomMarkStore(
+        userId = { runCatching { client?.userId() }.getOrNull() },
+        api = ::clientApi,
+        load = { loadSealed(KEY_ROOM_MARKS) },
+        save = { saveSealed(KEY_ROOM_MARKS, it) },
+        changed = { synchronized(roomEntries) { publishRooms(roomEntries.toList()) } },
+    )
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
     private val pendingRoomFlags = HashMap<String, PendingRoomFlags>()
     /** Conversations being left and forgotten, hidden until the SDK list drops them (guarded by [roomEntries]). */
@@ -848,6 +860,7 @@ class MatrixRepository(context: Context) {
         callSession = null
         client?.close()
         client = null
+        roomMarks.close()
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.clear() }
         synchronized(roomEntries) {
             roomListGeneration++
@@ -1774,13 +1787,14 @@ class MatrixRepository(context: Context) {
         pendingRemovals.retainAll(merged.mapTo(HashSet(merged.size)) { it.id })
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
+        val marks = roomMarks.current()
         _joinedRooms.value = merged.mapNotNull { room ->
             if (room.id in pendingRemovals) return@mapNotNull null
             val pending = pendingRoomFlags[room.id] ?: return@mapNotNull room
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }
+        }.map(marks::applyTo)
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -3686,6 +3700,7 @@ class MatrixRepository(context: Context) {
         private const val KEY_SESSION = "sdk_session"
         private const val KEY_DRAFTS = "drafts"
         private const val KEY_THREADS = "unread_threads"
+        private const val KEY_ROOM_MARKS = "room_marks"
         private const val DRAFT_SAVE_MS = 500L
         private const val TAG = "MatrixRepository"
         private const val THUMBNAIL_PX = 800

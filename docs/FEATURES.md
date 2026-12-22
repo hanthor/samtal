@@ -44,6 +44,10 @@ The short version is in the [README](../README.md); what is still missing is in 
   notification about a thread opens that thread.
 - Spaces you joined are chips above your conversations and in search: tap one to
   see only what is in it, inner spaces included.
+- Labels: hold conversations, then ⋮ → Labels, to sort them under names of your
+  own. A label is a chip above the list; the pencil after the chips renames or
+  deletes it, keeps its conversations out of the main list, or limits what they
+  notify for. Your other devices have the same labels.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as
