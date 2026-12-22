@@ -2924,7 +2924,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Deletes [messageId] for everyone (redaction); an unsent local echo is just dropped from the send queue. */
     suspend fun redact(timeline: Timeline, room: Room, messageId: String) = withContext(Dispatchers.IO) {
-        timeline.redactEvent(eventOrTransactionId(messageId), null)
+        val id = eventOrTransactionId(messageId)
+        // The timeline only deletes what it holds, and it lets go of older messages after a gap in the sync.
+        val loaded = id !is EventOrTransactionId.EventId || try {
+            timeline.getEventTimelineItemByEventId(id.eventId).destroy()
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (loaded) timeline.redactEvent(id, null) else room.redact(messageId, null)
     }
 
     /**

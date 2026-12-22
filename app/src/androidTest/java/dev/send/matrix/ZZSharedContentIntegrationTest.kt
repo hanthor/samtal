@@ -57,6 +57,7 @@ class ZZSharedContentIntegrationTest {
                 linkEvent = found.links.single().message.id
                 repository.openRoom(roomId).use { room ->
                     repository.timeline(room).use { timeline ->
+                        // Too old to be loaded here: deleting has to work all the same.
                         repository.redact(timeline, room, linkEvent)
                         withTimeout(60_000) { while (content.state.value.links.isNotEmpty()) delay(200) }
                         assertEquals("the file stays", 1, content.state.value.files.size)
