@@ -50,7 +50,7 @@ Verified by Android CI run [38739979359](https://github.com/hanthor/send-android
 - [x] Call events in the timeline ("Missed voice call", "Voice call · 2:31", "Call declined", "… in progress" with Join, Call back).
 - [x] Group calls: call icon in the list, "Voice call in progress · N people" banner with Join; new groups let every member join calls.
 - [x] *Acceptance:* Bob rings Alice in CI, Alice's device shows the CallStyle ring, decline reaches Bob, answer puts Alice's membership in Bob's session, Alice's call rings Bob and his decline ends it.
-- Not in CI: media (Alice's call stays in `ConnectingMedia` against Bob's SDK-only membership; nobody publishes media, and the RTC core's logs are off), lock-screen/full-screen display (CI's screen is on and unlocked, so the ring is a heads-up), ringtone/vibration. AndroidX Core-Telecom isn't used: Element Call owns call audio (its own audio-device controller, focus and microphone/camera foreground service), which a self-managed Telecom call would also claim. Track Element Call out of release-candidate; re-pin when stable.
+- Not in CI: hearing the other person (Bob's SDK-only client publishes no media; Alice's own connection is asserted), lock-screen/full-screen display (CI's screen is on and unlocked, so the ring is a heads-up), ringtone/vibration. Calls go through AndroidX Core-Telecom (`TelecomCalls.kt`). Track Element Call out of release-candidate; re-pin when stable.
 
 ### 4. Conversation behaviour parity — done
 Verified by Android CI run [38758467321](https://github.com/hanthor/send-android/actions/runs/38758467321) (`ZZConversationActionsIntegrationTest`, `ConversationActionsUiTest`).
@@ -129,7 +129,7 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] Remind me on a message: WorkManager job and a notification that opens the conversation at it.
 - [x] Verify another person from Details (SAS emoji), and accept their request.
 - [x] Home screen widget, New chat launcher shortcut, Android Auto messaging declaration.
-- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`). Not checked on a device: the widget on a launcher, Android Auto in a car, verifying between two people.
+- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`) and on CI's emulator (`ANDROID_INTEGRATIONS.md`, "What is tested"). Not checked on a real phone or car: the widget on a launcher, Android Auto in a car, verifying between two people.
 - [x] Photos: text under a single photo or video goes out as its caption; tap a photo in the composer to crop, turn or draw on it; Settings → Photo quality (optimized for chat by default, or the original file). (`PhotoEditorTest`, caption in `LocalSynapseIntegrationTest`)
 - [x] Voice message transcripts: View transcript under a voice message uses Android's on-device speech recognition; not shown on phones without it, and there is no fallback to online recognition. Transcripts are kept in memory while the conversation is open. (`TranscriptionTest`; `TranscriptionDecodingTest` decodes a real Ogg/Opus clip. Recognition itself isn't in CI.)
 
@@ -148,39 +148,40 @@ is done.
 ### 11. Nothing goes missing — first
 Things people send you that Send doesn't show today.
 - [x] **Message requests**: see, accept, decline and block invitations; they notify too ([#132](https://github.com/hanthor/send-android/issues/132))
-- [ ] **Polls**: left out of the conversation; show, vote, create ([#133](https://github.com/hanthor/send-android/issues/133))
-- [ ] **Threads**: read and reply ([#134](https://github.com/hanthor/send-android/issues/134))
-- [ ] **Spaces**: keep them out of the list, filter by them ([#135](https://github.com/hanthor/send-android/issues/135))
-- [ ] Two downloads of one attachment can spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
+- [x] **Polls**: show, vote, create and end; other things Send can't show leave a line ([#133](https://github.com/hanthor/send-android/issues/133))
+- [x] **Threads**: read and reply on a screen of their own, with own drafts, read state and notifications ([#134](https://github.com/hanthor/send-android/issues/134))
+- [x] **Spaces**: kept out of the list, and filters for it ([#135](https://github.com/hanthor/send-android/issues/135))
+- [x] Two downloads of one attachment could spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
 
 ### 12. Several accounts, one inbox
 In this order; each step needs the one before it.
-- [ ] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
-- [ ] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
-- [ ] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
-- [ ] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
-- [ ] **Networks**: show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
+- [x] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
+- [x] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
+- [x] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
+- [x] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
+- [x] **Networks**: marks and filters that show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
 
 ### 13. A calmer inbox
-- [ ] **Snooze a conversation** out of the list until later (today snoozing only silences it) ([#140](https://github.com/hanthor/send-android/issues/140))
-- [ ] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
-- [ ] **Labels** and your own filters ([#142](https://github.com/hanthor/send-android/issues/142))
-- [ ] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
-- [ ] **Undo send** ([#143](https://github.com/hanthor/send-android/issues/143))
+- [x] **Snooze a conversation** out of the list until later; only silencing it is now "Mute for…" ([#140](https://github.com/hanthor/send-android/issues/140))
+- [x] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
+- [x] **Labels**: your own filters, which can also hide or quiet their conversations ([#142](https://github.com/hanthor/send-android/issues/142))
+- [x] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
+- [x] **Undo send**: hold a message for 5, 10 or 30 seconds and take it back ([#143](https://github.com/hanthor/send-android/issues/143))
 
 ### 14. Richer conversations
-- [ ] **Pinned messages** ([#144](https://github.com/hanthor/send-android/issues/144))
-- [ ] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
-- [ ] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146))
-- [ ] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147))
+- [x] **Pinned messages**: a bar under the title, pin and unpin by role, all of them in Details ([#144](https://github.com/hanthor/send-android/issues/144))
+- [x] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
+- [x] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146)): from the long-press menu, or offered under every message in another language; only Android's on-device translation, and hidden without it. (`TranslationTest`, `LanguageUiTest`, `ZZTranslateOfferIntegrationTest`; not yet tried on a phone that can translate.)
+- [x] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147)): from the long-press menu or the first unread message, with pause and stop; voices that need no network first, others only after asking. (`ReadAloudTest`, `LanguageUiTest`; not yet heard on a phone.)
 
 ### 15. Privacy
-- [ ] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
-- [ ] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
+- [x] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
+- [x] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
 
-Phases 13–15 don't depend on each other or on several accounts. Snooze, labels
-and quiet hours are kept per account from the start, so the unified inbox can
-take them over.
+Phases 13–15 don't depend on each other or on several accounts. Snoozes, labels,
+quiet hours, dismissed nudges and held messages are kept per account, and the
+unified inbox shows them together (`AccountFeaturesTest`). Locked conversations
+are per account too; the app lock is for the phone (`LockedEverywhereTest`).
 
 ```mermaid
 flowchart LR
@@ -192,6 +193,13 @@ flowchart LR
   P11 --> P14[14 Richer conversations]
   P11 --> P15[15 Privacy]
 ```
+
+## Ideas after that
+
+New ideas are written down as [RFCs](docs/rfcs/README.md) before anyone builds
+them: albums, conversations that moved, disappearing messages, a status, the
+car's screen, and setting up another device. One gets a place above once it is
+accepted.
 
 ## Order and dependencies of phases 1–8
 

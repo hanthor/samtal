@@ -45,29 +45,35 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-/** What this account chose for one conversation, on all its devices: its colours and how long it is snoozed. */
+/** What this account chose for one conversation, on all its devices: its colours, how long it is muted, and whether it is snoozed. */
 data class ChatSettings(
     /** [ChatTheme] name; kept as text so that a theme added by a newer version survives being written back. */
     val theme: String? = null,
-    /** No notifications until then ([SNOOZE_FOREVER]: until it is turned off); null when not snoozed. */
-    val snoozedUntilMillis: Long? = null,
+    /** No notifications until then ([MUTE_FOREVER]: until it is turned off); null when not muted for a time. */
+    val mutedUntilMillis: Long? = null,
+    /** Out of the list until a time ([Snooze]); kept a while after it came back, for its place in the list. */
+    val snooze: Snooze? = null,
+    /** Whether messages in other languages come with an offer to translate them. */
+    val translate: TranslateOffer = TranslateOffer.OnRequest,
 ) {
-    fun snoozedAt(nowMillis: Long): Boolean = snoozedUntilMillis != null && snoozedUntilMillis > nowMillis
+    fun mutedAt(nowMillis: Long): Boolean = mutedUntilMillis != null && mutedUntilMillis > nowMillis
 }
 
-internal const val SNOOZE_FOREVER = Long.MAX_VALUE
+internal const val MUTE_FOREVER = Long.MAX_VALUE
 
-/** Reads the `dev.send.chats` account data; entries that hold nothing (or an expired snooze) are left out. */
+/** Reads the `dev.send.chats` account data; entries that hold nothing (or something that has expired) are left out. The timed mute keeps the names it had as "snooze". */
 internal fun parseChatSettings(json: String?, nowMillis: Long = System.currentTimeMillis()): Map<String, ChatSettings> {
     val rooms = json?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject("rooms") ?: return emptyMap()
     return rooms.keys().asSequence().mapNotNull { id ->
         val entry = rooms.optJSONObject(id) ?: return@mapNotNull null
         val settings = ChatSettings(
             theme = entry.optString("theme").ifBlank { null },
-            snoozedUntilMillis = when {
-                entry.optBoolean("snoozed") -> SNOOZE_FOREVER
+            mutedUntilMillis = when {
+                entry.optBoolean("snoozed") -> MUTE_FOREVER
                 else -> entry.optLong("snoozed_until", 0L).takeIf { it > nowMillis }
             },
+            translate = TranslateOffer.of(entry.optString("translate")),
+            snooze = parseSnooze(entry, nowMillis),
         )
         if (settings == ChatSettings()) null else id to settings
     }.toMap()
@@ -78,47 +84,53 @@ internal fun chatSettingsJson(settings: Map<String, ChatSettings>, nowMillis: Lo
     settings.forEach { (id, chat) ->
         val entry = JSONObject()
         if (chat.theme != null) entry.put("theme", chat.theme)
+        if (chat.translate.key != null) entry.put("translate", chat.translate.key)
         when {
-            chat.snoozedUntilMillis == SNOOZE_FOREVER -> entry.put("snoozed", true)
-            chat.snoozedAt(nowMillis) -> entry.put("snoozed_until", chat.snoozedUntilMillis)
+            chat.mutedUntilMillis == MUTE_FOREVER -> entry.put("snoozed", true)
+            chat.mutedAt(nowMillis) -> entry.put("snoozed_until", chat.mutedUntilMillis)
         }
+        chat.snooze?.takeIf { it.keptAt(nowMillis) }?.writeTo(entry)
         if (entry.length() > 0) rooms.put(id, entry)
     }
     return JSONObject().put("rooms", rooms).toString()
 }
 
-// ---- Snooze ----------------------------------------------------------------------------------------------------
+// ---- Mute for… ----------------------------------------------------------------------------------------------------
 
-/** Messages' Snooze choices. */
-internal enum class SnoozeChoice(val label: String, private val millis: Long?) {
+/** Messages' Snooze choices, here "Mute for…": the conversation stays in the list ([Snooze] takes it out). */
+internal enum class MuteForChoice(val label: String, private val millis: Long?) {
     Hour("1 hour", DateUtils.HOUR_IN_MILLIS),
     EightHours("8 hours", 8 * DateUtils.HOUR_IN_MILLIS),
     Day("24 hours", DateUtils.DAY_IN_MILLIS),
     Always("Always", null),
     ;
 
-    fun until(nowMillis: Long): Long = if (millis == null) SNOOZE_FOREVER else nowMillis + millis
+    fun until(nowMillis: Long): Long = if (millis == null) MUTE_FOREVER else nowMillis + millis
 }
 
-/** The snoozed conversations right now; recomposes by itself when a snooze runs out. */
+/** The time for reading [settings]: moves on when a timed mute or a snooze runs out, and now and then besides. */
 @Composable
-internal fun activeSnoozes(settings: Map<String, ChatSettings>): Set<String> {
-    fun current(now: Long) = settings.filterValues { it.snoozedAt(now) }.keys
-    val active by produceState(current(System.currentTimeMillis()), settings) {
+internal fun rememberChatClock(settings: Map<String, ChatSettings>): Long {
+    val clock by produceState(System.currentTimeMillis(), settings) {
+        val ends = settings.values.flatMap { listOfNotNull(it.mutedUntilMillis, it.snooze?.untilMillis) }.filter { it != MUTE_FOREVER }
+        value = System.currentTimeMillis()
         while (true) {
             val now = System.currentTimeMillis()
-            value = current(now)
-            val next = settings.values.mapNotNull { it.snoozedUntilMillis }.filter { it > now && it != SNOOZE_FOREVER }.minOrNull() ?: break
-            delay(next - now + 50)
+            if (now < value || now - value >= CLOCK_STEP_MS || ends.any { it > value && it <= now }) value = now
+            val next = ends.filter { it > now }.minOrNull()
+            // In short steps: a delay doesn't count the time the phone sleeps.
+            delay(if (next == null) CLOCK_STEP_MS else (next - now + 50).coerceAtMost(30_000L))
         }
     }
-    return active
+    return clock
 }
 
+private const val CLOCK_STEP_MS = 15 * DateUtils.MINUTE_IN_MILLIS
+
 /** "Until 9:41 PM", with the day when that isn't today. */
-internal fun snoozeSummary(context: Context, untilMillis: Long?): String? = when {
+internal fun timedMuteSummary(context: Context, untilMillis: Long?): String? = when {
     untilMillis == null || untilMillis <= System.currentTimeMillis() -> null
-    untilMillis == SNOOZE_FOREVER -> "Until you turn it off"
+    untilMillis == MUTE_FOREVER -> "Until you turn it off"
     DateUtils.isToday(untilMillis) -> "Until ${DateUtils.formatDateTime(context, untilMillis, DateUtils.FORMAT_SHOW_TIME)}"
     else -> "Until " + DateUtils.formatDateTime(
         context, untilMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME,
@@ -127,14 +139,14 @@ internal fun snoozeSummary(context: Context, untilMillis: Long?): String? = when
 
 /** Asks how long to silence [count] conversations. */
 @Composable
-internal fun SnoozeDialog(count: Int = 1, onPick: (untilMillis: Long) -> Unit, onDismiss: () -> Unit) {
+internal fun MuteForDialog(count: Int = 1, onPick: (untilMillis: Long) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Snooze chat" else "Snooze $count chats") },
+        title = { Text(if (count == 1) "Mute for…" else "Mute $count chats for…") },
         text = {
             Column {
-                Text("You won't get message notifications for this long. Calls still ring.", Modifier.padding(bottom = 12.dp))
-                SnoozeChoice.entries.forEach { choice ->
+                Text("You won't get message notifications for this long. The conversation stays in the list, and calls still ring.", Modifier.padding(bottom = 12.dp))
+                MuteForChoice.entries.forEach { choice ->
                     Box(
                         Modifier.fillMaxWidth().clip(CircleShape)
                             .selectable(selected = false, role = Role.Button) { onPick(choice.until(System.currentTimeMillis())) }

@@ -276,6 +276,7 @@ internal fun ShareFlow(
                 onBack = onDiscard,
                 title = "Share to",
                 emptyText = "No encrypted conversations yet.",
+                header = LocalAccountChoice.current?.takeIf { it.several }?.let { choice -> { AccountPicker(choice.onPick, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) } },
             )
         }
     }

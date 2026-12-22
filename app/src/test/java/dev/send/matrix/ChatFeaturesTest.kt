@@ -13,19 +13,21 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The rules behind chat themes, snoozing, shared places and contacts, large emoji and full-screen effects. */
+/** The rules behind chat themes, muting for a time, shared places and contacts, large emoji and full-screen effects. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ChatFeaturesTest {
     private val now = 1_000_000L
 
     @Test
-    fun chatSettingsSurviveTheRoundTripWithoutEndedSnoozes() {
+    fun chatSettingsSurviveTheRoundTripWithoutEndedMutes() {
         val settings = mapOf(
             "!a:x" to ChatSettings(theme = "Teal"),
-            "!b:x" to ChatSettings(snoozedUntilMillis = now + 1),
-            "!c:x" to ChatSettings(snoozedUntilMillis = now - 1),
-            "!d:x" to ChatSettings(snoozedUntilMillis = SNOOZE_FOREVER),
+            "!b:x" to ChatSettings(mutedUntilMillis = now + 1),
+            "!c:x" to ChatSettings(mutedUntilMillis = now - 1),
+            "!d:x" to ChatSettings(mutedUntilMillis = MUTE_FOREVER),
+            "!e:x" to ChatSettings(translate = TranslateOffer.Always),
+            "!f:x" to ChatSettings(theme = "Rose", translate = TranslateOffer.Never),
         )
         assertEquals(settings - "!c:x", parseChatSettings(chatSettingsJson(settings, now), now))
     }
@@ -45,12 +47,12 @@ class ChatFeaturesTest {
     }
 
     @Test
-    fun snoozesEnd() {
-        assertTrue(ChatSettings(snoozedUntilMillis = now + 1).snoozedAt(now))
-        assertFalse(ChatSettings(snoozedUntilMillis = now).snoozedAt(now))
-        assertFalse(ChatSettings().snoozedAt(now))
-        assertEquals(now + 3_600_000, SnoozeChoice.entries.first().until(now))
-        assertEquals(SNOOZE_FOREVER, SnoozeChoice.entries.last().until(now))
+    fun timedMutesEnd() {
+        assertTrue(ChatSettings(mutedUntilMillis = now + 1).mutedAt(now))
+        assertFalse(ChatSettings(mutedUntilMillis = now).mutedAt(now))
+        assertFalse(ChatSettings().mutedAt(now))
+        assertEquals(now + 3_600_000, MuteForChoice.entries.first().until(now))
+        assertEquals(MUTE_FOREVER, MuteForChoice.entries.last().until(now))
     }
 
     @Test

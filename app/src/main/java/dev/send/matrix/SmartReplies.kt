@@ -65,7 +65,7 @@ private val REPLY_RULES = listOf(
 /** Up to three short answers to [message], or none when it isn't one to answer that way. */
 internal fun smartReplies(message: MatrixMessage?, nowMillis: Long): List<String> {
     if (message == null || message.own || message.deleted || message.call != null || message.decryptionFailure != null) return emptyList()
-    if (message.attachment != null || message.location != null || message.live != null) return emptyList()
+    if (message.attachment != null || message.location != null || message.live != null || message.poll != null || message.unshown != null) return emptyList()
     if (nowMillis - message.timestampMillis > REPLY_WITHIN_MS || message.text.length > LONGEST_ANSWERED) return emptyList()
     val text = message.text.trim().lowercase().replace('’', '\'')
     return REPLY_RULES.firstOrNull { it.pattern.containsMatchIn(text) }?.replies?.toList().orEmpty()

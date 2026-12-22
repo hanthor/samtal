@@ -1,0 +1,285 @@
+package dev.send.matrix
+
+import android.app.Application
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+class ListFiltersTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun room(name: String, unread: Int = 0, direct: Boolean = false) =
+        MatrixRoom("!${name.lowercase()}:example.org", name, encrypted = true, direct = direct, lastMessage = "See you on Thursday", unreadCount = unread)
+
+    private val rooms = listOf(room("Maya", direct = true), room("Rota", unread = 2), room("Design"), room("Icons"), room("Camping"))
+    private val spaces = joinedSpaces(
+        listOf(
+            SpaceLevel("!work", "Work", 0, listOf("!rota:example.org", "!studio")),
+            SpaceLevel("!studio", "Studio", 1, listOf("!design:example.org", "!icons:example.org")),
+            SpaceLevel("!club", "Hiking club", 0, listOf("!camping:example.org")),
+        ),
+    )
+    private val groups = ListGroups(spaces)
+
+    private fun names(selection: FilterSelection) = rooms.filter { selection.matches(it, groups) }.map { it.name }
+    private fun space(id: String) = ListFilter(FilterKind.Space, id, "")
+    private fun state(state: StateFilter) = ListFilter(FilterKind.State, state.name, "")
+
+    @Test
+    fun aSpaceHoldsWhatItsInnerSpacesHold() {
+        assertEquals(listOf("Rota", "Design", "Icons"), names(FilterSelection().toggle(space("!work"))))
+        assertEquals(listOf("Design", "Icons"), names(FilterSelection().toggle(space("!studio"))))
+        assertEquals(listOf("Camping"), names(FilterSelection().toggle(space("!club"))))
+    }
+
+    @Test
+    fun oneFilterOfAKindAndAllKindsTogether() {
+        val work = FilterSelection().toggle(space("!work"))
+        assertEquals(listOf("Rota"), names(work.toggle(state(StateFilter.Unread))))
+        assertEquals(listOf("Camping"), names(work.toggle(space("!club"))))
+        assertTrue(work.toggle(space("!work")).isEmpty)
+        assertEquals(rooms.map { it.name }, names(FilterSelection()))
+    }
+
+    @Test
+    fun aSpaceThatIsGoneNoLongerFilters() {
+        assertTrue(FilterSelection().toggle(space("!work")).among(ListGroups()).isEmpty)
+        val unread = FilterSelection().toggle(state(StateFilter.Unread))
+        assertEquals(unread, unread.toggle(space("!work")).among(ListGroups()))
+    }
+
+    @Test
+    fun innerSpacesShowBesideTheirSpace() {
+        fun labels(selection: FilterSelection) = groupFilters(groups, selection).map { it.label }
+        assertEquals(listOf("Work", "Hiking club"), labels(FilterSelection()))
+        assertEquals(listOf("Work", "Studio", "Hiking club"), labels(FilterSelection().toggle(space("!work"))))
+        assertEquals(listOf("Work", "Studio", "Hiking club"), labels(FilterSelection().toggle(space("!studio"))))
+    }
+
+    private lateinit var backDispatcher: androidx.activity.OnBackPressedDispatcher
+
+    @Composable
+    private fun Home(groups: ListGroups = this.groups, rooms: List<MatrixRoom> = this.rooms) {
+        backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+        HomeScreen(
+            rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            onAccount = {}, onVerifyDevice = null, groups = groups,
+        )
+    }
+
+    @Test
+    fun theChipsAboveTheListFilterIt() {
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home() } }
+        saveScreenshot(compose, "filters-list")
+        compose.onNodeWithText("Work").performClick()
+        compose.onNodeWithText("Work").assertIsSelected()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.onNodeWithText("Design").assertIsDisplayed()
+        saveScreenshot(compose, "filters-space")
+        compose.onNodeWithText("Studio").performClick()
+        compose.onNodeWithText("Rota").assertDoesNotExist()
+        compose.onNodeWithText("Studio").performClick()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun theSearchHasTheSameFiltersAndLeavesTheListsAlone() {
+        compose.setContent { SendTheme(ThemeChoice.Dark) { Home() } }
+        compose.onNodeWithText("Hiking club").performClick()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hiking club").performScrollTo().assertIsSelected()
+        saveScreenshot(compose, "filters-search")
+        compose.onNodeWithText("Work").performScrollTo().performClick()
+        compose.onNodeWithText("Unread").performScrollTo().performClick()
+        compose.onNodeWithText("Rota").assertIsDisplayed()
+        compose.onNodeWithText("Design").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Camping").assertIsDisplayed()
+        compose.onNodeWithText("Rota").assertDoesNotExist()
+    }
+
+    private val labelled = rooms.map { room -> if (room.name in setOf("Maya", "Camping")) room.copy(labels = setOf("u.Family")) else room }
+    private val answers = mutableListOf<String>()
+    private val listActions = ConversationListActions(
+        setArchived = { _, _ -> }, setPinned = { _, _ -> }, setUnread = { _, _ -> }, setMuted = { _, _ -> }, delete = {}, block = {},
+        labels = LabelActions(
+            set = { picked, add, remove -> answers += "set ${picked.map { it.name }} $add $remove" },
+            change = { tag, settings -> answers += "change $tag $settings" },
+            rename = { tag, name -> answers += "rename $tag $name" },
+            delete = { tag -> answers += "delete $tag" },
+        ),
+    )
+
+    @Composable
+    private fun LabelledHome(settings: Map<String, LabelSettings> = emptyMap(), theme: ThemeChoice = ThemeChoice.Light) = SendTheme(theme) {
+        val shown = labelled.map(RoomMarks(labelled.associate { it.id to it.labels }, settings)::applyTo)
+        HomeScreen(
+            rooms = shown, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            onAccount = {}, onVerifyDevice = null, groups = ListGroups(spaces, listLabels(shown, settings)), listActions = listActions,
+        )
+    }
+
+    @Test
+    fun aHiddenLabelKeepsItsConversationsToItsChipAndTheSearch() {
+        compose.setContent { LabelledHome(mapOf("u.Family" to LabelSettings(hidden = true))) }
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.onNodeWithText("Rota").assertIsDisplayed()
+        compose.onNodeWithText("Family").performClick()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onNodeWithText("Rota").assertDoesNotExist()
+        saveScreenshot(compose, "labels-chip")
+        compose.onNodeWithText("Family").performClick()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    /** The dialog's contents without its window: a text field in one never settles under Robolectric. */
+    @Test
+    fun conversationsGoUnderLabelsAndOut() {
+        val chosen = labelled.take(2)
+        val edits = LabelEdits(chosen, listLabels(labelled.map { if (it.name == "Icons") it.copy(labels = setOf("u.Pinboard")) else it }, emptyMap()))
+        compose.setContent { SendTheme(ThemeChoice.Light) { androidx.compose.material3.Surface { LabelChoices(edits) } } }
+        saveScreenshot(compose, "labels-choices")
+        assertFalse(edits.canSave)
+        compose.onNodeWithTag(NEW_LABEL_TAG).performTextInput("family")
+        compose.onNodeWithText("You already have a label with this name.").assertIsDisplayed()
+        assertFalse(edits.canSave)
+        compose.onNodeWithTag(NEW_LABEL_TAG).performTextReplacement(" Trip ")
+        // Only Maya is under Family: the first tap puts both there, the next takes both out.
+        compose.onNodeWithText("Family").performClick()
+        compose.runOnIdle {
+            assertTrue(edits.canSave)
+            assertEquals(setOf("u.Family", "u.Trip"), edits.add)
+        }
+        compose.onNodeWithText("Family").performClick()
+        compose.runOnIdle {
+            assertEquals(setOf("u.Trip"), edits.add)
+            assertEquals(setOf("u.Family"), edits.remove)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-420dpi")
+    fun thePencilOpensWhatLabelsDo() {
+        compose.setContent { LabelledHome(mapOf("u.Family" to LabelSettings(notifications = NotificationLevel.Mentions)), ThemeChoice.Dark) }
+        compose.onNodeWithContentDescription("Edit labels").performScrollTo().performClick()
+        compose.waitForIdle()
+        saveScreenshot(compose, "labels-screen")
+        compose.onNodeWithText("2 conversations").assertIsDisplayed()
+        compose.onNodeWithText("Hide from the main list").performClick()
+        compose.onNodeWithText("Mentions only").performClick()
+        compose.onNodeWithText("Off").performClick()
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithText("Delete label").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(
+                    "change u.Family ${LabelSettings(hidden = true, notifications = NotificationLevel.Mentions)}",
+                    "change u.Family ${LabelSettings(notifications = NotificationLevel.Off)}",
+                    "delete u.Family",
+                ),
+                answers,
+            )
+        }
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun everyChipCanBeReachedWithLargeText() {
+        compose.setContent { LabelledHome() }
+        compose.onNodeWithText("Family").performScrollTo().performClick()
+        compose.onNodeWithText("Camping").assertIsDisplayed()
+        saveScreenshot(compose, "filters-large-text")
+        compose.onNodeWithContentDescription("Edit labels").performScrollTo().performClick()
+        compose.waitForIdle()
+        saveScreenshot(compose, "labels-screen-large-text")
+        compose.onNodeWithText("Delete label").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun anEmptySpaceSaysSoAndBackShowsEverything() {
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(ListGroups(joinedSpaces(listOf(SpaceLevel("!empty", "Empty", 0, emptyList()))))) } }
+        compose.onNodeWithText("Empty").performClick()
+        compose.onNodeWithText("No conversations here.").assertIsDisplayed()
+        compose.runOnUiThread { backDispatcher.onBackPressed() }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSpaceLeftElsewhereGivesTheWholeListBack() {
+        var offered by mutableStateOf(groups)
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(offered) } }
+        compose.onNodeWithText("Hiking club").performClick()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.runOnIdle { offered = ListGroups() }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun theFilterSurvivesARestart() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { SendTheme(ThemeChoice.Light) { Home() } }
+        compose.onNodeWithText("Hiking club").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Hiking club").assertIsSelected()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+    }
+
+    @Test
+    fun noSpacesOrOnlyInnerOnesAreFine() {
+        assertTrue(joinedSpaces(emptyList()).isEmpty())
+        assertEquals(listOf("!a"), joinedSpaces(listOf(SpaceLevel("!a", "A", 1, listOf("!r")))).filter { it.parentId == null }.map { it.id })
+    }
+
+    @Test
+    fun whenLabelsHideEverythingTheListSaysWhere() {
+        val hidden = rooms.map { it.copy(labels = setOf("u.All"), hiddenByLabel = true) }
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(ListGroups(labels = listLabels(hidden, emptyMap())), hidden) } }
+        compose.onNodeWithText("Your labels keep the conversations out of this list. Choose a label above to see them.").assertIsDisplayed()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun aHiddenLabelKeepsItsConversationsOutOfTheWidgetToo() {
+        val shown = labelled.map(RoomMarks(labelled.associate { it.id to it.labels }, mapOf("u.Family" to LabelSettings(hidden = true)))::applyTo)
+        assertEquals(listOf("Rota", "Design", "Icons"), widgetConversations(shown, emptySet(), emptySet()).map { it.name })
+    }
+
+    @Test
+    fun withoutSpacesThereAreNoChips() {
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(ListGroups()) } }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onNodeWithText("Work").assertDoesNotExist()
+    }
+}

@@ -7,6 +7,9 @@ rtc:
   port_range_end: 50200
   use_external_ip: false
   node_ip: 10.0.2.2
+  # The emulator's own network delivers traffic for 10.0.2.2 to this host's loopback, where LiveKit does
+  # not listen by default: without this, calls join but their media never connects.
+  enable_loopback_candidate: true
 keys:
   sendci: send-ci-livekit-secret-0123456789abcdef
 room:

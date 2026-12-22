@@ -12,34 +12,46 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** A conversation as the widget shows it. */
-internal data class WidgetConversation(val roomId: String, val name: String, val snippet: String, val timestampMillis: Long?, val unread: Int)
+internal data class WidgetConversation(val roomId: String, val name: String, val snippet: String, val timestampMillis: Long?, val unread: Int, val pinned: Boolean = false, /** Null: the account the widget shows. */ val accountId: String? = null)
 
 /** The newest conversations of the main list, as the widget shows them. */
 internal fun widgetConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String>): List<WidgetConversation> =
     inboxConversations(rooms, blockedUserIds, trashedRoomIds).take(MAX_WIDGET_ROWS).map {
-        WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount)
+        WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount, it.pinned)
     }
 
+/** The newest of every account's rows, by account; pinned ones first, as in the list. */
+internal fun mergeWidgetRows(accounts: Map<String, List<WidgetConversation>>): List<WidgetConversation> = accounts.flatMap { (id, rows) ->
+    // Each account's rows keep their order: one that came back from a snooze stands above newer messages.
+    rows.groupBy { it.pinned }.values.flatMap { group ->
+        var newest = 0L
+        group.asReversed().map { row -> newest = maxOf(newest, row.timestampMillis ?: 0L); newest to row.copy(accountId = id) }.asReversed()
+    }
+}.sortedWith(compareByDescending<Pair<Long, WidgetConversation>> { it.second.pinned }.thenByDescending { it.first }).map { it.second }.take(MAX_WIDGET_ROWS)
+
 internal fun widgetJson(rows: List<WidgetConversation>): String = JSONArray().also { array ->
-    rows.forEach { array.put(JSONObject().put("room", it.roomId).put("name", it.name).put("snippet", it.snippet).put("at", it.timestampMillis ?: 0L).put("unread", it.unread)) }
+    rows.forEach { array.put(JSONObject().put("room", it.roomId).put("name", it.name).put("snippet", it.snippet).put("at", it.timestampMillis ?: 0L).put("unread", it.unread).put("pinned", it.pinned)) }
 }.toString()
 
 internal fun parseWidget(json: String?): List<WidgetConversation> = runCatching {
     val array = JSONArray(json ?: return emptyList())
     List(array.length()) { index ->
-        array.getJSONObject(index).run { WidgetConversation(getString("room"), getString("name"), getString("snippet"), getLong("at").takeIf { it > 0 }, getInt("unread")) }
+        array.getJSONObject(index).run { WidgetConversation(getString("room"), getString("name"), getString("snippet"), getLong("at").takeIf { it > 0 }, getInt("unread"), optBoolean("pinned")) }
     }
 }.getOrDefault(emptyList())
 
@@ -55,11 +67,8 @@ class ConversationWidget : AppWidgetProvider() {
         val pending = goAsync()
         scope.launch {
             try {
-                val repository = MatrixRepository.get(context)
-                val rows = if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
-                else widgetConversations(repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys)
-                    .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
-                manager.updateAppWidget(appWidgetIds, widgetViews(context, rows))
+                val ids = shownAccounts(context)
+                manager.updateAppWidget(appWidgetIds, widgetViews(context, currentRows(context, ids), AppLock.get(context).rules.value.appLock))
             } catch (error: Exception) {
                 android.util.Log.w("SendWidget", "The widget could not be drawn", error)
             } finally {
@@ -72,29 +81,76 @@ class ConversationWidget : AppWidgetProvider() {
         private const val SNAPSHOT = "widget"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        /** Keeps the widgets on the home screen up to date while the process lives. */
+        /** One account, or all of them while the list shows them all. */
+        private fun shownAccounts(context: Context): List<String> = AccountRegistry.get(context).run {
+            if (unified.value && state.value.several) state.value.accounts.map { it.id } else listOf(state.value.activeId)
+        }
+
+        /** An account's rows as they are now, or were when it was last open; without what is locked by now. */
+        private fun currentRows(repository: MatrixRepository): List<WidgetConversation> {
+            val rules = AppLock.rules(repository.accountContext)
+            if (repository.joinedRooms.value.isEmpty()) return widgetRows(rules, parseWidget(repository.loadSealed(SNAPSHOT)))
+            return widgetRows(rules, repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys, repository.chatSettings.value)
+                .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
+        }
+
+        private fun currentRows(context: Context, ids: List<String>): List<WidgetConversation> =
+            ids.singleOrNull()?.let { currentRows(MatrixRepository.forAccount(context, it)) }
+                ?: mergeWidgetRows(ids.associateWith { currentRows(MatrixRepository.forAccount(context, it)) })
+
+        /** Every account in one widget. Each one's rows are kept with its own session, and go with it. */
         @OptIn(FlowPreview::class)
-        fun follow(context: Context) {
-            val repository = MatrixRepository.get(context)
-            scope.launch {
-                var signedIn = false
-                combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed) { account, rooms, blocked, trashed ->
-                    if (account == null) null else widgetConversations(rooms, blocked, trashed.keys)
-                }.distinctUntilChanged().debounce(1_000).collect { rows ->
+        private suspend fun followAll(context: Context, ids: List<String>) {
+            val repositories = ids.map { MatrixRepository.forAccount(context, it) }
+            combine(repositories.map { repository -> combine(repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { _, _, _, _ -> } }) { }
+                .debounce(1_000).collect {
+                    val manager = AppWidgetManager.getInstance(context) ?: return@collect
+                    if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return@collect
                     try {
-                        when {
-                            // Before the session is restored the last rows stay.
-                            rows == null && !signedIn -> Unit
-                            rows == null -> { signedIn = false; publish(context, emptyList()) }
-                            else -> {
-                                signedIn = true
-                                // An empty list may only not be loaded yet.
-                                if (rows.isNotEmpty()) publish(context, rows)
-                            }
-                        }
+                        draw(context, mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }))
                     } catch (error: Exception) {
                         android.util.Log.w("SendWidget", "The widget could not be updated", error)
                     }
+                }
+        }
+
+        /** Keeps the widgets on the home screen up to date while the process lives. */
+        fun follow(context: Context) {
+            scope.launch {
+                var first = true
+                val registry = AccountRegistry.get(context)
+                val lock = AppLock.get(context)
+                combine(registry.state, registry.unified, lock.rules) { _, _, rules -> Triple(shownAccounts(context), rules.appLock, rules.lockedRooms) }.distinctUntilChanged().collectLatest { (ids, locked, _) ->
+                    // Another account's conversations, and locked ones, go at once, also before this one's are loaded. A
+                    // process that just started may not know its conversations yet: their last picture stays until it does.
+                    if (!first || locked) runCatching { draw(context, currentRows(context, ids)) }
+                    first = false
+                    ids.singleOrNull()?.let { followAccount(AccountContext(context, it)) } ?: followAll(context, ids)
+                }
+            }
+        }
+
+        @OptIn(FlowPreview::class)
+        private suspend fun followAccount(context: AccountContext) {
+            val repository = MatrixRepository.get(context)
+            var signedIn = false
+            combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
+                // A snooze that ends changes the settings too ([SnoozeReturns]).
+                if (account == null) null else widgetRows(AppLock.rules(context), rooms, blocked, trashed.keys, chats)
+            }.distinctUntilChanged().debounce(1_000).collect { rows ->
+                try {
+                    when {
+                        // Before the session is restored the last rows stay.
+                        rows == null && !signedIn -> Unit
+                        rows == null -> { signedIn = false; publish(context, emptyList()) }
+                        else -> {
+                            signedIn = true
+                            // An empty list may only not be loaded yet.
+                            if (rows.isNotEmpty()) publish(context, rows)
+                        }
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.w("SendWidget", "The widget could not be updated", error)
                 }
             }
         }
@@ -104,12 +160,29 @@ class ConversationWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))
             if (ids.isEmpty()) return
             if (rows.isNotEmpty()) MatrixRepository.get(context).saveSealed(SNAPSHOT, widgetJson(rows))
-            manager.updateAppWidget(ids, widgetViews(context, rows))
+            draw(context, rows)
+        }
+
+        private fun draw(context: Context, rows: List<WidgetConversation>) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))
+            if (ids.isNotEmpty()) manager.updateAppWidget(ids, widgetViews(context, rows, AppLock.get(context).rules.value.appLock))
         }
     }
 }
 
-internal fun widgetViews(context: Context, rows: List<WidgetConversation>): RemoteViews {
+/**
+ * What the widget shows of one account, whether it shows that one or all of them. It can't ask who is looking: nothing
+ * while the app lock is on, and never a locked conversation. [rules] are the account's ([AppLock.rules]).
+ */
+internal fun widgetRows(rules: NotificationRules, rooms: List<MatrixRoom>, blocked: Set<String>, trashed: Set<String>, chats: Map<String, ChatSettings>? = null): List<WidgetConversation> =
+    if (rules.appLock) emptyList() else widgetConversations(withSnoozes(unlockedConversations(rooms, rules.lockedRooms), chats.orEmpty()), blocked, trashed)
+
+/** The same for [rows] kept from an earlier time, when other conversations were locked. */
+internal fun widgetRows(rules: NotificationRules, rows: List<WidgetConversation>): List<WidgetConversation> =
+    if (rules.appLock) emptyList() else rows.filterNot { it.roomId in rules.lockedRooms }
+
+internal fun widgetViews(context: Context, rows: List<WidgetConversation>, locked: Boolean = false): RemoteViews {
     val open = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -124,7 +197,7 @@ internal fun widgetViews(context: Context, rows: List<WidgetConversation>): Remo
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
     )
     val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
-    rows.forEach { items.addItem(it.roomId.hashCode().toLong(), widgetRow(context, it)) }
+    rows.forEach { items.addItem(accountKey(it.accountId ?: FIRST_ACCOUNT, it.roomId).hashCode().toLong(), widgetRow(context, it)) }
     return RemoteViews(context.packageName, R.layout.widget_conversations).apply {
         setOnClickPendingIntent(R.id.widget_title, open)
         setOnClickPendingIntent(R.id.widget_empty, open)
@@ -132,6 +205,7 @@ internal fun widgetViews(context: Context, rows: List<WidgetConversation>): Remo
         setPendingIntentTemplate(R.id.widget_list, row)
         setRemoteAdapter(R.id.widget_list, items.build())
         setEmptyView(R.id.widget_list, R.id.widget_empty)
+        setTextViewText(R.id.widget_empty, context.getString(if (locked) R.string.widget_locked else R.string.widget_empty))
     }
 }
 
@@ -152,7 +226,7 @@ internal fun widgetRow(context: Context, conversation: WidgetConversation): Remo
         setViewVisibility(R.id.widget_badge, if (unread) View.VISIBLE else View.GONE)
         setTextViewText(R.id.widget_badge, if (conversation.unread > 99) "99+" else conversation.unread.toString())
         setContentDescription(R.id.widget_badge, "${conversation.unread} unread")
-        setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId))
+        setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId).putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, conversation.accountId ?: context.accountId()))
     }
 }
 

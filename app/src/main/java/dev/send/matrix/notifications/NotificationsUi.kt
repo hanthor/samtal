@@ -138,6 +138,7 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                         },
                     ) { Text("Allow full-screen calls") }
                 }
+                AccountNotificationSwitches()
                 Text("Deliver new messages with", style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {
                     distributors.forEach { packageName ->

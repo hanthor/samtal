@@ -1,0 +1,288 @@
+package dev.send.matrix
+
+import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.matrix.rustcomponents.sdk.BackupState
+import org.matrix.rustcomponents.sdk.ClientException
+import org.matrix.rustcomponents.sdk.IdentityStatusChange
+import org.matrix.rustcomponents.sdk.RecoveryState
+import org.matrix.rustcomponents.sdk.VerificationState
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import uniffi.matrix_sdk_crypto.IdentityState as SdkIdentityState
+
+/** Changing the recovery key and starting over, on the Security page, and what contacts are told. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+class RecoveryTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private val state = SecurityState()
+    private var newKey: () -> String = { "EsNe wKey" }
+    private var started: () -> PendingReset? = { null }
+
+    /** A homeserver that wants [password], or a yes on its page. */
+    private inner class Reset(override val approvalUrl: String?, private val allowed: CompletableDeferred<Boolean>? = null) : PendingReset {
+        override suspend fun finish(password: String?): Boolean {
+            calls += "finish $password"
+            if (allowed != null) return allowed.await()
+            if (password != "secret") error("That password isn't right.")
+            return true
+        }
+        override suspend fun cancel() {
+            calls += "cancel"
+            allowed?.complete(false)
+        }
+    }
+
+    private var shown by mutableStateOf(true)
+    private var scale by mutableStateOf(1f)
+
+    private fun security(verification: VerificationState, recovery: RecoveryState, theme: ThemeChoice = ThemeChoice.Light) = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+            SendTheme(theme) {
+                if (shown) SecurityScreen(
+                    account = AccountInfo("@alice:example.org", "DEVICE"), verification = verification, recovery = recovery, backup = BackupState.ENABLED,
+                    hasOtherDevices = false, onBack = { calls += "back" }, onVerifyWithDevice = {}, enableRecovery = { "EsFirst" }, recover = {},
+                    changeKey = { calls += "change"; newKey() }, startReset = { calls += "start"; started() }, state = state,
+                )
+            }
+        }
+    }
+
+    private fun gone(text: String) = compose.onAllNodesWithText(text).assertCountEquals(0)
+
+    @Test
+    fun aNewKeyIsShownOnceAndOutlastsTheLockScreen() {
+        security(VerificationState.VERIFIED, RecoveryState.ENABLED)
+        gone("Reset identity")
+        compose.onNodeWithText("Change recovery key").performScrollTo().performClick()
+        compose.onNodeWithText("Your old recovery key stops working at once", substring = true).assertIsDisplayed()
+        saveScreenshot(compose, "recovery-change")
+        assertEquals("nothing before the yes", emptyList<String>(), calls)
+        compose.onNodeWithText("Make a new key").performClick()
+        compose.onNodeWithText("EsNe wKey").assertIsDisplayed()
+        // Send locks while the key is put into a password manager: the page is gone, then back.
+        shown = false
+        compose.waitForIdle()
+        shown = true
+        compose.onNodeWithText("EsNe wKey").assertIsDisplayed()
+        compose.onNodeWithText("Done").assertIsNotEnabled()
+        compose.onNode(isToggleable()).performScrollTo().performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Security").assertIsDisplayed()
+        assertNull(state.recoveryKey)
+        assertEquals(listOf("change"), calls)
+    }
+
+    @Test
+    fun aFailedChangeSaysSoAndKeepsTheOldKey() {
+        newKey = { error("The homeserver can't be reached.") }
+        security(VerificationState.VERIFIED, RecoveryState.ENABLED)
+        compose.onNodeWithText("Change recovery key").performScrollTo().performClick()
+        compose.onNodeWithText("Make a new key").performClick()
+        compose.onNodeWithText("The homeserver can't be reached.").assertIsDisplayed()
+        compose.onNodeWithText("Make a new key").assertIsEnabled()
+        gone("Save your recovery key")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Security").assertIsDisplayed()
+        gone("The homeserver can't be reached.")
+    }
+
+    @Test
+    fun onlyAVerifiedDeviceChangesTheKey() {
+        security(VerificationState.UNVERIFIED, RecoveryState.ENABLED)
+        gone("Change recovery key")
+    }
+
+    private fun startReset() {
+        compose.onNodeWithText("Reset identity").performScrollTo().performClick()
+        compose.onNode(isToggleable()).performScrollTo().performClick()
+        compose.onNodeWithText("Delete backup and reset").performScrollTo().performClick()
+    }
+
+    @Test
+    fun startingOverSaysWhatIsLostAndNeedsAYes() {
+        started = { Reset(approvalUrl = null) }
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        saveScreenshot(compose, "recovery-lost")
+        compose.onNodeWithText("Reset identity").performScrollTo().performClick()
+        compose.waitForIdle()
+        saveScreenshot(compose, "recovery-reset")
+        for (said in listOf("messages that this device can't read now", "Your key backup and your old recovery key", "other devices count as not verified", "your identity changed", "Your account, your conversations")) {
+            compose.onNode(hasText(said, substring = true)).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithText("Delete backup and reset").performScrollTo().assertIsNotEnabled().performClick()
+        assertEquals("nothing without the tick", emptyList<String>(), calls)
+        compose.onNode(isToggleable()).performScrollTo().performClick()
+        compose.onNodeWithText("Delete backup and reset").performScrollTo().performClick()
+
+        compose.onNodeWithText("Your old backup is deleted", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Reset identity").assertIsNotEnabled()
+        compose.onNodeWithTag(RESET_PASSWORD_TAG).performTextInput("wrong")
+        compose.onNodeWithText("Reset identity").performClick()
+        compose.onNodeWithText("That password isn't right.").assertIsDisplayed()
+        saveScreenshot(compose, "recovery-password")
+        compose.onNodeWithTag(RESET_PASSWORD_TAG).performTextReplacement("secret")
+        compose.onNodeWithText("Reset identity").performClick()
+        compose.onNodeWithText("You have a new identity", substring = true).assertIsDisplayed()
+        assertEquals(listOf("start", "finish wrong", "finish secret"), calls)
+    }
+
+    @Test
+    fun theHomeserverMayWantNoConfirmation() {
+        security(VerificationState.UNVERIFIED, RecoveryState.DISABLED, ThemeChoice.Dark)
+        scale = 2f
+        compose.onNodeWithText("Reset identity").performScrollTo().performClick()
+        compose.waitForIdle()
+        saveScreenshot(compose, "recovery-reset-large-dark")
+        compose.onNodeWithContentDescription("Back").performClick()
+        startReset()
+        compose.onNodeWithText("You have a new identity", substring = true).assertIsDisplayed()
+        assertEquals(listOf("start"), calls)
+    }
+
+    @Test
+    fun aStartThatFailsStaysOnTheWarning() {
+        started = { error("No connection.") }
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        startReset()
+        compose.onNodeWithText("No connection.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Delete backup and reset").performScrollTo().assertIsEnabled()
+        assertNull(state.pending)
+    }
+
+    @Test
+    fun leavingAStartedResetSaysThatTheBackupIsGone() {
+        started = { Reset(approvalUrl = null) }
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        startReset()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("The reset isn't finished. Your old backup and recovery key are already deleted", substring = true).assertIsDisplayed()
+        assertEquals(listOf("start", "cancel"), calls)
+    }
+
+    @Test
+    fun theAccountsPageAllowsItInTheBrowser() {
+        val allowed = CompletableDeferred<Boolean>()
+        started = { Reset("https://account.example.org/reset", allowed) }
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        startReset()
+        compose.onNodeWithText("Open the page").performClick()
+        compose.onNodeWithText("Waiting for your account's page…").assertIsDisplayed()
+        saveScreenshot(compose, "recovery-browser")
+        assertEquals("https://account.example.org/reset", shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity?.dataString)
+        allowed.complete(true)
+        compose.onNodeWithText("You have a new identity", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun waitingForTheBrowserCanBeGivenUp() {
+        val allowed = CompletableDeferred<Boolean>()
+        started = { Reset("https://account.example.org/reset", allowed) }
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        startReset()
+        compose.onNodeWithText("Open the page").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        // The SDK returns as if all were well after a cancel; that isn't a new identity.
+        compose.onNodeWithText("The reset isn't finished", substring = true).assertIsDisplayed()
+        gone("You have a new identity. Set up recovery now, so that you don't have to start over again.")
+        assertEquals(listOf("start", "finish null", "cancel"), calls)
+    }
+
+    @Test
+    fun signingOutLeavesNoKeyForTheNextAccount() {
+        state.recoveryKey = "EsNe wKey"
+        state.page = SecurityPage.ChangeKey
+        state.clear()
+        assertNull(state.recoveryKey)
+        assertEquals(SecurityPage.Overview, state.page)
+    }
+
+    @Test
+    fun aWrongPasswordIsToldFromOtherTrouble() {
+        assertTrue(refusesPassword(ClientException.Generic("the server returned an error", "Uiaa(UiaaInfo { auth_error: Some(Forbidden) })")))
+        assertTrue(refusesPassword(IllegalStateException("[401 / M_FORBIDDEN] Invalid password")))
+        assertEquals(false, refusesPassword(ClientException.Generic("error sending request: connection refused", null)))
+        assertEquals(false, refusesPassword(IllegalStateException()))
+    }
+
+    @Test
+    fun changedIdentitiesAreFollowed() {
+        fun change(who: String, to: SdkIdentityState) = IdentityStatusChange("@$who:example.org", to)
+        assertEquals(emptyMap<String, Any>(), changedIdentities(emptyMap(), emptyList()))
+        var known = changedIdentities(emptyMap(), listOf(change("maya", SdkIdentityState.PIN_VIOLATION), change("sam", SdkIdentityState.VERIFICATION_VIOLATION), change("alex", SdkIdentityState.VERIFIED)))
+        assertEquals(setOf("@maya:example.org", "@sam:example.org"), known.keys)
+        known = changedIdentities(known, listOf(change("maya", SdkIdentityState.PINNED)))
+        assertEquals(setOf("@sam:example.org"), known.keys)
+        assertTrue(changedIdentities(known, listOf(change("sam", SdkIdentityState.VERIFIED))).isEmpty())
+    }
+
+    @Test
+    fun theNoticeStandsOverTheConversation() {
+        compose.setContent {
+            SendTheme {
+                ConversationScreen(
+                    title = "Maya", isDirect = true, draft = "", onDraft = {}, messages = emptyList(), onBack = {}, onSend = {}, onOlder = {},
+                    onReact = { _, _ -> }, onCall = {}, onSendAttachment = {}, onSendVoice = {}, loadMedia = { _, _ -> error("unused") }, uploading = false, error = "", decryptionActionLabel = null, onDecryptionAction = {},
+                    identityNotice = { IdentityNoticeRow(IdentityNotice("@maya:example.org", "Maya", wasVerified = true), onAccept = {}, onVerify = {}) },
+                )
+            }
+        }
+        compose.onNodeWithText("Maya's identity changed since you verified it").assertIsDisplayed()
+        compose.onNodeWithText("Message").assertIsDisplayed()
+        compose.waitForIdle()
+        saveScreenshot(compose, "identity-notice-conversation")
+    }
+
+    @Test
+    fun contactsAreToldWhatAChangedIdentityMeans() {
+        var notice by mutableStateOf(IdentityNotice("@maya:example.org", "Maya", wasVerified = false))
+        var verify by mutableStateOf<(() -> Unit)?>({ calls += "verify" })
+        compose.setContent { SendTheme { IdentityNoticeRow(notice, onAccept = { calls += "ok" }, onVerify = verify) } }
+        compose.onNodeWithText("Maya's identity changed").assertIsDisplayed()
+        compose.onNodeWithText("It could also be someone else using their account", substring = true).assertIsDisplayed()
+        saveScreenshot(compose, "identity-notice")
+        compose.onNodeWithText("Verify").performClick()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(listOf("verify", "ok"), calls)
+        // An unverified device can't verify anyone.
+        notice = notice.copy(wasVerified = true)
+        verify = null
+        compose.onNodeWithText("Maya's identity changed since you verified it").assertIsDisplayed()
+        gone("Verify")
+        compose.onNodeWithText("ask them in person", substring = true).assertIsDisplayed()
+    }
+}

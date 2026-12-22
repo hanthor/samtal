@@ -212,17 +212,19 @@ class ZZListManagementIntegrationTest {
         composeRule.onNodeWithContentDescription("Back").performClick()
         waitForUi("the list again", 30_000, ::roomsState) { rowListed(pinName) }
 
-        // Snooze from the selection bar: dev.send.chats on the homeserver holds it, the row shows it, Unsnooze clears it.
-        fun snoozedOnServer() = parseChatSettings(serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)?.toString())[pinRoom]
-            ?.snoozedAt(System.currentTimeMillis()) == true
+        // "Mute for…" from the selection bar's menu: dev.send.chats on the homeserver holds it, the row shows it, and it can be ended.
+        fun mutedForNowOnServer() = parseChatSettings(serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)?.toString())[pinRoom]
+            ?.mutedAt(System.currentTimeMillis()) == true
         longPressRow(pinName)
-        composeRule.onNodeWithContentDescription("Snooze").performClick()
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Mute for…").performClick()
         composeRule.onNodeWithText("8 hours").performClick()
-        waitFor("the snooze on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { snoozedOnServer() }
-        waitForUi("the snoozed row", 30_000, ::roomsState) { composeRule.onAllNodesWithContentDescription("Snoozed").fetchSemanticsNodes().isNotEmpty() }
+        waitFor("the timed mute on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { mutedForNowOnServer() }
+        waitForUi("the row muted for now", 30_000, ::roomsState) { composeRule.onAllNodesWithContentDescription("Muted for now").fetchSemanticsNodes().isNotEmpty() }
         longPressRow(pinName)
-        composeRule.onNodeWithContentDescription("Unsnooze").performClick()
-        waitFor("the snooze gone on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { !snoozedOnServer() }
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Turn notifications back on").performClick()
+        waitFor("the timed mute gone on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { !mutedForNowOnServer() }
 
         // 5. Star Bob's message: dev.send.starred account data round-trips through sync, the bubble shows the star,
         // and ⋮ → Starred lists it and jumps back to it.

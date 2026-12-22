@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.AddReaction
@@ -59,7 +61,9 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NoiseAware
 import androidx.compose.material.icons.outlined.NoiseControlOff
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -175,9 +179,9 @@ internal fun actionsFor(message: MatrixMessage): MessageActionSet {
     return MessageActionSet(
         reply = readable && onServer,
         copy = readable && message.text.isNotBlank(),
-        edit = readable && message.own && message.editable && message.attachment == null,
+        edit = readable && message.own && message.editable && message.attachment == null && message.poll == null && message.unshown == null,
         delete = message.own && !message.deleted && message.call == null,
-        forward = readable && onServer && (message.text.isNotBlank() || message.attachment != null),
+        forward = readable && onServer && message.poll == null && (message.text.isNotBlank() || message.attachment != null),
         react = readable && onServer,
         star = readable && onServer,
     )
@@ -217,6 +221,13 @@ internal fun MessageActionsOverlay(
     /** Sets a reminder, or takes away the one that is set ([reminded]); null hides it. */
     onRemind: (() -> Unit)? = null,
     reminded: Boolean = false,
+    /** Reads the message out; null hides it. */
+    onReadAloud: (() -> Unit)? = null,
+    /** Translates the message on the phone; null hides it. */
+    onTranslate: (() -> Unit)? = null,
+    /** Pins the message for everyone here, or unpins it ([pinned]); null hides it. */
+    onPin: (() -> Unit)? = null,
+    pinned: Boolean = false,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -250,7 +261,7 @@ internal fun MessageActionsOverlay(
                     if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
-                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded)
+                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud, onTranslate, onPin, pinned)
                 }
             },
         ) { measurables, constraints ->
@@ -301,6 +312,10 @@ private fun MessageActionMenu(
     onSelectMore: (() -> Unit)?,
     onRemind: (() -> Unit)?,
     reminded: Boolean,
+    onReadAloud: (() -> Unit)?,
+    onTranslate: (() -> Unit)?,
+    onPin: (() -> Unit)?,
+    pinned: Boolean,
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -314,7 +329,10 @@ private fun MessageActionMenu(
             if (actions.forward) MessageActionItem(Icons.AutoMirrored.Filled.Forward, "Forward", onForward)
             if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
             if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
+            if (onPin != null) MessageActionItem(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) "Unpin" else "Pin", onPin)
             if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
+            if (onTranslate != null) MessageActionItem(Icons.Outlined.Translate, "Translate", onTranslate)
+            if (onReadAloud != null) MessageActionItem(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onReadAloud)
             if (actions.edit) MessageActionItem(Icons.Outlined.Edit, "Edit", onEdit)
             if (actions.delete) MessageActionItem(Icons.Outlined.Delete, "Delete", onDelete)
             if (onSelectMore != null) MessageActionItem(Icons.Outlined.CheckCircle, "Select more", onSelectMore)
@@ -453,6 +471,7 @@ internal fun ComposerContextBar(title: String, text: String, cancelDescription: 
 internal fun messagePreviewText(message: MatrixMessage): String = when {
     message.deleted -> "Message deleted"
     message.location != null -> "Location"
+    message.poll != null -> pollSummary(message.poll.question)
     message.text.isNotBlank() -> message.text
     message.attachment?.kind == AttachmentKind.Sticker -> "Sticker"
     message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else "Photo"
@@ -460,6 +479,7 @@ internal fun messagePreviewText(message: MatrixMessage): String = when {
     message.attachment?.kind == AttachmentKind.Voice -> "Voice message"
     message.attachment?.kind == AttachmentKind.Audio -> "Audio"
     message.attachment != null -> message.attachment.filename
+    message.unshown != null -> message.unshown
     else -> "Message"
 }
 
@@ -529,6 +549,8 @@ internal fun ForwardScreen(
     onBack: () -> Unit,
     title: String = "Forward to",
     emptyText: String = "No other encrypted conversations.",
+    /** Above the conversations: whose they are. */
+    header: (@Composable () -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val colors = MaterialTheme.colorScheme
@@ -549,6 +571,7 @@ internal fun ForwardScreen(
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
+                if (header != null) item(key = "header") { header() }
                 if (rooms.isEmpty()) {
                     item {
                         Text(

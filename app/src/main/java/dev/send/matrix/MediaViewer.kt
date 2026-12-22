@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -118,6 +119,8 @@ internal fun MediaViewer(
     timestampMillis: Long,
     loadMedia: MediaLoader,
     onDismiss: () -> Unit,
+    /** Opened from Details: goes to the message it came with. */
+    onShowInConversation: (() -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -180,6 +183,7 @@ internal fun MediaViewer(
                         )
                     },
                     onBack = onDismiss,
+                    onShowInConversation = onShowInConversation,
                 )
             }
         }
@@ -187,7 +191,7 @@ internal fun MediaViewer(
 }
 
 @Composable
-private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: String, subtitle: String, onBack: () -> Unit) {
+private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: String, subtitle: String, onBack: () -> Unit, onShowInConversation: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
@@ -210,6 +214,9 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
         Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onShowInConversation != null) IconButton(onClick = onShowInConversation, colors = buttonColors) {
+            Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Show in conversation")
         }
         IconButton(
             onClick = {

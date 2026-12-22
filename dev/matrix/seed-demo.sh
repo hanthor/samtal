@@ -60,7 +60,8 @@ if [ -n "$changed" ]; then
 fi
 
 # Carol only ever gets invited (conversation details → Add people).
-for user in alice bob carol; do
+# Dana and Erin are only ZZZZIdentityResetIntegrationTest's: resetting identities there leaves Alice's and Bob's as they were.
+for user in alice bob carol dana erin; do
   "${compose[@]}" exec -T synapse register_new_matrix_user -c /data/homeserver.yaml \
     -u "$user" -p "$password" --no-admin http://localhost:8008
 done

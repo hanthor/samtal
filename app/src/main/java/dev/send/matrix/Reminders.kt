@@ -31,15 +31,15 @@ internal class MessageReminders private constructor(private val context: Context
     fun set(reminder: MessageReminder) {
         change { list -> list.filterNot { it.eventId == reminder.eventId } + reminder }
         val request = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInputData(workDataOf(ReminderWorker.EVENT_ID to reminder.eventId))
+            .setInputData(workDataOf(ReminderWorker.EVENT_ID to reminder.eventId, WORK_ACCOUNT to context.accountId()))
             .setInitialDelay((reminder.atMillis - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(reminder.eventId), ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(context.accountKey(reminder.eventId)), ExistingWorkPolicy.REPLACE, request)
     }
 
     fun remove(eventId: String) {
         change { list -> list.filterNot { it.eventId == eventId } }
-        WorkManager.getInstance(context).cancelUniqueWork(workName(eventId))
+        WorkManager.getInstance(context).cancelUniqueWork(workName(context.accountKey(eventId)))
     }
 
     /** Sign-out: nothing of the old account comes up later. */
@@ -59,11 +59,9 @@ internal class MessageReminders private constructor(private val context: Context
 
     companion object {
         private const val KEY = "reminders"
-        @Volatile private var instance: MessageReminders? = null
+        private val instances = PerAccount(::MessageReminders)
 
-        fun get(context: Context): MessageReminders = instance ?: synchronized(this) {
-            instance ?: MessageReminders(context.applicationContext).also { instance = it }
-        }
+        fun get(context: Context): MessageReminders = instances.get(context)
 
         private fun workName(eventId: String) = "reminder-$eventId"
     }
@@ -86,7 +84,8 @@ internal fun parseReminders(json: String?): List<MessageReminder> = runCatching 
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val eventId = inputData.getString(EVENT_ID) ?: return Result.success()
-        MessageReminders.get(applicationContext).due(eventId)?.let { MessageNotifier.showReminder(applicationContext, it) }
+        val account = applicationContext.forWork(inputData)
+        MessageReminders.get(account).due(eventId)?.let { MessageNotifier.showReminder(account, it) }
         return Result.success()
     }
 

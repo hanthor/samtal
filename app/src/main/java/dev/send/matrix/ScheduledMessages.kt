@@ -3,19 +3,25 @@ package dev.send.matrix
 import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.send.matrix.notifications.MessageNotifier
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +34,7 @@ import org.json.JSONObject
 
 /** A photo, video or file kept with a scheduled message until it goes (a copy under the app's files). */
 data class ScheduledAttachment(val path: String, val name: String, val mimeType: String) {
-    internal fun asShared() = SharedFile(java.io.File(path), name, mimeType)
+    internal fun asShared() = SharedFile(File(path), name, mimeType)
 }
 
 /**
@@ -43,7 +49,31 @@ data class ScheduledMessage(
     val createdAtMillis: Long,
     val failed: Boolean = false,
     val attachments: List<ScheduledAttachment> = emptyList(),
-)
+    /** Sent by tapping Send, and held for a moment so that it can be taken back (Undo send). */
+    val held: Boolean = false,
+    /** What a [held] message answers, and whom it mentions. */
+    val replyToEventId: String? = null,
+    val mentions: List<RoomPerson> = emptyList(),
+    /** The first message of the thread a [held] message goes into; null for the conversation itself. */
+    val threadRoot: String? = null,
+    /** How many of its [parts] the SDK's send queue has; those are out of our hands and never handed over again. */
+    val queuedParts: Int = 0,
+    /** When handing over the next part began, noted before it does; 0 when none is under way. */
+    val startedAtMillis: Long = 0L,
+) {
+    /** The events it is sent as: the files, then the text, which is the caption of a [held] single photo or video. */
+    internal val parts: List<ScheduledPart> get() {
+        val captioned = if (held) captionedPhoto(attachments.map { it.asShared() }, text) else null
+        if (captioned != null) return listOf(ScheduledPart(attachments.single(), text))
+        return attachments.map { ScheduledPart(it, null) } + listOfNotNull(text.takeIf { it.isNotBlank() }?.let { ScheduledPart(null, it) })
+    }
+    internal val queued: Boolean get() = queuedParts >= parts.size
+    /** Nothing of it has left Send. */
+    internal val undoable: Boolean get() = held && !failed && queuedParts == 0 && startedAtMillis == 0L
+}
+
+/** What the composer holds when Send is tapped, and gets back with Undo. */
+internal data class HeldDraft(val text: String, val files: List<SharedFile>, val replyToEventId: String?, val mentions: List<RoomPerson>, val threadRoot: String? = null)
 
 /**
  * Messages' scheduled send, kept on this device as Messages keeps it: the text and its time live here, and the
@@ -51,15 +81,24 @@ data class ScheduledMessage(
  * (checked every few seconds, so an on-screen schedule goes out on the minute) and otherwise by a WorkManager
  * job that restores the session, so a phone that was off sends it once it is back. Matrix's delayed events
  * (MSC4140) can't carry encrypted content from this client, so nothing is handed to the server early.
+ *
+ * Undo send holds messages in here too, for some seconds. Every message goes out once: each part is noted before and
+ * after it is handed to the SDK's send queue, and after a crash in between the queue is asked first ([ScheduledSender]).
  */
-class ScheduledMessages private constructor(private val context: Context) {
+class ScheduledMessages internal constructor(
+    private val context: Context,
+    private val sender: ScheduledSender = MatrixScheduledSender(context),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val now: () -> Long = System::currentTimeMillis,
+) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val _messages = MutableStateFlow(load())
-    /** Every scheduled message on this device, soonest first. */
+    /** Every message in here, soonest first, with those that only wait for the SDK to get them to the homeserver. */
+    @Volatile private var all = load()
+    private val _messages = MutableStateFlow(all.filterNot { it.queued })
+    /** The messages still held on this device, soonest first; the conversation itself shows the ones handed over. */
     val messages: StateFlow<List<ScheduledMessage>> = _messages.asStateFlow()
     private val sending = Mutex()
-    private val inFlight = java.util.Collections.synchronizedSet(HashSet<String>())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val confirmations = HashMap<String, Deferred<Boolean>>()
     private var foregroundTicker: Job? = null
 
     /**
@@ -73,24 +112,72 @@ class ScheduledMessages private constructor(private val context: Context) {
             roomId = roomId,
             text = text.trim(),
             sendAtMillis = sendAtMillis,
-            createdAtMillis = System.currentTimeMillis(),
+            createdAtMillis = now(),
             attachments = attachments.mapIndexed { index, shared -> keep(id, index, shared) },
         )
         change { it + message }
-        enqueue(message, sendAtMillis - System.currentTimeMillis())
+        enqueue(message, sendAtMillis - now())
         return message
+    }
+
+    /** Holds what Send was tapped on for [holdMillis]; until then [undo] takes it back. On disk when this returns. */
+    internal fun hold(roomId: String, draft: HeldDraft, holdMillis: Long): ScheduledMessage {
+        val id = java.util.UUID.randomUUID().toString()
+        val start = now()
+        val message = ScheduledMessage(
+            id = id,
+            roomId = roomId,
+            text = draft.text,
+            sendAtMillis = start + holdMillis,
+            createdAtMillis = start,
+            attachments = draft.files.mapIndexed { index, shared -> keep(id, index, shared) },
+            held = true,
+            replyToEventId = draft.replyToEventId,
+            mentions = draft.mentions,
+            threadRoot = draft.threadRoot,
+        )
+        change { it + message }
+        // The job sends it when Send is closed meanwhile; an open Send does so to the second.
+        enqueue(message, holdMillis)
+        // Undispatched: the wait begins now, not when a thread is free.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            while (now() < message.sendAtMillis) delay((message.sendAtMillis - now()).coerceAtLeast(1L))
+            sendDue()
+        }
+        return message
+    }
+
+    /** Takes a held message back, files and all, before anything of it was sent; null when it is too late. */
+    internal fun undo(id: String): HeldDraft? {
+        var taken: ScheduledMessage? = null
+        change { list ->
+            taken = list.firstOrNull { it.id == id && it.undoable }
+            list.filterNot { it === taken }
+        }
+        val message = taken ?: return null
+        WorkManager.getInstance(context).cancelUniqueWork(workName(id))
+        val files = message.attachments.map { kept ->
+            val dir = context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}").apply { mkdirs() }
+            SharedFile(move(File(kept.path), dir.resolve(kept.name)), kept.name, kept.mimeType)
+        }
+        attachmentsDir(id).deleteRecursively()
+        return HeldDraft(message.text, files, message.replyToEventId, message.mentions, message.threadRoot)
     }
 
     /** Moves a staged file into this message's own directory (same filesystem; copied when a move isn't possible). */
     private fun keep(id: String, index: Int, shared: SharedFile): ScheduledAttachment {
         val dir = attachmentsDir(id).resolve(index.toString()).apply { mkdirs() }
-        val target = dir.resolve(shared.name)
-        if (!shared.file.renameTo(target)) {
-            shared.file.copyTo(target, overwrite = true)
-            shared.file.delete()
-        }
+        val target = move(shared.file, dir.resolve(shared.name))
         shared.file.parentFile?.takeIf { it.list()?.isEmpty() == true }?.delete()
         return ScheduledAttachment(target.absolutePath, shared.name, shared.mimeType)
+    }
+
+    private fun move(from: File, to: File): File {
+        if (!from.renameTo(to)) {
+            from.copyTo(to, overwrite = true)
+            from.delete()
+        }
+        return to
     }
 
     private fun attachmentsDir(id: String) = context.filesDir.resolve("scheduled/$id")
@@ -98,9 +185,9 @@ class ScheduledMessages private constructor(private val context: Context) {
     /** Changes a scheduled message's text and time (Messages' "Update message"); its attachments stay. */
     fun update(id: String, text: String, sendAtMillis: Long) {
         val current = _messages.value.firstOrNull { it.id == id } ?: return
-        val updated = current.copy(text = text.trim(), sendAtMillis = sendAtMillis, failed = false)
+        val updated = current.copy(text = text.trim(), sendAtMillis = sendAtMillis, failed = false, held = false)
         change { list -> list.map { if (it.id == id) updated else it } }
-        enqueue(updated, sendAtMillis - System.currentTimeMillis())
+        enqueue(updated, sendAtMillis - now())
     }
 
     /** Deletes a scheduled message without sending it. */
@@ -113,7 +200,7 @@ class ScheduledMessages private constructor(private val context: Context) {
     /** Drops every scheduled message, its job and its attachments (sign-out). */
     fun clear() {
         val manager = WorkManager.getInstance(context)
-        _messages.value.forEach { manager.cancelUniqueWork(workName(it.id)) }
+        all.forEach { manager.cancelUniqueWork(workName(it.id)) }
         change { emptyList() }
         context.filesDir.resolve("scheduled").deleteRecursively()
     }
@@ -121,10 +208,10 @@ class ScheduledMessages private constructor(private val context: Context) {
     /** Sends a scheduled message right away (Messages' "Send now"). */
     fun sendNow(id: String) {
         val current = _messages.value.firstOrNull { it.id == id } ?: return
-        val now = current.copy(sendAtMillis = System.currentTimeMillis(), failed = false)
-        change { list -> list.map { if (it.id == id) now else it } }
+        val due = current.copy(sendAtMillis = now(), failed = false)
+        change { list -> list.map { if (it.id == id) due else it } }
         scope.launch { sendDue() }
-        enqueue(now, 0L)
+        enqueue(due, 0L)
     }
 
     /** Scheduled messages of one conversation, soonest first. */
@@ -138,59 +225,96 @@ class ScheduledMessages private constructor(private val context: Context) {
         foregroundTicker?.cancel()
         foregroundTicker = if (active) scope.launch {
             while (true) {
-                if (_messages.value.any { !it.failed && it.sendAtMillis <= System.currentTimeMillis() }) sendDue()
+                if (_messages.value.any { !it.failed && it.sendAtMillis <= now() }) sendDue()
                 delay(FOREGROUND_TICK_MS)
             }
         } else null
     }
 
     /**
-     * Sends every message whose time has come, one at a time; each is removed once the homeserver has it.
-     * Returns false when one failed (the caller may retry); a message that keeps failing is marked
-     * [ScheduledMessage.failed] after [MAX_ATTEMPTS] tries and shown as "Not sent".
+     * Hands every message whose time has come to the SDK's send queue, one at a time. One that couldn't be is tried
+     * again; after the last of the tries of its own job ([lastTryOf]) it is marked [ScheduledMessage.failed] and shown
+     * as "Not sent".
      */
-    suspend fun sendDue(attempt: Int = 1): Boolean = sending.withLock {
-        var allSent = true
-        val due = _messages.value.filter { !it.failed && it.sendAtMillis <= System.currentTimeMillis() && inFlight.add(it.id) }
-        for (message in due) {
+    suspend fun sendDue(lastTryOf: String? = null) = sending.withLock {
+        for (message in all.filter { !it.failed && !it.queued && it.sendAtMillis <= now() }) {
             try {
-                MatrixRepository.get(context).sendScheduled(message.roomId, message.text, message.attachments.map { it.asShared() })
-                change { list -> list.filterNot { it.id == message.id } }
-                WorkManager.getInstance(context).cancelUniqueWork(workName(message.id))
-                attachmentsDir(message.id).deleteRecursively()
+                handOver(message.id)
             } catch (cancelled: CancellationException) {
-                inFlight.remove(message.id)
                 throw cancelled
             } catch (error: Exception) {
-                Log.w(TAG, "Scheduled message ${message.id} for ${message.roomId} not sent (attempt $attempt)", error)
-                allSent = false
-                if (attempt >= MAX_ATTEMPTS) {
+                Log.w(TAG, "Scheduled message ${message.id} for ${message.roomId} not sent", error)
+                if (message.id == lastTryOf) {
                     change { list -> list.map { if (it.id == message.id) it.copy(failed = true) else it } }
-                    MessageNotifier.showActionFailed(context, message.roomId, "Scheduled message not sent")
+                    MessageNotifier.showActionFailed(context, message.roomId, if (message.held) "Message not sent" else "Scheduled message not sent")
                 }
-            } finally {
-                inFlight.remove(message.id)
             }
         }
-        allSent
     }
+
+    private suspend fun handOver(id: String) {
+        while (true) {
+            val message = find(id) ?: return
+            val part = message.parts.getOrNull(message.queuedParts) ?: break
+            if (message.startedAtMillis == 0L || !sender.wasEnqueued(message, part)) {
+                // From here on it can't be undone; null when it was undone or deleted just now.
+                val started = start(id) ?: return
+                sender.enqueue(started, part)
+            }
+            change { list -> list.map { if (it.id == id) it.copy(queuedParts = it.queuedParts + 1, startedAtMillis = 0L) else it } }
+        }
+        attachmentsDir(id).deleteRecursively()
+        confirmation(id)
+    }
+
+    private fun start(id: String): ScheduledMessage? {
+        change { list -> list.map { if (it.id == id) it.copy(startedAtMillis = now()) else it } }
+        return find(id)
+    }
+
+    /**
+     * Waits until the homeserver has a message that was handed over, and forgets it then. False when it takes too
+     * long, such as offline: the message's job then comes back, since the SDK only sends while Send runs.
+     */
+    internal suspend fun confirmSent(id: String): Boolean = confirmation(id).await()
+
+    private fun confirmation(id: String): Deferred<Boolean> = synchronized(confirmations) {
+        confirmations[id]?.takeUnless { it.isCompleted } ?: scope.async {
+            val message = find(id)?.takeIf { it.queued } ?: return@async true
+            val sent = try {
+                sender.awaitSent(message)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Not known yet whether scheduled message $id was sent", error)
+                false
+            }
+            if (sent) change { list -> list.filterNot { it.id == id } }
+            sent
+        }.also { confirmations[id] = it }
+    }
+
+    internal fun find(id: String): ScheduledMessage? = all.firstOrNull { it.id == id }
 
     private fun enqueue(message: ScheduledMessage, delayMillis: Long) {
         val request = OneTimeWorkRequestBuilder<ScheduledSendWorker>()
-            .setInputData(workDataOf(KEY_ID to message.id))
+            .setInputData(workDataOf(KEY_ID to message.id, WORK_ACCOUNT to context.accountId()))
             .setInitialDelay(delayMillis.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            // Without a connection it waits for one, instead of using up its tries.
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .addTag(WORK_TAG)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(workName(message.id), ExistingWorkPolicy.REPLACE, request)
     }
 
     /** Read-modify-write of the list under one lock (schedules arrive from an IO thread, the rest from the UI). */
-    private fun change(transform: (List<ScheduledMessage>) -> List<ScheduledMessage>) = synchronized(this) { save(transform(_messages.value)) }
+    private fun change(transform: (List<ScheduledMessage>) -> List<ScheduledMessage>) = synchronized(this) { save(transform(all)) }
 
     private fun save(messages: List<ScheduledMessage>) {
         val sorted = messages.sortedBy { it.sendAtMillis }
-        _messages.value = sorted
+        all = sorted
+        _messages.value = sorted.filterNot { it.queued }
         val array = JSONArray()
         sorted.forEach { message ->
             array.put(
@@ -201,6 +325,12 @@ class ScheduledMessages private constructor(private val context: Context) {
                     .put("sendAt", message.sendAtMillis)
                     .put("createdAt", message.createdAtMillis)
                     .put("failed", message.failed)
+                    .put("held", message.held)
+                    .put("replyTo", message.replyToEventId)
+                    .put("mentions", JSONArray().also { people -> message.mentions.forEach { people.put(JSONObject().put("id", it.userId).put("name", it.displayName)) } })
+                    .put("thread", message.threadRoot)
+                    .put("queued", message.queuedParts)
+                    .put("startedAt", message.startedAtMillis)
                     .put(
                         "attachments",
                         JSONArray().also { files ->
@@ -209,7 +339,8 @@ class ScheduledMessages private constructor(private val context: Context) {
                     ),
             )
         }
-        prefs.edit().putString(KEY_MESSAGES, array.toString()).apply()
+        // Written before going on, not at some point: this is what survives the process.
+        if (!prefs.edit().putString(KEY_MESSAGES, array.toString()).commit()) Log.w(TAG, "Scheduled messages could not be saved")
     }
 
     private fun load(): List<ScheduledMessage> = runCatching {
@@ -226,6 +357,14 @@ class ScheduledMessages private constructor(private val context: Context) {
                 attachments = item.optJSONArray("attachments")?.let { files ->
                     List(files.length()) { i -> files.getJSONObject(i).let { ScheduledAttachment(it.getString("path"), it.getString("name"), it.getString("mime")) } }
                 } ?: emptyList(),
+                held = item.optBoolean("held", false),
+                replyToEventId = item.optString("replyTo").ifEmpty { null },
+                mentions = item.optJSONArray("mentions")?.let { people ->
+                    List(people.length()) { i -> people.getJSONObject(i).let { RoomPerson(it.getString("id"), it.optString("name").ifEmpty { null }, null) } }
+                } ?: emptyList(),
+                threadRoot = item.optString("thread").ifEmpty { null },
+                queuedParts = item.optInt("queued", 0),
+                startedAtMillis = item.optLong("startedAt", 0L),
             )
         }.sortedBy { it.sendAtMillis }
     }.getOrDefault(emptyList())
@@ -239,24 +378,35 @@ class ScheduledMessages private constructor(private val context: Context) {
         internal const val MAX_ATTEMPTS = 3
         /** How often the open app checks for a due message. */
         internal const val FOREGROUND_TICK_MS = 5_000L
-        @Volatile private var instance: ScheduledMessages? = null
+        /** Tests put their own in here. */
+        @Volatile internal var instance: ScheduledMessages? = null
+        private val instances = PerAccount { ScheduledMessages(it) }
 
-        fun get(context: Context): ScheduledMessages = instance ?: synchronized(this) {
-            instance ?: ScheduledMessages(context.applicationContext).also { instance = it }
-        }
+        /** The scheduled messages of the account [context] stands for. */
+        fun get(context: Context): ScheduledMessages = instance ?: instances.get(context)
 
         private fun workName(id: String) = "$WORK_TAG-$id"
     }
 }
 
-/** WorkManager's side of a scheduled message: sends what is due (restoring the session when cold), retrying on failure. */
+/**
+ * WorkManager's side of a scheduled message: hands it over when it is due (restoring the session when cold) and stays
+ * until the homeserver has it, retrying on failure.
+ */
 class ScheduledSendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val store = ScheduledMessages.get(applicationContext)
-        val id = inputData.getString(ScheduledMessages.KEY_ID)
+        val store = ScheduledMessages.get(applicationContext.forWork(inputData))
+        val id = inputData.getString(ScheduledMessages.KEY_ID) ?: return Result.failure()
         // Already sent by the open app (or deleted): nothing to do.
-        if (id != null && store.messages.value.none { it.id == id && !it.failed }) return Result.success()
-        val attempt = runAttemptCount + 1
-        return if (store.sendDue(attempt)) Result.success() else if (attempt >= ScheduledMessages.MAX_ATTEMPTS) Result.failure() else Result.retry()
+        val message = store.find(id) ?: return Result.success()
+        if (!message.queued) store.sendDue(lastTryOf = id.takeIf { runAttemptCount + 1 >= ScheduledMessages.MAX_ATTEMPTS })
+        val now = store.find(id) ?: return Result.success()
+        return when {
+            now.failed -> Result.failure()
+            !now.queued -> Result.retry()
+            // However often it takes: the SDK has it, and needs Send to run to get it out.
+            store.confirmSent(id) -> Result.success()
+            else -> Result.retry()
+        }
     }
 }

@@ -30,11 +30,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import dev.send.matrix.AccountWindow
+import dev.send.matrix.CallInProgress
 import dev.send.matrix.LocalAvatarLoader
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.NativeMatrixCallSession
 import dev.send.matrix.R
 import dev.send.matrix.SendTheme
+import dev.send.matrix.accountId
 import dev.send.matrix.video
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
@@ -49,8 +52,11 @@ import kotlinx.coroutines.launch
  * picture-in-picture window while the user does something else (Send included), and closes when the call ends. The
  * call itself belongs to [NativeMatrixCallSession]; this is only its screen, and it may come and go.
  */
-class CallActivity : ComponentActivity() {
-    private val repository by lazy { MatrixRepository.get(this) }
+class CallActivity : ComponentActivity(), AccountWindow {
+    /** The account in the call. */
+    override var shownAccountId by mutableStateOf(dev.send.matrix.FIRST_ACCOUNT)
+        private set
+    private val repository get() = MatrixRepository.forAccount(this, shownAccountId)
     private var session by mutableStateOf<NativeMatrixCallSession?>(null)
     private var inPictureInPicture by mutableStateOf(false)
 
@@ -78,6 +84,13 @@ class CallActivity : ComponentActivity() {
     private suspend fun connect(intent: Intent?) {
         try {
             val answer = intent?.takeIf { it.action == ACTION_ANSWER }?.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
+            val named = (intent ?: this.intent).getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID)
+            val account = named?.takeIf { answer != null } ?: CallInProgress.session.value?.accountId ?: named ?: applicationContext.accountId()
+            if (account != shownAccountId) {
+                visible(false)
+                session = null
+                shownAccountId = account
+            }
             if (answer != null) IncomingCalls.stop(this, answer, end = null)
             if (session == null) {
                 if (!repository.restore()) return finish()
@@ -279,7 +292,7 @@ class CallActivity : ComponentActivity() {
         private const val NO_CALL_GRACE_MS = 3_000L
 
         /** Shows the running call. */
-        fun intent(context: Context): Intent = Intent(context, CallActivity::class.java)
+        fun intent(context: Context): Intent = Intent(context, CallActivity::class.java).putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
 
         fun pendingIntent(context: Context): PendingIntent =
             PendingIntent.getActivity(context, 0, intent(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -295,7 +308,7 @@ class CallActivity : ComponentActivity() {
 /** The picture-in-picture window's buttons. */
 class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val session = MatrixRepository.get(context).runningCallSession() ?: return
+        val session = CallInProgress.session.value ?: return
         when (intent.action) {
             MUTE -> session.controller.setMicrophoneMuted(true)
             UNMUTE -> session.controller.setMicrophoneMuted(false)

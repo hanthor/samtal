@@ -9,6 +9,8 @@ import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallException
 import androidx.core.telecom.CallsManager
+import dev.send.matrix.FIRST_ACCOUNT
+import dev.send.matrix.accountKey
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -24,8 +26,18 @@ import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A call as Android's Telecom service sees it. One per room: a room has at most one MatrixRTC session. */
-internal data class SystemCall(val roomId: String, val name: String, val peerId: String?, val video: Boolean, val incoming: Boolean)
+/** A call as Android's Telecom service sees it. One per account and room: a room has at most one MatrixRTC session. */
+internal data class SystemCall(
+    val roomId: String,
+    val name: String,
+    val peerId: String?,
+    val video: Boolean,
+    val incoming: Boolean,
+    val accountId: String = FIRST_ACCOUNT,
+) {
+    /** What the call is known by: its room's [accountKey]. */
+    val key: String get() = accountKey(accountId, roomId)
+}
 
 /** Why a call left Telecom, as far as this device knows. */
 internal enum class SystemCallEnd(val cause: Int) {
@@ -97,7 +109,7 @@ internal class TelecomCalls(
 
     /** Tells Telecom that [call] is ringing here. */
     fun ring(call: SystemCall) {
-        if (entries[call.roomId]?.ended == false) return
+        if (entries[call.key]?.ended == false) return
         add(call.copy(incoming = true))
     }
 
@@ -106,7 +118,7 @@ internal class TelecomCalls(
      * Telecom has it, so that audio starts on Telecom's route; false when Telecom has no part in this call.
      */
     suspend fun start(call: SystemCall): Boolean {
-        val ringing = entries[call.roomId]?.takeIf { !it.ended }
+        val ringing = entries[call.key]?.takeIf { !it.ended }
         val entry = ringing ?: add(call.copy(incoming = false))
         val added = withTimeoutOrNull(ADD_TIMEOUT_MS) { entry.added.await() } == true
         if (added && entry.ringing) {
@@ -117,28 +129,28 @@ internal class TelecomCalls(
     }
 
     /** The other side picked up (or the group call was joined): the call is connected, not dialling. */
-    fun connected(roomId: String) {
-        val entry = entries[roomId] ?: return
+    fun connected(key: String) {
+        val entry = entries[key] ?: return
         if (!entry.call.incoming) entry.actions.trySend { setActive() }
     }
 
-    fun end(roomId: String, why: SystemCallEnd) {
-        val entry = entries[roomId] ?: return
+    fun end(key: String, why: SystemCallEnd) {
+        val entry = entries[key] ?: return
         if (entry.ended) return
         entry.ended = true
         entry.actions.trySend { disconnect(DisconnectCause(why.cause)) }
         entry.actions.close()
     }
 
-    /** Audio devices of the call in [roomId] while Telecom runs it. */
+    /** Audio devices of the call [key] while Telecom runs it. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun audio(roomId: String): Audio? = entries[roomId]?.takeIf { !it.ended && it.added.isCompleted && it.added.getCompleted() }?.audio
+    fun audio(key: String): Audio? = entries[key]?.takeIf { !it.ended && it.added.isCompleted && it.added.getCompleted() }?.audio
 
-    fun contains(roomId: String): Boolean = entries[roomId]?.ended == false
+    fun contains(key: String): Boolean = entries[key]?.ended == false
 
     private fun add(call: SystemCall): Entry {
         val entry = Entry(call)
-        entries[call.roomId] = entry
+        entries[call.key] = entry
         val leaving = held.filter { it.ended }
         held += entry
         scope.launch {
@@ -150,12 +162,15 @@ internal class TelecomCalls(
                 throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "Telecom didn't take the call", error)
+            } catch (error: LinkageError) {
+                // The library asks for something this Android doesn't have.
+                Log.w(TAG, "Telecom can't be used here", error)
             } finally {
                 entry.ended = true
                 entry.added.complete(false)
                 held -= entry
                 entry.gone.complete(Unit)
-                entries.remove(call.roomId, entry)
+                entries.remove(call.key, entry)
             }
         }
         return entry

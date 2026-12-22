@@ -95,8 +95,16 @@ internal class ConversationListActions(
     val block: (userId: String) -> Unit,
     /** Reports a DM as spam to the homeserver and blocks the sender (after the user confirmed). */
     val reportSpam: (room: MatrixRoom) -> Unit = {},
-    /** Silences message notifications until then; null ends the snooze. */
-    val setSnoozed: (rooms: List<MatrixRoom>, untilMillis: Long?) -> Unit = { _, _ -> },
+    /** Silences message notifications until then ("Mute for…"); null ends that. */
+    val setMutedUntil: (rooms: List<MatrixRoom>, untilMillis: Long?) -> Unit = { _, _ -> },
+    /** Takes the conversations out of the list until a time; null brings them back now. */
+    val snooze: (rooms: List<MatrixRoom>, choice: SnoozeFor?) -> Unit = { _, _ -> },
+    /** Labels in the selection bar's menu and what the label screen does; without them there are none. */
+    val labels: LabelActions? = null,
+    /** Stops nudging about the conversation's newest message. */
+    val dismissNudge: (room: MatrixRoom) -> Unit = {},
+    /** In place of [block] where the list holds several accounts: only the one in that conversation blocks. */
+    val blockIn: ((room: MatrixRoom, userId: String) -> Unit)? = null,
 )
 
 /** Unread for the list: new messages, or marked unread by the user. */
@@ -104,9 +112,15 @@ internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnrea
 
 private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserId != null && dmUserId in blockedUserIds
 
-/** The main list: encrypted, not archived, no blocked person's DM; pinned first, otherwise the SDK's recency order. */
-internal fun inboxConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =
-    rooms.filter { it.encrypted && !it.archived && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }.sortedByDescending { it.pinned }
+/**
+ * The main list: encrypted, not archived or snoozed, no blocked person's DM; pinned first, otherwise the SDK's recency order.
+ * What a label hides is left out unless [withHidden], and what is snoozed unless [withSnoozed], for search and filters.
+ */
+internal fun inboxConversations(
+    rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet(), withHidden: Boolean = false, withSnoozed: Boolean = false,
+): List<MatrixRoom> = rooms.filter {
+    it.encrypted && !it.archived && (withHidden || !it.hiddenByLabel) && (withSnoozed || it.snoozedUntilMillis == null) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds
+}.sortedByDescending { it.pinned }
 
 /** The Archived screen's list, in the SDK's recency order. */
 internal fun archivedConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =
@@ -126,7 +140,10 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
     var selectedIds by mutableStateOf<List<String>>(emptyList())
     var confirmDelete by mutableStateOf<List<MatrixRoom>?>(null)
     var confirmBlock by mutableStateOf<MatrixRoom?>(null)
+    /** Conversations being asked about: how long to mute them, until when to snooze them. */
+    var mutingFor by mutableStateOf<List<MatrixRoom>?>(null)
     var snoozing by mutableStateOf<List<MatrixRoom>?>(null)
+    var labelling by mutableStateOf<List<MatrixRoom>?>(null)
     val selecting: Boolean get() = selectedIds.isNotEmpty()
 
     fun toggle(room: MatrixRoom) {
@@ -155,6 +172,17 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
             }
         }
     }
+
+    /** Snoozes [rooms] and offers Undo; [until] says until when. */
+    fun snooze(rooms: List<MatrixRoom>, choice: SnoozeFor, until: String, actions: ConversationListActions) {
+        clearSelection()
+        actions.snooze(rooms, choice)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val said = if (rooms.size == 1) "Snoozed until $until" else "${rooms.size} conversations snoozed until $until"
+            if (snackbar.showSnackbar(said, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) actions.snooze(rooms, null)
+        }
+    }
 }
 
 @Composable
@@ -170,12 +198,13 @@ internal fun rememberConversationListState(forever: Boolean = false): Conversati
  *
  * Where the user left the list is recorded when a scroll ends (row insertions don't scroll), and the list returns
  * to the top after layout. Requesting the position during composition isn't safe here: the list is subcomposed
- * inside Scaffold's measure pass, and `requestScrollToItem` forces a remeasure.
+ * inside Scaffold's measure pass, and `requestScrollToItem` forces a remeasure. [kept] is a state that outlives the list.
  */
 @Composable
-internal fun rememberTopAnchoredListState(topKey: Any?): LazyListState {
-    val state = rememberLazyListState()
-    var leftAtTop by remember { mutableStateOf(true) }
+internal fun rememberTopAnchoredListState(topKey: Any?, kept: LazyListState? = null): LazyListState {
+    val state = kept ?: rememberLazyListState()
+    // A list that comes back scrolled (another account was shown meanwhile) stays where it was.
+    var leftAtTop by remember(state) { mutableStateOf(state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
             if (!scrolling) leftAtTop = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
@@ -203,7 +232,7 @@ internal fun LazyListScope.managedConversationRows(
     openRoomId: String? = null,
     /** Settings → Swipe actions; the Archived screen always unarchives. */
     swipeActions: SwipeActions = SwipeActions(),
-    snoozedRoomIds: Set<String> = emptySet(),
+    mutedForNowIds: Set<String> = emptySet(),
 ) {
     items(rooms, key = { it.id }) { room ->
         val selecting = state.selecting
@@ -214,6 +243,7 @@ internal fun LazyListScope.managedConversationRows(
                 SwipeAction.Archive -> state.archive(listOf(room), archived = !archivedView, actions)
                 SwipeAction.Delete -> state.confirmDelete = listOf(room)
                 SwipeAction.MarkRead -> actions.setUnread(listOf(room), !room.isUnread)
+                SwipeAction.Snooze -> if (room.snoozedUntilMillis != null) actions.snooze(listOf(room), null) else state.snoozing = listOf(room)
                 SwipeAction.None -> Unit
             }
         }
@@ -231,8 +261,9 @@ internal fun LazyListScope.managedConversationRows(
                     muted = room.id in mutedRoomIds,
                     selected = room.id in state.selectedIds,
                     open = room.id == openRoomId,
-                    snoozed = room.id in snoozedRoomIds,
+                    mutedForNow = room.id in mutedForNowIds,
                     lifted = lifted,
+                    onDismissNudge = if (actions != null && !selecting && room.nudge != null) ({ actions.dismissNudge(room) }) else null,
                     onClick = { if (selecting) state.toggle(room) else onOpen(room) },
                     onLongClick = if (actions != null) ({ state.toggle(room) }) else null,
                     // TalkBack can't swipe the row: the swipe actions are custom actions on it.
@@ -255,6 +286,7 @@ internal fun swipeActionLabel(action: SwipeAction, archivedView: Boolean, unread
     SwipeAction.Archive -> if (archivedView) "Unarchive" else "Archive"
     SwipeAction.Delete -> "Delete"
     SwipeAction.MarkRead -> if (unread) "Mark as read" else "Mark as unread"
+    SwipeAction.Snooze -> "Snooze"
     SwipeAction.None -> "None"
 }
 
@@ -331,6 +363,7 @@ internal fun SwipeConversation(
             val (track, onTrack) = when (action) {
                 SwipeAction.Delete -> colors.error to colors.onError
                 SwipeAction.MarkRead -> colors.tertiary to colors.onTertiary
+                SwipeAction.Snooze -> colors.secondary to colors.onSecondary
                 else -> colors.primary to colors.onPrimary
             }
             Box(
@@ -341,6 +374,7 @@ internal fun SwipeConversation(
                     when (action) {
                         SwipeAction.Delete -> Icons.Outlined.Delete
                         SwipeAction.MarkRead -> if (unread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread
+                        SwipeAction.Snooze -> Icons.Outlined.Snooze
                         else -> if (unarchive) Icons.Outlined.Unarchive else Icons.Outlined.Archive
                     },
                     contentDescription = swipeActionLabel(action, unarchive, unread),
@@ -363,8 +397,8 @@ private const val ARCHIVE_SWIPE_FRACTION = 0.35f
 private val ARCHIVE_FLING_VELOCITY = 600.dp
 
 /**
- * Messages' contextual top bar while conversations are selected: close, the count, Pin, Archive and Delete, with
- * Mark as read/unread, Mute and (for one DM) Block under ⋮ as plain text items. The Archived screen offers
+ * Messages' contextual top bar while conversations are selected: close, the count, Pin, Snooze, Archive and Delete, with
+ * Mark as read/unread, Mute, Mute for… and (for one DM) Block under ⋮ as plain text items. The Archived screen offers
  * Unarchive and no Pin.
  */
 @Composable
@@ -374,7 +408,7 @@ internal fun ConversationSelectionBar(
     state: ConversationListState,
     actions: ConversationListActions,
     archivedView: Boolean,
-    snoozedRoomIds: Set<String> = emptySet(),
+    mutedForNowIds: Set<String> = emptySet(),
 ) {
     val colors = MaterialTheme.colorScheme
     var showMenu by remember { mutableStateOf(false) }
@@ -392,8 +426,8 @@ internal fun ConversationSelectionBar(
                 IconButton(onClick = { actions.setPinned(selected, !unpin); state.clearSelection() }) {
                     Icon(if (unpin) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (unpin) "Unpin" else "Pin")
                 }
-                val unsnooze = selected.isNotEmpty() && selected.all { it.id in snoozedRoomIds }
-                IconButton(onClick = { if (unsnooze) { actions.setSnoozed(selected, null); state.clearSelection() } else state.snoozing = selected }) {
+                val unsnooze = selected.isNotEmpty() && selected.all { it.snoozedUntilMillis != null }
+                IconButton(onClick = { if (unsnooze) { actions.snooze(selected, null); state.clearSelection() } else state.snoozing = selected }) {
                     Icon(if (unsnooze) Icons.Filled.Snooze else Icons.Outlined.Snooze, contentDescription = if (unsnooze) "Unsnooze" else "Snooze")
                 }
             }
@@ -411,6 +445,14 @@ internal fun ConversationSelectionBar(
                     SendMenuItem(if (markRead) "Mark as read" else "Mark as unread") { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() }
                     val unmute = selected.isNotEmpty() && selected.all { it.id in mutedRoomIds }
                     SendMenuItem(if (unmute) "Unmute" else "Mute") { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() }
+                    if (actions.labels != null && !archivedView) SendMenuItem("Labels") { showMenu = false; state.labelling = selected }
+                    if (!archivedView) {
+                        val mutedForNow = selected.isNotEmpty() && selected.all { it.id in mutedForNowIds }
+                        SendMenuItem(if (mutedForNow) "Turn notifications back on" else "Mute for…") {
+                            showMenu = false
+                            if (mutedForNow) { actions.setMutedUntil(selected, null); state.clearSelection() } else state.mutingFor = selected
+                        }
+                    }
                     val dm = selected.singleOrNull()?.takeIf { it.dmUserId != null }
                     if (dm != null) {
                         SendMenuItem("Block") { showMenu = false; state.confirmBlock = dm }
@@ -449,14 +491,21 @@ internal fun ConversationListDialogs(state: ConversationListState, actions: Conv
         BlockDialog(room.name, userId, canReport = true, onConfirm = { report ->
             state.confirmBlock = null
             state.clearSelection()
-            if (report) actions.reportSpam(room) else actions.block(userId)
+            if (report) actions.reportSpam(room) else actions.blockIn?.invoke(room, userId) ?: actions.block(userId)
         }, onDismiss = { state.confirmBlock = null })
     }
-    state.snoozing?.let { rooms ->
-        SnoozeDialog(rooms.size, onPick = { until ->
-            state.snoozing = null
+    state.mutingFor?.let { rooms ->
+        MuteForDialog(rooms.size, onPick = { until ->
+            state.mutingFor = null
             state.clearSelection()
-            actions.setSnoozed(rooms, until)
+            actions.setMutedUntil(rooms, until)
+        }, onDismiss = { state.mutingFor = null })
+    }
+    state.snoozing?.let { rooms ->
+        val context = LocalContext.current
+        SnoozeSheet(rooms.size, onPick = { choice ->
+            state.snoozing = null
+            state.snooze(rooms, choice, snoozeTime(context, choice.untilMillis), actions)
         }, onDismiss = { state.snoozing = null })
     }
 }

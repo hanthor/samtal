@@ -189,6 +189,8 @@ internal fun ConversationScreen(
     onToggleMute: (() -> Unit)? = null,
     /** A call running in this conversation that this device isn't in, with [onJoinCall] to join it. */
     callBanner: RoomCallBanner? = null,
+    /** Says over the messages that someone's encryption identity changed; see [IdentityNoticeRow]. */
+    identityNotice: (@Composable () -> Unit)? = null,
     onJoinCall: () -> Unit = {},
     /** Replaces the text of an own message. */
     onEdit: (message: MatrixMessage, text: String) -> Unit = { _, _ -> },
@@ -245,7 +247,7 @@ internal fun ConversationScreen(
     dmUserId: String? = null,
     /** Sends a message that failed ("Not sent. Check options") again; null offers only deleting it. */
     onResend: ((MatrixMessage) -> Unit)? = null,
-    /** This account's chat theme and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
+    /** This account's chat theme, timed mute and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
     chatSettings: ChatSettings = ChatSettings(),
     ownUserId: String? = null,
     /** Text size pinched to; [onTextZoom] saves a new one, null turns pinching off. */
@@ -268,6 +270,22 @@ internal fun ConversationScreen(
     /** Messages with a reminder set, and [onRemind] to set one, or with null to remove it. */
     remindedIds: Set<String> = emptySet(),
     onRemind: ((message: MatrixMessage, atMillis: Long?) -> Unit)? = null,
+    /** Voting, ending and creating polls; null shows them without. */
+    polls: PollActions? = null,
+    /** Reads messages aloud; the phone's own text-to-speech when null. */
+    readingVoice: ReadingVoice? = null,
+    /** Tells the language of a message; the phone's own text classifier when null. */
+    messageLanguage: MessageLanguage? = null,
+    /** Translates messages; the phone's own on-device translation when null. */
+    translator: MessageTranslator? = null,
+    /** What is pinned here; null while that isn't known. */
+    pins: PinActions? = null,
+    /** Threads under the messages here; null leaves them out. */
+    threads: ThreadActions? = null,
+    /** Set when this is a thread: the name of the conversation it belongs to. A thread has no calls or settings of its own. */
+    threadOf: String? = null,
+    /** Undo send: what waits here before it goes, and holding what is sent next. */
+    undoSend: UndoSendActions? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -295,6 +313,9 @@ internal fun ConversationScreen(
     /** The sheet shares the place for a while rather than once. */
     var sharingLive by remember { mutableStateOf(false) }
     var liveMap by remember { mutableStateOf(false) }
+    var creatingPoll by rememberSaveable { mutableStateOf(false) }
+    /** The poll whose votes are listed, or that is about to end. */
+    var pollOpen by remember { mutableStateOf<Pair<String, PollTap>?>(null) }
     /** The message whose reactions are listed. */
     var reactionsFor by remember { mutableStateOf<String?>(null) }
     /** The text size while pinching; saved when the fingers lift. */
@@ -312,6 +333,8 @@ internal fun ConversationScreen(
     var multiSelected by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmDeleteMany by remember { mutableStateOf<List<MatrixMessage>?>(null) }
     var showStarred by remember { mutableStateOf(false) }
+    var showPinned by remember { mutableStateOf(false) }
+    var showThreads by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
     var showMediaGrid by remember { mutableStateOf(false) }
     var showSchedulePicker by remember { mutableStateOf(false) }
@@ -350,7 +373,7 @@ internal fun ConversationScreen(
     }
     var remindOf by remember { mutableStateOf<MatrixMessage?>(null) }
     /** Photos, videos and files picked for the next message (Messages' composer tray), staged in the cache. */
-    val attachments = remember { mutableStateListOf<SharedFile>() }
+    val attachments = rememberSaveable(saver = SharedFilesSaver) { mutableStateListOf<SharedFile>() }
     var staging by remember { mutableIntStateOf(0) }
     var editingPhoto by remember { mutableStateOf<SharedFile?>(null) }
     PlayConversationSounds(messages, sounds)
@@ -358,6 +381,11 @@ internal fun ConversationScreen(
 
     val playback = rememberVoicePlayback()
     val transcripts = rememberTranscripts(transcriber)
+    val languages = remember(messageLanguage) { messageLanguage ?: DeviceMessageLanguage(context.applicationContext) }
+    val readAloud = rememberReadAloud(readingVoice, languages)
+    /** Null on phones that can't translate by themselves. */
+    val phoneTranslations = rememberTranslations(translator, languages)
+    val translations = phoneTranslations.takeUnless { chatSettings.translate == TranslateOffer.Never }
     val recorder = remember(voiceCapture) { voiceCapture ?: VoiceRecorder(context.applicationContext) }
     var recording by remember { mutableStateOf(false) }
     var recordingLocked by remember { mutableStateOf(false) }
@@ -370,6 +398,17 @@ internal fun ConversationScreen(
     var cancelSlide by remember { mutableFloatStateOf(0f) }
     var noiseCancellation by remember { mutableStateOf<Boolean?>(null) }
     var composerHint by remember { mutableStateOf("") }
+    // One sound at a time, and none of it in a recording.
+    LaunchedEffect(playback.activeId, recording, viewing) {
+        if (playback.activeId != null || recording || viewing?.attachment?.kind == AttachmentKind.Video) readAloud?.stop()
+    }
+    LaunchedEffect(readAloud?.problem) { readAloud?.problem?.takeIf { it.isNotEmpty() }?.let { composerHint = it } }
+    fun startReading(what: List<MatrixMessage>, nameSpeakers: Boolean) {
+        playback.stop()
+        composerHint = ""
+        // What is on the screen is what is read.
+        readAloud?.start(spokenMessages(what.map { message -> translations?.shown(message)?.let { message.copy(text = it) } ?: message }, nameSpeakers))
+    }
     val clipToDiscard by rememberUpdatedState(recordedClip)
     DisposableEffect(recorder) {
         onDispose {
@@ -481,6 +520,7 @@ internal fun ConversationScreen(
             AttachmentShortcut.Stickers -> panel = ComposerPane.Stickers
             AttachmentShortcut.LiveLocation -> askWhere(live = true)
             AttachmentShortcut.Location -> askWhere(live = false)
+            AttachmentShortcut.Poll -> { keyboard?.hide(); creatingPoll = true }
             AttachmentShortcut.Contacts -> try {
                 contactPicker.launch(Unit)
             } catch (_: android.content.ActivityNotFoundException) {
@@ -660,6 +700,19 @@ internal fun ConversationScreen(
         } else if (updating != null) {
             // Keeps the scheduled time; long-press Send to change it.
             scheduleDraft(maxOf(updating.sendAtMillis, System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS))
+        } else if (undoSend?.hold != null) {
+            if (draft.isBlank() && attachments.isEmpty()) return
+            try {
+                undoSend.hold.invoke(HeldDraft(draft, attachments.toList(), replyingTo?.id, mentionsIn(draft, mentioned)))
+            } catch (failure: Exception) {
+                composerHint = failure.message ?: "Message could not be sent."
+                return
+            }
+            attachments.clear()
+            onDraft("")
+            composerHint = ""
+            mentioned = emptyList()
+            replyingTo = null
         } else {
             // Messages: the tray's photos go first, the text under them; under a single photo it is the caption.
             val captioned = if (onSendCaptioned == null) null else captionedPhoto(attachments, draft)
@@ -669,6 +722,23 @@ internal fun ConversationScreen(
             mentioned = emptyList()
             replyingTo = null
         }
+    }
+    /** Puts a held message back into the composer, before what was begun since. */
+    fun undo(message: ScheduledMessage) {
+        val back = undoSend?.undo?.invoke(message.id)
+        if (back == null) {
+            composerHint = "Too late to undo, it was already sent."
+            return
+        }
+        val begun = if (editing != null) draftBeforeEdit else if (updatingScheduled != null) draftBeforeUpdate else draft
+        editing = null
+        updatingScheduled = null
+        onDraft(listOf(back.text, begun).filter { it.isNotBlank() }.joinToString("\n"))
+        attachments.addAll(0, back.files)
+        mentioned = mentioned + back.mentions
+        if (replyingTo == null) replyingTo = back.replyToEventId?.let { id -> messages.firstOrNull { it.id == id } }
+        composerHint = ""
+        runCatching { composerFocus.requestFocus() }
     }
     fun discardRecording(hint: String) {
         playback.stop()
@@ -786,9 +856,22 @@ internal fun ConversationScreen(
                     composerHint = "Reminder removed"
                 } else remindOf = selected
             }),
+            onTranslate = if (translations?.from(selected) == null || translations.shown(selected) != null) null else ({
+                selectedId = null
+                translations.translate(selected)
+            }),
+            onReadAloud = if (readAloud == null || recording || !actionsFor(selected).copy || selected.location != null) null else ({
+                selectedId = null
+                startReading(listOf(selected), nameSpeakers = false)
+            }),
+            pinned = pins != null && selected.id in pins.pinned.ids,
+            onPin = if (pins == null || !pins.pinned.canPin || !actionsFor(selected).star) null else ({
+                selectedId = null
+                pins.set(selected.id, selected.id !in pins.pinned.ids)
+            }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Message", selected.text))
+                    ?.setPrimaryClip(ClipData.newPlainText("Message", translations?.shown(selected) ?: selected.text))
                 selectedId = null
             },
             onEdit = { startEdit(selected) },
@@ -853,13 +936,14 @@ internal fun ConversationScreen(
                         // Messages: tapping the contact's avatar or name opens the conversation's details.
                         Row(
                             modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
-                                .clickable(enabled = details != null, onClickLabel = "Details") {
+                                .clickable(enabled = details != null && threadOf == null, onClickLabel = "Details") {
                                     panel = null
                                     showDetails = true
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.width(8.dp))
+                            if (threadOf != null) ThreadTitle(threadOf) else {
                             // At large font sizes the avatar gives its room to the name, which may also take two lines.
                             val largeText = LocalDensity.current.fontScale >= 1.5f
                             if (!largeText) {
@@ -867,20 +951,24 @@ internal fun ConversationScreen(
                                 Box(avatarModifier) { Avatar(name = title, size = 40.dp, url = avatarUrl) }
                                 Spacer(modifier = Modifier.width(12.dp))
                             }
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
-                                color = colors.onSurface,
-                                maxLines = if (largeText) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (sharedKey != null) Modifier.sendSharedBounds(sharedTitleKey(sharedKey)) else Modifier,
-                            )
+                            Column {
+                                Text(
+                                    title,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                                    color = colors.onSurface,
+                                    maxLines = if (largeText) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (sharedKey != null) Modifier.sendSharedBounds(sharedTitleKey(sharedKey)) else Modifier,
+                                )
+                                WrittenFrom()
+                            }
+                            }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
-                        IconButton(onClick = { onCall(true) }) {
+                        if (threadOf == null) IconButton(onClick = { onCall(true) }) {
                             Icon(imageVector = Icons.Outlined.Videocam, contentDescription = "Video call")
                         }
-                        IconButton(onClick = { onCall(false) }) {
+                        if (threadOf == null) IconButton(onClick = { onCall(false) }) {
                             Icon(imageVector = Icons.Outlined.Call, contentDescription = "Voice call")
                         }
                         Box {
@@ -893,10 +981,19 @@ internal fun ConversationScreen(
                                     panel = null
                                     action()
                                 }
+                                // All but Search is about the conversation.
+                                if (threadOf != null) {
+                                    SendMenuItem("Search", choose { searching = true })
+                                    return@SendDropdownMenu
+                                }
                                 if (details != null) SendMenuItem("Add people", choose { addPeople = true; showDetails = true })
                                 if (details != null) SendMenuItem("Details", choose { showDetails = true })
                                 if (loadStarred != null) SendMenuItem("Starred", choose { showStarred = true })
+                                if (!threads?.threads.isNullOrEmpty()) SendMenuItem("Threads", choose { showThreads = true })
                                 SendMenuItem("Search", choose { searching = true })
+                                if (readAloud != null && firstUnread != null && !recording) SendMenuItem("Read unread aloud", choose {
+                                    startReading(messages.dropWhile { it.id != firstUnread }.filter { !it.own }, nameSpeakers = !isDirect)
+                                })
                                 if (details != null) SendMenuItem("Chat theme", choose { choosingTheme = true })
                                 if (onToggleMute != null) SendMenuItem(if (muted) "Unmute" else "Mute", choose(onToggleMute))
                                 if (details != null) {
@@ -1233,7 +1330,7 @@ internal fun ConversationScreen(
                         null -> Spacer(Modifier.fillMaxWidth())
                         ComposerPane.Attachments -> ComposerPanelSurface {
                             AttachmentPanel(
-                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null),
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls?.create != null),
                                 onPick = ::pickShortcut,
                                 modifier = Modifier.heightIn(max = 320.dp),
                             )
@@ -1266,7 +1363,11 @@ internal fun ConversationScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
+                if (identityNotice != null) Box(backdrop) { identityNotice() }
                 if (live != null) LiveLocationBanner(live, backdrop) { liveMap = true }
+                ReadAloudBar(readAloud, backdrop, onOpen = ::jumpTo)
+                if (threadOf == null) PinnedMessageBar(pins?.pinned?.messages.orEmpty(), onOpen = ::jumpTo, modifier = backdrop)
+                UnreadThreadsBar(threads, onList = { showThreads = true }, modifier = backdrop)
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
@@ -1358,12 +1459,14 @@ internal fun ConversationScreen(
                                             isFirstInGroup = isFirstInGroup,
                                             isLastInGroup = isLastInGroup,
                                             selected = selectedId == message.id,
-                                            highlighted = flashId == message.id || currentMatch == message.id,
+                                            highlighted = flashId == message.id || currentMatch == message.id || readAloud?.reading?.messageId == message.id,
                                             swipeEnabled = selectedId == null && multiSelected.isEmpty() && editing == null && !recordingLocked,
                                             query = if (searching) query else "",
                                             loadMedia = loadMedia,
                                             playback = playback,
                                             transcripts = transcripts,
+                                            translations = translations,
+                                            offerTranslation = chatSettings.translate == TranslateOffer.Always,
                                             loadLinkPreview = loadLinkPreview,
                                             decryptionActionLabel = decryptionActionLabel,
                                             onDecryptionAction = onDecryptionAction,
@@ -1386,6 +1489,15 @@ internal fun ConversationScreen(
                                             onReply = { startReply(message) },
                                             onQuote = { eventId -> if (multiSelected.isEmpty()) jumpTo(eventId) else toggleMulti(message) },
                                             me = live?.me ?: OwnProfile(null, null),
+                                            ownUserId = ownUserId,
+                                            onPoll = if (polls == null || message.status != DeliveryStatus.Sent) null else ({ tap ->
+                                                when {
+                                                    multiSelected.isNotEmpty() -> toggleMulti(message)
+                                                    selectedId != null -> selectedId = null
+                                                    tap is PollTap.Vote -> polls.vote(message.id, tap.optionIds)
+                                                    else -> pollOpen = message.id to tap
+                                                }
+                                            }),
                                             onOpenLive = if (live?.shares.isNullOrEmpty()) null else ({ liveMap = true }),
                                             onOpenVisual = {
                                                 when {
@@ -1420,6 +1532,15 @@ internal fun ConversationScreen(
                                         Modifier.size(24.dp).background(colors.primary, CircleShape),
                                         contentAlignment = Alignment.Center,
                                     ) { Icon(Icons.Filled.Star, contentDescription = "Starred", tint = colors.onPrimary, modifier = Modifier.size(16.dp)) }
+                                }
+                                val thread = message.thread
+                                if (thread != null && threads != null) {
+                                    ThreadPill(
+                                        thread,
+                                        unread = message.id in threads.unread,
+                                        onOpen = { if (selecting) toggleMulti(message) else threads.open(message.id) },
+                                        modifier = Modifier.padding(start = 12.dp + indent, end = 12.dp),
+                                    )
                                 }
                                 // Messages: time under every cluster (or a tapped message), delivery/read state for own
                                 // messages and "Edited" on replaced ones; a failed message offers what to do about it.
@@ -1461,6 +1582,7 @@ internal fun ConversationScreen(
                 scheduled.forEach { pending ->
                     ScheduledBubble(pending, onClick = { scheduledSheetFor = pending }, modifier = backdrop)
                 }
+                undoSend?.held?.forEach { waiting -> androidx.compose.runtime.key(waiting.id) { HeldBubble(waiting, onUndo = { undo(waiting) }, modifier = backdrop) } }
             }
         }
     }
@@ -1508,7 +1630,7 @@ internal fun ConversationScreen(
         )
     }
     if (details != null) {
-        val media = remember(messages) { messages.asReversed().filter { it.attachment != null && !it.deleted } }
+        val shared = rememberSharedContent(showDetails || showMediaGrid, messages, details.openShared)
         // Photos and videos open in the viewer; files and audio in the app that handles them.
         fun openMedia(message: MatrixMessage) {
             val attachment = message.attachment ?: return
@@ -1532,7 +1654,7 @@ internal fun ConversationScreen(
                 actions = details,
                 refreshKey = detailsRefreshKey,
                 muted = muted,
-                media = media,
+                shared = shared,
                 loadMedia = loadMedia,
                 onCall = { video -> showDetails = false; onCall(video) },
                 onSearch = {
@@ -1541,22 +1663,46 @@ internal fun ConversationScreen(
                 },
                 onStarred = if (loadStarred != null) ({ showStarred = true }) else null,
                 starredCount = starredIds.size,
+                onPinned = if (pins?.pinned?.messages.isNullOrEmpty()) null else ({ showPinned = true }),
+                pinnedCount = pins?.pinned?.messages.orEmpty().size,
                 onMedia = { showMediaGrid = true },
                 onOpenMedia = { message -> openMedia(message) },
                 onBack = { showDetails = false },
                 addPeople = addPeople,
                 onAddPeopleShown = { addPeople = false },
                 settings = chatSettings,
+                canTranslate = phoneTranslations != null,
                 onChatTheme = { choosingTheme = true },
             )
         }
         AnimatedVisibility(visible = showMediaGrid, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-            MediaGridScreen(
-                media = media,
+            SharedContentScreen(
+                shared = shared,
+                nameOf = { message -> if (message.own) "You" else message.senderName ?: if (isDirect) title else message.sender },
                 loadMedia = loadMedia,
                 onOpen = { message -> openMedia(message) },
-                onLoadOlder = onOlder,
+                onShowInConversation = { message -> showMediaGrid = false; showDetails = false; jumpTo(message.id) },
                 onBack = { showMediaGrid = false },
+            )
+        }
+    }
+    if (threads != null) {
+        AnimatedVisibility(visible = showThreads, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+            ThreadsScreen(threads, onOpen = { root -> showThreads = false; threads.open(root) }, onBack = { showThreads = false })
+        }
+    }
+    if (pins != null) {
+        AnimatedVisibility(visible = showPinned, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+            PinnedMessagesScreen(
+                title = title,
+                isDirect = isDirect,
+                pins = pins,
+                onOpen = { eventId ->
+                    showPinned = false
+                    showDetails = false
+                    jumpTo(eventId)
+                },
+                onBack = { showPinned = false },
             )
         }
     }
@@ -1577,6 +1723,7 @@ internal fun ConversationScreen(
             )
         }
     }
+    readAloud?.question?.let { asked -> OnlineVoiceDialog(asked.engine, onAnswer = readAloud::answer) }
     if (choosingTheme && details != null) {
         ChatThemeSheet(ChatTheme.of(chatSettings.theme), onSelect = details.setTheme, onDismiss = { choosingTheme = false })
     }
@@ -1596,6 +1743,21 @@ internal fun ConversationScreen(
             onDismiss = { liveMap = false },
         )
     }
+    pollOpen?.let { (id, tap) ->
+        val message = messages.firstOrNull { it.id == id }
+        if (message?.poll == null) pollOpen = null else {
+            val names = remember(messages) { messages.filter { it.senderName != null }.associate { it.sender to senderLabel(it) } }
+            PollDialogs(
+                message, tap, ownUserId,
+                nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
+                onEnd = { pollOpen = null; polls?.end?.invoke(id) },
+                onDismiss = { pollOpen = null },
+            )
+        }
+    }
+    polls?.create?.let { create -> AnimatedVisibility(visible = creatingPoll, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        CreatePollScreen(create = create, onClose = { creatingPoll = false })
+    } }
     reactionsFor?.let { id ->
         val reacted = messages.firstOrNull { it.id == id }
         if (reacted == null) reactionsFor = null else {
@@ -1627,6 +1789,7 @@ internal fun ConversationScreen(
                 timestampMillis = message.timestampMillis,
                 loadMedia = loadMedia,
                 onDismiss = { viewing = null },
+                onShowInConversation = if (showDetails || showMediaGrid) ({ viewing = null; showMediaGrid = false; showDetails = false; jumpTo(message.id) }) else null,
             )
         }
     }
@@ -1735,6 +1898,9 @@ private fun MessageItem(
     loadMedia: MediaLoader,
     playback: VoicePlayback,
     transcripts: Transcripts?,
+    translations: Translations?,
+    /** Offers to translate under the message, not only on a long press. */
+    offerTranslation: Boolean,
     loadLinkPreview: (suspend (String) -> LinkPreview?)?,
     decryptionActionLabel: String?,
     onDecryptionAction: () -> Unit,
@@ -1744,6 +1910,8 @@ private fun MessageItem(
     onQuote: (String) -> Unit,
     onOpenLive: (() -> Unit)?,
     me: OwnProfile,
+    ownUserId: String?,
+    onPoll: ((PollTap) -> Unit)?,
     onOpenVisual: () -> Unit,
     /** Non-null while selected: receives the on-screen bounds of the bubble's pieces. */
     reportBounds: ((List<Rect>) -> Unit)?,
@@ -1807,7 +1975,16 @@ private fun MessageItem(
                             }
                         }
                         val location = message.location
-                        if (location != null || message.live != null) {
+                        if (message.poll != null || message.unshown != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+                                contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
+                            ) {
+                                val bubble = Modifier.part(1).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions)
+                                if (message.poll != null) PollBubble(message.poll, ownUserId, message.own, shape, onPoll, onTap, onLongPress, bubble)
+                                else UnshownBubble(message.unshown.orEmpty(), message.text, shape, onTap, onLongPress, bubble)
+                            }
+                        } else if (location != null || message.live != null) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
                                 contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
@@ -1823,7 +2000,8 @@ private fun MessageItem(
                             }
                         } else if (attachment == null || message.text.isNotBlank()) {
                             MessageBubble(
-                                text = message.text,
+                                // A search looks through, and marks, what was written.
+                                text = translations?.shown(message)?.takeIf { query.isBlank() } ?: message.text,
                                 isFromMe = message.own,
                                 isFirstInGroup = isFirstInGroup,
                                 isLastInGroup = isLastInGroup,
@@ -1837,6 +2015,7 @@ private fun MessageItem(
                                 mentions = message.mentions,
                                 bubbleModifier = Modifier.part(2).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
                             )
+                            if (translations != null && !message.own) TranslationPart(translations, message, offerTranslation)
                         }
                     }
                 }

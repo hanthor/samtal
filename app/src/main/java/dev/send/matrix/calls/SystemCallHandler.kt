@@ -2,6 +2,7 @@ package dev.send.matrix.calls
 
 import android.content.Context
 import android.util.Log
+import dev.send.matrix.AccountContext
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.notifications.IncomingCalls
 import kotlinx.coroutines.CancellationException
@@ -14,7 +15,10 @@ import kotlinx.coroutines.launch
 internal class SystemCallHandler(private val context: Context) : SystemCallRequests {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private fun account(call: SystemCall) = AccountContext(context, call.accountId)
+
     override fun onAnswer(call: SystemCall) {
+        val context = account(call)
         IncomingCalls.stop(context, call.roomId, end = null)
         scope.launch {
             try {
@@ -28,13 +32,14 @@ internal class SystemCallHandler(private val context: Context) : SystemCallReque
                 throw cancelled
             } catch (error: Exception) {
                 Log.w("SendTelecom", "Couldn't answer the call", error)
-                TelecomCalls.get(context).end(call.roomId, SystemCallEnd.Local)
+                TelecomCalls.get(context).end(call.key, SystemCallEnd.Local)
             }
         }
     }
 
     override fun onDisconnect(call: SystemCall, ringing: Boolean) {
-        val ring = IncomingCalls.ringing.value[call.roomId]
+        val context = account(call)
+        val ring = IncomingCalls.ringing.value[call.key]
         if (ringing && ring != null) {
             IncomingCalls.decline(context, call.roomId, ring.eventId)
         } else {
@@ -44,7 +49,7 @@ internal class SystemCallHandler(private val context: Context) : SystemCallReque
 
     override fun onMuted(call: SystemCall, muted: Boolean) {
         scope.launch {
-            MatrixRepository.get(context).runningCallSession()?.takeIf { it.activeRoomId == call.roomId }?.controller?.setMicrophoneMuted(muted)
+            MatrixRepository.get(account(call)).runningCallSession()?.takeIf { it.activeRoomId == call.roomId }?.controller?.setMicrophoneMuted(muted)
         }
     }
 }

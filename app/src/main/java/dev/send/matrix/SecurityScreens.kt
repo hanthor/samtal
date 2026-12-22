@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MarkChatRead
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -134,6 +135,10 @@ internal fun AccountSheet(
     onProfile: (() -> Unit)? = null,
     /** Opens the Archived conversations screen (Messages: account menu → Archived). */
     onArchived: (() -> Unit)? = null,
+    /** Opens the Snoozed conversations. */
+    onSnoozed: (() -> Unit)? = null,
+    /** Opens the locked conversations, after asking who it is; null while there are none. */
+    onLocked: (() -> Unit)? = null,
     /** Opens Spam & blocked. */
     onBlocked: (() -> Unit)? = null,
     /** Opens the Trash (Messages: account menu → Trash). */
@@ -179,8 +184,11 @@ internal fun AccountSheet(
                         }
                     }
                 }
+                OtherAccounts(onLeave = onDismiss)
                 if (onArchived != null || onTrash != null || onBlocked != null || onMarkAllRead != null) AccountCard {
                     if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
+                    if (onSnoozed != null) AccountMenuRow(Icons.Outlined.Snooze, "Snoozed", null, onSnoozed)
+                    if (onLocked != null) AccountMenuRow(Icons.Outlined.Lock, "Locked conversations", null, onLocked)
                     if (onTrash != null) AccountMenuRow(Icons.Outlined.Delete, "Trash", null, onTrash)
                     if (onBlocked != null) AccountMenuRow(Icons.Outlined.Block, "Spam & blocked", null, onBlocked)
                     if (onMarkAllRead != null) AccountMenuRow(Icons.Outlined.MarkChatRead, "Mark all as read", null, onMarkAllRead)
@@ -374,8 +382,6 @@ internal val DecryptionFailure.fixableOnThisDevice: Boolean
         DecryptionFailure.InsecureSenderDevice -> false
     }
 
-private enum class SecurityPage { Overview, SetUp, EnterKey }
-
 /** Device verification and recovery (key backup) for the signed-in account. */
 @Composable
 internal fun SecurityScreen(
@@ -388,62 +394,39 @@ internal fun SecurityScreen(
     onVerifyWithDevice: () -> Unit,
     enableRecovery: suspend (onProgress: (String) -> Unit) -> String,
     recover: suspend (String) -> Unit,
+    /** Makes a new recovery key while the old one's backup stays; null leaves it out. */
+    changeKey: (suspend () -> String)? = null,
+    /** Starts over with a new identity; see [startIdentityReset]. Null leaves it out. */
+    startReset: (suspend () -> PendingReset?)? = null,
+    state: SecurityState = remember { SecurityState() },
 ) {
     val colors = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf(SecurityPage.Overview) }
-    var working by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf("") }
-    var failure by remember { mutableStateOf("") }
-    var notice by remember { mutableStateOf("") }
-    // Held only in composition: Send never stores the recovery key.
-    var recoveryKey by remember { mutableStateOf<String?>(null) }
-    // Leaving mid-operation would cancel the SDK call; leaving before the key is saved would lose it.
-    val locked = working || recoveryKey != null
+    // Leaving mid-operation would hide how it ends; leaving before the key is saved would lose it.
+    val locked = state.busy || state.recoveryKey != null
     fun back() {
         when {
             locked -> Unit
-            page != SecurityPage.Overview -> {
-                page = SecurityPage.Overview
-                failure = ""
+            state.pending != null -> state.abandonReset()
+            state.page != SecurityPage.Overview -> state.open(SecurityPage.Overview)
+            else -> {
+                state.open(SecurityPage.Overview)
+                onBack()
             }
-            else -> onBack()
         }
     }
     fun setUpRecovery() {
-        page = SecurityPage.SetUp
-        failure = ""
-        notice = ""
-        progress = "Starting…"
-        working = true
-        scope.launch {
-            try {
-                recoveryKey = enableRecovery { progress = it }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                failure = error.message ?: "Recovery couldn't be set up."
-            } finally {
-                working = false
-            }
-        }
+        state.open(SecurityPage.SetUp)
+        state.progress = "Starting…"
+        state.run({ it.message ?: "Recovery couldn't be set up." }) { state.recoveryKey = enableRecovery { state.progress = it } }
     }
-    fun submitRecoveryKey(key: String) {
-        failure = ""
-        working = true
-        scope.launch {
-            try {
-                recover(key)
-                page = SecurityPage.Overview
-                notice = "Recovery key accepted. Your message history is being restored."
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                failure = error.message?.let { "That recovery key didn't work: $it" } ?: "That recovery key didn't work."
-            } finally {
-                working = false
-            }
-        }
+    fun submitRecoveryKey(key: String) = state.run({ error -> error.message?.let { "That recovery key didn't work: $it" } ?: "That recovery key didn't work." }) {
+        recover(key)
+        state.open(SecurityPage.Overview)
+        state.notice = "Recovery key accepted. Your message history is being restored."
+    }
+    fun onKeySaved() {
+        state.recoveryKey = null
+        state.open(SecurityPage.Overview)
     }
     BackHandler { back() }
     Scaffold(
@@ -458,7 +441,7 @@ internal fun SecurityScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                     Text(
-                        if (page == SecurityPage.Overview) "Security" else "Recovery",
+                        if (state.page == SecurityPage.Overview) "Security" else "Recovery",
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
@@ -468,7 +451,7 @@ internal fun SecurityScreen(
     ) { innerPadding ->
         ContentSheet(innerPadding) {
             AnimatedContent(
-                targetState = page,
+                targetState = state.page,
                 transitionSpec = { if (targetState.ordinal > initialState.ordinal) SendMotion.open else SendMotion.close },
                 label = "SecurityPage",
             ) { current ->
@@ -483,31 +466,34 @@ internal fun SecurityScreen(
                             recovery = recovery,
                             backup = backup,
                             hasOtherDevices = hasOtherDevices,
-                            notice = notice,
+                            notice = state.notice,
                             onVerifyWithDevice = onVerifyWithDevice,
-                            onEnterKey = {
-                                failure = ""
-                                notice = ""
-                                page = SecurityPage.EnterKey
-                            },
+                            onEnterKey = { state.open(SecurityPage.EnterKey) },
                             onSetUp = ::setUpRecovery,
+                            onChangeKey = if (changeKey == null) null else ({ state.open(SecurityPage.ChangeKey) }),
+                            onReset = if (startReset == null) null else ({ state.open(SecurityPage.Reset) }),
                         )
                         SecurityPage.SetUp -> RecoverySetUp(
-                            working = working,
-                            progress = progress,
-                            failure = failure,
-                            recoveryKey = recoveryKey,
+                            working = state.working,
+                            progress = state.progress,
+                            failure = state.failure,
+                            recoveryKey = state.recoveryKey,
                             onRetry = ::setUpRecovery,
-                            onDone = {
-                                recoveryKey = null
-                                page = SecurityPage.Overview
-                            },
+                            onDone = ::onKeySaved,
                         )
                         SecurityPage.EnterKey -> RecoveryKeyEntry(
-                            working = working,
-                            failure = failure,
+                            working = state.working,
+                            failure = state.failure,
                             onSubmit = ::submitRecoveryKey,
                         )
+                        SecurityPage.ChangeKey -> {
+                            val newKey = state.recoveryKey
+                            if (newKey != null) RecoveryKeyReveal(newKey, ::onKeySaved)
+                            else ChangeRecoveryKey(state.working, state.failure) {
+                                if (changeKey != null) state.run({ it.message ?: "The recovery key couldn't be changed." }) { state.recoveryKey = changeKey() }
+                            }
+                        }
+                        SecurityPage.Reset -> ResetIdentity(state, onStart = { if (startReset != null) state.startReset(startReset) })
                     }
                 }
             }
@@ -526,6 +512,8 @@ private fun SecurityOverview(
     onVerifyWithDevice: () -> Unit,
     onEnterKey: () -> Unit,
     onSetUp: () -> Unit,
+    onChangeKey: (() -> Unit)?,
+    onReset: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val recoveryExists = recovery == RecoveryState.ENABLED || recovery == RecoveryState.INCOMPLETE
@@ -555,7 +543,7 @@ private fun SecurityOverview(
                 if (recoveryExists) OutlinedButton(onClick = onEnterKey) { Text("Verify with recovery key") }
                 if (!hasOtherDevices && !recoveryExists) {
                     Text(
-                        "No other verified session or recovery key is available. Sign in on a verified device first.",
+                        "No other verified session or recovery key is available. If you still have a verified device, open Send or another Matrix app there.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -593,7 +581,17 @@ private fun SecurityOverview(
                     Text("Verify this device first to set up recovery.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             RecoveryState.INCOMPLETE -> Button(onClick = onEnterKey) { Text("Enter recovery key") }
-            RecoveryState.ENABLED, RecoveryState.UNKNOWN -> Unit
+            RecoveryState.ENABLED ->
+                // Only a verified device has the secrets that the new key has to lock.
+                if (onChangeKey != null && verification == VerificationState.VERIFIED) OutlinedButton(onClick = onChangeKey) { Text("Change recovery key") }
+            RecoveryState.UNKNOWN -> Unit
+        }
+    }
+    // With a verified device or the recovery key there is a better way than starting over.
+    if (onReset != null && (verification == VerificationState.UNVERIFIED || recovery == RecoveryState.INCOMPLETE)) {
+        SecurityCard(icon = Icons.Outlined.GppMaybe, iconTint = colors.error, title = "Lost everything?", status = "No verified device and no recovery key") {
+            Text("You can start over with a new identity. Messages this device can't read now are lost for good.")
+            OutlinedButton(onClick = onReset) { Text("Reset identity") }
         }
     }
 }

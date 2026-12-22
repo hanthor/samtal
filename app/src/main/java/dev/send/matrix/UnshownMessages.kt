@@ -1,0 +1,128 @@
+package dev.send.matrix
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.dp
+import org.matrix.rustcomponents.sdk.EventOrTransactionId
+import org.matrix.rustcomponents.sdk.EventSendState
+import org.matrix.rustcomponents.sdk.EventTimelineItem
+import org.matrix.rustcomponents.sdk.MessageType
+import org.matrix.rustcomponents.sdk.MsgLikeKind
+import org.matrix.rustcomponents.sdk.ProfileDetails
+import org.matrix.rustcomponents.sdk.TimelineItem
+import org.matrix.rustcomponents.sdk.TimelineItemContent
+import uniffi.ruma_events.MessageLikeEventType
+
+/** A call of the kind before MatrixRTC (`m.call.invite`), which some apps still place. */
+internal const val OLD_CALL_LINE = "Call that Send can't answer"
+
+/**
+ * The line that stands for something a person sent and Send can't show, so that it doesn't go missing unnoticed.
+ * Null for what Send shows, and for events nobody would miss: changes to the conversation, reactions, call signalling,
+ * other apps' own data.
+ */
+internal fun unshownLine(content: TimelineItemContent): String? = when (content) {
+    is TimelineItemContent.CallInvite -> OLD_CALL_LINE
+    is TimelineItemContent.FailedToParseMessageLike -> when (content.eventType) {
+        "m.room.message", "m.room.encrypted" -> "Message that Send can't read"
+        "m.sticker" -> "Sticker that Send can't show"
+        "m.poll.start", "org.matrix.msc3381.poll.start" -> "Poll that Send can't show"
+        else -> null
+    }
+    is TimelineItemContent.MsgLike -> (content.content.kind as? MsgLikeKind.Other)?.let { unshownLine(it.eventType) }
+    else -> null
+}
+
+private fun unshownLine(type: MessageLikeEventType): String? = when (type) {
+    is MessageLikeEventType.CallInvite -> OLD_CALL_LINE
+    is MessageLikeEventType.PollStart, is MessageLikeEventType.UnstablePollStart -> "Poll"
+    is MessageLikeEventType.Message, is MessageLikeEventType.Emote, is MessageLikeEventType.Encrypted,
+    is MessageLikeEventType.RoomMessage, is MessageLikeEventType.RoomEncrypted -> "Message"
+    is MessageLikeEventType.Image -> "Photo"
+    is MessageLikeEventType.Video -> "Video"
+    is MessageLikeEventType.Voice -> "Voice message"
+    is MessageLikeEventType.Audio -> "Audio"
+    is MessageLikeEventType.File -> "File"
+    is MessageLikeEventType.Location -> "Location"
+    is MessageLikeEventType.Sticker -> "Sticker"
+    else -> null
+}?.let { if (it == OLD_CALL_LINE) it else "$it that Send can't show" }
+
+/** An album (`m.gallery`, MSC4274) shows its caption only: this says what else is in it. */
+internal fun unshownAlbumLine(type: MessageType): String? =
+    (type as? MessageType.Gallery)?.content?.itemtypes?.size?.let { albumLine(it) }
+
+internal fun albumLine(count: Int): String = when (count) {
+    0 -> "Album that Send can't show"
+    1 -> "Album with 1 item that Send can't show"
+    else -> "Album with $count items that Send can't show"
+}
+
+/** The parts of a message that don't depend on what it says. */
+internal fun messageFrame(item: TimelineItem, event: EventTimelineItem, ownUserId: String?): MatrixMessage {
+    val profile = event.senderProfile as? ProfileDetails.Ready
+    return MatrixMessage(
+        id = when (val identifier = event.eventOrTransactionId) {
+            is EventOrTransactionId.EventId -> identifier.eventId
+            is EventOrTransactionId.TransactionId -> identifier.transactionId
+        },
+        sender = event.sender,
+        text = "",
+        own = event.isOwn,
+        timestampMillis = event.timestamp.toLong(),
+        reactions = event.reactions.map { it.key },
+        reactionSenders = event.reactions.associate { reaction -> reaction.key to reaction.senders.map { it.senderId } },
+        status = when (event.localSendState) {
+            is EventSendState.NotSentYet -> DeliveryStatus.Sending
+            is EventSendState.SendingFailed -> DeliveryStatus.Failed
+            else -> DeliveryStatus.Sent
+        },
+        senderName = profile?.displayName?.takeIf { it.isNotBlank() },
+        senderAvatarUrl = profile?.avatarUrl,
+        readBy = event.readReceipts.filterKeys { it != ownUserId && it != event.sender }.mapValues { (_, receipt) -> receipt.timestamp?.toLong() ?: 0L },
+        key = item.uniqueId().id,
+    )
+}
+
+/** Stands for a message Send can't show, with the [text] that came with it, if any. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun UnshownBubble(line: String, text: String, shape: Shape, onTap: () -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = colors.onSurfaceVariant,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = modifier.widthIn(max = 280.dp).clip(shape)
+            .combinedClickable(onClickLabel = "Show time", onClick = onTap, onLongClickLabel = "Select message", onLongClick = onLongPress),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(line, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
+            }
+        }
+    }
+}

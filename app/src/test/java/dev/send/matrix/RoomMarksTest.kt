@@ -1,0 +1,251 @@
+package dev.send.matrix
+
+import android.app.Application
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A homeserver that answers what the marks ask for: tags, account data and sliding sync with positions. */
+private class FakeHomeserver {
+    val tags = sortedMapOf<String, MutableSet<String>>()
+    var settings: JSONObject? = null
+    val requests = mutableListOf<String>()
+    var failing = false
+    private val changed = mutableListOf<MutableSet<String>>()
+    private var settingsChangedAt = 0
+
+    fun touch(room: String) {
+        if (changed.isEmpty()) changed += mutableSetOf<String>()
+        changed.last() += room
+    }
+
+    fun api(method: String, path: String, body: String?): Pair<Int, String> {
+        requests += "$method ${java.net.URLDecoder.decode(path, "UTF-8")}"
+        if (failing) return 500 to "{}"
+        if ("/sync" in path) return sync(path, JSONObject(checkNotNull(body)))
+        if ("/account_data/" in path) {
+            if (method == "GET") return settings?.let { 200 to it.toString() } ?: (404 to "{}")
+            settings = JSONObject(checkNotNull(body))
+            settingsChangedAt = changed.size
+            return 200 to "{}"
+        }
+        val (room, tag) = java.net.URLDecoder.decode(path, "UTF-8").substringAfter("/rooms/").split("/tags/")
+        if (method == "PUT") tags.getOrPut(room) { mutableSetOf() } += tag else tags.getValue(room) -= tag
+        touch(room)
+        return 200 to "{}"
+    }
+
+    private fun sync(path: String, body: JSONObject): Pair<Int, String> {
+        val since = Regex("pos=(\\d+)").find(path)?.groupValues?.get(1)?.toInt()
+        if (since != null && since > changed.size) return 400 to """{"errcode":"M_UNKNOWN_POS"}"""
+        val end = body.getJSONObject("lists").getJSONObject("all").getJSONArray("ranges").getJSONArray(0).getInt(1)
+        val inWindow = tags.keys.toList().take(end + 1)
+        val news = if (since == null) inWindow else inWindow.filter { room -> changed.drop(since).any { room in it } || inWindow.indexOf(room) >= FIRST }
+        val rooms = JSONObject()
+        news.forEach { room ->
+            val event = JSONObject().put("type", "m.tag").put("content", JSONObject().put("tags", JSONObject().also { all -> tags.getValue(room).forEach { all.put(it, JSONObject()) } }))
+            rooms.put(room, JSONArray().put(JSONObject().put("type", "m.fully_read")).put(event))
+        }
+        val global = JSONArray()
+        settings?.let { if (since == null || settingsChangedAt >= since) global.put(JSONObject().put("type", LABELS_EVENT_TYPE).put("content", it)) }
+        changed += mutableSetOf<String>()
+        return 200 to JSONObject()
+            .put("pos", "${changed.size - 1}")
+            .put("lists", JSONObject().put("all", JSONObject().put("count", tags.size)))
+            .put("extensions", JSONObject().put("account_data", JSONObject().put("global", global).put("rooms", rooms)))
+            .toString()
+    }
+
+    private companion object {
+        const val FIRST = 100
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class RoomMarksTest {
+    private val server = FakeHomeserver().apply {
+        tags["!a"] = mutableSetOf("u.Family", "m.favourite")
+        tags["!b"] = mutableSetOf("m.lowpriority", "im.other.app", "u.")
+        tags["!c"] = mutableSetOf("u.Family", "u.Trip")
+    }
+    private var user: String? = "@alice:example.org"
+    private var saved: String? = null
+    private var shown = 0
+
+    private fun store() = RoomMarkStore({ user }, server::api, { saved }, { saved = it }, { shown++ })
+    private val family = setOf("u.Family")
+
+    @Test
+    fun readsLabelsAndNothingElse() = runBlocking {
+        val store = store()
+        store.refresh()
+        assertEquals(mapOf("!a" to family, "!c" to setOf("u.Family", "u.Trip")), store.current().labels)
+        assertEquals(1, shown)
+    }
+
+    @Test
+    fun laterItOnlyAsksForWhatChanged() = runBlocking {
+        val store = store()
+        store.refresh()
+        server.tags.getValue("!a") -= "u.Family"
+        server.touch("!a")
+        // A start without a connection shows what was there; with one it goes on from the same position.
+        val next = store()
+        assertEquals(family, next.current().labels["!a"])
+        next.refresh()
+        assertTrue(server.requests.last(), "pos=0" in server.requests.last())
+        assertNull(next.current().labels["!a"])
+        assertEquals(setOf("u.Family", "u.Trip"), next.current().labels["!c"])
+    }
+
+    @Test
+    fun startsOverWhenTheHomeserverForgotThePosition() = runBlocking {
+        saved = JSONObject().put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
+        val store = store()
+        store.refresh()
+        assertEquals(setOf("!a", "!c"), store.current().labels.keys)
+    }
+
+    @Test
+    fun readsManyConversationsInSteps() = runBlocking {
+        repeat(350) { server.tags["!m$it"] = mutableSetOf("u.Many") }
+        val store = store()
+        store.refresh()
+        assertEquals(350, store.current().labels.count { "u.Many" in it.value })
+        assertEquals(3, server.requests.size)
+    }
+
+    @Test
+    fun labelsAConversationAndLeavesOtherTagsAlone() = runBlocking {
+        val store = store()
+        store.refresh()
+        store.setLabels(listOf("!a", "!b"), add = setOf("u.Trip"), remove = family)
+        assertEquals(setOf("m.favourite", "u.Trip"), server.tags["!a"])
+        assertEquals(setOf("m.lowpriority", "im.other.app", "u.", "u.Trip"), server.tags["!b"])
+        assertEquals(setOf("u.Trip"), store.current().labels["!a"])
+        store.refresh()
+        assertEquals(setOf("u.Trip"), store.current().labels["!a"])
+    }
+
+    @Test
+    fun renamesAndDeletesEverywhereWithTheSettings() = runBlocking {
+        val store = store()
+        store.refresh()
+        store.setLabelSettings("u.Family", LabelSettings(hidden = true, notifications = NotificationLevel.Off))
+        store.renameLabel("u.Family", " Home / kids ")
+        val renamed = "u.Home / kids"
+        assertEquals(setOf("m.favourite", renamed), server.tags["!a"])
+        assertEquals(setOf("u.Trip", renamed), server.tags["!c"])
+        assertEquals(mapOf(renamed to LabelSettings(hidden = true, notifications = NotificationLevel.Off)), store.current().labelSettings)
+        assertEquals(store.current().labelSettings, parseLabelSettings(server.settings))
+        store.deleteLabel(renamed)
+        assertEquals(setOf("m.favourite"), server.tags["!a"])
+        assertTrue(store.current().labelSettings.isEmpty())
+        store.refresh()
+        assertEquals(mapOf("!c" to setOf("u.Trip")), store.current().labels)
+    }
+
+    @Test
+    fun aRefusedChangeIsTakenBack() {
+        val store = store()
+        runBlocking { store.refresh() }
+        server.failing = true
+        assertThrows(java.io.IOException::class.java) { runBlocking { store.setLabelSettings("u.Family", LabelSettings(hidden = true)) } }
+        assertTrue(store.current().labelSettings.isEmpty())
+        assertThrows(java.io.IOException::class.java) { runBlocking { store.setLabels(listOf("!a"), emptySet(), family) } }
+        assertEquals(family, store.current().labels["!a"])
+    }
+
+    @Test
+    fun withoutAnAnswerWhatWasKnownStays() {
+        val store = store()
+        runBlocking { store.refresh() }
+        server.failing = true
+        assertThrows(java.io.IOException::class.java) { runBlocking { store.refresh() } }
+        assertEquals(family, store.current().labels["!a"])
+        assertEquals(family, store().current().labels["!a"])
+        server.failing = false
+        runBlocking { store.refresh() }
+        assertEquals(family, store.current().labels["!a"])
+    }
+
+    @Test
+    fun anAccountWithoutConversationsHasNoMarks() = runBlocking {
+        server.tags.clear()
+        val store = store()
+        store.refresh()
+        assertEquals(RoomMarks(), store.current())
+        assertEquals(0, shown)
+    }
+
+    @Test
+    fun anUnreadableCopyIsReadAnew() = runBlocking {
+        saved = "{\"pos\":\"0\",\"marks\":{\"labels\":{\"!a\":7}}}"
+        val store = store()
+        assertEquals(RoomMarks(), store.current())
+        store.refresh()
+        assertEquals(setOf("!a", "!c"), store.current().labels.keys)
+    }
+
+    @Test
+    fun otherAppsTagsAreNeverTouched() {
+        val store = store()
+        runBlocking { store.refresh() }
+        assertThrows(IllegalStateException::class.java) { runBlocking { store.setLabels(listOf("!a"), setOf("m.lowpriority"), emptySet()) } }
+        assertEquals(setOf("u.Family", "m.favourite"), server.tags["!a"])
+    }
+
+    @Test
+    fun labelSettingsSurviveTheirJson() {
+        val settings = mapOf(
+            "u.A" to LabelSettings(hidden = true), "u.B" to LabelSettings(notifications = NotificationLevel.Mentions), "u.C" to LabelSettings(true, NotificationLevel.Off),
+        )
+        assertEquals(settings, parseLabelSettings(JSONObject(labelSettingsJson(settings).toString())))
+        assertTrue(parseLabelSettings(null).isEmpty())
+        assertEquals(mapOf("u.A" to LabelSettings()), parseLabelSettings(JSONObject("""{"labels":{"u.A":3,"m.favourite":{"hidden":true}}}""")))
+    }
+
+    @Test
+    fun nothingIsLeftForTheNextAccount() = runBlocking {
+        val store = store()
+        store.refresh()
+        user = null
+        assertEquals(RoomMarks(), store.current())
+        store.close()
+        saved = null
+        user = "@bob:example.org"
+        assertEquals(RoomMarks(), store.current())
+    }
+
+    @Test
+    fun theStrictestLabelDecidesWhatNotifies() {
+        fun marks(vararg levels: NotificationLevel) = RoomMarks(
+            labels = mapOf("!a" to levels.map { "u.${it.name}" }.toSet()),
+            labelSettings = levels.associate { "u.${it.name}" to LabelSettings(notifications = it) },
+        )
+        assertTrue(RoomMarks(labels = mapOf("!a" to family)).allowNotification("!a", false))
+        assertTrue(marks(NotificationLevel.All).allowNotification("!a", false))
+        assertFalse(marks(NotificationLevel.All, NotificationLevel.Mentions).allowNotification("!a", false))
+        assertTrue(marks(NotificationLevel.Mentions).allowNotification("!a", true))
+        assertTrue(marks(NotificationLevel.Mentions).allowNotification("!a", null))
+        assertFalse(marks(NotificationLevel.Mentions, NotificationLevel.Off).allowNotification("!a", true))
+        assertTrue(marks(NotificationLevel.Off).allowNotification("!b", false))
+    }
+
+    @Test
+    fun namesThatCannotBeLabels() {
+        assertNull(labelProblem("Work", listOf("u.Family")))
+        assertEquals("You already have a label with this name.", labelProblem(" family", listOf("u.Family")))
+        assertEquals("This name is too long.", labelProblem("ü".repeat(130), emptyList()))
+    }
+}

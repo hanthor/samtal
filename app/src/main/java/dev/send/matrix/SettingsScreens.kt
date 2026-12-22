@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -262,23 +263,43 @@ internal fun SettingsScreen(
     photoQuality: PhotoQuality = PhotoQuality.Optimized,
     onPhotoQuality: (PhotoQuality) -> Unit = {},
     onTypingIndicators: (Boolean) -> Unit = {},
+    undoSendSeconds: Int = 0,
+    onUndoSend: (Int) -> Unit = {},
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
     onSecurity: () -> Unit,
+    /** Opens Privacy (app lock, what notifications show); null leaves the row out. */
+    onPrivacy: (() -> Unit)? = null,
+    privacySummary: String = "",
     onDevices: () -> Unit,
     onBlocked: () -> Unit,
     onArchived: () -> Unit,
     onTrash: () -> Unit = {},
     onAbout: () -> Unit,
+    /** Whom quiet hours can let through. */
+    conversations: List<MatrixRoom> = emptyList(),
+    /** Whose quiet hours these are; null leaves the row out. */
+    accountId: String? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
     var choosingQuality by rememberSaveable { mutableStateOf(false) }
+    var choosingUndo by rememberSaveable { mutableStateOf(false) }
     var choosingPreviews by rememberSaveable { mutableStateOf(false) }
     var choosingSwipes by rememberSaveable { mutableStateOf(false) }
     if (choosingSwipes) {
         SwipeActionsPage(swipeActions, onSwipeActions, onBack = { choosingSwipes = false })
+        return
+    }
+    var showingQuietHours by rememberSaveable { mutableStateOf(false) }
+    if (showingQuietHours && accountId != null) {
+        QuietHoursPage(accountId, conversations, onBack = { showingQuietHours = false })
+        return
+    }
+    var showingNudges by rememberSaveable { mutableStateOf(false) }
+    if (showingNudges) {
+        NudgesPage(onBack = { showingNudges = false })
         return
     }
     if (choosingPreviews) {
@@ -305,25 +326,37 @@ internal fun SettingsScreen(
         }
         return
     }
+    // Then it is among what is only this account's.
+    val several = LocalAccountChoice.current?.several == true
     SettingsPage("Settings", onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsRow("Notifications", notificationSummary, onClick = onNotifications) }
+            if (accountId != null && !several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
             if (onBubbles != null) row { SettingsRow("Bubbles", onClick = onBubbles) }
             row { SettingsSwitchRow("Hear outgoing and incoming message sounds", sounds, onSounds) }
             row { SettingsSwitchRow("Pinch to zoom conversation text", pinchToZoom, onPinchToZoom) }
             row { SettingsSwitchRow("Show expressive animations", expressive, onExpressive) }
             row { SettingsSwitchRow("Suggest replies", smartReplies, onSmartReplies) }
+            row {
+                val context = LocalContext.current
+                val nudges by remember { NudgeStore.get(context) }.settings.collectAsState()
+                SettingsRow("Nudges", nudgeSummary(nudges), onClick = { showingNudges = true })
+            }
             row { SettingsRow("Choose theme", theme.label, onClick = { choosingTheme = true }) }
             row { SettingsRow("Automatic previews", previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
         }
         SettingsGroup {
             row { SettingsRow("Photo quality", photoQuality.label, onClick = { choosingQuality = true }) }
+            row { SettingsRow("Undo send", if (undoSendSeconds == 0) "Off" else "Messages wait ${undoSendLabel(undoSendSeconds)}", onClick = { choosingUndo = true }) }
             row { SettingsSwitchRow("Send read receipts", readReceipts, onReadReceipts) }
             row { SettingsSwitchRow("Show typing indicators", typingIndicators, onTypingIndicators) }
         }
+        AccountHeading(Modifier.padding(top = 8.dp))
         SettingsGroup {
+            if (accountId != null && several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
             row { SettingsRow("Security", securitySummary, onClick = onSecurity) }
+            if (onPrivacy != null) row { SettingsRow("Privacy", privacySummary, onClick = onPrivacy) }
             row { SettingsRow("Devices", "Sessions signed in to your account", onClick = onDevices) }
             row { SettingsRow("Spam & blocked", onClick = onBlocked) }
             row { SettingsRow("Archived", onClick = onArchived) }
@@ -341,6 +374,15 @@ internal fun SettingsScreen(
             selected = photoQuality.ordinal,
             onSelect = { index -> choosingQuality = false; onPhotoQuality(PhotoQuality.entries[index]) },
             onDismiss = { choosingQuality = false },
+        )
+    }
+    if (choosingUndo) {
+        ChoiceDialog(
+            title = "Undo send",
+            options = UNDO_SEND_CHOICES.map(::undoSendLabel),
+            selected = UNDO_SEND_CHOICES.indexOf(undoSendSeconds),
+            onSelect = { index -> choosingUndo = false; onUndoSend(UNDO_SEND_CHOICES[index]) },
+            onDismiss = { choosingUndo = false },
         )
     }
     if (choosingTheme) {

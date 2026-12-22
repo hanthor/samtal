@@ -9,6 +9,13 @@ The short version is in the [README](../README.md); what is still missing is in 
   record hands-free), with an in-app photo/video viewer.
 - Voice message transcripts, made on the phone itself; phones without
   on-device speech recognition don't show the option.
+- Translate: long-press a message in another language; the original is one tap
+  away. The phone does it itself, offline once Android has the language, and
+  phones that can't don't show it. Details → Translate messages offers it under
+  every such message, or never, per conversation.
+- Read aloud: long-press a message, or ⋮ → Read unread aloud, with pause and
+  stop. It uses the phone's text-to-speech and asks before using a voice that
+  needs the network.
 - GIFs and stickers from the composer's Emoji / GIFs / Stickers panel, backed
   by Matrix image packs (yours, the room's, and packs you enabled from other
   rooms); add your own from your photos. Stickers show without a bubble and
@@ -23,6 +30,27 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Message requests: an invitation shows above your conversations and as a
   notification; accept, decline or block, and strangers' pictures aren't loaded
   before that.
+- Polls: ask a question from the composer's ⊕, with one or several answers to
+  choose and the votes open or hidden until the end; vote, change your vote, see
+  who chose what, and end your own poll.
+- What Send can't show (a call from an older app, an album, a message it can't
+  read) leaves a line saying so.
+- Pinned messages: the newest pin shows under the title, tap it to go there and
+  again for the next; pin or unpin from a long press where your role allows it,
+  and find all of them in the conversation's details.
+- Threads: a message that has one shows "3 replies"; the thread opens on its own
+  screen, where you read and answer it with its own draft and read state. ⋮ →
+  Threads lists them all, new replies show above the messages, and a
+  notification about a thread opens that thread.
+- Spaces you joined are chips above your conversations and in search: tap one to
+  see only what is in it, inner spaces included.
+- Labels: hold conversations, then ⋮ → Labels, to sort them under names of your
+  own. A label is a chip above the list; the pencil after the chips renames or
+  deletes it, keeps its conversations out of the main list, or limits what they
+  notify for. Your other devices have the same labels.
+- Bridged conversations carry the mark of their network (WhatsApp, Signal,
+  Telegram and so on), each network has a chip, and Details says that messages
+  are encrypted to the bridge and not all the way to the person.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as
@@ -41,6 +69,11 @@ The short version is in the [README](../README.md); what is still missing is in 
   (the default) or as the original file.
 - Picked photos, videos and files wait in the composer beside your text until
   you tap Send (or hold it to schedule them together).
+- Details gathers a conversation's photos and videos, files and links, looking
+  further back as you scroll; each leads back to its message.
+- Undo send (off by default, in Settings): a message waits 5, 10 or 30 seconds
+  with Undo next to it, which puts text and attachments back in the composer.
+  It still goes out if you close Send meanwhile.
 - Hold Send to schedule a message for later (quick times or a date and
   time); it waits on your phone, shows under the conversation with Send now /
   Update / Delete, and goes out encrypted when the time comes.
@@ -50,7 +83,16 @@ The short version is in the [README](../README.md); what is still missing is in 
   messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
 - A home screen widget with your newest conversations, and New chat on a long press
   of Send's icon.
-- Snooze a conversation for a few hours, or until you turn it back on.
+- Snooze a conversation until later today, tomorrow, the weekend, next week or
+  a time you pick: it leaves the list, waits under Snoozed in the account menu,
+  and comes back to the top, unread and with a notification. A new message
+  brings it back early unless you choose otherwise. From the selection bar, a
+  swipe, its details or a message notification; your other devices follow.
+- Nudges for questions left open for three days: "Reply?" or "Follow up?" on the
+  row, a few at a time, worked out on the phone. Dismiss one, or turn either
+  kind off in Settings.
+- Mute a conversation for a few hours, or until you turn it back on; it stays
+  in the list.
 - Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),
   long-press to select, pin, mark unread, mute, delete, block or report spam
   (Spam & blocked lists who you've blocked). Deleted conversations wait in
@@ -67,15 +109,38 @@ The short version is in the [README](../README.md); what is still missing is in 
   UnifiedPush or periodic background sync; per-conversation mute; bubbles
   (let a conversation float over other apps, from the notification's bubble
   settings).
+- Quiet hours on the days you choose: messages arrive and show without a sound,
+  vibration or pop-up. People and groups you pick still alert you, and calls
+  have a switch of their own.
+- With several accounts, notifications and calls name the account and are
+  answered by it; each account can be kept quiet, and has quiet hours of its own.
 - Share text, photos and files into Send from other apps.
 
 ## Account and security
 - Sign in with a QR code, in the browser (OAuth or SSO) or with a password. Type a bare server
   (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
   found via `.well-known`, and password managers can fill the Matrix ID alone.
+- Several accounts (up to five) in one Send, each with its own data and keys:
+  add one on the account page, switch there or by swiping the picture at the
+  top, and choose whose conversation a new chat or a share becomes.
+- All accounts in one list, if you like: by time, each picture marked with its
+  account; search, Archived, Snoozed, Trash, message requests and the widget
+  include every account, and a conversation says which one you write from.
+  Labels, spaces and networks filter all of them at once; what a label hides
+  or silences stays each account's own.
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.
+- Change the recovery key, or start over with a new identity when every device
+  and the key are lost; Send says what that costs first. When someone else's
+  identity changes, the conversation says so and what it means.
+- App lock with fingerprint, face or screen lock: at once, after a minute or
+  after an hour. Lock single conversations into a list of their own, choose what
+  notifications say (name and message, name only, neither), block screenshots.
+  With the lock on, Recents, the widget, bubbles, shortcuts and Android Auto
+  show no conversations either; calls can still be answered. With several
+  accounts the app lock is for all of them, and a conversation is locked for the
+  account you locked it in.
 
 ## Look and feel
 - Google Messages layout and palette, light and dark themes, Messages-derived
