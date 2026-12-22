@@ -54,4 +54,33 @@ class SyncRestartsTest {
         slow.end()
         assertEquals(0, restarts)
     }
+
+    @Test
+    fun aNetworkComingBackEndsTheWait() = runBlocking {
+        val slow = SyncRestarts(scope, now = { time }, wait = { waits += it; awaitCancellation() }) { restarts++ }
+        slow.onNetwork()
+        assertEquals("nothing waits yet", 0, restarts)
+        repeat(3) { slow.onState(SyncServiceState.ERROR) }
+        assertEquals(0, restarts)
+        slow.onNetwork()
+        assertEquals(1, restarts)
+        slow.onNetwork()
+        assertEquals("only once", 1, restarts)
+        slow.onState(SyncServiceState.ERROR)
+        assertEquals("the waits start over", 1_000L, waits.last())
+        slow.end()
+        slow.onNetwork()
+        assertEquals(1, restarts)
+    }
+
+    @Test
+    fun aRestartThatFailsDoesNotTakeTheAppDown() {
+        var uncaught: Throwable? = null
+        val guarded = CoroutineScope(Job() + Dispatchers.Unconfined + kotlinx.coroutines.CoroutineExceptionHandler { _, error -> uncaught = error })
+        var reported: Exception? = null
+        val failing = SyncRestarts(guarded, now = { time }, wait = {}, failed = { reported = it }) { error("closed") }
+        failing.onState(SyncServiceState.ERROR)
+        assertEquals("closed", reported?.message)
+        assertEquals(null, uncaught)
+    }
 }

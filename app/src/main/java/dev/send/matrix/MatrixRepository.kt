@@ -447,6 +447,7 @@ class MatrixRepository(context: Context) {
     @Volatile private var syncStarted = false
     @Volatile private var syncRestarts: SyncRestarts? = null
     private var syncStateHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private val syncLock = Mutex()
     /** Serialises [restore] so a notification action, a worker and the activity never build two clients on one store. */
     private val restoreLock = Mutex()
@@ -902,11 +903,22 @@ class MatrixRepository(context: Context) {
         syncStateHandle = service.state(object : org.matrix.rustcomponents.sdk.SyncServiceStateObserver {
             override fun onUpdate(state: org.matrix.rustcomponents.sdk.SyncServiceState) = restarts.onState(state)
         })
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) = restarts.onNetwork()
+        }
+        try {
+            appContext.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (error: RuntimeException) {
+            android.util.Log.w(TAG, "The network can't be followed; sync waits its time after an error", error)
+        }
     }
 
     private fun closeSyncRestarts() {
         syncRestarts?.cancel()
         syncRestarts = null
+        networkCallback?.let { appContext.getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+        networkCallback = null
         syncStateHandle?.close()
         syncStateHandle = null
     }

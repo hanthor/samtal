@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -25,12 +27,16 @@ internal class SyncRestarts(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val wait: suspend (Long) -> Unit = { delay(it) },
+    private val failed: (Exception) -> Unit = { Log.w("SyncRestarts", "Sync could not be started again", it) },
     private val restart: suspend () -> Unit,
 ) {
     private var pending: Job? = null
     private var attempts = 0
     private var lastFailureAt: Long? = null
     private var ended = false
+
+    /** Whether [pending] is still waiting; once it isn't, its restart is under way and is left alone. */
+    private var waiting = false
 
     /** Called with every state the sync service reports. IDLE is a sync the app stopped itself. */
     @Synchronized
@@ -40,10 +46,36 @@ internal class SyncRestarts(
         if (lastFailureAt?.let { failedAt - it > SYNC_RESTART_RESET_MS } == true) attempts = 0
         lastFailureAt = failedAt
         val pause = syncRestartDelay(attempts++)
-        pending?.cancel()
+        launchRestart(pause)
+    }
+
+    /** The phone has a network again: a sync that waits for its next attempt gets it now. */
+    @Synchronized
+    fun onNetwork() {
+        if (ended || !waiting) return
+        attempts = 0
+        launchRestart(0)
+    }
+
+    private fun launchRestart(pause: Long) {
+        if (waiting) pending?.cancel()
+        waiting = true
         pending = scope.launch {
-            wait(pause)
-            restart()
+            if (pause > 0) wait(pause)
+            val job = coroutineContext[Job]
+            synchronized(this@SyncRestarts) {
+                // Replaced or ended a moment ago.
+                if (job?.isActive == false) return@launch
+                waiting = false
+            }
+            try {
+                restart()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Tried again when the app next comes to the foreground.
+                failed(error)
+            }
         }
     }
 
