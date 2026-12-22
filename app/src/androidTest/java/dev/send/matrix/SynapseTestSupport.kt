@@ -13,11 +13,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.Membership
 import org.matrix.rustcomponents.sdk.Room
+import org.matrix.rustcomponents.sdk.SyncService
 
 /** Disposable Synapse seeded by dev/matrix/seed-demo.sh, reached from the emulator. */
 internal const val SYNAPSE_URL = "http://10.0.2.2:8008"
@@ -42,6 +45,12 @@ internal suspend fun Client.joinWhenSynced(roomId: String): Room {
         while (room.membership() != Membership.JOINED) delay(100)
     }
     return room
+}
+
+/** Ends a test client's sync. Closing the service alone leaves it syncing for the rest of the test run. */
+internal fun SyncService.stopAndClose() {
+    runCatching { runBlocking(Dispatchers.IO) { stop() } }
+    close()
 }
 
 /** Signs Alice in through the password form unless a session is already showing the conversation list. */

@@ -82,7 +82,7 @@ class ZZAccountSecurityIntegrationTest {
         secondRoom?.close()
         secondController?.setDelegate(null)
         secondController?.close()
-        secondSync?.close()
+        secondSync?.stopAndClose()
         secondClient?.close()
     }
 

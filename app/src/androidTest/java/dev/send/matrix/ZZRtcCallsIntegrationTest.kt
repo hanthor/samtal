@@ -104,7 +104,7 @@ class ZZRtcCallsIntegrationTest {
         bobHandles.forEach { it.close() }
         bobTimeline?.close()
         bobRoom?.close()
-        bobSync?.close()
+        bobSync?.stopAndClose()
         bobClient?.close()
     }
 
