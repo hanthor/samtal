@@ -81,7 +81,7 @@ class ZZShareTargetIntegrationTest {
         bobHandles.forEach { it.close() }
         bobTimelines.values.forEach { it.close() }
         bobRooms.values.forEach { it.close() }
-        bobSync?.close()
+        bobSync?.stopAndClose()
         bobClient?.close()
         photo?.let { context.contentResolver.delete(it, null, null) }
         // The share started Send's own task outside the test rule: close it so later tests see only their activity.

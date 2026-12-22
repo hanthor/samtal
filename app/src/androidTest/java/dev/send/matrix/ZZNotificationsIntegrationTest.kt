@@ -87,7 +87,7 @@ class ZZNotificationsIntegrationTest {
     fun closeBob() {
         bobTimelineHandle?.close()
         bobTimeline?.close()
-        bobSync?.close()
+        bobSync?.stopAndClose()
         bobClient?.close()
     }
 

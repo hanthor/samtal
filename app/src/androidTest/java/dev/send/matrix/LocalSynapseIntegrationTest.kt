@@ -62,7 +62,7 @@ class ZLocalSynapseIntegrationTest {
     @After
     fun closeReceiver() {
         receiverTimelineHandle?.close()
-        receiverSync?.close()
+        receiverSync?.stopAndClose()
         receiverClient?.close()
     }
 
@@ -256,7 +256,7 @@ class ZLocalSynapseIntegrationTest {
             receiverClient = client
             receiverSync = sync
         } catch (failure: Exception) {
-            sync?.close()
+            sync?.stopAndClose()
             client.close()
             throw failure
         }
