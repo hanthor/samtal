@@ -136,13 +136,23 @@ class ZZZSessionRestoreIntegrationTest {
     }
 
     private fun assertStoreHasNoPlaintext(needles: List<String>, anywhere: Boolean) {
-        val files = context.filesDir.resolve(MatrixRepository.STORE_DIR).walkTopDown().filter { it.isFile }.toList()
+        // The search index is written through temporary files that are renamed at any moment: read everything again when
+        // one goes away in between, so that its contents are checked under the name it got.
+        val files = (1..STORE_READS).firstNotNullOfOrNull {
+            val listed = context.filesDir.resolve(MatrixRepository.STORE_DIR).walkTopDown().filter { it.isFile }.toList()
+            try {
+                listed.map { it to it.readBytes() }
+            } catch (gone: java.io.FileNotFoundException) {
+                android.util.Log.i("StoreCheck", "The store changed while it was read", gone)
+                Thread.sleep(500)
+                null
+            }
+        } ?: throw AssertionError("The store kept changing while it was read")
         assertTrue(
-            "No SDK store files in ${MatrixRepository.STORE_DATA_DIR}: ${files.map { it.path }}",
-            files.any { it.parentFile?.name == MatrixRepository.STORE_DATA_DIR && it.name.endsWith(".sqlite3") },
+            "No SDK store files in ${MatrixRepository.STORE_DATA_DIR}: ${files.map { it.first.path }}",
+            files.any { (file, _) -> file.parentFile?.name == MatrixRepository.STORE_DATA_DIR && file.name.endsWith(".sqlite3") },
         )
-        val found = files.flatMap { file ->
-            val bytes = file.readBytes()
+        val found = files.flatMap { (file, bytes) ->
             needles.mapNotNull { needle ->
                 val at = bytes.indexOf(needle.toByteArray())
                 if (at < 0) return@mapNotNull null
@@ -164,6 +174,7 @@ class ZZZSessionRestoreIntegrationTest {
     }
 
     private companion object {
+        const val STORE_READS = 10
         const val GROUP_NAME = "Restart check"
     }
 }
