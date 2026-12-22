@@ -19,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Signing in through the browser against the local Synapse, from the page to open to the conversation list. Runs last: it signs out. */
+/** Signing in through the browser against the local Synapse, from the page to open to the conversation list. It signs out, so it runs after those that need Alice. */
 @RunWith(AndroidJUnit4::class)
 class ZZZZBrowserSignInIntegrationTest {
     @get:Rule(order = 0)

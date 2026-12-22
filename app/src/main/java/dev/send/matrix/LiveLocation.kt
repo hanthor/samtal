@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationContent
 import java.text.DateFormat
 import java.time.ZonedDateTime
 import java.util.Date
@@ -256,7 +257,8 @@ class LiveLocationService : Service() {
             listen()
             scope.launch {
                 AccountRegistry.get(this@LiveLocationService).state.map { state -> state.accounts.map { it.id } }.distinctUntilChanged()
-                    .flatMapLatest { ids -> combine(ids.map { LiveLocationSharing.get(AccountContext(this@LiveLocationService, it)).shares }) { } }
+                    // The rules as well: a conversation locked meanwhile isn't named any longer.
+                    .flatMapLatest { ids -> combine(ids.map { LiveLocationSharing.get(AccountContext(this@LiveLocationService, it)).shares } + AppLock.get(this@LiveLocationService).rules) { } }
                     .collect { onShares(allShares()) }
             }
             scope.launch { sendPlaces() }
@@ -336,7 +338,7 @@ class LiveLocationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_location)
             .setContentTitle("Sharing your live location")
-            .setContentText(liveNotificationText(shares) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) })
+            .setContentText(liveNotificationText(shares, named = byAccount.none { (account, own) -> own.any { AppLock.rules(account).contentFor(it.roomId) == NotificationContent.Hidden } }) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -362,8 +364,8 @@ class LiveLocationService : Service() {
     }
 }
 
-internal fun liveNotificationText(shares: List<OwnLiveShare>, time: (Long) -> String): String {
+internal fun liveNotificationText(shares: List<OwnLiveShare>, named: Boolean = true, time: (Long) -> String): String {
     val last = shares.maxByOrNull { it.endsMillis } ?: return ""
-    val where = if (shares.size == 1) "With ${last.title}" else "In ${shares.size} conversations"
+    val where = if (shares.size == 1) (if (named) "With ${last.title}" else "In a conversation") else "In ${shares.size} conversations"
     return if (last.endsMillis - System.currentTimeMillis() > 7.days.inWholeMilliseconds) "$where until you turn it off" else "$where until ${time(last.endsMillis)}"
 }

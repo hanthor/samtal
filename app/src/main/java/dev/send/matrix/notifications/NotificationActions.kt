@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.send.matrix.AccountContext
 import dev.send.matrix.FIRST_ACCOUNT
+import dev.send.matrix.AppLock
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.SnoozeFor
 import dev.send.matrix.WORK_ACCOUNT
@@ -28,7 +29,14 @@ import kotlinx.coroutines.CancellationException
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return
+        val account = AccountContext(context, intent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT)
         val threadRoot = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
+        // Notifications have these buttons only without the app lock; this stops one that is still in the shade.
+        if (intent.action != ACTION_DECLINE_CALL && !AppLock.rules(account).allowsActions) {
+            MessageNotifier.showActionFailed(account, roomId, "Open Send to do this", threadRoot)
+            MessageNotifier.showRequestFailed(account, roomId, "Open Send to do this")
+            return
+        }
         val input = when (intent.action) {
             ACTION_REPLY -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessageNotifier.REMOTE_INPUT_REPLY)?.toString()?.trim()
@@ -45,12 +53,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ACTION_DECLINE_CALL -> {
                 val eventId = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID) ?: return
                 // Ringing stops at once; the decline event follows from the worker.
-                IncomingCalls.decline(AccountContext(context, intent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT), roomId, eventId)
+                IncomingCalls.decline(account, roomId, eventId)
                 return
             }
             else -> return
         }
-        enqueue(AccountContext(context, intent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT), input)
+        enqueue(account, input)
     }
 
     companion object {

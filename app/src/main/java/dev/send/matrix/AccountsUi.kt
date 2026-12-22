@@ -133,16 +133,16 @@ internal class AccountChoice(
 /** Null where there are no accounts to choose from (previews, single screens in tests). */
 internal val LocalAccountChoice = compositionLocalOf<AccountChoice?> { null }
 
-/** The accounts with their unread counts, as they change. Accounts still being signed in aren't among them. */
+/** The accounts with their unread counts, as they change; locked conversations don't count, as in the list. Accounts still being signed in aren't among them. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun accountEntries(context: Context): Flow<List<AccountEntry>> = AccountRegistry.get(context).state.flatMapLatest { state ->
+internal fun accountEntries(context: Context): Flow<List<AccountEntry>> = combine(AccountRegistry.get(context).state, AppLock.get(context).rules) { state, _ -> state }.flatMapLatest { state ->
     combine(
         state.accounts.map { account ->
             val repository = MatrixRepository.forAccount(context, account.id)
             combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { session, rooms, blocked, trashed, chats ->
                 AccountEntry(
                     account.id, session?.userId ?: account.userId.orEmpty(), account.name, account.avatarUrl,
-                    unread = inboxConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys).count { it.isUnread },
+                    unread = inboxConversations(withSnoozes(unlockedConversations(rooms, AppLock.rules(repository.accountContext).lockedRooms), chats.orEmpty()), blocked, trashed.keys).count { it.isUnread },
                 )
             }
         },

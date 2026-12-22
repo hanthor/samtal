@@ -203,15 +203,28 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **Several accounts.** Send keeps a list of your accounts (Matrix ID, name and
   picture address) and each one's data apart. All accounts in one list are put
   together on this phone; no homeserver learns of your other accounts from it.
+- **App lock.** Whether Send asks for your fingerprint, face or screen lock,
+  what notifications may say, and which conversations you locked are kept only
+  on this device. The app lock is for all of Send; a conversation is locked for
+  the account you locked it in. Android checks your fingerprint or face and
+  only tells Send
+  whether it was you. The lock keeps people who hold your unlocked phone out of
+  Send's screens; it adds no encryption, whoever knows your phone's screen lock
+  can open Send, and your other devices aren't locked. While it is on the
+  widget shows no conversations. Calls still ring and can be answered.
 - **No backups.** Send sets `android:allowBackup="false"`, so Android does not
   copy any of this into cloud or device-transfer backups.
 - **Sign out** deletes the Matrix database, the media cache, the saved session,
-  drafts, reminders, scheduled messages, quiet hours,
-  dismissed nudges, what the widget showed,
-  and the Keystore key. Another account on the same phone has its own of each
-  of these and keeps them. Uninstalling Send deletes everything.
+  drafts, reminders, scheduled messages, quiet hours, dismissed nudges, what
+  the widget showed, which conversations were locked, and the Keystore key.
+  Another account on the same phone has its own of each of these and keeps
+  them. Uninstalling Send deletes everything.
 
-Your recovery key is shown to you once and is never stored by Send.
+Your recovery key is shown to you once and is never stored by Send. You can
+replace it with a new one; the old one then stops working. If you reset your
+encryption identity, the key backup on your homeserver is deleted, and people
+you share conversations with are told that your identity changed. Your account
+password, if your homeserver asks for it, goes only to your homeserver.
 
 ## Permissions
 
@@ -222,6 +235,8 @@ Your recovery key is shown to you once and is never stored by Send.
   also asks for it to transcribe a voice message, which records nothing.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
+- **Biometrics**: to ask for your fingerprint or face for the app lock, if you
+  turn it on.
 
 - **Location** (asked when needed): only when you choose One-time location or
   Real-time location among the attachments. Send asks Android for your position once, shows it to you, and

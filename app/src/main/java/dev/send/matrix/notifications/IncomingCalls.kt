@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.send.matrix.AccountContext
 import dev.send.matrix.FIRST_ACCOUNT
+import dev.send.matrix.AppLock
 import dev.send.matrix.IncomingCallActivity
 import dev.send.matrix.MainActivity
 import dev.send.matrix.MatrixRepository
@@ -26,6 +27,7 @@ import dev.send.matrix.R
 import dev.send.matrix.accountId
 import dev.send.matrix.accountKey
 import dev.send.matrix.splitAccountKey
+import dev.send.matrix.calls.CallActivity
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
@@ -127,9 +129,10 @@ internal object IncomingCalls {
             repository.activeCallRoomId() == call.roomId -> Log.i(TAG, "Already in the call ringing in ${call.roomId}")
             else -> {
                 _ringing.update { it + (context.accountKey(call.roomId) to call) }
-                show(context, call, remaining, silent)
+                val shown = AppLock.rules(context).apply(call)
+                show(context, shown, remaining, silent)
                 // Telecom would ring on a watch or in a car.
-                if (!silent) TelecomCalls.get(context).ring(SystemCall(call.roomId, call.callerName, call.callerId, call.video, incoming = true, accountId = context.accountId()))
+                if (!silent) TelecomCalls.get(context).ring(SystemCall(shown.roomId, shown.callerName, shown.callerId, shown.video, incoming = true, accountId = context.accountId()))
                 watch(context, call, remaining, silent)
             }
         }
@@ -220,7 +223,7 @@ internal object IncomingCalls {
         )
     }
 
-    internal fun show(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean) {
+    internal fun show(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean = false) {
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -230,7 +233,12 @@ internal object IncomingCalls {
             .setIcon(IconCompat.createWithBitmap(MessageNotifier.avatarBitmap(call.callerName, adaptive = false)))
             .setImportant(true)
             .build()
-        val answer = PendingIntent.getActivity(context, 0, answerIntent(context, call), flags)
+        // A lock doesn't stop a call: it opens on its own screen, without the conversation.
+        val answer = PendingIntent.getActivity(
+            context, 0,
+            if (AppLock.rules(context).answersAlone(call.roomId)) CallActivity.answerIntent(context, call.roomId, call.video).setData(callUri(call, context.accountId())) else answerIntent(context, call),
+            flags,
+        )
         val decline = PendingIntent.getBroadcast(
             context,
             0,
@@ -275,7 +283,8 @@ internal object IncomingCalls {
      * user's devices: tap opens the conversation (its call row says "Missed voice call"), Call back places a call
      * of the same kind, Message opens the conversation to reply. One per room; a newer missed call replaces it.
      */
-    private fun showMissed(context: Context, call: ParsedNotification.IncomingCall, silent: Boolean) {
+    internal fun showMissed(context: Context, missed: ParsedNotification.IncomingCall, silent: Boolean = false) {
+        val call = AppLock.rules(context).apply(missed)
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

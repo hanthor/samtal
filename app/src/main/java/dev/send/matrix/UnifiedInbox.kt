@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** One account's part of the inbox, with the room IDs it knows. */
@@ -76,9 +77,12 @@ internal data class UnifiedInbox(
     val groups: ListGroups,
     val dismissedNudges: Map<String, Long>,
     val scheduled: Set<String>,
+    /** The locked conversations, for the list of those only; nothing above names or counts them, except [requests] into them. */
+    val locked: List<MatrixRoom> = emptyList(),
 )
 
-internal fun mergeInboxes(accounts: List<AccountInbox>): UnifiedInbox {
+/** [lockedRooms] as in [AppLock]: by [accountKey], since one account may lock what another in the same room doesn't. */
+internal fun mergeInboxes(accounts: List<AccountInbox>, lockedRooms: Set<String> = emptySet()): UnifiedInbox {
     val rooms = ArrayList<Pair<Long, MatrixRoom>>(accounts.sumOf { it.rooms.size })
     val requests = ArrayList<MessageRequest>()
     val known = HashSet<String>()
@@ -91,7 +95,7 @@ internal fun mergeInboxes(accounts: List<AccountInbox>): UnifiedInbox {
             if (room.dmUserId in account.blocked && room.id !in account.trashed) continue
             rooms += time to room.copy(id = accountKey(account.accountId, room.id))
         }
-        val people = account.rooms.mapNotNullTo(HashSet()) { it.dmUserId }
+        val people = account.rooms.filter { accountKey(account.accountId, it.id) !in lockedRooms }.mapNotNullTo(HashSet()) { it.dmUserId }
         for (request in openRequests(account.requests, account.blocked)) {
             val key = accountKey(account.accountId, request.roomId)
             requests += request.copy(roomId = key)
@@ -101,14 +105,14 @@ internal fun mergeInboxes(accounts: List<AccountInbox>): UnifiedInbox {
     fun ids(of: (AccountInbox) -> Set<String>): Set<String> = accounts.flatMapTo(HashSet()) { account -> of(account).map { accountKey(account.accountId, it) } }
     fun <T> keyed(of: (AccountInbox) -> Map<String, T>): Map<String, T> =
         accounts.flatMap { account -> of(account).map { (id, value) -> accountKey(account.accountId, id) to value } }.toMap()
-    val sorted = rooms.sortedByDescending { it.first }.map { it.second }
+    val (locked, sorted) = rooms.sortedByDescending { it.first }.map { it.second }.partition { it.id in lockedRooms }
     val spaces = accounts.flatMap { account -> account.spaces.map { space -> space.copy(roomIds = space.roomIds.mapTo(HashSet()) { accountKey(account.accountId, it) }) } }
     return UnifiedInbox(
         rooms = sorted,
-        trashed = keyed { it.trashed }, muted = ids { it.muted }, starred = ids { it.starred },
-        settings = keyed { withoutEndedSnoozes(it.settings, it.rooms) }, drafts = keyed { it.drafts }, requests = requests, knownRequests = known,
+        trashed = keyed { it.trashed }, muted = ids { it.muted }, starred = ids { it.starred } - lockedRooms,
+        settings = keyed { withoutEndedSnoozes(it.settings, it.rooms) }, drafts = keyed { it.drafts } - lockedRooms, requests = requests, knownRequests = known,
         groups = ListGroups(mergeSpaces(spaces), listLabels(sorted, accounts.fold(emptyMap()) { all, account -> account.labelSettings + all }), listNetworks(sorted)),
-        dismissedNudges = keyed { it.dismissedNudges }, scheduled = ids { it.scheduled },
+        dismissedNudges = keyed { it.dismissedNudges }, scheduled = ids { it.scheduled } - lockedRooms, locked = locked,
     )
 }
 
@@ -134,7 +138,9 @@ private fun MatrixRepository.conversations(): Flow<AccountInbox> = combine(
 
 /** Everything the accounts [ids] have, merged off the main thread as it changes. */
 internal fun unifiedInbox(context: Context, ids: List<String>): Flow<UnifiedInbox> =
-    combine(ids.map { MatrixRepository.forAccount(context, it).inbox() }) { mergeInboxes(it.toList()) }.conflate().flowOn(Dispatchers.Default)
+    combine(
+        combine(ids.map { MatrixRepository.forAccount(context, it).inbox() }) { it.toList() }, AppLock.get(context).rules.map { it.lockedRooms }.distinctUntilChanged(),
+    ) { inboxes, locked -> mergeInboxes(inboxes, locked) }.conflate().flowOn(Dispatchers.Default)
 
 /** Set while the list shows every account. */
 internal val LocalUnifiedInbox = compositionLocalOf<UnifiedInbox?> { null }

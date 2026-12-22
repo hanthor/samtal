@@ -23,6 +23,7 @@ import androidx.work.workDataOf
 import dev.send.matrix.notifications.AccountGroups
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationActionReceiver
+import dev.send.matrix.notifications.NotificationContent
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.accountNotifies
 import dev.send.matrix.notifications.ofAccount
@@ -142,11 +143,18 @@ internal object SnoozeReturns {
             .setColor(MessageNotifier.ACCENT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
         val open = MessageNotifier.conversationIntent(context, room.id)
+        val content = AppLock.rules(context).contentFor(room.id)
         NotificationManagerCompat.from(context).notify(
             context.accountKey(room.id), MessageNotifier.NOTIFICATION_ID,
             builder()
-                .setContentTitle(room.name)
-                .setContentText(room.lastMessage ?: "Back in your conversations")
+                .setContentTitle(if (content == NotificationContent.Hidden) "Send" else room.name)
+                .setContentText(
+                    when (content) {
+                        NotificationContent.Full -> room.lastMessage ?: "Back in your conversations"
+                        NotificationContent.Name -> "Back in your conversations"
+                        NotificationContent.Hidden -> "A snoozed conversation is back"
+                    },
+                )
                 .ofAccount(context, detail = "Snoozed until now")
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(builder().setContentTitle("Send").setContentText("A snoozed conversation is back").build())
@@ -191,6 +199,11 @@ class SnoozeActivity : ComponentActivity(), AccountWindow {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return finish()
+        // Notifications have Snooze only without the app lock; this stops one that is still in the shade.
+        if (!AppLock.rules(this).allowsActions) {
+            MessageNotifier.showActionFailed(AccountContext.of(this), roomId, "Open Send to do this")
+            return finish()
+        }
         setContent {
             SendTheme {
                 SnoozeSheet(1, onPick = { choice ->

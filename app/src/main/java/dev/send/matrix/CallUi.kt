@@ -104,8 +104,8 @@ class IncomingCallActivity : ComponentActivity() {
                     video = call.video,
                     account = account.accountLabel(),
                     onAnswer = {
-                        // Over the lock screen the call opens by itself; otherwise with its conversation behind it.
-                        val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                        // Over the lock screen, or with the app or the conversation locked, the call opens by itself; otherwise with its conversation behind it.
+                        val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked || AppLock.rules(account).answersAlone(call.roomId)
                         startActivity(
                             if (locked) CallActivity.answerIntent(account, call.roomId, call.video) else IncomingCalls.answerIntent(account, call),
                         )

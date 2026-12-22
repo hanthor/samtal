@@ -163,7 +163,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -197,6 +199,11 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     val resumes = mutableIntStateOf(0)
     /** True for the conversation shown inside a bubble ([BubbleActivity]): no list, back collapses the bubble. */
     open val bubble: Boolean get() = false
+    /** Holds this window back while Send, or the conversation in it, is locked. */
+    internal val gate by lazy { LockGate(this) }
+    /** Each account's own: one's new recovery key must not show for another. */
+    internal fun security(accountId: String): SecurityState =
+        androidx.lifecycle.ViewModelProvider(this)["security-$accountId", SecurityState::class.java]
     val ssoCallback = mutableStateOf<Uri?>(null)
     /** Conversation to open from a notification tap or conversation shortcut, consumed by SendApp. */
     val pendingConversation = mutableStateOf<String?>(null)
@@ -235,7 +242,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
                 val style = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            SendTheme { AccountHost() }
+            SendTheme { Locked(gate) { AccountHost() } }
         }
     }
 
@@ -307,6 +314,14 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         if (accounts.account(intent.accountId) == null) return false
         showAccount(intent.accountId)
         return true
+    }
+
+    @Deprecated("Android's own; pickers and the camera come through here")
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
+        // Plain startActivity comes through here too, with a negative code.
+        if (requestCode >= 0) gate.lock.expectResult()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -418,7 +433,14 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         val callBack = intent.action == IncomingCalls.ACTION_CALL_BACK
         if (intent.action != IncomingCalls.ACTION_ANSWER && !callBack) return false
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return true
-        if (!showAccountOf(intent)) return true
+        val account = intent.accountId
+        if (accounts.account(account) == null) return true
+        // A lock doesn't stop a call: it opens on its own screen, without the conversation.
+        if (!callBack && (gate.lock.needsUnlock() || !gate.lock.mayShow(accountKey(account, roomId)))) {
+            startActivity(CallActivity.answerIntent(AccountContext(this, account), roomId, intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false)))
+            return true
+        }
+        showAccount(account)
         // For Android's call system the answered call goes on: it is the one that is joined next.
         if (callBack) IncomingCalls.cancelMissed(this, roomId) else IncomingCalls.stop(this, roomId, end = null)
         pendingCall.value = PendingCall(roomId, video = intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false), outgoing = callBack)
@@ -523,9 +545,16 @@ private fun SendApp(
     /**
      * Whatever lists conversations on screen takes them from here: forwarding and sharing from [ownRooms], since they go
      * out from this account; the list, search, Archived, Snoozed and Trash from [allRooms]. The widget has [widgetRows].
+     * Neither has the locked conversations, which have a list of their own.
      */
-    val ownRooms = rooms
-    val allRooms = unified?.rooms ?: ownRooms
+    val lock = activity.gate.lock
+    val lockRules by lock.rules.collectAsState()
+    val ownLocked = remember(lockRules, repository) { lockRules.of(repository.accountId).lockedRooms }
+    val ownRooms = remember(rooms, ownLocked) { unlockedConversations(rooms, ownLocked) }
+    /** The locked ones the list would have; in one list for every account they go by [accountKey] too. */
+    val lockedInLists = if (unified == null) ownLocked else lockRules.lockedRooms
+    // Merging takes a moment; what was locked just now is gone at once.
+    val allRooms = remember(unified, ownRooms, lockedInLists) { unified?.let { unlockedConversations(it.rooms, lockedInLists) } ?: ownRooms }
     /** Merging left out whom each account blocked. */
     val blockedInLists = if (unified == null) ignoredUsers else emptySet()
     val listSettings = unified?.settings ?: chatSettings
@@ -546,8 +575,19 @@ private fun SendApp(
     var showSnoozed by rememberSaveable { mutableStateOf(false) }
     val spaces by repository.spaces.collectAsState()
     val roomMarks by repository.roomMarks.marks.collectAsState()
-    val listGroups = remember(rooms, spaces, roomMarks, unified) { unified?.groups ?: ListGroups(spaces, listLabels(rooms, roomMarks.labelSettings), listNetworks(rooms)) }
+    val listGroups = remember(ownRooms, spaces, roomMarks, unified) { unified?.groups ?: ListGroups(spaces, listLabels(ownRooms, roomMarks.labelSettings), listNetworks(ownRooms)) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    var showLockedList by rememberSaveable { mutableStateOf(false) }
+    val lockedListOpen = showLockedList && lock.conversationsOpen
+    // The rest of Send was asked for instead (or it was closed meanwhile): the locked conversation isn't opened again.
+    remember {
+        if (!lock.mayShow(accountKey(repository.accountId, activeRoomId))) {
+            activeRoomId = ""
+            roomTitle = ""
+        }
+        true
+    }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showBlocked by rememberSaveable { mutableStateOf(false) }
@@ -590,6 +630,8 @@ private fun SendApp(
     LaunchedEffect(callSession, answeredCall) {
         val call = answeredCall ?: return@LaunchedEffect
         val session = callSession ?: return@LaunchedEffect
+        // Calling back opens the conversation, which asks where it is locked; the call waits for that.
+        if (call.outgoing) snapshotFlow { lock.mayShow(accountKey(repository.accountId, call.roomId)) }.first { it }
         if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
         activity.showCall()
         activity.pendingCall.value = null
@@ -621,6 +663,12 @@ private fun SendApp(
     LaunchedEffect(sessionLive, onScreen) { if (sessionLive && onScreen) repository.followChatSettings() }
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
     LaunchedEffect(conversationShown, openThread) { activity.showConversation(conversationShown, openThread) }
+    // Opened from another account's list, where the locked conversations were open: they stay so until it shows here.
+    val opening = activity.pendingConversation.value?.takeIf { lock.conversationsOpen }
+    LaunchedEffect(activeRoomId, lockedListOpen, opening) {
+        activity.gate.showing(activeRoomId.ifBlank { opening.orEmpty() }.takeIf { it.isNotBlank() }?.let { accountKey(repository.accountId, it) }, lockedListOpen)
+        if (!lock.conversationsOpen) showLockedList = false
+    }
     val messages by repository.messages.collectAsState()
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
@@ -665,7 +713,7 @@ private fun SendApp(
             android.util.Log.w("SendApp", "Read receipt could not be sent", failure)
         }
     }
-    // The activity's, not the composition's: what was being sent goes on when another account is shown.
+    // The activity's, not the composition's: what is being sent goes on while another account, or the lock screen, shows.
     val scope = activity.lifecycleScope
     val typingUsers by repository.typingUsers.collectAsState()
     // Typing notices follow the open conversation's draft: typing while it has text, stopped once it is empty
@@ -715,12 +763,14 @@ private fun SendApp(
     fun showConversationBesideList() {
         if (twoPane) {
             showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+            showPrivacy = false; showLockedList = false
         }
     }
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
     var unreadOnOpen by remember { mutableStateOf(0) }
     /** Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. */
     suspend fun openConversation(roomId: String, title: String?, direct: Boolean?) {
+        activity.gate.requireOpen(accountKey(repository.accountId, roomId))
         repository.loadDrafts()
         val selectedRoom = repository.openEncryptedRoom(roomId)
         val selectedTimeline = repository.timeline(selectedRoom)
@@ -762,6 +812,7 @@ private fun SendApp(
             throw cancelled
         } catch (failure: Exception) {
             error = failure.message ?: "Conversation could not be opened."
+            if (activity.pendingCall.value?.run { outgoing && this.roomId == roomId } == true) activity.pendingCall.value = null
         } finally {
             // Cleared only once handled: clearing the key earlier would cancel this effect mid-open.
             if (activity.pendingConversation.value == roomId) activity.pendingConversation.value = null
@@ -813,6 +864,7 @@ private fun SendApp(
         if (!sessionLive || !newChatRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
         showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+        showPrivacy = false; showLockedList = false
         if (!twoPane && timeline != null) closeConversation()
     }
     // A message request's notification: the requests open over the conversation list.
@@ -821,12 +873,16 @@ private fun SendApp(
         if (!sessionLive || !requestsRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
         showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+        showPrivacy = false; showLockedList = false
         if (timeline != null) closeConversation()
         showRequests = true
         activity.pendingRequests.value = false
     }
     val allRequests by repository.messageRequests.collectAsState()
     val messageRequests = remember(allRequests, ignoredUsers) { openRequests(allRequests, ignoredUsers) }
+    val requestsInLists = unified?.requests ?: messageRequests
+    /** An invitation back into a locked conversation waits in the list of those. */
+    val listedRequests = remember(requestsInLists, lockedInLists) { requestsInLists.filterNot { it.roomId in lockedInLists } }
     val requestActions = remember(repository) {
         MessageRequestActions(
             accept = { request ->
@@ -921,7 +977,7 @@ private fun SendApp(
             if (eventId != null) jumpTarget = roomId to eventId
             openFromList(selected.copy(id = roomId))
         } else {
-            showArchived = false; showRequests = false; showTrash = false; showSnoozed = false
+            showArchived = false; showRequests = false; showTrash = false; showSnoozed = false; showLockedList = false
             activity.openConversationOf(accountId, roomId, eventId)
         }
     }
@@ -947,9 +1003,18 @@ private fun SendApp(
             },
         )
     }
+    var identityNotice by remember { mutableStateOf<IdentityNotice?>(null) }
+    LaunchedEffect(room) {
+        identityNotice = null
+        val open = room ?: return@LaunchedEffect
+        repository.identityNotices(open)
+            .catch { android.util.Log.w("SendApp", "Identity changes are not followed", it) }
+            .collect { identityNotice = it.firstOrNull() }
+    }
     // Conversation details act on the open room; archive, delete and blocking the DM's person return to the list.
     val canVerifyPeople = verificationState == VerificationState.VERIFIED
-    val detailsActions = remember(activeRoomId, canVerifyPeople) {
+    val activeRoomLocked = activeRoomId in ownLocked
+    val detailsActions = remember(activeRoomId, canVerifyPeople, activeRoomLocked) {
         val roomId = activeRoomId
         if (roomId.isBlank()) null else ConversationDetailsActions(
             load = { repository.roomDetails(roomId) },
@@ -990,6 +1055,7 @@ private fun SendApp(
                 listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") { repository.snooze(listOf(roomId), choice) }
                 if (choice != null) closeConversation()
             },
+            lock = if (activity.bubble) null else ConversationLock(activeRoomLocked) { locked -> activity.gate.changeConversation(accountKey(repository.accountId, roomId), locked) },
             message = { userId ->
                 scope.launch {
                     error = ""
@@ -1017,6 +1083,9 @@ private fun SendApp(
                 showSettings = false
                 showProfile = false
                 showDevices = false
+                showPrivacy = false
+                showLockedList = false
+                activity.security(repository.accountId).clear()
                 room = null
                 timeline = null
                 activeRoomId = ""
@@ -1136,7 +1205,7 @@ private fun SendApp(
                     if (unified == null) withDrafts(listedRooms, keptDrafts, openRoomId = activeRoomId)
                     else withDrafts(listedRooms, unified.drafts, openRoomId = accountKey(repository.accountId, activeRoomId))
                 },
-                messageRequests = unified?.requests ?: messageRequests,
+                messageRequests = listedRequests,
                 onMessageRequests = { showRequests = true },
                 newChatRequested = newChatRequested,
                 onNewChatShown = { activity.pendingNewChat.value = false },
@@ -1389,6 +1458,15 @@ private fun SendApp(
                 onCall = { video ->
                     callSession?.startCall(activeRoomId, video)
                     activity.showCall()
+                },
+                identityNotice = identityNotice?.let { notice ->
+                    {
+                        IdentityNoticeRow(
+                            notice,
+                            onAccept = { listAction("${notice.name}'s identity could not be accepted.") { repository.acceptIdentity(notice) } },
+                            onVerify = if (canVerifyPeople) ({ scope.launch { repository.requestUserVerification(notice.userId) } }) else null,
+                        )
+                    }
                 },
                 callBanner = rooms.firstOrNull { it.id == activeRoomId }
                     ?.takeIf { it.callActive && it.callParticipants.none { member -> member == account?.userId } && runningCall?.callData?.roomId?.value != activeRoomId }
@@ -1670,15 +1748,43 @@ private fun SendApp(
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },
+                    onPrivacy = { showPrivacy = true },
+                    privacySummary = privacySummary(lock.after.collectAsState().value, lockRules.content),
                     onDevices = { showDevices = true },
                     onBlocked = { showBlocked = true },
                     onArchived = { showArchived = true },
                     onTrash = { showTrash = true },
                     onAbout = { showAbout = true },
-                    conversations = rooms,
+                    conversations = ownRooms,
                     accountId = account?.userId,
                     onBack = { showSettings = false },
                 )
+            }
+            AnimatedVisibility(visible = showPrivacy && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                PrivacyScreen(
+                    after = lock.after.collectAsState().value,
+                    onAfter = lock::setAfter,
+                    blockScreenshots = lock.blockScreenshots.collectAsState().value,
+                    onBlockScreenshots = lock::setBlockScreenshots,
+                    content = lockRules.content,
+                    onContent = lock::setNotificationContent,
+                    lockedCount = lockedInLists.size,
+                    onLockedConversations = { scope.launch { showLockedList = activity.gate.openConversations() } },
+                    confirm = activity.gate::confirm,
+                    onBack = { showPrivacy = false },
+                )
+            }
+            AnimatedVisibility(visible = lockedListOpen && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { LockedConversationsScreen(
+                    rooms = withSnoozes(lockedConversations(unified?.locked ?: rooms, lockedInLists, blockedInLists), listSettings, chatClock),
+                    trashedRoomIds = (unified?.trashed ?: trashed).keys,
+                    onRestore = { picked -> forEachAccount(listOf(picked), "Conversation could not be restored.") { restoreFromTrash(it) } },
+                    mutedRoomIds = unified?.muted ?: mutedRoomIds,
+                    onOpen = { openFromInbox(it) },
+                    onBack = { showLockedList = false },
+                    requests = requestsInLists - listedRequests.toSet(),
+                    onRequests = { showRequests = true },
+                ) }
             }
             AnimatedVisibility(visible = showDevices && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 DevicesScreen(
@@ -1698,9 +1804,9 @@ private fun SendApp(
                 )
             }
             AnimatedVisibility(visible = showRequests && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-                val knownUserIds = remember(rooms) { rooms.mapNotNullTo(HashSet()) { it.dmUserId } }
+                val knownUserIds = remember(ownRooms) { ownRooms.mapNotNullTo(HashSet()) { it.dmUserId } }
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { MessageRequestsScreen(
-                    requests = unified?.requests ?: messageRequests,
+                    requests = if (lockedListOpen) requestsInLists else listedRequests,
                     knownUserIds = knownUserIds,
                     actions = inboxRequestActions,
                     error = error,
@@ -1758,10 +1864,13 @@ private fun SendApp(
                     onVerifyWithDevice = { scope.launch { repository.requestDeviceVerification() } },
                     enableRecovery = { onProgress -> repository.enableRecovery(onProgress) },
                     recover = { key -> repository.recover(key) },
+                    changeKey = { repository.changeRecoveryKey() },
+                    startReset = { repository.startIdentityReset() },
+                    state = remember(repository) { activity.security(repository.accountId) },
                 )
             }
             val flow = verificationFlow
-            val verificationName = verificationPeer?.let { userId -> rooms.firstOrNull { it.dmUserId == userId }?.name ?: userId }
+            val verificationName = verificationPeer?.let { userId -> ownRooms.firstOrNull { it.dmUserId == userId }?.name ?: userId }
             AnimatedVisibility(
                 visible = flow != VerificationFlow.Idle && flow !is VerificationFlow.Incoming,
                 enter = SendMotion.openEnter,
@@ -1795,6 +1904,9 @@ private fun SendApp(
                     onSettings = { showAccount = false; showSettings = true },
                     onArchived = { showAccount = false; showArchived = true },
                     onSnoozed = { showAccount = false; showSnoozed = true },
+                    onLocked = if (lockedInLists.isEmpty()) null else ({
+                        scope.launch { if (activity.gate.openConversations()) { showAccount = false; showLockedList = true } }
+                    }),
                     onBlocked = { showAccount = false; showBlocked = true },
                     onTrash = { showAccount = false; showTrash = true },
                     onMarkAllRead = if (unread.isEmpty()) null else ({

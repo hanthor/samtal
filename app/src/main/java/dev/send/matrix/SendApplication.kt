@@ -25,6 +25,8 @@ class SendApplication : Application() {
             ),
             useLightweightTokioRuntime = false,
         )
+        // Before the first activity, which it watches.
+        AppLock.get(this)
         // Registered up front so the "Messages" and "Calls" channels are in system settings before the first use.
         dev.send.matrix.notifications.MessageNotifier.ensureChannel(this)
         dev.send.matrix.notifications.IncomingCalls.ensureChannel(this)

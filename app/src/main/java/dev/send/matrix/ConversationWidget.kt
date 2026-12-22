@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -33,10 +34,6 @@ internal fun widgetConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<St
     inboxConversations(rooms, blockedUserIds, trashedRoomIds).take(MAX_WIDGET_ROWS).map {
         WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount, it.pinned)
     }
-
-/** What the widget shows of one account, whether it shows that one or all of them. */
-internal fun widgetRows(rooms: List<MatrixRoom>, blocked: Set<String>, trashed: Map<String, TrashEntry>, chats: Map<String, ChatSettings>?): List<WidgetConversation> =
-    widgetConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys)
 
 /** The newest of every account's rows, by account; pinned ones first, as in the list. */
 internal fun mergeWidgetRows(accounts: Map<String, List<WidgetConversation>>): List<WidgetConversation> = accounts.flatMap { (id, rows) ->
@@ -70,10 +67,8 @@ class ConversationWidget : AppWidgetProvider() {
         val pending = goAsync()
         scope.launch {
             try {
-                val accounts = AccountRegistry.get(context)
-                val rows = if (accounts.unified.value && accounts.state.value.several) mergeWidgetRows(accounts.state.value.accounts.associate { it.id to currentRows(MatrixRepository.forAccount(context, it.id)) })
-                else currentRows(MatrixRepository.get(context))
-                manager.updateAppWidget(appWidgetIds, widgetViews(context, rows))
+                val ids = shownAccounts(context)
+                manager.updateAppWidget(appWidgetIds, widgetViews(context, currentRows(context, ids), AppLock.get(context).rules.value.appLock))
             } catch (error: Exception) {
                 android.util.Log.w("SendWidget", "The widget could not be drawn", error)
             } finally {
@@ -86,11 +81,22 @@ class ConversationWidget : AppWidgetProvider() {
         private const val SNAPSHOT = "widget"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        /** An account's rows as they are now, or were when it was last open. */
-        private fun currentRows(repository: MatrixRepository): List<WidgetConversation> =
-            if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
-            else widgetRows(repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value, repository.chatSettings.value)
+        /** One account, or all of them while the list shows them all. */
+        private fun shownAccounts(context: Context): List<String> = AccountRegistry.get(context).run {
+            if (unified.value && state.value.several) state.value.accounts.map { it.id } else listOf(state.value.activeId)
+        }
+
+        /** An account's rows as they are now, or were when it was last open; without what is locked by now. */
+        private fun currentRows(repository: MatrixRepository): List<WidgetConversation> {
+            val rules = AppLock.rules(repository.accountContext)
+            if (repository.joinedRooms.value.isEmpty()) return widgetRows(rules, parseWidget(repository.loadSealed(SNAPSHOT)))
+            return widgetRows(rules, repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys, repository.chatSettings.value)
                 .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
+        }
+
+        private fun currentRows(context: Context, ids: List<String>): List<WidgetConversation> =
+            ids.singleOrNull()?.let { currentRows(MatrixRepository.forAccount(context, it)) }
+                ?: mergeWidgetRows(ids.associateWith { currentRows(MatrixRepository.forAccount(context, it)) })
 
         /** Every account in one widget. Each one's rows are kept with its own session, and go with it. */
         @OptIn(FlowPreview::class)
@@ -111,20 +117,15 @@ class ConversationWidget : AppWidgetProvider() {
         /** Keeps the widgets on the home screen up to date while the process lives. */
         fun follow(context: Context) {
             scope.launch {
-                var shown: String? = null
+                var first = true
                 val registry = AccountRegistry.get(context)
-                // One account, or all of them while the list shows them all.
-                combine(registry.state, registry.unified) { state, unified -> if (unified && state.several) state.accounts.map { it.id } else listOf(state.activeId) }.distinctUntilChanged().collectLatest { ids ->
-                    val id = ids.singleOrNull()
-                    if (id == null) {
-                        shown = ""
-                        return@collectLatest followAll(context, ids)
-                    }
-                    val account = AccountContext(context, id)
-                    // Another account's conversations go at once, also before this one's are loaded.
-                    if (shown != null) runCatching { publish(account, parseWidget(MatrixRepository.get(account).loadSealed(SNAPSHOT))) }
-                    shown = id
-                    followAccount(account)
+                val lock = AppLock.get(context)
+                combine(registry.state, registry.unified, lock.rules) { _, _, rules -> Triple(shownAccounts(context), rules.appLock, rules.lockedRooms) }.distinctUntilChanged().collectLatest { (ids, locked, _) ->
+                    // Another account's conversations, and locked ones, go at once, also before this one's are loaded. A
+                    // process that just started may not know its conversations yet: their last picture stays until it does.
+                    if (!first || locked) runCatching { draw(context, currentRows(context, ids)) }
+                    first = false
+                    ids.singleOrNull()?.let { followAccount(AccountContext(context, it)) } ?: followAll(context, ids)
                 }
             }
         }
@@ -135,7 +136,7 @@ class ConversationWidget : AppWidgetProvider() {
             var signedIn = false
             combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
                 // A snooze that ends changes the settings too ([SnoozeReturns]).
-                if (account == null) null else widgetRows(rooms, blocked, trashed, chats)
+                if (account == null) null else widgetRows(AppLock.rules(context), rooms, blocked, trashed.keys, chats)
             }.distinctUntilChanged().debounce(1_000).collect { rows ->
                 try {
                     when {
@@ -165,12 +166,23 @@ class ConversationWidget : AppWidgetProvider() {
         private fun draw(context: Context, rows: List<WidgetConversation>) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))
-            if (ids.isNotEmpty()) manager.updateAppWidget(ids, widgetViews(context, rows))
+            if (ids.isNotEmpty()) manager.updateAppWidget(ids, widgetViews(context, rows, AppLock.get(context).rules.value.appLock))
         }
     }
 }
 
-internal fun widgetViews(context: Context, rows: List<WidgetConversation>): RemoteViews {
+/**
+ * What the widget shows of one account, whether it shows that one or all of them. It can't ask who is looking: nothing
+ * while the app lock is on, and never a locked conversation. [rules] are the account's ([AppLock.rules]).
+ */
+internal fun widgetRows(rules: NotificationRules, rooms: List<MatrixRoom>, blocked: Set<String>, trashed: Set<String>, chats: Map<String, ChatSettings>? = null): List<WidgetConversation> =
+    if (rules.appLock) emptyList() else widgetConversations(withSnoozes(unlockedConversations(rooms, rules.lockedRooms), chats.orEmpty()), blocked, trashed)
+
+/** The same for [rows] kept from an earlier time, when other conversations were locked. */
+internal fun widgetRows(rules: NotificationRules, rows: List<WidgetConversation>): List<WidgetConversation> =
+    if (rules.appLock) emptyList() else rows.filterNot { it.roomId in rules.lockedRooms }
+
+internal fun widgetViews(context: Context, rows: List<WidgetConversation>, locked: Boolean = false): RemoteViews {
     val open = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -193,6 +205,7 @@ internal fun widgetViews(context: Context, rows: List<WidgetConversation>): Remo
         setPendingIntentTemplate(R.id.widget_list, row)
         setRemoteAdapter(R.id.widget_list, items.build())
         setEmptyView(R.id.widget_list, R.id.widget_empty)
+        setTextViewText(R.id.widget_empty, context.getString(if (locked) R.string.widget_locked else R.string.widget_empty))
     }
 }
 

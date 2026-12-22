@@ -130,6 +130,8 @@ internal class ConversationDetailsActions(
     val snooze: (SnoozeFor?) -> Unit = {},
     /** Looks up the conversation's photos, files and links, also in messages that aren't loaded. */
     val openShared: (suspend () -> SharedContent)? = null,
+    /** Moves the conversation to the locked ones; null leaves the row out. */
+    val lock: ConversationLock? = null,
 )
 
 private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, MuteFor, Translate, Block, Delete, Leave }
@@ -341,6 +343,7 @@ internal fun ConversationDetailsScreen(
                                 SettingsRow("Description", shown.topic ?: "Add a description", icon = Icons.Outlined.ChatBubbleOutline, onClick = { dialogError = ""; dialog = DetailsDialog.Topic })
                             }
                         }
+                        actions.lock?.let { lock -> row { LockConversationRow(lock) } }
                         row { SettingsRow("Archive", icon = Icons.Outlined.Archive, onClick = actions.archive) }
                         row { SettingsRow("Trash", icon = Icons.Outlined.Delete, onClick = { dialog = DetailsDialog.Delete }) }
                         if (!direct) row {

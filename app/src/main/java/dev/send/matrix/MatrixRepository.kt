@@ -1380,7 +1380,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    private fun requireEncryption(): Encryption = encryption ?: error("Sign in to a Matrix account first.")
+    internal fun requireEncryption(): Encryption = encryption ?: error("Sign in to a Matrix account first.")
 
     /**
      * Creates key backup and secret storage (Encryption.enableRecovery), waiting until existing room keys are
@@ -1411,6 +1411,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val key = recoveryKey.trim()
         require(key.isNotEmpty()) { "Enter your recovery key." }
         requireEncryption().recover(key)
+    }
+
+    /** This account's identity was replaced: the verification controller still holds the old one. */
+    internal suspend fun onIdentityReset() {
+        verificationControllerLock.withLock {
+            verificationController?.run { setDelegate(null); close() }
+            verificationController = null
+        }
+        refreshSecurityStatus()
     }
 
     /** Waits until every room key this device holds has been uploaded to key backup. */
@@ -1522,6 +1531,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         SnoozeReturns.clear(appContext)
         QuietHoursStore.get(appContext).clear()
         NudgeStore.get(appContext).clearDismissed()
+        AppLock.get(appContext).onSignedOut(accountId)
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(storeKeyAlias(accountId))
