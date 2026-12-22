@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -65,7 +66,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -76,17 +76,19 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -141,6 +143,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import dev.send.matrix.calls.CallActivity
@@ -161,7 +164,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -185,19 +190,34 @@ internal fun avatarPalette(name: String): Pair<Color, Color> {
     return AvatarColors[index] to Color.White
 }
 
-open class MainActivity : ComponentActivity() {
-    private val repository by lazy { MatrixRepository.get(applicationContext) }
+open class MainActivity : ComponentActivity(), AccountWindow {
+    private val accounts by lazy { AccountRegistry.get(applicationContext) }
+    /** The account on screen: the active one, a bubble's own, or one that is being signed in. */
+    private val shownAccount by lazy { mutableStateOf(accounts.state.value.activeId) }
+    /** As [AccountHost] picks it, also in the moment after the account on screen was signed out. */
+    override val shownAccountId: String get() = shownAccount.value.takeIf { bubble || accounts.state.value.run { accounts.any { known -> known.id == it } || it in joining } } ?: accounts.state.value.activeId
     /** Counts resumes: a window coming back to the front re-claims its conversation's timeline (see [SendApp]). */
     val resumes = mutableIntStateOf(0)
     /** True for the conversation shown inside a bubble ([BubbleActivity]): no list, back collapses the bubble. */
     open val bubble: Boolean get() = false
+    /** Holds this window back while Send, or the conversation in it, is locked. */
+    internal val gate by lazy { LockGate(this) }
+    /** Each account's own: one's new recovery key must not show for another. */
+    internal fun security(accountId: String): SecurityState =
+        androidx.lifecycle.ViewModelProvider(this)["security-$accountId", SecurityState::class.java]
     val ssoCallback = mutableStateOf<Uri?>(null)
     /** Conversation to open from a notification tap or conversation shortcut, consumed by SendApp. */
     val pendingConversation = mutableStateOf<String?>(null)
+    /** The thread to show in [pendingConversation], from a notification about a reply in it. */
+    val pendingThread = mutableStateOf<String?>(null)
     /** The message to show in [pendingConversation], from a reminder. */
     val pendingMessage = mutableStateOf<String?>(null)
     /** "New chat" from the launcher shortcut or the widget, consumed by SendApp. */
     val pendingNewChat = mutableStateOf(false)
+    /** What was typed in New chat before another account was chosen there. */
+    internal var pendingNewChatText: String? = null
+    /** The person a link asked to write to. */
+    internal var pendingNewChatWith: String? = null
     /** The message requests were asked for, from a notification. */
     val pendingRequests = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
@@ -207,11 +227,15 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (bubble) shownAccount.value = intent.accountId
+        else savedInstanceState?.getString(MessageNotifier.EXTRA_ACCOUNT_ID)?.let { shownAccount.value = it }
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptRequests(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptPerson(intent) && !acceptRequests(intent)) acceptShare(intent)
+            // The window that asked was closed while the browser was open.
+            if (BrowserSignIns.waiting != null) acceptSsoCallback(intent.data)
         } else {
-            savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { pendingShare.value = ShareTarget.load(this, it) }
+            savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { id -> ShareTarget.load(this, id)?.let(::takeShare) }
         }
         enableEdgeToEdge()
         setContent {
@@ -221,12 +245,91 @@ open class MainActivity : ComponentActivity() {
                 val style = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            SendTheme { SendApp(repository, this@MainActivity) }
+            SendTheme { Locked(gate) { AccountHost() } }
         }
+    }
+
+    /**
+     * The app for the account on screen. Each account has a composition of its own, whose state (the open
+     * conversation, scroll positions, unsent text) waits while another one shows.
+     */
+    @Composable
+    private fun AccountHost() {
+        val state by accounts.state.collectAsState()
+        val ids = state.accounts.map { it.id }
+        val wanted = shownAccount.value
+        // An account that was signed out gives way to the one that is active now.
+        val shown = if (wanted in ids || wanted in state.joining) wanted else state.activeId
+        LaunchedEffect(shown) {
+            // As it is now: another account may have been opened since this frame was put together.
+            if (accounts.state.value.run { shownAccount.value in joining || accounts.any { it.id == shownAccount.value } }) return@LaunchedEffect
+            if (bubble) finish() else shownAccount.value = accounts.state.value.activeId
+        }
+        LaunchedEffect(ids, shown, resumes.intValue) { AccountSync.keepUp(this@MainActivity, ids - shown) }
+        if (!bubble) FollowOtherAccounts(this, ids - shown)
+        val repository = remember(shown) { MatrixRepository.forAccount(this, shown) }
+        val choice = rememberAccountChoice(this, shown)
+        val inbox = if (choice?.unified == true) remember(ids) { unifiedInbox(applicationContext, ids) }.collectAsState(null).value else null
+        val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+        val filter = rememberFilterSelection()
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalAccountChoice provides choice, LocalUnifiedInbox provides inbox,
+            LocalInboxScroll provides scroll.takeIf { inbox != null }, LocalInboxFilter provides filter.takeIf { inbox != null },
+        ) {
+            KeptPerAccount(shown, known = ids.toSet() + state.joining) { SendApp(repository, this, onLeaveSignIn = if (shown in state.joining) ::leaveSignIn else null) }
+        }
+    }
+
+    /** Shows [id] in this window, from the next frame on; a bubble stays with its account. */
+    internal fun showAccount(id: String) {
+        if (bubble || accounts.account(id) == null) return
+        shownAccount.value = id
+        accounts.activate(id)
+    }
+
+    /** Opens a conversation of another account, from the list of all of them. */
+    internal fun openConversationOf(id: String, roomId: String, eventId: String? = null) {
+        showAccount(id)
+        pendingMessage.value = eventId
+        pendingThread.value = null
+        pendingConversation.value = roomId
+    }
+
+    /** Opens the sign-in for another account; Back there returns to the one shown before. */
+    internal fun addAccount() {
+        if (!bubble) shownAccount.value = accounts.prepare()
+    }
+
+    private fun leaveSignIn() {
+        val left = shownAccountId
+        shownAccount.value = accounts.state.value.activeId
+        lifecycleScope.launch(Dispatchers.IO) {
+            MatrixRepository.forAccount(applicationContext, left).cancelSsoLogin()
+            accounts.abandon(left)
+        }
+    }
+
+    /** The account an intent is about; those made before Send had several name none. */
+    private val android.content.Intent.accountId: String get() = getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT
+
+    /** Shows the account [intent] is about; false when it was signed out since. */
+    private fun showAccountOf(intent: android.content.Intent): Boolean {
+        if (accounts.account(intent.accountId) == null) return false
+        showAccount(intent.accountId)
+        return true
+    }
+
+    @Deprecated("Android's own; pickers and the camera come through here")
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
+        // Plain startActivity comes through here too, with a negative code.
+        if (requestCode >= 0) gate.lock.expectResult()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(MessageNotifier.EXTRA_ACCOUNT_ID, shownAccountId)
         pendingShare.value?.let { outState.putString(ShareTarget.EXTRA_SHARE_ID, it.id) }
     }
 
@@ -234,21 +337,28 @@ open class MainActivity : ComponentActivity() {
         super.onResume()
         NotificationRouter.activityResumed = true
         // Scheduled messages that come due while Send is on screen go out from here, on the minute.
-        ScheduledMessages.get(this).onForeground(true)
-        LiveLocationSharing.get(this).resume()
+        forEachAccount {
+            ScheduledMessages.get(it).onForeground(true)
+            LiveLocationSharing.get(it).resume()
+        }
         resumes.intValue += 1
+        // Someone may have just been added in the contacts app, or the permission taken back.
+        if (PhoneContacts.allowed(this) || PhoneContacts.people.value != null) lifecycleScope.launch { PhoneContacts.refresh(applicationContext) }
         conversationVisible(NotificationRouter.openRoomId)
     }
 
     override fun onPause() {
         NotificationRouter.activityResumed = false
-        ScheduledMessages.get(this).onForeground(false)
+        forEachAccount { ScheduledMessages.get(it).onForeground(false) }
         super.onPause()
     }
+
+    private fun forEachAccount(action: (Context) -> Unit) = accounts.state.value.accounts.forEach { action(AccountContext(this, it.id)) }
 
     override fun onDestroy() {
         // A recreated activity's UI reports its conversation again.
         NotificationRouter.openRoomId = null
+        NotificationRouter.openThreadRoot = null
         super.onDestroy()
     }
 
@@ -256,24 +366,26 @@ open class MainActivity : ComponentActivity() {
     internal fun showCall() = startActivity(CallActivity.intent(this))
 
     /** SendApp reports the conversation it shows (null for the list); see [NotificationRouter.visibleRoomId]. */
-    internal fun showConversation(roomId: String?) {
+    internal fun showConversation(roomId: String?, threadRoot: String? = null) {
+        NotificationRouter.openAccountId = shownAccountId
         NotificationRouter.openRoomId = roomId
+        NotificationRouter.openThreadRoot = threadRoot
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) conversationVisible(roomId)
     }
 
     /** The user sees [roomId]: its notification goes, and the system ties its shortcut/notification to this screen. */
     private fun conversationVisible(roomId: String?) {
         if (roomId != null) {
-            MessageNotifier.cancel(this, roomId)
+            MessageNotifier.cancelThread(this, roomId, NotificationRouter.openThreadRoot)
             IncomingCalls.cancelMissed(this, roomId)
         }
-        setLocusContext(roomId?.let { android.content.LocusId(it) }, null)
+        setLocusContext(roomId?.let { android.content.LocusId(accountKey(it)) }, null)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptRequests(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -281,7 +393,9 @@ open class MainActivity : ComponentActivity() {
     /** Queues the conversation a notification tap or shortcut asks for; false for any other intent. */
     private fun acceptConversation(intent: android.content.Intent?): Boolean {
         if (intent?.action != MessageNotifier.ACTION_OPEN_CONVERSATION) return false
+        if (!showAccountOf(intent)) return true
         pendingMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID)
+        pendingThread.value = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         pendingConversation.value = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
         return true
     }
@@ -292,8 +406,17 @@ open class MainActivity : ComponentActivity() {
         return true
     }
 
+    /** A link to someone (matrix: or matrix.to), as Send puts it into a contact: New chat opens with them filled in. */
+    private fun acceptPerson(intent: android.content.Intent?): Boolean {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return false
+        pendingNewChatWith = matrixIdIn(intent.dataString) ?: return false
+        pendingNewChat.value = true
+        return true
+    }
+
     private fun acceptRequests(intent: android.content.Intent?): Boolean {
         if (intent?.action != ACTION_OPEN_REQUESTS) return false
+        if (!showAccountOf(intent)) return true
         pendingRequests.value = true
         return true
     }
@@ -303,8 +426,15 @@ open class MainActivity : ComponentActivity() {
         if (intent?.action != ShareTarget.ACTION_SHARE) return false
         val share = intent.getStringExtra(ShareTarget.EXTRA_SHARE_ID)?.let { ShareTarget.load(this, it) } ?: return true
         pendingShare.value?.takeIf { it.id != share.id }?.let { ShareTarget.discard(this, it.id) }
-        pendingShare.value = share
+        takeShare(share)
         return true
+    }
+
+    /** A conversation picked in the system's share sheet brings its account along. */
+    private fun takeShare(share: SharePayload) {
+        val (account, roomId) = share.shortcutRoomId?.let(::splitAccountKey) ?: (null to null)
+        if (account != null) showAccount(account)
+        pendingShare.value = share.copy(shortcutRoomId = roomId)
     }
 
     /**
@@ -316,9 +446,19 @@ open class MainActivity : ComponentActivity() {
         val callBack = intent.action == IncomingCalls.ACTION_CALL_BACK
         if (intent.action != IncomingCalls.ACTION_ANSWER && !callBack) return false
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return true
+        val account = intent.accountId
+        if (accounts.account(account) == null) return true
+        // A lock doesn't stop a call: it opens on its own screen, without the conversation.
+        if (!callBack && (gate.lock.needsUnlock() || !gate.lock.mayShow(accountKey(account, roomId)))) {
+            startActivity(CallActivity.answerIntent(AccountContext(this, account), roomId, intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false)))
+            return true
+        }
+        showAccount(account)
         // For Android's call system the answered call goes on: it is the one that is joined next.
         if (callBack) IncomingCalls.cancelMissed(this, roomId) else IncomingCalls.stop(this, roomId, end = null)
         pendingCall.value = PendingCall(roomId, video = intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false), outgoing = callBack)
+        pendingMessage.value = null
+        pendingThread.value = null
         pendingConversation.value = roomId
         // Answered on the lock screen: the call (and the rest of Send) shows once the user unlocks.
         getSystemService(android.app.KeyguardManager::class.java).requestDismissKeyguard(this, null)
@@ -327,6 +467,8 @@ open class MainActivity : ComponentActivity() {
 
     private fun acceptSsoCallback(uri: Uri?) {
         if (uri != null && isSignInCallback(uri)) {
+            // Another account may have been opened meanwhile, from a notification for example.
+            BrowserSignIns.waiting?.takeIf { accounts.state.value.run { it in joining || accounts.any { known -> known.id == it } } }?.let { shownAccount.value = it }
             ssoCallback.value = uri
         }
     }
@@ -356,7 +498,12 @@ internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, op
     }
 
 @Composable
-private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
+private fun SendApp(
+    repository: MatrixRepository,
+    activity: MainActivity,
+    /** Set while another account is being signed in: Back leads out of it. */
+    onLeaveSignIn: (() -> Unit)? = null,
+) {
     var signedIn by rememberSaveable { mutableStateOf(false) }
     var homeserver by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
@@ -365,6 +512,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     var error by rememberSaveable { mutableStateOf("") }
     var waitingForSso by rememberSaveable { mutableStateOf(false) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
+    var creatingRoom by remember { mutableStateOf(false) }
     var room by remember { mutableStateOf<Room?>(null) }
     var timeline by remember { mutableStateOf<Timeline?>(null) }
     /** The open timeline reached the start of its room's history: scrolling up loads nothing more. */
@@ -372,6 +520,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     var activeRoomId by rememberSaveable { mutableStateOf("") }
     var roomTitle by rememberSaveable { mutableStateOf("") }
     var activeRoomIsDirect by rememberSaveable { mutableStateOf(false) }
+    /** The thread open over the conversation, by its first message. */
+    var openThread by rememberSaveable { mutableStateOf<String?>(null) }
+    /** A message to show in that thread. */
+    var threadJump by remember { mutableStateOf<String?>(null) }
     var drafts by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     var notice by rememberSaveable { mutableStateOf("") }
     var pendingUploads by remember { mutableIntStateOf(0) }
@@ -400,9 +552,56 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val ignoredUsers by repository.ignoredUsers.collectAsState()
     val starredEvents by repository.starredEvents.collectAsState()
     val trashed by repository.trashed.collectAsState()
-    val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
-    val snoozedRoomIds = activeSnoozes(chatSettings)
+    val storedChatSettings = repository.chatSettings.collectAsState().value.orEmpty()
+    val chatSettings = remember(storedChatSettings, rooms) { withoutEndedSnoozes(storedChatSettings, rooms) }
+    // While the list shows every account, its rows go by account and room, and each acts for its own.
+    val unified = LocalUnifiedInbox.current
+    /**
+     * Whatever lists conversations on screen takes them from here: forwarding and sharing from [ownRooms], since they go
+     * out from this account; the list, search, Archived, Snoozed and Trash from [allRooms]. The widget has [widgetRows].
+     * Neither has the locked conversations, which have a list of their own.
+     */
+    val lock = activity.gate.lock
+    val lockRules by lock.rules.collectAsState()
+    val ownLocked = remember(lockRules, repository) { lockRules.of(repository.accountId).lockedRooms }
+    val ownRooms = remember(rooms, ownLocked) { unlockedConversations(rooms, ownLocked) }
+    /** The locked ones the list would have; in one list for every account they go by [accountKey] too. */
+    val lockedInLists = if (unified == null) ownLocked else lockRules.lockedRooms
+    // Merging takes a moment; what was locked just now is gone at once.
+    val allRooms = remember(unified, ownRooms, lockedInLists) { unified?.let { unlockedConversations(it.rooms, lockedInLists) } ?: ownRooms }
+    /** Merging left out whom each account blocked. */
+    val blockedInLists = if (unified == null) ignoredUsers else emptySet()
+    val listSettings = unified?.settings ?: chatSettings
+    val chatClock = rememberChatClock(listSettings)
+    val mutedForNowIds = remember(listSettings, chatClock) { listSettings.filterValues { it.mutedAt(chatClock) }.keys }
+    /** What the list shows: snoozed conversations are marked, those that came back are where they belong. */
+    val snoozedRooms = remember(allRooms, listSettings, chatClock) { withSnoozes(allRooms, listSettings, chatClock) }
+    val nudgeStore = remember { NudgeStore.get(activity) }
+    val nudges by nudgeStore.settings.collectAsState()
+    val today = rememberToday()
+    val listedRooms = remember(snoozedRooms, unified, nudges, today, mutedRoomIds, mutedForNowIds, trashed, ignoredUsers, scheduledMessages) {
+        if (unified != null) withNudges(snoozedRooms, nudges.copy(dismissed = unified.dismissedNudges), skip = unified.muted + mutedForNowIds + unified.trashed.keys + unified.scheduled, today)
+        else {
+            val blocked = snoozedRooms.filter { it.dmUserId in ignoredUsers }.map { it.id }
+            withNudges(snoozedRooms, nudges, skip = mutedRoomIds + mutedForNowIds + trashed.keys + blocked + scheduledMessages.map { it.roomId }, today)
+        }
+    }
+    var showSnoozed by rememberSaveable { mutableStateOf(false) }
+    val spaces by repository.spaces.collectAsState()
+    val roomMarks by repository.roomMarks.marks.collectAsState()
+    val listGroups = remember(ownRooms, spaces, roomMarks, unified) { unified?.groups ?: ListGroups(spaces, listLabels(ownRooms, roomMarks.labelSettings), listNetworks(ownRooms)) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    var showLockedList by rememberSaveable { mutableStateOf(false) }
+    val lockedListOpen = showLockedList && lock.conversationsOpen
+    // The rest of Send was asked for instead (or it was closed meanwhile): the locked conversation isn't opened again.
+    remember {
+        if (!lock.mayShow(accountKey(repository.accountId, activeRoomId))) {
+            activeRoomId = ""
+            roomTitle = ""
+        }
+        true
+    }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showBlocked by rememberSaveable { mutableStateOf(false) }
@@ -422,6 +621,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val readReceipts by settings.readReceipts.collectAsState()
     val typingIndicators by settings.typingIndicators.collectAsState()
     val photoQuality by settings.photoQuality.collectAsState()
+    val undoSendSeconds by settings.undoSendSeconds.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -444,11 +644,20 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     LaunchedEffect(callSession, answeredCall) {
         val call = answeredCall ?: return@LaunchedEffect
         val session = callSession ?: return@LaunchedEffect
+        // Calling back opens the conversation, which asks where it is locked; the call waits for that.
+        if (call.outgoing) snapshotFlow { lock.mayShow(accountKey(repository.accountId, call.roomId)) }.first { it }
         if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
         activity.showCall()
         activity.pendingCall.value = null
     }
-    val runningCall = callSession?.controller?.state?.collectAsState()?.value
+    // Whichever account it is with: the way back to it stays when another one is shown.
+    val callInProgress by CallInProgress.session.collectAsState()
+    val runningCall = (callInProgress ?: callSession)?.controller?.state?.collectAsState()?.value
+    // Labels may change on another device, bridges with a conversation: asked for while Send is in front, sooner when conversations come or go.
+    val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(sessionLive, inFront, remember(rooms) { rooms.mapTo(HashSet()) { it.id } }) {
+        if (sessionLive && inFront) repository.roomMarks.follow()
+    }
     val callNotices = remember { androidx.compose.material3.SnackbarHostState() }
     LaunchedEffect(callSession) {
         callSession?.notices?.collect { callNotices.showSnackbar(it) }
@@ -464,8 +673,16 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val conversationOnScreen = activeRoomId.takeIf {
         it.isNotBlank() && timeline != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     }
+    val onScreen = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(sessionLive, onScreen) { if (sessionLive && onScreen) repository.followChatSettings() }
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
-    LaunchedEffect(conversationShown) { activity.showConversation(conversationShown) }
+    LaunchedEffect(conversationShown, openThread) { activity.showConversation(conversationShown, openThread) }
+    // Opened from another account's list, where the locked conversations were open: they stay so until it shows here.
+    val opening = activity.pendingConversation.value?.takeIf { lock.conversationsOpen }
+    LaunchedEffect(activeRoomId, lockedListOpen, opening) {
+        activity.gate.showing(activeRoomId.ifBlank { opening.orEmpty() }.takeIf { it.isNotBlank() }?.let { accountKey(repository.accountId, it) }, lockedListOpen)
+        if (!lock.conversationsOpen) showLockedList = false
+    }
     val messages by repository.messages.collectAsState()
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
@@ -496,9 +713,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     }
     // Opening a conversation (and every new arrival while it is open) sends a read receipt so unread badges clear.
     val latestMessageId = messages.lastOrNull()?.id
-    LaunchedEffect(conversationOnScreen, latestMessageId) {
+    LaunchedEffect(conversationOnScreen, latestMessageId, openThread) {
         val current = timeline ?: return@LaunchedEffect
-        if (conversationOnScreen == null) return@LaunchedEffect
+        // Behind a thread nobody sees it.
+        if (conversationOnScreen == null || openThread != null) return@LaunchedEffect
         if (latestMessageId == null) return@LaunchedEffect
         try {
             // Leaving right after opening must not cancel the receipt mid-request, or the unread badge stays.
@@ -509,7 +727,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             android.util.Log.w("SendApp", "Read receipt could not be sent", failure)
         }
     }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // The activity's, not the composition's: what is being sent goes on while another account, or the lock screen, shows.
+    val scope = activity.lifecycleScope
     val typingUsers by repository.typingUsers.collectAsState()
     // Typing notices follow the open conversation's draft: typing while it has text, stopped once it is empty
     // (sent or cleared) or after a few idle seconds. The SDK only sends a notice when the state changes or
@@ -526,8 +745,12 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             repository.setTyping(current, false)
         }
     }
+    val pins = rememberPinActions(repository, room, timeline, onError = { error = it })
     /** Messages picked for forwarding (one from the long-press menu, several from "Select more"). */
     var forwarding by remember { mutableStateOf<List<MatrixMessage>?>(null) }
+    /** The thread they are from; null for the conversation itself. */
+    var forwardingFrom by remember { mutableStateOf<Timeline?>(null) }
+    val threads = rememberThreadActions(repository, room, timeline, activeRoomId, messages, open = { openThread = it })
     val decryptionActionLabel = when {
         verificationState == VerificationState.UNVERIFIED -> "Verify this device"
         recoveryState == RecoveryState.INCOMPLETE -> "Enter recovery key"
@@ -553,30 +776,44 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
      */
     fun showConversationBesideList() {
         if (twoPane) {
-            showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false
+            showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+            showPrivacy = false; showLockedList = false
         }
     }
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
     var unreadOnOpen by remember { mutableStateOf(0) }
-    /** Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. */
-    suspend fun openConversation(roomId: String, title: String?, direct: Boolean?) {
-        repository.loadDrafts()
-        val selectedRoom = repository.openEncryptedRoom(roomId)
-        val selectedTimeline = repository.timeline(selectedRoom)
-        repository.observeTimeline(selectedTimeline)
-        repository.observeTyping(selectedRoom)
-        room = selectedRoom
-        timeline = selectedTimeline
-        historyStartReached = false
-        // What was being written here, also before Send was last closed or in its bubble.
-        draftOnOpen = repository.drafts.value[roomId].orEmpty()
-        drafts = drafts + (roomId to draftOnOpen)
-        unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
-        activeRoomId = roomId
-        roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
-        activeRoomIsDirect = direct ?: repository.isDirectRoom(selectedRoom)
-        showConversationBesideList()
-    }
+    val opener = remember { ConversationOpener() }
+    /**
+     * Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. What is
+     * returned is that conversation, whichever one shows by then.
+     */
+    suspend fun openConversation(roomId: String, title: String?, direct: Boolean?): Triple<Room, Timeline, Boolean> = opener.open(
+        load = {
+            activity.gate.requireOpen(accountKey(repository.accountId, roomId))
+            repository.loadDrafts()
+            val selectedRoom = repository.openRoom(roomId)
+            Triple(selectedRoom, repository.timeline(selectedRoom), direct ?: repository.isDirectRoom(selectedRoom))
+        },
+        follow = { (selectedRoom, selectedTimeline) ->
+            repository.observeTimeline(selectedTimeline)
+            repository.observeTyping(selectedRoom)
+        },
+        show = { (selectedRoom, selectedTimeline, isDirect) ->
+            room = selectedRoom
+            timeline = selectedTimeline
+            historyStartReached = false
+            openThread = null
+            threadJump = null
+            // What was being written here, also before Send was last closed or in its bubble.
+            draftOnOpen = repository.drafts.value[roomId].orEmpty()
+            drafts = drafts + (roomId to draftOnOpen)
+            unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
+            activeRoomId = roomId
+            roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
+            activeRoomIsDirect = isDirect
+            showConversationBesideList()
+        },
+    )
     /** The message to show once its conversation is open, from a search or a reminder: room ID to event ID. */
     var jumpTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Notification tap or conversation shortcut: open that conversation once the session is live.
@@ -592,10 +829,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 openConversation(roomId, known?.name, known?.direct)
                 error = ""
             }
+            // A notification about the conversation itself leaves the thread that was open.
+            if (activeRoomId == roomId) openThread = activity.pendingThread.value
+            activity.pendingThread.value = null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             error = failure.message ?: "Conversation could not be opened."
+            if (activity.pendingCall.value?.run { outgoing && this.roomId == roomId } == true) activity.pendingCall.value = null
         } finally {
             // Cleared only once handled: clearing the key earlier would cancel this effect mid-open.
             if (activity.pendingConversation.value == roomId) activity.pendingConversation.value = null
@@ -638,6 +879,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             activity.finish()
             return
         }
+        openThread = null; threadJump = null
         room = null; timeline = null; activeRoomId = ""; roomTitle = ""; activeRoomIsDirect = false; error = ""
     }
     // New chat asked for outside the app: it opens over the conversation list.
@@ -645,7 +887,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     LaunchedEffect(sessionLive, newChatRequested) {
         if (!sessionLive || !newChatRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
-        showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false
+        showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+        showPrivacy = false; showLockedList = false
         if (!twoPane && timeline != null) closeConversation()
     }
     // A message request's notification: the requests open over the conversation list.
@@ -653,13 +896,17 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     LaunchedEffect(sessionLive, requestsRequested) {
         if (!sessionLive || !requestsRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
-        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+        showPrivacy = false; showLockedList = false
         if (timeline != null) closeConversation()
         showRequests = true
         activity.pendingRequests.value = false
     }
     val allRequests by repository.messageRequests.collectAsState()
     val messageRequests = remember(allRequests, ignoredUsers) { openRequests(allRequests, ignoredUsers) }
+    val requestsInLists = unified?.requests ?: messageRequests
+    /** An invitation back into a locked conversation waits in the list of those. */
+    val listedRequests = remember(requestsInLists, lockedInLists) { requestsInLists.filterNot { it.roomId in lockedInLists } }
     val requestActions = remember(repository) {
         MessageRequestActions(
             accept = { request ->
@@ -667,7 +914,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 listAction("The invitation could not be accepted.") {
                     repository.acceptRequest(request.roomId)
                     // It opens once sync has brought the conversation.
-                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { repository.joinedRooms.first { list -> list.any { it.id == request.roomId && it.encrypted } } }
+                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { repository.joinedRooms.first { list -> list.any { it.id == request.roomId } } }
                     if (joined != null) {
                         openConversation(request.roomId, null, request.direct)
                         showRequests = false
@@ -705,11 +952,24 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     repository.setRoomsMuted(picked.map { it.id }, muted)
                 }
             },
-            setSnoozed = { picked, until ->
-                listAction(if (until != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
-                    repository.setSnoozed(picked.map { it.id }, until)
+            setMutedUntil = { picked, until ->
+                listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") {
+                    repository.setMutedUntil(picked.map { it.id }, until)
                 }
             },
+            labels = LabelActions(
+                set = { picked, add, remove -> listAction("The labels could not be changed.") { repository.roomMarks.setLabels(picked.map { it.id }, add, remove) } },
+                change = { tag, settings -> listAction("The label could not be changed.") { repository.roomMarks.setLabelSettings(tag, settings) } },
+                rename = { tag, name -> listAction("The label could not be renamed.") { repository.roomMarks.renameLabel(tag, name) } },
+                delete = { tag -> listAction("The label could not be deleted.") { repository.roomMarks.deleteLabel(tag) } },
+            ),
+            snooze = { picked, choice ->
+                listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
+                    repository.snooze(picked.map { it.id }, choice)
+                }
+                if (choice != null && picked.any { it.id == activeRoomId }) closeConversation()
+            },
+            dismissNudge = nudgeStore::dismiss,
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
                 listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
@@ -726,12 +986,63 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             },
         )
     }
+    val rowAccounts = LocalAccountChoice.current.takeIf { unified != null }
+    val inboxActions = if (unified == null) listActions else remember(repository, listActions) {
+        unifiedListActions(repository.accountId, listActions, account = { MatrixRepository.forAccount(activity, it) }, RepositoryOperations, ::listAction)
+    }
+    /** Carries out [action] for each account with its part of [picked]. */
+    fun forEachAccount(picked: List<MatrixRoom>, failure: String, action: suspend MatrixRepository.(List<String>) -> Unit) {
+        val parts = if (unified == null) mapOf(repository.accountId to picked) else roomsByAccount(picked)
+        parts.forEach { (id, part) -> listAction(failure) { MatrixRepository.forAccount(activity, id).action(part.map { it.id }) } }
+    }
+    fun openFromInbox(selected: MatrixRoom, eventId: String? = null) {
+        val (accountId, roomId) = if (unified == null) repository.accountId to selected.id else splitAccountKey(selected.id)
+        if (accountId == repository.accountId) {
+            if (eventId != null) jumpTarget = roomId to eventId
+            openFromList(selected.copy(id = roomId))
+        } else {
+            showArchived = false; showRequests = false; showTrash = false; showSnoozed = false; showLockedList = false
+            activity.openConversationOf(accountId, roomId, eventId)
+        }
+    }
+    val inboxRequestActions = if (unified == null) requestActions else remember(repository) {
+        /** The account a request was sent to, and the request as it knows it. */
+        fun MessageRequest.own() = splitAccountKey(roomId).let { (id, room) -> MatrixRepository.forAccount(activity, id) to copy(roomId = room) }
+        MessageRequestActions(
+            accept = { keyed ->
+                val (invited, request) = keyed.own()
+                if (invited === repository) requestActions.accept(request) else listAction("The invitation could not be accepted.") {
+                    invited.acceptRequest(request.roomId)
+                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { invited.joinedRooms.first { list -> list.any { it.id == request.roomId } } }
+                    if (joined != null) {
+                        showRequests = false
+                        activity.openConversationOf(invited.accountId, request.roomId)
+                    }
+                }
+            },
+            decline = { keyed -> keyed.own().let { (invited, request) -> listAction("The invitation could not be declined.") { invited.declineRequest(request.roomId) } } },
+            block = { keyed, report ->
+                val (invited, request) = keyed.own()
+                request.inviterId?.let { userId -> listAction("$userId could not be blocked.") { invited.blockRequest(request.roomId, userId, report) } }
+            },
+        )
+    }
+    var identityNotice by remember { mutableStateOf<IdentityNotice?>(null) }
+    LaunchedEffect(room) {
+        identityNotice = null
+        val open = room ?: return@LaunchedEffect
+        repository.identityNotices(open)
+            .catch { android.util.Log.w("SendApp", "Identity changes are not followed", it) }
+            .collect { identityNotice = it.firstOrNull() }
+    }
     // Conversation details act on the open room; archive, delete and blocking the DM's person return to the list.
     val canVerifyPeople = verificationState == VerificationState.VERIFIED
-    val detailsActions = remember(activeRoomId, canVerifyPeople) {
+    val activeRoomLocked = activeRoomId in ownLocked
+    val detailsActions = remember(activeRoomId, canVerifyPeople, activeRoomLocked) {
         val roomId = activeRoomId
         if (roomId.isBlank()) null else ConversationDetailsActions(
             load = { repository.roomDetails(roomId) },
+            openShared = { repository.openSharedContent(roomId) },
             setNotifications = { level -> repository.setRoomNotifications(roomId, level) },
             invite = { userId -> repository.inviteToRoom(roomId, userId) },
             rename = { name -> repository.renameRoom(roomId, name) },
@@ -759,10 +1070,17 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             },
             createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
             verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
-            setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
-            snooze = { until ->
-                listAction("Conversation could not be snoozed.") { repository.setSnoozed(listOf(roomId), until) }
+            setTheme = { look -> listAction("The chat theme could not be saved.") { repository.setChatLook(roomId, look) } },
+            wallpaperPhotos = repository.wallpaperPhotos,
+            setTranslate = { offer -> listAction("The translation setting could not be saved.") { repository.setTranslateOffer(roomId, offer) } },
+            muteUntil = { until ->
+                listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") { repository.setMutedUntil(listOf(roomId), until) }
             },
+            snooze = { choice ->
+                listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") { repository.snooze(listOf(roomId), choice) }
+                if (choice != null) closeConversation()
+            },
+            lock = if (activity.bubble) null else ConversationLock(activeRoomLocked) { locked -> activity.gate.changeConversation(accountKey(repository.accountId, roomId), locked) },
             message = { userId ->
                 scope.launch {
                     error = ""
@@ -790,6 +1108,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 showSettings = false
                 showProfile = false
                 showDevices = false
+                showPrivacy = false
+                showLockedList = false
+                activity.security(repository.accountId).clear()
                 room = null
                 timeline = null
                 activeRoomId = ""
@@ -839,6 +1160,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
 
     LaunchedEffect(repository, activity.ssoCallback.value) {
         val callback = activity.ssoCallback.value ?: return@LaunchedEffect
+        // Of an account that is giving way to the one that asked.
+        if (repository.accountId != activity.shownAccountId) return@LaunchedEffect
+        // Answered once, by the account that asked: another one shown later must not try it again.
+        activity.ssoCallback.value = null
+        if (signedIn) return@LaunchedEffect
         waitingForSso = false
         activeJob = scope.launch {
             try {
@@ -853,20 +1179,33 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     }
 
     LaunchedEffect(repository) {
-        loading = true
+        // Back from another account: the session is open, and what was being written is with the repository.
+        val open = repository.account.value != null
+        loading = !open
         try {
             signedIn = repository.restore()
             if (signedIn) {
                 repository.startSync()
-                if (activeRoomId.isNotBlank()) {
-                    val restoredRoom = repository.openEncryptedRoom(activeRoomId)
-                    val restoredTimeline = repository.timeline(restoredRoom)
-                    repository.observeTimeline(restoredTimeline)
-                    repository.observeTyping(restoredRoom)
-                    room = restoredRoom
-                    timeline = restoredTimeline
-                    historyStartReached = false
-                    activeRoomIsDirect = repository.isDirectRoom(restoredRoom)
+                if (opener.asked > 0 || activity.pendingConversation.value != null) {
+                    // Another conversation was asked for: this one isn't opened again, but that one may show already.
+                    if (timeline == null) activeRoomId = ""
+                } else if (activeRoomId.isNotBlank()) {
+                    val restoredId = activeRoomId
+                    if (open) drafts = drafts + (restoredId to repository.drafts.value[restoredId].orEmpty())
+                    val (restoredRoom) = opener.open(
+                        load = { repository.openRoom(restoredId).let { it to repository.timeline(it) } },
+                        follow = { (restored, restoredTimeline) ->
+                            repository.observeTimeline(restoredTimeline)
+                            repository.observeTyping(restored)
+                        },
+                        show = { (restored, restoredTimeline) ->
+                            room = restored
+                            timeline = restoredTimeline
+                            historyStartReached = false
+                        },
+                    )
+                    val direct = repository.isDirectRoom(restoredRoom)
+                    if (activeRoomId == restoredId) activeRoomIsDirect = direct
                 }
             }
         } catch (failure: Exception) {
@@ -894,49 +1233,59 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         // The conversation list: the list screen on one pane, the start pane beside the conversation on two.
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
-            else HomeScreen(
-                rooms = remember(rooms, keptDrafts, activeRoomId) { withDrafts(rooms, keptDrafts, openRoomId = activeRoomId) },
-                messageRequests = messageRequests,
+            else androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { HomeScreen(
+                rooms = remember(listedRooms, keptDrafts, activeRoomId, unified) {
+                    if (unified == null) withDrafts(listedRooms, keptDrafts, openRoomId = activeRoomId)
+                    else withDrafts(listedRooms, unified.drafts, openRoomId = accountKey(repository.accountId, activeRoomId))
+                },
+                messageRequests = listedRequests,
                 onMessageRequests = { showRequests = true },
                 newChatRequested = newChatRequested,
+                takeNewChatWith = { activity.pendingNewChatWith.also { activity.pendingNewChatWith = null } },
                 onNewChatShown = { activity.pendingNewChat.value = false },
-                mutedRoomIds = mutedRoomIds,
-                blockedUserIds = ignoredUsers,
-                trashedRoomIds = trashed.keys,
-                listActions = listActions,
+                mutedRoomIds = unified?.muted ?: mutedRoomIds,
+                blockedUserIds = blockedInLists,
+                trashedRoomIds = (unified?.trashed ?: trashed).keys,
+                groups = listGroups,
+                listActions = inboxActions,
                 swipeActions = swipeActions,
-                snoozedRoomIds = snoozedRoomIds,
-                starredRoomIds = starredEvents.filterValues { it.isNotEmpty() }.keys,
-                openMessageSearch = repository::openMessageSearch,
-                onOpenMessage = { found, hit ->
-                    jumpTarget = found.id to hit.eventId
-                    openFromList(found)
-                },
-                onOpen = openFromList,
+                mutedForNowIds = mutedForNowIds,
+                starredRoomIds = unified?.starred ?: starredEvents.filterValues { it.isNotEmpty() }.keys,
+                openMessageSearch = if (unified == null) repository::openMessageSearch else ({
+                    UnifiedMessageSearch.open(MatrixRepository.accountRepositories(activity).associate { it.accountId to it::openMessageSearch })
+                }),
+                onOpenMessage = { found, hit -> openFromInbox(found, hit.eventId) },
+                onOpen = { openFromInbox(it) },
                 error = error,
                 notice = notice,
-                creatingDirectRoom = activeJob?.isActive == true,
+                creatingDirectRoom = creatingRoom,
                 onCreateDirectRoom = { matrixUserId ->
                     error = ""
                     notice = "Creating encrypted conversation…"
-                    activeJob = scope.launch {
+                    creatingRoom = true
+                    scope.launch {
                         try {
                             repository.createEncryptedDirectRoom(matrixUserId)
                             notice = "Encrypted conversation created."
                         } catch (failure: Exception) {
                             error = failure.message ?: "Conversation could not be created."
+                        } finally {
+                            creatingRoom = false
                         }
                     }
                 },
                 onCreateGroup = { name, members ->
                     error = ""
                     notice = "Creating encrypted group…"
-                    activeJob = scope.launch {
+                    creatingRoom = true
+                    scope.launch {
                         try {
                             repository.createEncryptedGroup(name, members)
                             notice = "Encrypted group created."
                         } catch (failure: Exception) {
                             error = failure.message ?: "Group could not be created."
+                        } finally {
+                            creatingRoom = false
                         }
                     }
                 },
@@ -944,8 +1293,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 onVerifyDevice = if (verificationState == VerificationState.UNVERIFIED && hasDevicesToVerifyAgainst) {
                     { showSecurity = true }
                 } else null,
-                openRoomId = activeRoomId.takeIf { twoPane && it.isNotBlank() },
-            )
+                openRoomId = activeRoomId.takeIf { twoPane && it.isNotBlank() }?.let { if (unified == null) it else accountKey(repository.accountId, it) },
+            ) }
         }
         AdaptiveScreenHost(screen, paneWidth, list = conversationList) { target ->
         when (target) {
@@ -1003,13 +1352,15 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                             error = failure.message ?: "Matrix sign-in failed."
                         }
                     }
-                }
+                },
+                onLeave = onLeaveSignIn,
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
+                encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
                 unreadCount = unreadOnOpen,
                 jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
                 onJumped = { jumpTarget = null },
@@ -1038,7 +1389,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                                 // Also when the conversation was left meanwhile.
                                 if (repository.drafts.value[roomId] == sentText) repository.setDraft(roomId, "")
                                 // Recently messaged conversations are offered in the system share sheet.
-                                rooms.firstOrNull { it.id == roomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
+                                rooms.firstOrNull { it.id == roomId }?.let { MessageNotifier.publishConversationShortcut(repository.accountContext, it.id, it.name, it.dmUserId) }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) { error = failure.message ?: "Message could not be sent." }
@@ -1065,12 +1416,18 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         catch (failure: Exception) { error = failure.message ?: "Message could not be deleted." }
                     }
                 },
-                onForward = { picked -> forwarding = picked },
+                onForward = { picked -> forwardingFrom = null; forwarding = picked },
                 onLoadUntil = { eventId ->
                     val currentTimeline = timeline
-                    if (currentTimeline != null) scope.launch {
+                    val currentRoom = room
+                    if (currentTimeline != null && currentRoom != null) scope.launch {
                         try {
-                            if (!repository.paginateUntil(currentTimeline, eventId)) error = "The original message isn't available."
+                            // A reply in a thread is only there.
+                            val thread = repository.threadRootOf(currentRoom, eventId)
+                            if (thread != null) {
+                                threadJump = eventId
+                                openThread = thread
+                            } else if (!repository.paginateUntil(currentTimeline, eventId)) error = "The original message isn't available."
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -1105,7 +1462,17 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     }
                 },
                 // Messages' Schedule send: kept on this device and sent through the encrypted path when due.
-                scheduled = scheduledMessages.filter { it.roomId == activeRoomId },
+                scheduled = scheduledMessages.filter { it.roomId == activeRoomId && (!it.held || it.failed) },
+                undoSend = UndoSendActions(
+                    held = scheduledMessages.filter { it.roomId == activeRoomId && it.threadRoot == null && it.held && !it.failed },
+                    hold = if (undoSendSeconds == 0) null else ({ draft ->
+                        rooms.firstOrNull { it.id == shownRoomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
+                        // Last, and the draft goes only once the message is safe here.
+                        scheduledStore.hold(shownRoomId, draft, undoSendSeconds * 1_000L)
+                        repository.setDraft(shownRoomId, "")
+                    }),
+                    undo = scheduledStore::undo,
+                ),
                 onSchedule = { text, sendAt, files ->
                     val roomId = activeRoomId
                     scope.launch(Dispatchers.IO) { scheduledStore.schedule(roomId, text, sendAt, files) }
@@ -1132,6 +1499,15 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 onCall = { video ->
                     callSession?.startCall(activeRoomId, video)
                     activity.showCall()
+                },
+                identityNotice = identityNotice?.let { notice ->
+                    {
+                        IdentityNoticeRow(
+                            notice,
+                            onAccept = { listAction("${notice.name}'s identity could not be accepted.") { repository.acceptIdentity(notice) } },
+                            onVerify = if (canVerifyPeople) ({ scope.launch { repository.requestUserVerification(notice.userId) } }) else null,
+                        )
+                    }
                 },
                 callBanner = rooms.firstOrNull { it.id == activeRoomId }
                     ?.takeIf { it.callActive && it.callParticipants.none { member -> member == account?.userId } && runningCall?.callData?.roomId?.value != activeRoomId }
@@ -1223,11 +1599,13 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     else store.set(MessageReminder(shownRoomId, message.id, rooms.firstOrNull { it.id == shownRoomId }?.name ?: roomTitle, messagePreviewText(message), at))
                 },
                 loadStarred = { repository.starredMessages(activeRoomId) },
+                pins = pins,
+                threads = threads,
                 avatarUrl = rooms.firstOrNull { it.id == shownRoomId }?.avatarUrl,
                 details = detailsActions,
                 detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId } to (verificationFlow == VerificationFlow.Verified),
                 sounds = sounds,
-                sharedKey = shownRoomId,
+                sharedKey = if (unified == null) shownRoomId else accountKey(repository.accountId, shownRoomId),
                 chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
                 ownUserId = account?.userId,
                 textZoom = if (pinchToZoom) textZoom else 1f,
@@ -1257,7 +1635,63 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         catch (failure: Exception) { error = failure.message ?: "Your location could not be sent." }
                     }
                 },
-            ) } }
+                polls = PollActions(
+                    create = { poll -> checkNotNull(timeline) { "Open a conversation first." }.startPoll(checkNotNull(room), poll) },
+                    vote = { pollId, answers ->
+                        val currentRoom = room
+                        val currentTimeline = timeline
+                        if (currentRoom != null && currentTimeline != null) scope.launch {
+                            error = ""
+                            try { currentTimeline.vote(currentRoom, pollId, answers) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = failure.message ?: "Your vote could not be sent." }
+                        }
+                    },
+                    end = { pollId ->
+                        val currentRoom = room
+                        val currentTimeline = timeline
+                        if (currentRoom != null && currentTimeline != null) scope.launch {
+                            error = ""
+                            try { currentTimeline.finishPoll(currentRoom, pollId) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = failure.message ?: "The poll could not be ended." }
+                        }
+                    },
+                ),
+            )
+            ThreadOverlay(
+                rootId = openThread,
+                repository = repository,
+                room = room,
+                roomId = shownRoomId,
+                title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
+                isDirect = activeRoomIsDirect,
+                dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
+                scope = scope,
+                onScreen = conversationOnScreen != null,
+                jumpToEventId = threadJump,
+                onJumped = { threadJump = null },
+                onForward = { from, picked -> forwardingFrom = from; forwarding = picked },
+                decryptionActionLabel = decryptionActionLabel,
+                onDecryptionAction = { showSecurity = true },
+                details = detailsActions,
+                pins = pins,
+                starredIds = starredEvents[activeRoomId].orEmpty().toSet(),
+                remindedIds = reminders.mapTo(HashSet()) { it.eventId },
+                ownUserId = account?.userId,
+                chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
+                textZoom = if (pinchToZoom) textZoom else 1f,
+                onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
+                linkPreviews = linkPreviews,
+                sounds = sounds,
+                expressive = expressive,
+                suggestReplies = suggestReplies,
+                scheduled = scheduledMessages,
+                holdSeconds = undoSendSeconds,
+                onClose = { openThread = null },
+            )
+            } }
         }
         }
         if (signedIn) {
@@ -1266,11 +1700,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             val shownForward = remember { mutableStateOf<List<MatrixMessage>?>(null) }.apply { if (forwardTarget != null) value = forwardTarget }
             AnimatedVisibility(visible = forwardTarget != null && timeline != null, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 ForwardScreen(
-                    rooms = encryptedTargets(rooms, ignoredUsers, exclude = activeRoomId),
+                    rooms = shareTargets(ownRooms, ignoredUsers, exclude = activeRoomId),
                     mutedRoomIds = mutedRoomIds,
                     preview = shownForward.value?.let { picked -> picked.singleOrNull()?.let(::messagePreviewText) ?: "${picked.size} messages" }.orEmpty(),
                     onPick = { target ->
-                        val currentTimeline = timeline
+                        val currentTimeline = forwardingFrom ?: timeline
                         val picked = forwardTarget
                         forwarding = null
                         if (currentTimeline != null && picked != null) scope.launch {
@@ -1294,7 +1728,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             if (share != null && sessionLive) {
                 ShareFlow(
                     share = share,
-                    rooms = encryptedTargets(rooms, ignoredUsers),
+                    rooms = shareTargets(ownRooms, ignoredUsers),
                     mutedRoomIds = mutedRoomIds,
                     onSend = { target ->
                         activity.pendingShare.value = null
@@ -1302,9 +1736,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                             error = ""
                             pendingUploads += 1
                             try {
-                                openConversation(target.id, target.name, target.direct)
-                                repository.sendShared(checkNotNull(timeline), checkNotNull(room), share.text, share.files)
-                                MessageNotifier.publishConversationShortcut(activity, target.id, target.name, target.dmUserId)
+                                val (targetRoom, targetTimeline) = openConversation(target.id, target.name, target.direct)
+                                repository.sendShared(targetTimeline, targetRoom, share.text, share.files)
+                                MessageNotifier.publishConversationShortcut(repository.accountContext, target.id, target.name, target.dmUserId)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
@@ -1351,22 +1785,55 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     photoQuality = photoQuality,
                     onPhotoQuality = settings::setPhotoQuality,
                     onTypingIndicators = settings::setTypingIndicators,
+                    undoSendSeconds = undoSendSeconds,
+                    onUndoSend = settings::setUndoSendSeconds,
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },
+                    onPrivacy = { showPrivacy = true },
+                    privacySummary = privacySummary(lock.after.collectAsState().value, lockRules.content),
                     onDevices = { showDevices = true },
                     onBlocked = { showBlocked = true },
                     onArchived = { showArchived = true },
                     onTrash = { showTrash = true },
                     onAbout = { showAbout = true },
+                    conversations = ownRooms,
+                    accountId = account?.userId,
                     onBack = { showSettings = false },
                 )
+            }
+            AnimatedVisibility(visible = showPrivacy && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                PrivacyScreen(
+                    after = lock.after.collectAsState().value,
+                    onAfter = lock::setAfter,
+                    blockScreenshots = lock.blockScreenshots.collectAsState().value,
+                    onBlockScreenshots = lock::setBlockScreenshots,
+                    content = lockRules.content,
+                    onContent = lock::setNotificationContent,
+                    lockedCount = lockedInLists.size,
+                    onLockedConversations = { scope.launch { showLockedList = activity.gate.openConversations() } },
+                    confirm = activity.gate::confirm,
+                    onBack = { showPrivacy = false },
+                )
+            }
+            AnimatedVisibility(visible = lockedListOpen && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { LockedConversationsScreen(
+                    rooms = withSnoozes(lockedConversations(unified?.locked ?: rooms, lockedInLists, blockedInLists), listSettings, chatClock),
+                    trashedRoomIds = (unified?.trashed ?: trashed).keys,
+                    onRestore = { picked -> forEachAccount(listOf(picked), "Conversation could not be restored.") { restoreFromTrash(it) } },
+                    mutedRoomIds = unified?.muted ?: mutedRoomIds,
+                    onOpen = { openFromInbox(it) },
+                    onBack = { showLockedList = false },
+                    requests = requestsInLists - listedRequests.toSet(),
+                    onRequests = { showRequests = true },
+                ) }
             }
             AnimatedVisibility(visible = showDevices && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 DevicesScreen(
                     load = repository::devices,
                     signOut = { deviceId, password, session -> repository.signOutDevice(deviceId, password, session) },
                     onBack = { showDevices = false },
+                    accountPage = repository::devicesPage,
                 )
             }
             AnimatedVisibility(visible = showProfile && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
@@ -1380,34 +1847,46 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 )
             }
             AnimatedVisibility(visible = showRequests && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-                MessageRequestsScreen(
-                    requests = messageRequests,
-                    knownUserIds = remember(rooms) { rooms.mapNotNullTo(HashSet()) { it.dmUserId } },
-                    actions = requestActions,
+                val knownUserIds = remember(ownRooms) { ownRooms.mapNotNullTo(HashSet()) { it.dmUserId } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { MessageRequestsScreen(
+                    requests = if (lockedListOpen) requestsInLists else listedRequests,
+                    knownUserIds = knownUserIds,
+                    actions = inboxRequestActions,
                     error = error,
                     onBack = { showRequests = false },
-                )
+                    known = { if (unified == null) it.inviterId in knownUserIds else it.roomId in unified.knownRequests },
+                ) }
             }
             // Account menu → Archived; on one pane hidden (not closed) while a conversation opened from it is on screen.
             AnimatedVisibility(visible = showArchived && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-                ArchivedScreen(
-                    rooms = archivedConversations(rooms, ignoredUsers, trashed.keys),
-                    mutedRoomIds = mutedRoomIds,
-                    actions = listActions,
-                    onOpen = openFromList,
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { ArchivedScreen(
+                    rooms = archivedConversations(allRooms, blockedInLists, (unified?.trashed ?: trashed).keys),
+                    mutedRoomIds = unified?.muted ?: mutedRoomIds,
+                    actions = inboxActions,
+                    onOpen = { openFromInbox(it) },
                     onBack = { showArchived = false },
-                )
+                ) }
+            }
+            // Account menu → Snoozed: conversations out of the list until later.
+            AnimatedVisibility(visible = showSnoozed && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { SnoozedScreen(
+                    rooms = snoozedConversations(listedRooms, blockedInLists, (unified?.trashed ?: trashed).keys),
+                    mutedRoomIds = unified?.muted ?: mutedRoomIds,
+                    snooze = { picked, choice -> inboxActions.snooze(listOf(picked), choice) },
+                    onOpen = { openFromInbox(it) },
+                    onBack = { showSnoozed = false },
+                ) }
             }
             // Account menu → Trash: deleted conversations for 30 days, with Restore and Delete forever.
             AnimatedVisibility(visible = showTrash && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-                TrashScreen(
-                    rooms = trashedConversations(rooms, trashed),
-                    trashed = trashed,
-                    mutedRoomIds = mutedRoomIds,
-                    onRestore = { picked -> listAction("Conversation could not be restored.") { repository.restoreFromTrash(picked.map { it.id }) } },
-                    onDeleteForever = { picked -> listAction("Conversation could not be deleted.") { repository.deleteForever(picked.map { it.id }) } },
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { TrashScreen(
+                    rooms = trashedConversations(allRooms, unified?.trashed ?: trashed),
+                    trashed = unified?.trashed ?: trashed,
+                    mutedRoomIds = unified?.muted ?: mutedRoomIds,
+                    onRestore = { picked -> forEachAccount(picked, "Conversation could not be restored.") { restoreFromTrash(it) } },
+                    onDeleteForever = { picked -> forEachAccount(picked, "Conversation could not be deleted.") { deleteForever(it) } },
                     onBack = { showTrash = false },
-                )
+                ) }
             }
             AnimatedVisibility(visible = showBlocked, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 BlockedContactsScreen(
@@ -1428,10 +1907,13 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onVerifyWithDevice = { scope.launch { repository.requestDeviceVerification() } },
                     enableRecovery = { onProgress -> repository.enableRecovery(onProgress) },
                     recover = { key -> repository.recover(key) },
+                    changeKey = { repository.changeRecoveryKey() },
+                    startReset = { repository.startIdentityReset() },
+                    state = remember(repository) { activity.security(repository.accountId) },
                 )
             }
             val flow = verificationFlow
-            val verificationName = verificationPeer?.let { userId -> rooms.firstOrNull { it.dmUserId == userId }?.name ?: userId }
+            val verificationName = verificationPeer?.let { userId -> ownRooms.firstOrNull { it.dmUserId == userId }?.name ?: userId }
             AnimatedVisibility(
                 visible = flow != VerificationFlow.Idle && flow !is VerificationFlow.Incoming,
                 enter = SendMotion.openEnter,
@@ -1444,6 +1926,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onMismatch = { scope.launch { repository.confirmVerification(matches = false) } },
                     onCancel = { scope.launch { repository.cancelVerification() } },
                     onDone = repository::dismissVerification,
+                    loadHelpers = repository::verificationHelpers,
                 )
             }
             if (flow is VerificationFlow.Incoming) {
@@ -1455,7 +1938,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 )
             }
             AnimatedVisibility(visible = showAccount, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
-                val unread = rooms.filter { it.unreadCount > 0 || it.markedUnread }.map { it.id }
+                val unread = allRooms.filter { it.unreadCount > 0 || it.markedUnread }
                 AccountSheet(
                     userId = account?.userId.orEmpty(),
                     profile = ownProfile,
@@ -1464,11 +1947,15 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onSecurity = { showAccount = false; showSecurity = true },
                     onSettings = { showAccount = false; showSettings = true },
                     onArchived = { showAccount = false; showArchived = true },
+                    onSnoozed = { showAccount = false; showSnoozed = true },
+                    onLocked = if (lockedInLists.isEmpty()) null else ({
+                        scope.launch { if (activity.gate.openConversations()) { showAccount = false; showLockedList = true } }
+                    }),
                     onBlocked = { showAccount = false; showBlocked = true },
                     onTrash = { showAccount = false; showTrash = true },
                     onMarkAllRead = if (unread.isEmpty()) null else ({
                         showAccount = false
-                        listAction("Conversations could not be marked as read.") { repository.setMarkedUnread(unread, unread = false) }
+                        forEachAccount(unread, "Conversations could not be marked as read.") { setMarkedUnread(it, unread = false) }
                     }),
                     onSignOut = { showAccount = false; signOutError = ""; showSignOut = true },
                     onDismiss = { showAccount = false },
@@ -1652,20 +2139,24 @@ internal fun HomeScreen(
     /** New chat was asked for from outside (launcher shortcut, widget); [onNewChatShown] once it is open. */
     newChatRequested: Boolean = false,
     onNewChatShown: () -> Unit = {},
+    /** Whom the new chat that was asked for is with, if that was said. */
+    takeNewChatWith: () -> String? = { null },
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
     mutedRoomIds: Set<String> = emptySet(),
     /** People this account blocked; their DMs stay out of the list. */
     blockedUserIds: Set<String> = emptySet(),
     /** Conversations in the Trash; out of the list until restored. */
     trashedRoomIds: Set<String> = emptySet(),
+    /** What the chips above the list and in search filter by. */
+    groups: ListGroups = ListGroups(),
     /** Swipe-to-archive, long-press selection and its bar; without them rows only open. */
     listActions: ConversationListActions? = null,
     /** The conversation open beside the list (two panes); its row is highlighted. */
     openRoomId: String? = null,
     /** Settings → Swipe actions. */
     swipeActions: SwipeActions = SwipeActions(),
-    /** Conversations snoozed now; their rows show it. */
-    snoozedRoomIds: Set<String> = emptySet(),
+    /** Conversations muted for a time ("Mute for…"); their rows show it. */
+    mutedForNowIds: Set<String> = emptySet(),
     /** Conversations with starred messages, for the search's Starred filter. */
     starredRoomIds: Set<String> = emptySet(),
     /** Searches the text of all messages as well; without it the search finds conversations by name. */
@@ -1673,40 +2164,55 @@ internal fun HomeScreen(
     onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { room, _ -> onOpen(room) },
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
+    var matrixUserId by rememberSaveable { mutableStateOf("") }
+    /** The one list of all accounts doesn't say which of them a new chat is from; it is asked each time. */
+    var fromChosen by rememberSaveable { mutableStateOf(false) }
+    val accountChoice = LocalAccountChoice.current
     LaunchedEffect(newChatRequested) {
         if (newChatRequested) {
+            accountChoice?.takeTyped?.invoke()?.let { typed ->
+                matrixUserId = typed
+                fromChosen = true
+            }
+            takeNewChatWith()?.let { matrixUserId = it }
             showingNewChat = true
             onNewChatShown()
         }
     }
-    var matrixUserId by rememberSaveable { mutableStateOf("") }
     var verifyBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    var showingLabels by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf<HomeFilter?>(null) }
+    // The list keeps its filter; the search starts with it and has its own from there.
+    val severalAccounts = LocalRowAccounts.current != null
+    val ownSelection = rememberFilterSelection()
+    var listSelection by LocalInboxFilter.current ?: ownSelection
+    var searchSelection by rememberFilterSelection()
+    val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
-    fun matchesFilter(room: MatrixRoom) = when (filter) {
-        null -> true
-        HomeFilter.Unread -> room.unreadCount > 0 || room.markedUnread
-        HomeFilter.Starred -> room.id in starredRoomIds
-        HomeFilter.Groups -> !room.direct
-    }
-    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds)
+    fun matchesFilter(room: MatrixRoom) = filter.matches(room, groups, starredRoomIds)
+    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty)
     val visibleRooms = inboxRooms.filter { room ->
         (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
     }
     val colors = MaterialTheme.colorScheme
     val listState = rememberConversationListState()
-    val rows = rememberTopAnchoredListState(visibleRooms.firstOrNull()?.id)
+    val filters = if (searching) emptyList() else groupFilters(groups, filter)
+    // What a label does is each account's own: with several in the list, labels are changed in the account's.
+    val editLabels = !searching && listActions?.labels != null && groups.labels.isNotEmpty() && !severalAccounts
+    val showsFilters = filters.isNotEmpty() || editLabels
+    val showsRequests = messageRequests.isNotEmpty() && !searching && filter.isEmpty
+    // The rows above the conversations count too, or the first filter would arrive out of sight.
+    val rows = rememberTopAnchoredListState(Triple(showsFilters, showsRequests, visibleRooms.firstOrNull()?.id), LocalInboxScroll.current)
     val fabExpanded = rememberFabExpanded(rows)
     PruneSelection(listState, visibleRooms)
     val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
     fun closeSearch() {
         searching = false
         query = ""
-        filter = null
     }
     BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
+    BackHandler(enabled = !searching && !filter.isEmpty && !listState.selecting) { listSelection = FilterSelection() }
     // The index opens with the search page and follows the typing.
     var messageSearch by remember { mutableStateOf<MessageSearch?>(null) }
     if (searching && openMessageSearch != null) DisposableEffect(Unit) {
@@ -1738,10 +2244,10 @@ internal fun HomeScreen(
         }
     }
     val foundMessages = if (messageQuery.isEmpty()) MessageSearchState() else messageSearch?.state?.collectAsState()?.value ?: MessageSearchState()
-    // Archived conversations are found too, as in Messages; blocked, trashed and unencrypted ones aren't.
-    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds) {
+    // Archived conversations are found too, as in Messages; blocked and trashed ones aren't.
+    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds, groups) {
         rooms.filter { room ->
-            room.encrypted && room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
+            room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
         }.associateBy { it.id }
     }
     val messagesFound = foundMessages.hits.any { it.roomId in searchableRooms }
@@ -1749,10 +2255,10 @@ internal fun HomeScreen(
         containerColor = colors.surfaceContainer,
         snackbarHost = { androidx.compose.material3.SnackbarHost(listState.snackbar) },
         topBar = { if (listActions != null && listState.selecting) {
-            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, snoozedRoomIds = snoozedRoomIds)
+            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, mutedForNowIds = mutedForNowIds)
         } else {
             Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
-                if (search) HomeSearchBar(query, { query = it }, filter, { filter = it }, onClose = ::closeSearch)
+                if (search) HomeSearchBar(query, { query = it }, StateFilters + groupFilters(groups, filter), filter, { searchSelection = it }, onClose = ::closeSearch)
                 // Messages: plain top bar — wordmark left, search + account right; no pill.
                 else Row(
                     modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
@@ -1767,12 +2273,10 @@ internal fun HomeScreen(
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { searching = true }) {
+                    IconButton(onClick = { searchSelection = listSelection; searching = true }) {
                         Icon(imageVector = Icons.Filled.Search, contentDescription = "Search", tint = colors.onSurface)
                     }
-                    IconButton(onClick = onAccount) {
-                        Icon(imageVector = Icons.Filled.AccountCircle, contentDescription = "Account", tint = colors.primary, modifier = Modifier.size(32.dp))
-                    }
+                    AccountButton(onAccount)
                 }
             }
         } },
@@ -1802,7 +2306,12 @@ internal fun HomeScreen(
                     VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true })
                 }
             }
-            if (messageRequests.isNotEmpty() && !searching) {
+            if (showsFilters) item(key = "filters") {
+                FilterChips(filters, filter, { listSelection = it }, sendItemPlacement()) {
+                    if (editLabels) IconButton(onClick = { showingLabels = true }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit labels", tint = colors.onSurfaceVariant) }
+                }
+            }
+            if (showsRequests) {
                 item(key = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
             }
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
@@ -1813,8 +2322,9 @@ internal fun HomeScreen(
                         when {
                             inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
                             inboxRooms.isNotEmpty() -> if (openMessageSearch != null) "No results for “$query”." else "No conversations match “$query”."
-                            rooms.any { it.encrypted && it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
-                            rooms.any { !it.encrypted } -> "Unencrypted rooms are hidden. Send only opens end-to-end encrypted conversations."
+                            rooms.any { it.hiddenByLabel && !it.archived } -> "Your labels keep the conversations out of this list. Choose a label above to see them."
+                            rooms.any { it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
+                            rooms.any { it.snoozedUntilMillis != null } -> "No conversations here. Snoozed conversations are under Snoozed in the account menu."
                             else -> "No conversations are available yet."
                         },
                         color = colors.onSurfaceVariant,
@@ -1824,7 +2334,7 @@ internal fun HomeScreen(
                 }
             } else {
                 if (messagesFound) item(key = "rooms-title") { SearchSectionTitle("Conversations") }
-                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, snoozedRoomIds = snoozedRoomIds)
+                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
             }
             if (messageQuery.isNotEmpty()) messageHitRows(
                 foundMessages, searchableRooms, messageQuery,
@@ -1835,8 +2345,22 @@ internal fun HomeScreen(
         }
     }
     if (listActions != null) ConversationListDialogs(listState, listActions)
+    val labelActions = listActions?.labels
+    if (labelActions != null) {
+        listState.labelling?.let { picked ->
+            LabelDialog(picked, groups.labels, onSave = { add, remove ->
+                listState.labelling = null
+                listState.clearSelection()
+                labelActions.set(picked, add, remove)
+            }, onDismiss = { listState.labelling = null })
+        }
+        AnimatedVisibility(visible = showingLabels, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+            LabelsScreen(groups.labels, labelActions, onBack = { showingLabels = false })
+        }
+    }
     BackHandler(enabled = showingNewChat && !creatingDirectRoom) { showingNewChat = false }
     // Messages opens "New chat" with its fragment open transition and closes it with the close one.
+    LaunchedEffect(showingNewChat) { if (!showingNewChat) fromChosen = false }
     AnimatedVisibility(visible = showingNewChat, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
         NewConversationScreen(
             value = matrixUserId,
@@ -1852,6 +2376,8 @@ internal fun HomeScreen(
                 matrixUserId = ""
                 showingNewChat = false
             },
+            askFrom = accountChoice?.unified == true && !fromChosen,
+            onFromChosen = { fromChosen = true },
         )
     }
 }
@@ -1859,12 +2385,9 @@ internal fun HomeScreen(
 /** How long an accepted conversation may take to come through sync before it is left to the list. */
 private const val REQUEST_SYNC_MS = 20_000L
 
-/** What the list's search can be narrowed to, as chips under its field. */
-private enum class HomeFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }
-
 /** The list's search: a field in a pill with the filters under it, ready to type in. */
 @Composable
-private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filter: HomeFilter?, onFilter: (HomeFilter?) -> Unit, onClose: () -> Unit) {
+private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filters: List<ListFilter>, filter: FilterSelection, onFilter: (FilterSelection) -> Unit, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -1888,11 +2411,7 @@ private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filter: Home
                 if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeFilter.entries.forEach { option ->
-                FilterChip(selected = option == filter, onClick = { onFilter(option.takeIf { it != filter }) }, label = { Text(option.label) }, shape = CircleShape)
-            }
-        }
+        FilterChips(filters, filter, onFilter, Modifier.padding(bottom = 8.dp))
     }
 }
 
@@ -1926,6 +2445,9 @@ private fun NewConversationScreen(
     onBack: () -> Unit,
     onCreate: () -> Unit,
     onCreateGroup: (name: String, members: List<String>) -> Unit,
+    /** Which account it is from has to be chosen first; [onFromChosen] when that is the one on screen. */
+    askFrom: Boolean = false,
+    onFromChosen: () -> Unit = {},
 ) {
     // Full-screen Messages-style picker: To: bar on top, contact row below. No popup dialog.
     val colors = MaterialTheme.colorScheme
@@ -1934,7 +2456,8 @@ private fun NewConversationScreen(
     var groupName by rememberSaveable { mutableStateOf("") }
     val typed = value.trim()
     val typedValid = isMatrixUserId(typed)
-    val valid = !creating && if (groupMode) members.isNotEmpty() || typedValid else typedValid
+    val contacts by PhoneContacts.people.collectAsState()
+    val valid = !creating && !askFrom && if (groupMode) members.isNotEmpty() || typedValid else typedValid
     fun addTypedMember() {
         if (typedValid && typed !in members) members = members + typed
         if (typedValid) onValue("")
@@ -1986,6 +2509,21 @@ private fun NewConversationScreen(
         Column(
             modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
+            val accountChoice = LocalAccountChoice.current
+            if (accountChoice != null && accountChoice.several && !groupMode) {
+                AccountPicker(
+                    onPick = pick@{ id ->
+                        if (id == accountChoice.currentId) return@pick onFromChosen()
+                        val typedSoFar = value
+                        onValue("")
+                        onBack()
+                        accountChoice.onNewChatFrom(id, typedSoFar)
+                    },
+                    enabled = !creating,
+                    asking = askFrom,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             // Messages: light "To:" pill on the tinted page, keyboard up immediately; group members become chips.
             Surface(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -2051,7 +2589,7 @@ private fun NewConversationScreen(
                         groupMode = true
                         addTypedMember()
                     },
-                    enabled = !creating,
+                    enabled = !creating && !askFrom,
                     shape = RoundedCornerShape(50),
                 ) {
                     Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -2073,7 +2611,7 @@ private fun NewConversationScreen(
             } else if (typedValid) {
                 Row(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                        .clickable(enabled = !creating) { if (groupMode) addTypedMember() else onCreate() }
+                        .clickable(enabled = !creating && !askFrom) { if (groupMode) addTypedMember() else onCreate() }
                         .padding(horizontal = 4.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2094,7 +2632,7 @@ private fun NewConversationScreen(
                         Text(text = "End-to-end encrypted", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                 }
-            } else {
+            } else if (contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
                     text = "That doesn't look like a Matrix ID yet — keep typing.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -2105,6 +2643,15 @@ private fun NewConversationScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(text = "Creating encrypted conversation…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
+            PhoneContactPicker(typed, leaveOut = members, enabled = !creating && !askFrom, modifier = Modifier.padding(top = 8.dp), onPick = { contact ->
+                if (groupMode) {
+                    members = members + contact.userId
+                    onValue("")
+                } else {
+                    onValue(contact.userId)
+                    onCreate()
+                }
+            })
         }
     }
 }
@@ -2125,8 +2672,10 @@ internal fun ConversationRow(
     accessibilityActions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
     /** Open beside the list (two panes): tonal row, announced as selected. */
     open: Boolean = false,
-    /** Message notifications are off for a while (Snooze). */
-    snoozed: Boolean = false,
+    /** Message notifications are off for a while ("Mute for…"). */
+    mutedForNow: Boolean = false,
+    /** Dismisses [MatrixRoom.nudge]; null leaves the button out. */
+    onDismissNudge: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -2169,7 +2718,7 @@ internal fun ConversationRow(
                     Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary)
                 }
             } else {
-                Box(Modifier.sendSharedElement(sharedAvatarKey(room.id))) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) }
+                RowAvatar(room, Modifier.sendSharedElement(sharedAvatarKey(room.id)))
             }
         }
         Spacer(modifier = Modifier.width(16.dp))
@@ -2196,6 +2745,14 @@ internal fun ConversationRow(
                         modifier = Modifier.sendSharedBounds(sharedTitleKey(room.id)),
                     )
                 }
+                if (!room.encrypted) {
+                    Icon(
+                        imageVector = Icons.Outlined.LockOpen,
+                        contentDescription = "Not encrypted",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
                 if (room.pinned) {
                     Icon(
                         imageVector = Icons.Filled.PushPin,
@@ -2212,7 +2769,15 @@ internal fun ConversationRow(
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
                 }
-                if (snoozed) {
+                if (mutedForNow) {
+                    Icon(
+                        imageVector = Icons.Outlined.NotificationsPaused,
+                        contentDescription = "Muted for now",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
+                if (room.snoozedUntilMillis != null) {
                     Icon(
                         imageVector = Icons.Outlined.Snooze,
                         contentDescription = "Snoozed",
@@ -2240,7 +2805,7 @@ internal fun ConversationRow(
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
                 }
                 Text(
-                    text = room.lastMessage ?: "End-to-end encrypted",
+                    text = room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,
@@ -2267,6 +2832,14 @@ internal fun ConversationRow(
                             .clearAndSetSemantics { contentDescription = "Marked unread" },
                     )
                 }
+            }
+            room.nudge?.let { nudge ->
+                Text(nudge.text, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        if (onDismissNudge != null) {
+            IconButton(onClick = onDismissNudge, modifier = Modifier.padding(start = 4.dp).size(48.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Dismiss suggestion", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -2332,7 +2905,12 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String
         val initial = name.firstOrNull { it.isLetter() }?.uppercase()
         if (initial != null) {
             // Large avatars (details, profile) scale the initial with the circle.
-            val style = if (size > 64.dp) MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.42f).sp) else MaterialTheme.typography.titleLarge
+            val style = when {
+                size > 64.dp -> MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.42f).sp)
+                // The mark of an account on a conversation's picture.
+                size < 32.dp -> MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.55f).sp, lineHeight = size.value.sp)
+                else -> MaterialTheme.typography.titleLarge
+            }
             Text(text = initial, style = style, fontWeight = FontWeight.Medium, color = fg)
         } else {
             Icon(imageVector = Icons.Filled.Person, contentDescription = null, tint = fg, modifier = Modifier.size(size * 0.6f))

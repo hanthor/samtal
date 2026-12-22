@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.outlined.Contacts
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -9,10 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,10 +22,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,13 +36,17 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
@@ -123,18 +123,27 @@ internal class ConversationDetailsActions(
     val leave: () -> Unit = delete,
     /** Starts a group with a DM's other person and someone else, and opens it. */
     val createGroup: suspend (userIds: List<String>) -> Unit = {},
-    val setTheme: (ChatTheme) -> Unit = {},
+    val setTheme: (ChatLook) -> Unit = {},
+    /** Photos as wallpapers; null where there is nowhere to keep them. */
+    val wallpaperPhotos: WallpaperPhotos? = null,
+    val setTranslate: (TranslateOffer) -> Unit = {},
     /** Compares emoji with a DM's other person; null when this device can't. */
     val verify: ((userId: String) -> Unit)? = null,
-    /** Silences message notifications until then; null ends the snooze. */
-    val snooze: (untilMillis: Long?) -> Unit = {},
+    /** Silences message notifications until then ("Mute for…"); null ends that. */
+    val muteUntil: (untilMillis: Long?) -> Unit = {},
+    /** Takes the conversation out of the list until a time, and returns there; null ends the snooze. */
+    val snooze: (SnoozeFor?) -> Unit = {},
+    /** Looks up the conversation's photos, files and links, also in messages that aren't loaded. */
+    val openShared: (suspend () -> SharedContent)? = null,
+    /** Moves the conversation to the locked ones; null leaves the row out. */
+    val lock: ConversationLock? = null,
 )
 
-private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, Block, Delete, Leave }
+private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, MuteFor, Translate, Block, Delete, Leave }
 
 /**
  * Messages' conversation Details: large avatar and name, call/search actions, starred messages, media, one card of
- * settings (chat theme, snooze, notifications, archive, trash, block or leave), people and the encryption state.
+ * settings (chat theme, snooze, mute for a time, notifications, archive, trash, block or leave), people and the encryption state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,22 +156,27 @@ internal fun ConversationDetailsScreen(
     /** Changes whenever the room changes on the server (its list entry); details reload then. */
     refreshKey: Any?,
     muted: Boolean,
-    /** Messages with attachments in the loaded timeline, newest first. */
-    media: List<MatrixMessage>,
+    /** The conversation's photos, files and links. */
+    shared: SharedContentHolder,
     loadMedia: MediaLoader,
     onCall: (video: Boolean) -> Unit,
     onSearch: () -> Unit,
     onStarred: (() -> Unit)?,
     /** Starred messages in this conversation (Messages shows the count on the row). */
     starredCount: Int = 0,
+    /** Opens the pinned messages; null when nothing is pinned. */
+    onPinned: (() -> Unit)? = null,
+    pinnedCount: Int = 0,
     onMedia: () -> Unit,
     onOpenMedia: (MatrixMessage) -> Unit,
     onBack: () -> Unit,
     /** Opened from ⋮ → Add people: asks whom to add as soon as the details are loaded, then reports [onAddPeopleShown]. */
     addPeople: Boolean = false,
-    /** What this account chose for the conversation: chat theme and snooze. */
+    /** What this account chose for the conversation: chat theme, timed mute and snooze. */
     settings: ChatSettings = ChatSettings(),
     onChatTheme: () -> Unit = {},
+    /** Whether the phone can translate by itself; without it there is nothing to choose. */
+    canTranslate: Boolean = false,
     onAddPeopleShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -242,7 +256,8 @@ internal fun ConversationDetailsScreen(
             item(key = "header") {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
-                        Avatar(name = name, size = 96.dp, url = shown?.avatarUrl ?: avatarUrl)
+                        // The group photo's button has the corner; the network is named further down anyway.
+                        BridgedAvatar(shown?.bridge?.takeUnless { shown.canSetAvatar && !direct }, mark = 28.dp) { Avatar(name = name, size = 96.dp, url = shown?.avatarUrl ?: avatarUrl) }
                         if (shown?.canSetAvatar == true && !direct) {
                             FilledTonalIconButton(
                                 onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -273,8 +288,10 @@ internal fun ConversationDetailsScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
-                        DetailsAction(Icons.Outlined.Videocam, "Video call") { onCall(true) }
+                        if (shown?.encrypted != false) {
+                            DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
+                            DetailsAction(Icons.Outlined.Videocam, "Video call") { onCall(true) }
+                        }
                         DetailsAction(Icons.Outlined.Search, "Search", onSearch)
                     }
                 }
@@ -296,49 +313,48 @@ internal fun ConversationDetailsScreen(
                                 trailing = { CountAndChevron(starredCount) },
                             )
                         }
-                    }
-                }
-                item(key = "media") {
-                    SettingsGroup {
-                        row {
-                            Column(Modifier.fillMaxWidth().clickable(onClick = onMedia)) {
-                                SettingsRow(
-                                    "Media & files",
-                                    if (media.isEmpty()) "None in loaded messages" else if (media.size == 1) "1 item" else "${media.size} items",
-                                    icon = Icons.Outlined.PermMedia,
-                                )
-                                if (media.isNotEmpty()) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-                                    ) {
-                                        media.take(4).forEach { message ->
-                                            val attachment = message.attachment ?: return@forEach
-                                            MediaTile(
-                                                attachment,
-                                                loadMedia,
-                                                Modifier.weight(1f).aspectRatio(1f).clickable { onOpenMedia(message) },
-                                            )
-                                        }
-                                        repeat(4 - media.take(4).size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
-                            }
+                        if (onPinned != null) row {
+                            SettingsRow(
+                                "Pinned messages",
+                                icon = Icons.Outlined.PushPin,
+                                onClick = onPinned,
+                                trailing = { CountAndChevron(pinnedCount) },
+                            )
                         }
                     }
                 }
+                item(key = "media") { SharedContentCard(shared, loadMedia, onSeeAll = onMedia, onOpen = onOpenMedia) }
                 // Messages: one card of what you can change here, blocking last and red.
                 item(key = "settings") {
                     SettingsGroup {
-                        row { SettingsRow("Chat theme", ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
+                        shown.dmUserId?.let { other ->
+                            row {
+                                val context = LocalContext.current
+                                val contact = PhoneContacts.people.collectAsState().value?.get(other)
+                                var missing by remember { mutableStateOf(false) }
+                                SettingsRow(
+                                    if (contact != null) "View contact" else "Add to contacts",
+                                    if (missing) "No contacts app is available." else contact?.name,
+                                    icon = if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd,
+                                    onClick = { missing = !openContact(context, other, shown.name, contact) },
+                                )
+                            }
+                        }
+                        row { SettingsRow("Chat theme", listOfNotNull(ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, ChatWallpaper.of(settings.wallpaper)?.label ?: "Photo".takeIf { settings.wallpaper != null }).joinToString(", ").ifEmpty { null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
                         row {
-                            val until = snoozeSummary(LocalContext.current, settings.snoozedUntilMillis)
-                            if (until == null) SettingsRow("Snooze chat", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
-                            else SettingsRow("Snoozed", until, icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text("Turn off") } })
+                            val until = settings.snooze?.untilMillis?.takeIf { it > System.currentTimeMillis() }
+                            if (until == null) SettingsRow("Snooze", "Out of the list until later", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
+                            else SettingsRow("Snoozed", "Until ${snoozeTime(LocalContext.current, until)}", icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text("Unsnooze") } })
+                        }
+                        row {
+                            val until = timedMuteSummary(LocalContext.current, settings.mutedUntilMillis)
+                            if (until == null) SettingsRow("Mute for…", icon = Icons.Outlined.NotificationsPaused, onClick = { dialog = DetailsDialog.MuteFor })
+                            else SettingsRow("Muted for now", until, icon = Icons.Outlined.NotificationsPaused, trailing = { TextButton(onClick = { actions.muteUntil(null) }) { Text("Turn off") } })
                         }
                         row {
                             SettingsRow("Notifications", shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
                         }
+                        if (canTranslate) row { SettingsRow("Translate messages", settings.translate.label, icon = Icons.Outlined.Translate, onClick = { dialog = DetailsDialog.Translate }) }
                         if (!direct && shown.canRename) {
                             row { SettingsRow("Group name", shown.name, icon = Icons.Outlined.Edit, onClick = { dialogError = ""; dialog = DetailsDialog.Rename }) }
                         }
@@ -347,6 +363,7 @@ internal fun ConversationDetailsScreen(
                                 SettingsRow("Description", shown.topic ?: "Add a description", icon = Icons.Outlined.ChatBubbleOutline, onClick = { dialogError = ""; dialog = DetailsDialog.Topic })
                             }
                         }
+                        actions.lock?.let { lock -> row { LockConversationRow(lock) } }
                         row { SettingsRow("Archive", icon = Icons.Outlined.Archive, onClick = actions.archive) }
                         row { SettingsRow("Trash", icon = Icons.Outlined.Delete, onClick = { dialog = DetailsDialog.Delete }) }
                         if (!direct) row {
@@ -396,9 +413,13 @@ internal fun ConversationDetailsScreen(
                     }
                 }
                 item(key = "encryption") {
-                    SettingsGroup {
+                    val network = shown.bridge
+                    if (network != null) SettingsGroup {
+                        row { SettingsRow("Network", listOfNotNull(network.name, network.part).joinToString(" · "), icon = Icons.Outlined.Hub) }
+                        row { if (shown.encrypted) SettingsRow("Encrypted to the bridge", bridgeEncryptionSummary(network), icon = Icons.Outlined.Lock) else NotEncryptedRow() }
+                    } else SettingsGroup {
                         row {
-                            SettingsRow(
+                            if (!shown.encrypted) NotEncryptedRow() else SettingsRow(
                                 "End-to-end encrypted",
                                 encryptionSummary(shown, name),
                                 icon = Icons.Outlined.Lock,
@@ -427,6 +448,18 @@ internal fun ConversationDetailsScreen(
                 onDismiss = { dialog = null },
             )
         }
+        DetailsDialog.Translate -> ChoiceDialog(
+            title = "Translate messages",
+            options = TranslateOffer.entries.map { it.label },
+            summaries = TranslateOffer.entries.map { it.summary },
+            selected = settings.translate.ordinal,
+            onSelect = { index ->
+                dialog = null
+                actions.setTranslate(TranslateOffer.entries[index])
+            },
+            onDismiss = { dialog = null },
+            footnote = "Your phone translates them itself. The text isn't sent anywhere.",
+        )
         DetailsDialog.Rename -> TextEntryDialog(
             title = "Group name",
             initial = current?.name.orEmpty(),
@@ -486,7 +519,8 @@ internal fun ConversationDetailsScreen(
             },
             onDismiss = { dialog = null },
         )
-        DetailsDialog.Snooze -> SnoozeDialog(onPick = { until -> dialog = null; actions.snooze(until) }, onDismiss = { dialog = null })
+        DetailsDialog.MuteFor -> MuteForDialog(onPick = { until -> dialog = null; actions.muteUntil(until) }, onDismiss = { dialog = null })
+        DetailsDialog.Snooze -> SnoozeSheet(1, onPick = { choice -> dialog = null; actions.snooze(choice) }, onDismiss = { dialog = null })
         DetailsDialog.Block -> blockTarget?.let { target ->
             BlockDialog(target.name, target.userId, canReport = direct, onConfirm = { report ->
                 dialog = null
@@ -515,7 +549,7 @@ internal fun ConversationDetailsScreen(
     }
 }
 
-/** Media & files grid: Messages' four columns with 2dp gaps, edge to edge. */
+/** The photo grid: Messages' four columns with 2dp gaps, edge to edge. */
 internal const val MEDIA_COLUMNS = 4
 internal val MEDIA_GAP = 2.dp
 
@@ -593,6 +627,9 @@ private fun verifiable(details: RoomDetails, actions: ConversationDetailsActions
     return if (details.dmIdentity == IdentityState.NotVerified || details.dmIdentity == IdentityState.Changed) ({ verify(userId) }) else null
 }
 
+@Composable
+private fun NotEncryptedRow() = SettingsRow("Not encrypted", "The servers this conversation passes through can read it", icon = Icons.Outlined.LockOpen)
+
 /** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 private fun encryptionSummary(details: RoomDetails, name: String): String = when {
     !details.direct -> "Messages and calls are encrypted for the people in this group"
@@ -661,6 +698,10 @@ internal fun PersonPopup(person: RoomPerson, onMessage: () -> Unit, onBlock: () 
 @Composable
 internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val contacts by PhoneContacts.people.collectAsState()
+    val contact = contacts?.get(person.userId)
+    var noContactsApp by remember { mutableStateOf(false) }
     Column(modifier.width(240.dp).testTag(PERSON_SHEET_TAG), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surface) {
             Column {
@@ -672,12 +713,17 @@ internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
+                    val note = if (noContactsApp) "No contacts app is available." else contact?.let { "In your contacts as ${it.name}" }
+                    if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
         Surface(shape = RoundedCornerShape(32.dp), color = colors.surface) {
             Row(Modifier.fillMaxWidth().padding(8.dp)) {
                 PersonAction(Icons.Outlined.ChatBubbleOutline, "Message", onMessage)
+                PersonAction(if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd, if (contact != null) "Contact" else "Add contact") {
+                    noContactsApp = !openContact(context, person.userId, person.name, contact)
+                }
                 PersonAction(Icons.Outlined.Block, "Block", onBlock)
             }
         }
@@ -748,48 +794,4 @@ internal fun TextEntryDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
     )
-}
-
-/** Details → Media & files: every attachment in the loaded messages, newest first; tap to view or open. */
-@Composable
-internal fun MediaGridScreen(
-    media: List<MatrixMessage>,
-    loadMedia: MediaLoader,
-    onOpen: (MatrixMessage) -> Unit,
-    onLoadOlder: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val leaving = rememberPredictiveBack(onBack = onBack)
-    Scaffold(
-        modifier = Modifier.predictiveBack(leaving),
-        containerColor = colors.surfaceContainer,
-        topBar = { ListScreenTopBar("Media & files", onBack) },
-    ) { padding ->
-        // Messages: a four-column edge-to-edge grid with hairline gaps.
-        Surface(modifier = Modifier.fillMaxSize().padding(padding), color = colors.surface) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(MEDIA_COLUMNS),
-                modifier = Modifier.testTag(MEDIA_GRID_TAG),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-                verticalArrangement = Arrangement.spacedBy(MEDIA_GAP),
-            ) {
-                if (media.isEmpty()) {
-                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyListText("Photos, videos and files in this conversation appear here.")
-                    }
-                }
-                items(media, key = { it.id }) { message ->
-                    val attachment = message.attachment ?: return@items
-                    MediaTile(attachment, loadMedia, Modifier.fillMaxWidth().aspectRatio(1f).clickable { onOpen(message) }, rounded = false)
-                }
-                item(key = "older", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = onLoadOlder) { Text("Load older messages") }
-                    }
-                }
-            }
-        }
-    }
 }

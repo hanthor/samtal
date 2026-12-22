@@ -1,0 +1,86 @@
+package dev.send.matrix
+
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.test.core.app.ApplicationProvider
+import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationActionReceiver
+import dev.send.matrix.notifications.ParsedNotification
+import dev.send.matrix.notifications.notificationText
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.matrix.rustcomponents.sdk.MessageLikeEventContent
+import org.matrix.rustcomponents.sdk.MessageType
+import org.matrix.rustcomponents.sdk.TextMessageContent
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class NotificationsTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+    private val manager get() = context.getSystemService(NotificationManager::class.java)
+    private val room = "!a:example.org"
+
+    private fun request(direct: Boolean, roomId: String = room) = ParsedNotification.Request(roomId, "@maya:example.org", "Maya", "Camping", direct)
+    private fun shown(roomId: String = room): Notification? = manager.activeNotifications.singleOrNull { it.id == MessageNotifier.REQUEST_ID && it.tag == roomId }?.notification
+    private fun Notification.says(key: String) = extras.getCharSequence(key)?.toString()
+
+    @Test
+    fun whatNotifiesAndWhatItSays() {
+        assertEquals("Hello", notificationText(MessageLikeEventContent.RoomMessage(MessageType.Text(TextMessageContent("Hello", null)), null)))
+        assertEquals("Sticker", notificationText(MessageLikeEventContent.Sticker))
+        assertEquals("Poll: Where shall we eat?", notificationText(MessageLikeEventContent.Poll("Where shall we eat?")))
+        assertEquals("Call that Send can't answer", notificationText(MessageLikeEventContent.CallInvite))
+        assertNull("Hanging up isn't news", notificationText(MessageLikeEventContent.CallHangup))
+    }
+
+    @Test
+    fun aRequestNamesWhoAsksAndCanBeAnswered() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        MessageNotifier.showRequest(context, request(direct = true))
+        val chat = checkNotNull(shown())
+        assertEquals("Maya", chat.says(Notification.EXTRA_TITLE))
+        assertEquals("Wants to chat with you", chat.says(Notification.EXTRA_TEXT))
+        assertEquals("Anyone can take any name", "@maya:example.org", chat.says(Notification.EXTRA_SUB_TEXT))
+        assertEquals(MainActivity.ACTION_OPEN_REQUESTS, shadowOf(chat.contentIntent).savedIntent.action)
+        assertEquals(listOf("Accept", "Decline"), chat.actions.map { it.title.toString() })
+        val answers = chat.actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertEquals(listOf(NotificationActionReceiver.ACTION_ACCEPT_REQUEST, NotificationActionReceiver.ACTION_DECLINE_REQUEST), answers.map { it.action })
+        assertTrue(answers.all { it.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) == room })
+        // The lock screen names nobody.
+        assertEquals("Message request", checkNotNull(chat.publicVersion).says(Notification.EXTRA_TEXT))
+
+        MessageNotifier.showRequest(context, request(direct = false, roomId = "!b:example.org"))
+        assertEquals("Invites you to “Camping”", shown("!b:example.org")?.says(Notification.EXTRA_TEXT))
+    }
+
+    @Test
+    fun aRequestThatCouldNotBeAnsweredSaysSoAndOneThatWasGoes() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        MessageNotifier.showRequestFailed(context, room, "Couldn't accept")
+        assertNull("Nothing comes back for a request that is gone", shown())
+        MessageNotifier.showRequest(context, request(direct = true))
+        MessageNotifier.showRequest(context, request(direct = true, roomId = "!b:example.org"))
+        MessageNotifier.showRequestFailed(context, room, "Couldn't accept")
+        assertEquals("Couldn't accept", shown()?.says(Notification.EXTRA_SUB_TEXT))
+        assertEquals(2, shown()?.actions?.size)
+        MessageNotifier.cancelRequest(context, room)
+        assertNull(shown())
+        assertNotNull(shown("!b:example.org"))
+    }
+
+    @Test
+    fun withoutPermissionNothingIsShown() {
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        MessageNotifier.showRequest(context, request(direct = true))
+        assertNull(shown())
+    }
+}

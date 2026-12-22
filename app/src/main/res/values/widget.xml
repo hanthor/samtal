@@ -3,6 +3,7 @@
     <string name="new_chat">New chat</string>
     <string name="widget_title">Send</string>
     <string name="widget_empty">Your conversations show here once Send has them.</string>
+    <string name="widget_locked">Send is locked. Open it to see your conversations.</string>
     <string name="widget_description">Your newest conversations</string>
     <style name="WidgetName">
         <item name="android:layout_width">match_parent</item>

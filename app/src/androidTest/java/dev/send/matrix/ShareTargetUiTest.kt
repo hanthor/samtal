@@ -71,7 +71,7 @@ class ShareTargetUiTest {
         ShareTarget.clearAll(context)
     }
 
-    /** Hosts [ShareFlow] as SendApp does: dropping the share removes it, the picker sees the encrypted targets. */
+    /** Hosts [ShareFlow] as SendApp does: dropping the share removes it, the picker sees the conversations it may go to. */
     private fun show(share: SharePayload) {
         shown = share
         composeRule.setContent {
@@ -79,7 +79,7 @@ class ShareTargetUiTest {
                 shown?.let { current ->
                     ShareFlow(
                         share = current,
-                        rooms = encryptedTargets(rooms, blocked),
+                        rooms = shareTargets(rooms, blocked),
                         mutedRoomIds = emptySet(),
                         onSend = { sent += it.id },
                         onDiscard = { discarded++; shown = null },
@@ -98,16 +98,16 @@ class ShareTargetUiTest {
         return loaded
     }
 
-    private fun assertPickerShowsOnlyEncryptedRooms() {
+    private fun assertPickerLeavesOutBlockedPeople() {
         composeRule.onNodeWithText("Share to").assertIsDisplayed()
         composeRule.onNodeWithText("Alice").assertIsDisplayed()
         composeRule.onNodeWithText("Family").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Public lobby").assertCountEquals(0)
+        composeRule.onNodeWithText("Public lobby").assertIsDisplayed()
         composeRule.onAllNodesWithText("Spammer").assertCountEquals(0)
     }
 
     @Test
-    fun textShareListsEncryptedRoomsAndCancelSendsNothing() {
+    fun textShareListsConversationsAndCancelSendsNothing() {
         val share = stage(
             Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
@@ -117,7 +117,7 @@ class ShareTargetUiTest {
         assertEquals("Dinner spot\nhttps://example.org/menu", share.text)
         assertTrue(share.files.isEmpty())
         show(share)
-        assertPickerShowsOnlyEncryptedRooms()
+        assertPickerLeavesOutBlockedPeople()
         composeRule.auditShot("share-picker")
 
         composeRule.onNodeWithText("Alice").performClick()
@@ -156,7 +156,7 @@ class ShareTargetUiTest {
         assertEquals("image/png", share.files.single().mimeType)
         assertTrue(share.files.single().file.canonicalPath.startsWith(context.cacheDir.canonicalPath))
         show(share)
-        assertPickerShowsOnlyEncryptedRooms()
+        assertPickerLeavesOutBlockedPeople()
         composeRule.onNodeWithText("1 photo").assertIsDisplayed()
 
         composeRule.onNodeWithText("Alice").performClick()
@@ -194,7 +194,7 @@ class ShareTargetUiTest {
         assertEquals(2, share.unreadable)
         assertEquals("2 photos, 1 file and a message", shareSummary(share))
         show(share)
-        assertPickerShowsOnlyEncryptedRooms()
+        assertPickerLeavesOutBlockedPeople()
         composeRule.onNodeWithText("2 photos, 1 file and a message").assertIsDisplayed()
 
         composeRule.onNodeWithText("Alice").performClick()
@@ -214,7 +214,7 @@ class ShareTargetUiTest {
     }
 
     @Test
-    fun directShareSkipsThePickerOnlyForAnEncryptedRoom() {
+    fun directShareSkipsThePickerUnlessThePersonIsBlocked() {
         val direct = stage(
             Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
@@ -232,16 +232,16 @@ class ShareTargetUiTest {
         assertTrue(sent.isEmpty())
         assertEquals(1, discarded)
 
-        // A shortcut for a room that isn't an encrypted target (here a plain room) falls back to the picker.
+        // A shortcut for a conversation that isn't offered (here a blocked person's) falls back to the picker.
         val plain = stage(
             Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "Hello lobby")
-                .putExtra(Intent.EXTRA_SHORTCUT_ID, "!lobby:example.org"),
+                .putExtra(Intent.EXTRA_TEXT, "Hello there")
+                .putExtra(Intent.EXTRA_SHORTCUT_ID, "!spam:example.org"),
         )
         composeRule.runOnIdle { shown = plain }
         composeRule.waitForIdle()
-        assertPickerShowsOnlyEncryptedRooms()
+        assertPickerLeavesOutBlockedPeople()
         composeRule.onAllNodesWithText("Send to", substring = true).assertCountEquals(0)
         assertTrue(sent.isEmpty())
     }

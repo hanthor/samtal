@@ -25,12 +25,18 @@ device log (logcat); nothing is uploaded.
   homeserver through the Matrix Rust SDK: sync, messages, reactions, read
   receipts, typing notifications, profile changes, room settings, and the
   end-to-end encryption keys and key backup the protocol needs. Messages in
-  encrypted rooms are encrypted on your device before they are sent.
+  encrypted rooms are encrypted on your device before they are sent. Rooms
+  that aren't, such as public ones, are marked "Not encrypted": your homeserver
+  and those of the other people there can read and keep what is written.
 - **Read receipts and typing.** With "Send read receipts" off (Settings), how
   far you have read still goes to your homeserver, so that your other devices
   show it, but it isn't passed on to the people you write with. With "Show
   typing indicators" off, no typing notice is sent.
 - **Mentions.** Whom you mention with @ is part of the encrypted message.
+- **Polls.** Questions, answers and votes are encrypted like messages. Your
+  homeserver can tell that you sent something about a poll, not what you chose.
+  Everyone in the conversation receives who voted for what, also in a poll that
+  shows its results only at the end: Send hides it, another app might not.
 - **Media.** Photos, videos, files and voice messages you send are uploaded to
   your homeserver (encrypted first in encrypted rooms). Media you see is
   downloaded from your homeserver. With Photo quality on "Optimized for chat"
@@ -42,6 +48,17 @@ device log (logcat); nothing is uploaded.
   works on the phone, and doesn't offer transcripts where there is none, so
   the clip isn't sent to anyone for this. Your phone may download the speech
   model for your language. Transcripts aren't saved.
+- **Reading aloud.** When you tap "Read aloud", the text goes to the
+  text-to-speech engine chosen in your phone's settings. Send picks a voice
+  that works on the phone. If the engine only has voices that need the network,
+  or doesn't say, Send asks first, because the engine may then send the text to
+  its maker. To choose the voice, Android's text classifier on the phone tells
+  which language a message is in.
+- **Translations.** Translate uses only the translation that your phone does
+  itself, and isn't offered on phones without it, so the text of a message
+  isn't sent to anyone for this. Android's text classifier on the phone tells
+  which language a message is in. Android may download a language when you ask
+  for it in its settings. Translations aren't saved.
 - **Link previews.** When "Show web link previews" is on (Settings → Automatic
   previews; on by default), Send asks your homeserver for a preview of the
   first link in a message. Your homeserver then fetches that web page, so it
@@ -89,6 +106,9 @@ UnifiedPush distributor app (for example ntfy) and choose it in Send.
   the event ID and your unread count through the gateway and your
   distributor's push server, never message content or sender names. Send then
   fetches the message from your homeserver itself.
+- With several accounts, each has an endpoint of its own, registered with its
+  own homeserver. Your distributor's push server can see that they belong to
+  the same phone; the homeservers aren't told of each other.
 
 ### Searching messages
 
@@ -123,12 +143,29 @@ MatrixRTC.
   take them, so they are dropped on your device. (Checked against the Element
   Call Android `v0.2.0` and matrix-rust-rtc `v0.6.1` sources.)
 
-### Chat themes and snoozed conversations
+### Chat themes, muted and snoozed conversations, translation choices
 
-The color theme you pick for a conversation, and until when you snoozed it,
-are kept in your account data on your homeserver so your other devices
-follow. Your homeserver's operator can read them; nobody else in the
+The color theme you pick for a conversation, until when you muted it, until
+when you snoozed it (with the time of its newest message then), and whether it
+offers translations are kept in your account data on your homeserver so your
+other devices follow. Your homeserver's operator can read them; nobody else in the
 conversation can.
+
+### Labels
+
+Labels you put on conversations are room tags in your account on your
+homeserver, and whether a label hides or silences its conversations is kept in
+your account data, so your other devices follow. Your homeserver's operator can
+read both, names included; nobody else in the conversation can. The last state,
+and which network a bridged conversation comes from, is also kept on your
+device, encrypted like your session, until you sign out.
+
+### Bridged conversations
+
+If you or your homeserver run a bridge to another network, such as WhatsApp,
+messages are encrypted between Send and the bridge. The bridge reads them and
+passes them on, and that network's own policy applies there. Send marks such
+conversations and says so in their details.
 
 ### Links and files you open
 
@@ -148,21 +185,48 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **Drafts and the widget.** Text you haven't sent, and the conversations last
   shown on Send's home screen widget (names and newest messages), are saved
   encrypted the same way. Anyone who sees your home screen can read the widget;
-  Send shows nothing there unless you add it.
+  Send shows nothing there unless you add it. Which threads have replies you
+  haven't read (IDs and times, no text) is saved encrypted, too.
 - **Reminders and scheduled messages.** A reminder keeps a copy of its message,
-  and a scheduled message its text, in Send's private app storage until the
-  time comes. Neither is sent to a server early.
+  and a scheduled message its text and attachments, in Send's private app
+  storage until the time comes. With Undo send on, every message waits there
+  for the seconds you chose. None of it is sent to a server early.
+- **Quiet hours.** The hours and days you set for each account, and the people
+  and groups that may still alert you then, are kept on this phone only.
+- **Nudges.** Send finds questions left open in the conversation list on this
+  phone and tells no server. It keeps which nudges you dismissed (the
+  conversation and the time of its message), here only.
 - **Media cache.** Media you open is cached, decrypted, in Send's private cache
   folder so it can be shown and handed to viewer apps.
 - **Preferences.** Theme, sounds, link previews, recent emoji, the push
-  endpoint and gateway, and which notifications were already shown.
+  endpoint and gateway, and which notifications were already shown. How Send
+  looks and behaves, such as the theme, Undo send and whether nudges show, is
+  one setting for all accounts on this phone.
+- **Several accounts.** Send keeps a list of your accounts (Matrix ID, name and
+  picture address) and each one's data apart. All accounts in one list are put
+  together on this phone; no homeserver learns of your other accounts from it.
+- **App lock.** Whether Send asks for your fingerprint, face or screen lock,
+  what notifications may say, and which conversations you locked are kept only
+  on this device. The app lock is for all of Send; a conversation is locked for
+  the account you locked it in. Android checks your fingerprint or face and
+  only tells Send
+  whether it was you. The lock keeps people who hold your unlocked phone out of
+  Send's screens; it adds no encryption, whoever knows your phone's screen lock
+  can open Send, and your other devices aren't locked. While it is on the
+  widget shows no conversations. Calls still ring and can be answered.
 - **No backups.** Send sets `android:allowBackup="false"`, so Android does not
   copy any of this into cloud or device-transfer backups.
 - **Sign out** deletes the Matrix database, the media cache, the saved session,
-  drafts, reminders, scheduled messages, what the widget showed,
-  and the Keystore key. Uninstalling Send deletes everything.
+  drafts, reminders, scheduled messages, quiet hours, dismissed nudges, what
+  the widget showed, which conversations were locked, and the Keystore key.
+  Another account on the same phone has its own of each of these and keeps
+  them. Uninstalling Send deletes everything.
 
-Your recovery key is shown to you once and is never stored by Send.
+Your recovery key is shown to you once and is never stored by Send. You can
+replace it with a new one; the old one then stops working. If you reset your
+encryption identity, the key backup on your homeserver is deleted, and people
+you share conversations with are told that your identity changed. Your account
+password, if your homeserver asks for it, goes only to your homeserver.
 
 ## Permissions
 
@@ -173,6 +237,8 @@ Your recovery key is shown to you once and is never stored by Send.
   also asks for it to transcribe a voice message, which records nothing.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
+- **Biometrics**: to ask for your fingerprint or face for the app lock, if you
+  turn it on.
 
 - **Location** (asked when needed): only when you choose One-time location or
   Real-time location among the attachments. Send asks Android for your position once, shows it to you, and
@@ -185,9 +251,24 @@ Your recovery key is shown to you once and is never stored by Send.
   the time is up or when you sign out. Matrix needs an end time for every share,
   so "until you turn this off" ends after a year at the latest.
 
-Send does not ask for contacts, storage or phone-state access. To send a
-contact you pick one in your phone's own contacts list, and Send gets that
-one name and number.
+Send does not ask for storage or phone-state access. To send a contact you
+pick one in your phone's own contacts list, and Send gets that one name and
+number.
+
+**Contacts** are only read if you tap "Find people in your contacts" in New chat
+and allow it. Send then looks for contacts that have a Matrix address, to list
+them there, to show in someone's card that you know them, and to tell Android
+which contact a notification is from, so that Do Not Disturb can let them
+through. What it finds stays in memory on your phone: it isn't stored or sent
+to your homeserver or anyone else. "Add to contacts" needs no permission: it
+opens your contacts app with the person's name and address filled in, and you
+save them there.
+
+A photo you choose as a chat's wallpaper is copied into Send on this phone and
+isn't sent anywhere. Which color or drawn wallpaper you chose is kept in your
+account on your homeserver, so that your other devices show it. A GIF or sticker
+from your keyboard's own search comes from your keyboard, under its maker's
+privacy policy, and goes out as a picture like any other.
 
 ## Children
 

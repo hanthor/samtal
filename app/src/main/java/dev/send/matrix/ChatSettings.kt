@@ -3,71 +3,62 @@ package dev.send.matrix
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-/** What this account chose for one conversation, on all its devices: its colours and how long it is snoozed. */
+/** What this account chose for one conversation, on all its devices: its colours, how long it is muted, and whether it is snoozed. */
 data class ChatSettings(
     /** [ChatTheme] name; kept as text so that a theme added by a newer version survives being written back. */
     val theme: String? = null,
-    /** No notifications until then ([SNOOZE_FOREVER]: until it is turned off); null when not snoozed. */
-    val snoozedUntilMillis: Long? = null,
+    /** What is behind the messages: a [ChatWallpaper] name or, for a photo on one of the devices, its [PHOTO_WALLPAPER] name. */
+    val wallpaper: String? = null,
+    /** No notifications until then ([MUTE_FOREVER]: until it is turned off); null when not muted for a time. */
+    val mutedUntilMillis: Long? = null,
+    /** Out of the list until a time ([Snooze]); kept a while after it came back, for its place in the list. */
+    val snooze: Snooze? = null,
+    /** Whether messages in other languages come with an offer to translate them. */
+    val translate: TranslateOffer = TranslateOffer.OnRequest,
 ) {
-    fun snoozedAt(nowMillis: Long): Boolean = snoozedUntilMillis != null && snoozedUntilMillis > nowMillis
+    fun mutedAt(nowMillis: Long): Boolean = mutedUntilMillis != null && mutedUntilMillis > nowMillis
 }
 
-internal const val SNOOZE_FOREVER = Long.MAX_VALUE
+internal const val MUTE_FOREVER = Long.MAX_VALUE
 
-/** Reads the `dev.send.chats` account data; entries that hold nothing (or an expired snooze) are left out. */
+/** Reads the `dev.send.chats` account data; entries that hold nothing (or something that has expired) are left out. The timed mute keeps the names it had as "snooze". */
 internal fun parseChatSettings(json: String?, nowMillis: Long = System.currentTimeMillis()): Map<String, ChatSettings> {
     val rooms = json?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject("rooms") ?: return emptyMap()
     return rooms.keys().asSequence().mapNotNull { id ->
         val entry = rooms.optJSONObject(id) ?: return@mapNotNull null
         val settings = ChatSettings(
             theme = entry.optString("theme").ifBlank { null },
-            snoozedUntilMillis = when {
-                entry.optBoolean("snoozed") -> SNOOZE_FOREVER
+            wallpaper = entry.optString("wallpaper").ifBlank { null },
+            mutedUntilMillis = when {
+                entry.optBoolean("snoozed") -> MUTE_FOREVER
                 else -> entry.optLong("snoozed_until", 0L).takeIf { it > nowMillis }
             },
+            translate = TranslateOffer.of(entry.optString("translate")),
+            snooze = parseSnooze(entry, nowMillis),
         )
         if (settings == ChatSettings()) null else id to settings
     }.toMap()
@@ -78,47 +69,54 @@ internal fun chatSettingsJson(settings: Map<String, ChatSettings>, nowMillis: Lo
     settings.forEach { (id, chat) ->
         val entry = JSONObject()
         if (chat.theme != null) entry.put("theme", chat.theme)
+        if (chat.wallpaper != null) entry.put("wallpaper", chat.wallpaper)
+        if (chat.translate.key != null) entry.put("translate", chat.translate.key)
         when {
-            chat.snoozedUntilMillis == SNOOZE_FOREVER -> entry.put("snoozed", true)
-            chat.snoozedAt(nowMillis) -> entry.put("snoozed_until", chat.snoozedUntilMillis)
+            chat.mutedUntilMillis == MUTE_FOREVER -> entry.put("snoozed", true)
+            chat.mutedAt(nowMillis) -> entry.put("snoozed_until", chat.mutedUntilMillis)
         }
+        chat.snooze?.takeIf { it.keptAt(nowMillis) }?.writeTo(entry)
         if (entry.length() > 0) rooms.put(id, entry)
     }
     return JSONObject().put("rooms", rooms).toString()
 }
 
-// ---- Snooze ----------------------------------------------------------------------------------------------------
+// ---- Mute for… ----------------------------------------------------------------------------------------------------
 
-/** Messages' Snooze choices. */
-internal enum class SnoozeChoice(val label: String, private val millis: Long?) {
+/** Messages' Snooze choices, here "Mute for…": the conversation stays in the list ([Snooze] takes it out). */
+internal enum class MuteForChoice(val label: String, private val millis: Long?) {
     Hour("1 hour", DateUtils.HOUR_IN_MILLIS),
     EightHours("8 hours", 8 * DateUtils.HOUR_IN_MILLIS),
     Day("24 hours", DateUtils.DAY_IN_MILLIS),
     Always("Always", null),
     ;
 
-    fun until(nowMillis: Long): Long = if (millis == null) SNOOZE_FOREVER else nowMillis + millis
+    fun until(nowMillis: Long): Long = if (millis == null) MUTE_FOREVER else nowMillis + millis
 }
 
-/** The snoozed conversations right now; recomposes by itself when a snooze runs out. */
+/** The time for reading [settings]: moves on when a timed mute or a snooze runs out, and now and then besides. */
 @Composable
-internal fun activeSnoozes(settings: Map<String, ChatSettings>): Set<String> {
-    fun current(now: Long) = settings.filterValues { it.snoozedAt(now) }.keys
-    val active by produceState(current(System.currentTimeMillis()), settings) {
+internal fun rememberChatClock(settings: Map<String, ChatSettings>): Long {
+    val clock by produceState(System.currentTimeMillis(), settings) {
+        val ends = settings.values.flatMap { listOfNotNull(it.mutedUntilMillis, it.snooze?.untilMillis) }.filter { it != MUTE_FOREVER }
+        value = System.currentTimeMillis()
         while (true) {
             val now = System.currentTimeMillis()
-            value = current(now)
-            val next = settings.values.mapNotNull { it.snoozedUntilMillis }.filter { it > now && it != SNOOZE_FOREVER }.minOrNull() ?: break
-            delay(next - now + 50)
+            if (now < value || now - value >= CLOCK_STEP_MS || ends.any { it > value && it <= now }) value = now
+            val next = ends.filter { it > now }.minOrNull()
+            // In short steps: a delay doesn't count the time the phone sleeps.
+            delay(if (next == null) CLOCK_STEP_MS else (next - now + 50).coerceAtMost(30_000L))
         }
     }
-    return active
+    return clock
 }
 
+private const val CLOCK_STEP_MS = 15 * DateUtils.MINUTE_IN_MILLIS
+
 /** "Until 9:41 PM", with the day when that isn't today. */
-internal fun snoozeSummary(context: Context, untilMillis: Long?): String? = when {
+internal fun timedMuteSummary(context: Context, untilMillis: Long?): String? = when {
     untilMillis == null || untilMillis <= System.currentTimeMillis() -> null
-    untilMillis == SNOOZE_FOREVER -> "Until you turn it off"
+    untilMillis == MUTE_FOREVER -> "Until you turn it off"
     DateUtils.isToday(untilMillis) -> "Until ${DateUtils.formatDateTime(context, untilMillis, DateUtils.FORMAT_SHOW_TIME)}"
     else -> "Until " + DateUtils.formatDateTime(
         context, untilMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME,
@@ -127,14 +125,14 @@ internal fun snoozeSummary(context: Context, untilMillis: Long?): String? = when
 
 /** Asks how long to silence [count] conversations. */
 @Composable
-internal fun SnoozeDialog(count: Int = 1, onPick: (untilMillis: Long) -> Unit, onDismiss: () -> Unit) {
+internal fun MuteForDialog(count: Int = 1, onPick: (untilMillis: Long) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Snooze chat" else "Snooze $count chats") },
+        title = { Text(if (count == 1) "Mute for…" else "Mute $count chats for…") },
         text = {
             Column {
-                Text("You won't get message notifications for this long. Calls still ring.", Modifier.padding(bottom = 12.dp))
-                SnoozeChoice.entries.forEach { choice ->
+                Text("You won't get message notifications for this long. The conversation stays in the list, and calls still ring.", Modifier.padding(bottom = 12.dp))
+                MuteForChoice.entries.forEach { choice ->
                     Box(
                         Modifier.fillMaxWidth().clip(CircleShape)
                             .selectable(selected = false, role = Role.Button) { onPick(choice.until(System.currentTimeMillis())) }
@@ -250,68 +248,4 @@ internal fun ChatThemed(theme: ChatTheme, content: @Composable () -> Unit) {
         ),
         content = content,
     )
-}
-
-internal const val CHAT_THEME_SHEET_TAG = "chatThemeSheet"
-
-/** Conversation ⋮ → Chat theme: the themes as swatches; tapping one recolours the conversation behind at once. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChatThemeSheet(selected: ChatTheme, onSelect: (ChatTheme) -> Unit, onDismiss: () -> Unit) {
-    // No dimming: the conversation behind the sheet is the preview.
-    ModalBottomSheet(onDismissRequest = onDismiss, scrimColor = Color.Transparent, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        ChatThemePicker(selected, onSelect)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ChatThemePicker(selected: ChatTheme, onSelect: (ChatTheme) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    // Swatches show each theme over the app's own palette, not over the theme now in use.
-    val base = if (colors.surface.luminance() < 0.5f) GoogleDarkColors else GoogleLightColors
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp).testTag(CHAT_THEME_SHEET_TAG)) {
-        Text("Chat theme", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(
-            "Only you see the colors you pick.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp),
-        )
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            maxItemsInEachRow = 4,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ChatTheme.entries.forEach { theme -> ThemeSwatch(theme.label, theme.over(base), theme == selected) { onSelect(theme) } }
-        }
-    }
-}
-
-/** A theme as a tiny conversation: an incoming and an own bubble on its background. */
-@Composable
-private fun ThemeSwatch(label: String, palette: ColorScheme, selected: Boolean, onClick: () -> Unit) {
-    val ring by animateDpAsState(if (selected) 3.dp else 0.dp, SendMotion.spatialFast(), label = "swatchRing")
-    Column(
-        Modifier.clip(MaterialTheme.shapes.large).selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Surface(
-            modifier = Modifier.size(68.dp).then(if (ring > 0.dp) Modifier.border(ring, palette.primary, CircleShape) else Modifier),
-            shape = CircleShape,
-            color = palette.surface,
-            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                Box(Modifier.size(width = 26.dp, height = 12.dp).background(palette.surfaceContainerHighest, CircleShape))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Box(Modifier.size(width = 28.dp, height = 16.dp).background(palette.primary, CircleShape), contentAlignment = Alignment.Center) {
-                        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = palette.onPrimary, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-        }
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp).widthIn(min = 68.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
 }

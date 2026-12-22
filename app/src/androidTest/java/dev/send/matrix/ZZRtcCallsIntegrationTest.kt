@@ -65,7 +65,7 @@ import org.matrix.rustcomponents.sdk.TimelineListener
  * the signed-in Alice: Bob (an in-process SDK client) rings Alice's DM the way Element Call does (a call
  * membership, then an encrypted `org.matrix.msc4075.rtc.notification` RING), Alice's device rings with a
  * full-screen CallStyle notification whose Decline and Answer are fired; then Alice calls Bob from the
- * conversation and Bob declines. Media is not asserted: Bob has no media stack.
+ * conversation and Bob declines. ZZCallsFromTheSystemIntegrationTest asserts that media connects.
  */
 @RunWith(AndroidJUnit4::class)
 class ZZRtcCallsIntegrationTest {
@@ -429,7 +429,7 @@ class ZZRtcCallsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; ${state()}", timeout)
+            throw composeRule.timedOut(what, "${state()}", timeout)
         }
     }
 

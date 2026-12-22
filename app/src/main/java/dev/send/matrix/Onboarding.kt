@@ -146,12 +146,16 @@ internal fun SignInScreen(
     onQrLogin: () -> Unit,
     onSsoLogin: () -> Unit,
     onLogin: () -> Unit,
+    /** Set when another account is added: it starts with the server, and Back there leads out. */
+    onLeave: (() -> Unit)? = null,
 ) {
-    var step by rememberSaveable { mutableIntStateOf(if (homeserver.isNotBlank() || error.isNotBlank() || busy || ssoPending) METHOD else WELCOME) }
+    val firstStep = if (onLeave != null) SERVER else WELCOME
+    var step by rememberSaveable { mutableIntStateOf(if (homeserver.isNotBlank() || error.isNotBlank() || busy || ssoPending) METHOD else firstStep) }
+    LaunchedEffect(Unit) { if (firstStep == SERVER && homeserver.isBlank()) onHomeserver(DEFAULT_SERVER) }
     var showLegal by rememberSaveable { mutableStateOf(false) }
     // The default server was picked for whoever hasn't chosen; another one stays typed while going back and forth.
     var ownServer by rememberSaveable { mutableStateOf(homeserver.isNotBlank() && !isDefaultServer(homeserver)) }
-    BackHandler(enabled = step != WELCOME && !busy) { step-- }
+    BackHandler(enabled = step != WELCOME && !busy) { if (step == SERVER && onLeave != null) onLeave() else step-- }
     AnimatedContent(
         targetState = step,
         transitionSpec = { (if (targetState > initialState) SendMotion.setupForward else SendMotion.setupBack).using(SizeTransform(clip = false)) },
@@ -167,10 +171,11 @@ internal fun SignInScreen(
             )
             SERVER -> SetupPage(
                 icon = Icons.Outlined.Dns,
-                title = "Choose your server",
-                description = "Your account lives on a Matrix server, a bit like email. You can message people on any other server.",
+                title = if (onLeave != null) "Add another account" else "Choose your server",
+                description = if (onLeave != null) "Which Matrix server is it on? Its conversations stay apart from those of your other accounts."
+                else "Your account lives on a Matrix server, a bit like email. You can message people on any other server.",
                 primary = SetupButton("Next", enabled = homeserver.isNotBlank()) { step = METHOD },
-                onBack = { step = WELCOME },
+                onBack = onLeave ?: { step = WELCOME },
             ) {
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SetupChoice("matrix.org", "The largest public server", selected = !ownServer, first = true) {

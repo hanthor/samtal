@@ -317,7 +317,7 @@ class ZZDetailsSettingsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; ${state()}; earlier soft failures=$softFailures", timeout)
+            throw composeRule.timedOut(what, "${state()}; earlier soft failures=$softFailures", timeout)
         }
     }
 

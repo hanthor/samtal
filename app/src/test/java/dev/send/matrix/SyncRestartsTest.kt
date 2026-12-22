@@ -73,6 +73,20 @@ class SyncRestartsTest {
         assertEquals(1, restarts)
     }
 
+    /** Each account's repository has its own: signing one out, or its homeserver failing, is nothing to the others. */
+    @Test
+    fun accountsRestartAndEndApart() = runBlocking {
+        val restarted = mutableListOf<String>()
+        val (alice, work) = listOf("alice", "work").map { SyncRestarts(scope, now = { time }, wait = { waits += it }) { restarted += it } }
+        repeat(3) { work.onState(SyncServiceState.ERROR) }
+        alice.onState(SyncServiceState.ERROR)
+        assertEquals("its own first wait", 1_000L, waits.last())
+        work.end()
+        work.onState(SyncServiceState.ERROR)
+        alice.onState(SyncServiceState.ERROR)
+        assertEquals(listOf("work", "work", "work", "alice", "alice"), restarted)
+    }
+
     @Test
     fun aRestartThatFailsDoesNotTakeTheAppDown() {
         var uncaught: Throwable? = null

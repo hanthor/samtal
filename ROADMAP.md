@@ -50,7 +50,7 @@ Verified by Android CI run [38739979359](https://github.com/hanthor/send-android
 - [x] Call events in the timeline ("Missed voice call", "Voice call · 2:31", "Call declined", "… in progress" with Join, Call back).
 - [x] Group calls: call icon in the list, "Voice call in progress · N people" banner with Join; new groups let every member join calls.
 - [x] *Acceptance:* Bob rings Alice in CI, Alice's device shows the CallStyle ring, decline reaches Bob, answer puts Alice's membership in Bob's session, Alice's call rings Bob and his decline ends it.
-- Not in CI: media (Alice's call stays in `ConnectingMedia` against Bob's SDK-only membership; nobody publishes media, and the RTC core's logs are off), lock-screen/full-screen display (CI's screen is on and unlocked, so the ring is a heads-up), ringtone/vibration. AndroidX Core-Telecom isn't used: Element Call owns call audio (its own audio-device controller, focus and microphone/camera foreground service), which a self-managed Telecom call would also claim. Track Element Call out of release-candidate; re-pin when stable.
+- Not in CI: hearing the other person (Bob's SDK-only client publishes no media; Alice's own connection is asserted), lock-screen/full-screen display (CI's screen is on and unlocked, so the ring is a heads-up), ringtone/vibration. Calls go through AndroidX Core-Telecom (`TelecomCalls.kt`). Track Element Call out of release-candidate; re-pin when stable.
 
 ### 4. Conversation behaviour parity — done
 Verified by Android CI run [38758467321](https://github.com/hanthor/send-android/actions/runs/38758467321) (`ZZConversationActionsIntegrationTest`, `ConversationActionsUiTest`).
@@ -102,7 +102,7 @@ Verified by Android CI run [38833004190](https://github.com/hanthor/send-android
 - [x] *Acceptance:* fixtures on the paused Compose clock: the FAB is mid-collapse ~130ms after a scroll, collapsed to 56dp after it, re-expanded scrolling up and at the top; the shared transition is active 100ms into opening and into back and done after; back progress 0.5 scales the conversation to 95% (1.0 → 90%), cancel restores it, release returns to the list; a new own bubble is 10–90% of its 64dp rise at ~50ms and an incoming one between 82% and 99% scale. `MotionJankTest` drives real input (16 flings over 200 rows, 3 conversation open/close with animations on) and reads `dumpsys gfxinfo framestats`: on main 20 janky of 461 frames (4.3%; p50 19ms, p90 30ms, p95 36ms, p99 77ms), on the PR 24 of 450 (5.3%; p99 109ms); it fails above 15%.
 - Honest limit: visual timing and feel are still best judged on a physical device. The CI emulator renders with swiftshader (half its frames take >16ms whatever the app does) and records at ~10 fps, so the jank guard catches regressions rather than certifying smoothness; the paused-clock tests prove states at given times, not how they look.
 
-### 8. Release — done (owner signing and store accounts pending)
+### 8. Release — done (store accounts pending)
 Verified by Android CI run [38860585447](https://github.com/hanthor/send-android/actions/runs/38860585447) on main (95 tests), release runs [38845809643](https://github.com/hanthor/send-android/actions/runs/38845809643) (`v0.1.0-rc.1`) and [38855520936](https://github.com/hanthor/send-android/actions/runs/38855520936) (`v0.1.0-rc.2`), and the flake matrices below.
 - [x] **Stability first.** A temporary 5-leg `workflow_dispatch`/branch matrix (never merged; `flake/*` branches deleted) measured the suite before and after. Before, on main `5e4c34b` (runs [38837668055](https://github.com/hanthor/send-android/actions/runs/38837668055), [38837680254](https://github.com/hanthor/send-android/actions/runs/38837680254) + Android CI [38837668028](https://github.com/hanthor/send-android/actions/runs/38837668028), [38837680255](https://github.com/hanthor/send-android/actions/runs/38837680255)): **4 of 12 suite runs failed** (ZLocal unread badge ×3, ZZNotifications `RoomNotJoined` ×1, ZZRtcCalls call rows ×1). After the fixes (PR #84; [38838638982](https://github.com/hanthor/send-android/actions/runs/38838638982), [38838640858](https://github.com/hanthor/send-android/actions/runs/38838640858) + 2 Android CI): **12 of 12 green**. A matrix on main with every phase-8 feature ([38854064042](https://github.com/hanthor/send-android/actions/runs/38854064042)) found one more (a new row below the fold in ZZListManagement, fixed in PR #87); the final matrix on main `eca4542` ([38860617676](https://github.com/hanthor/send-android/actions/runs/38860617676), [38860621021](https://github.com/hanthor/send-android/actions/runs/38860621021) + 2 Android CI + main [38860585447](https://github.com/hanthor/send-android/actions/runs/38860585447)): **13 of 13 green, 95 tests each**. Root causes:
   - Compose `Detected multithreaded access to SnapshotStateObserver` / `performMeasureAndLayout called during measure layout`: the v1 test rules run composition on `UnconfinedTestDispatcher`, so an effect resuming from `Dispatchers.IO` ran the Recomposer frame (`measureAndLayoutForTest`) on the IO thread while the main thread drew. All tests use the v2 rules (`StandardTestDispatcher`, driven from the main thread). Test-only; production composition runs on `AndroidUiDispatcher`.
@@ -120,7 +120,7 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] **Share target** (PR #82): `ACTION_SEND`/`SEND_MULTIPLE` text/images/files → encrypted-only picker → "Send to …?" confirmation; conversation shortcuts are direct-share targets. `ShareTargetUiTest` + `ZZShareTargetIntegrationTest` (Bob receives the shared text and image).
 - Since built: bubbles, the conversation widget and Android Auto messaging (`ANDROID_INTEGRATIONS.md`).
 - Not verified in CI: TalkBack reading order and announcements, real hinge/posture, the system share sheet's Direct Share row, real-device install of the release APK, Play/F-Droid ingestion of the metadata.
-- **What the owner must do to publish:** (1) create the release key offline (`keytool -genkeypair -keystore send-release.jks -storetype PKCS12 -alias send -keyalg RSA -keysize 4096 -validity 10000`) and back it up; (2) add repository secrets `SEND_KEYSTORE_BASE64` (`base64 -w0 send-release.jks`), `SEND_KEYSTORE_PASSWORD`, `SEND_KEY_ALIAS`, `SEND_KEY_PASSWORD` (all four, or the workflow fails on purpose); (3) delete the throwaway-signed `v0.1.0-rc.1`/`rc.2` releases and tags, then push a new tag (`git tag v0.1.0 origin/main && git push origin v0.1.0`); (4) Google Play: a developer account, the app `dev.send.matrix` created in Play Console, the AAB uploaded with Play App Signing (the uploaded key becomes the upload key), the privacy policy URL (`PRIVACY.md` on GitHub), Data safety form (no data collected by the developer; data sent to the user's chosen homeserver), content rating and target-audience forms; listing text/graphics are in `fastlane/` (usable with `fastlane supply`); (5) F-Droid: open a request/merge request on fdroiddata with metadata pointing at this repository and its `v*` tags (F-Droid builds from source and signs itself unless reproducible builds are set up; its build needs the Rust SDK AAR from Maven Central, which F-Droid treats as a prebuilt binary — expect review of that), plus the AGPL source link already in the app.
+- **What the owner must do to publish** (1–3 done, first signed release `v0.1.0-rc.21`): (1) create the release key offline (`keytool -genkeypair -keystore send-release.jks -storetype PKCS12 -alias send -keyalg RSA -keysize 4096 -validity 10000`) and back it up; (2) add repository secrets `SEND_KEYSTORE_BASE64` (`base64 -w0 send-release.jks`), `SEND_KEYSTORE_PASSWORD`, `SEND_KEY_ALIAS`, `SEND_KEY_PASSWORD` (all four, or the workflow fails on purpose); (3) delete the throwaway-signed `v0.1.0-rc.1`/`rc.2` releases and tags, then push a new tag (`git tag v0.1.0 origin/main && git push origin v0.1.0`); (4) Google Play: a developer account, the app `dev.send.matrix` created in Play Console, the AAB uploaded with Play App Signing (the uploaded key becomes the upload key), the privacy policy URL (`PRIVACY.md` on GitHub), Data safety form (no data collected by the developer; data sent to the user's chosen homeserver), content rating and target-audience forms; listing text/graphics are in `fastlane/` (usable with `fastlane supply`); (5) F-Droid: open a request/merge request on fdroiddata with metadata pointing at this repository and its `v*` tags (F-Droid builds from source and signs itself unless reproducible builds are set up; its build needs the Rust SDK AAR from Maven Central, which F-Droid treats as a prebuilt binary — expect review of that), plus the AGPL source link already in the app.
 
 ### 9. Remaining Google Messages features — built, device checks open
 - [x] Drafts kept encrypted on the device and shown as "Draft: …" in the list.
@@ -129,14 +129,14 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] Remind me on a message: WorkManager job and a notification that opens the conversation at it.
 - [x] Verify another person from Details (SAS emoji), and accept their request.
 - [x] Home screen widget, New chat launcher shortcut, Android Auto messaging declaration.
-- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`). Not checked on a device: the widget on a launcher, Android Auto in a car, verifying between two people.
+- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`) and on CI's emulator (`ANDROID_INTEGRATIONS.md`, "What is tested"). Not checked on a real phone or car: the widget on a launcher, Android Auto in a car, verifying between two people.
 - [x] Photos: text under a single photo or video goes out as its caption; tap a photo in the composer to crop, turn or draw on it; Settings → Photo quality (optimized for chat by default, or the original file). (`PhotoEditorTest`, caption in `LocalSynapseIntegrationTest`)
 - [x] Voice message transcripts: View transcript under a voice message uses Android's on-device speech recognition; not shown on phones without it, and there is no fallback to online recognition. Transcripts are kept in memory while the conversation is open. (`TranscriptionTest`; `TranscriptionDecodingTest` decodes a real Ogg/Opus clip. Recognition itself isn't in CI.)
 
-### 10. Presentation and distribution — built, release key pending
+### 10. Presentation and distribution — built
 - [x] README, gallery and store listing with pictures drawn from the app (`ShowcaseTest`, `dev/readme`), kept current by the Screenshots workflow.
 - [x] "Get it on Obtainium" link (`dev/release/obtainium.py`) and one-click final releases (Autorelease → final).
-- [ ] The release key: until `dev/release/setup-signing.sh` has been run, releases are test builds that Obtainium skips.
+- [x] The release key: releases are signed with it from `v0.1.0-rc.21` on, and Obtainium installs and updates them.
 
 ## What's next
 
@@ -148,39 +148,40 @@ is done.
 ### 11. Nothing goes missing — first
 Things people send you that Send doesn't show today.
 - [x] **Message requests**: see, accept, decline and block invitations; they notify too ([#132](https://github.com/hanthor/send-android/issues/132))
-- [ ] **Polls**: left out of the conversation; show, vote, create ([#133](https://github.com/hanthor/send-android/issues/133))
-- [ ] **Threads**: read and reply ([#134](https://github.com/hanthor/send-android/issues/134))
-- [ ] **Spaces**: keep them out of the list, filter by them ([#135](https://github.com/hanthor/send-android/issues/135))
-- [ ] Two downloads of one attachment can spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
+- [x] **Polls**: show, vote, create and end; other things Send can't show leave a line ([#133](https://github.com/hanthor/send-android/issues/133))
+- [x] **Threads**: read and reply on a screen of their own, with own drafts, read state and notifications ([#134](https://github.com/hanthor/send-android/issues/134))
+- [x] **Spaces**: kept out of the list, and filters for it ([#135](https://github.com/hanthor/send-android/issues/135))
+- [x] Two downloads of one attachment could spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
 
 ### 12. Several accounts, one inbox
 In this order; each step needs the one before it.
-- [ ] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
-- [ ] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
-- [ ] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
-- [ ] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
-- [ ] **Networks**: show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
+- [x] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
+- [x] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
+- [x] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
+- [x] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
+- [x] **Networks**: marks and filters that show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
 
 ### 13. A calmer inbox
-- [ ] **Snooze a conversation** out of the list until later (today snoozing only silences it) ([#140](https://github.com/hanthor/send-android/issues/140))
-- [ ] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
-- [ ] **Labels** and your own filters ([#142](https://github.com/hanthor/send-android/issues/142))
-- [ ] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
-- [ ] **Undo send** ([#143](https://github.com/hanthor/send-android/issues/143))
+- [x] **Snooze a conversation** out of the list until later; only silencing it is now "Mute for…" ([#140](https://github.com/hanthor/send-android/issues/140))
+- [x] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
+- [x] **Labels**: your own filters, which can also hide or quiet their conversations ([#142](https://github.com/hanthor/send-android/issues/142))
+- [x] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
+- [x] **Undo send**: hold a message for 5, 10 or 30 seconds and take it back ([#143](https://github.com/hanthor/send-android/issues/143))
 
 ### 14. Richer conversations
-- [ ] **Pinned messages** ([#144](https://github.com/hanthor/send-android/issues/144))
-- [ ] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
-- [ ] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146))
-- [ ] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147))
+- [x] **Pinned messages**: a bar under the title, pin and unpin by role, all of them in Details ([#144](https://github.com/hanthor/send-android/issues/144))
+- [x] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
+- [x] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146)): from the long-press menu, or offered under every message in another language; only Android's on-device translation, and hidden without it. (`TranslationTest`, `LanguageUiTest`, `ZZTranslateOfferIntegrationTest`; not yet tried on a phone that can translate.)
+- [x] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147)): from the long-press menu or the first unread message, with pause and stop; voices that need no network first, others only after asking. (`ReadAloudTest`, `LanguageUiTest`; not yet heard on a phone.)
 
 ### 15. Privacy
-- [ ] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
-- [ ] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
+- [x] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
+- [x] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
 
-Phases 13–15 don't depend on each other or on several accounts. Snooze, labels
-and quiet hours are kept per account from the start, so the unified inbox can
-take them over.
+Phases 13–15 don't depend on each other or on several accounts. Snoozes, labels,
+quiet hours, dismissed nudges and held messages are kept per account, and the
+unified inbox shows them together (`AccountFeaturesTest`). Locked conversations
+are per account too; the app lock is for the phone (`LockedEverywhereTest`).
 
 ```mermaid
 flowchart LR
@@ -192,6 +193,13 @@ flowchart LR
   P11 --> P14[14 Richer conversations]
   P11 --> P15[15 Privacy]
 ```
+
+## Ideas after that
+
+New ideas are written down as [RFCs](docs/rfcs/README.md) before anyone builds
+them: albums, conversations that moved, disappearing messages, a status, the
+car's screen, and setting up another device. One gets a place above once it is
+accepted.
 
 ## Order and dependencies of phases 1–8
 

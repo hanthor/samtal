@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -81,7 +82,8 @@ class ZLocalSynapseIntegrationTest {
             repository.joinedRooms.value.any { !it.encrypted }
         }
         val unencryptedRoom = repository.joinedRooms.value.first { !it.encrypted }
-        composeRule.onAllNodesWithText(unencryptedRoom.name).assertCountEquals(0)
+        composeRule.waitUntil(timeoutMillis = 30_000) { composeRule.onAllNodesWithText(unencryptedRoom.name).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onAllNodesWithContentDescription("Not encrypted", useUnmergedTree = true).onFirst().assertExists()
         val message = "Hello Bob — this is an encrypted demo message."
         startBobReceiver()
         composeRule.onNodeWithText("Start chat", useUnmergedTree = true).performClick()
@@ -136,7 +138,7 @@ class ZLocalSynapseIntegrationTest {
         val photoCaption = "Caption ${System.currentTimeMillis()}"
         try {
             runBlocking(Dispatchers.IO) {
-                repository.openEncryptedRoom(demoRoom.id).use { room ->
+                repository.openRoom(demoRoom.id).use { room ->
                     repository.timeline(room).use { timeline ->
                         repository.sendAttachment(timeline, room, photoUri)
                         // The same photo picked in the composer, with text under it.

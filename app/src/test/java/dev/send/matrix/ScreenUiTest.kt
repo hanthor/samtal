@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsNotEnabled
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
@@ -22,6 +24,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -87,7 +91,7 @@ class ScreenUiTest {
     private val details = detailsActions()
 
     private fun detailsActions(loaded: RoomDetails? = null) = ConversationDetailsActions(
-        leave = { calls += "leave" }, reportSpam = { calls += "report:$it" }, setTheme = { calls += "theme:$it" }, snooze = { calls += "snooze" },
+        leave = { calls += "leave" }, reportSpam = { calls += "report:$it" }, setTheme = { calls += "theme:${it.theme}:${it.wallpaper}" }, muteUntil = { calls += "muteUntil:$it" }, snooze = { calls += "snooze:$it" },
         load = {
             loaded ?: RoomDetails(
                 roomId = "!a:example.org", name = "Camping", topic = null, avatarUrl = null, direct = false, encrypted = true,
@@ -186,6 +190,32 @@ class ScreenUiTest {
             id = id, key = id, text = "", own = mine, reactions = emptyList(),
             attachment = MatrixAttachment(AttachmentKind.Voice, "voice.ogg", "audio/ogg", 9_000, 5_000, null, null, "{}$index", null, List(40) { (it % 7) / 7f }),
         )
+    }
+
+    @Test
+    fun aWallpaperIsBehindTheMessages() {
+        showChat(settings = ChatSettings(theme = "Teal", wallpaper = "Ocean"))
+        shot("wallpaper")
+        compose.onNodeWithTag(WALLPAPER_TAG).assertExists()
+        compose.onNodeWithText("I can book it now").assertExists()
+    }
+
+    @Test
+    fun aPhotoFromAnotherDeviceLeavesTheChatPlain() {
+        showChat(settings = ChatSettings(wallpaper = PHOTO_WALLPAPER + "elsewhere"))
+        compose.onNodeWithTag(WALLPAPER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSendersPictureInAGroupShowsThePerson() {
+        showChat(direct = false, roomDetails = detailsActions())
+        compose.onAllNodesWithTag(SENDER_AVATAR_TAG).onFirst().performClick()
+        compose.onNodeWithTag(PERSON_SHEET_TAG).assertExists()
+        compose.onNodeWithText("Block").performClick()
+        compose.onNodeWithText("Block Maya?").assertExists()
+        compose.onNodeWithText("Yes").performClick()
+        compose.runOnIdle { assertTrue(calls.toString(), calls.any { it.startsWith("block:@") }) }
+        compose.onNodeWithTag(PERSON_SHEET_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -345,9 +375,14 @@ class ScreenUiTest {
         showChat(settings = ChatSettings(theme = "Teal"))
         shot("theme-teal")
         menu("Chat theme")
-        compose.onNodeWithTag(CHAT_THEME_SHEET_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Violet").performClick()
-        compose.runOnIdle { assertEquals(listOf("theme:Violet"), calls) }
+        compose.onNodeWithTag(CHAT_THEME_PAGE_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Apply").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Violet").performScrollTo().performClick()
+        compose.onNodeWithText("Night").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("nothing changes before Apply", emptyList<String>(), calls) }
+        compose.onNodeWithText("Apply").performClick()
+        compose.runOnIdle { assertEquals(listOf("theme:Violet:Night"), calls) }
+        compose.onNodeWithTag(CHAT_THEME_PAGE_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -430,7 +465,7 @@ class ScreenUiTest {
     }
 
     @Test
-    fun theListMarksFailedAndSnoozedAndFilters() {
+    fun theListMarksFailedAndMutedForNowAndFilters() {
         val now = System.currentTimeMillis()
         show {
             HomeScreen(
@@ -441,22 +476,24 @@ class ScreenUiTest {
                 ),
                 onOpen = {}, error = "", notice = "", creatingDirectRoom = false,
                 onCreateDirectRoom = {}, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null,
-                snoozedRoomIds = setOf("!c:x"), starredRoomIds = setOf("!a:x"),
-                listActions = ConversationListActions({ _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, setSnoozed = { rooms, until -> calls += "snooze:${rooms.single().name}:${until != null}" }),
+                mutedForNowIds = setOf("!c:x"), starredRoomIds = setOf("!a:x"),
+                listActions = ConversationListActions({ _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, setMutedUntil = { rooms, until -> calls += "muteFor:${rooms.single().name}:${until != null}" }),
             )
         }
         shot("home-states")
         compose.onNodeWithText("5 min").assertIsDisplayed()
         compose.onNodeWithContentDescription("Not sent").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Snoozed").assertIsDisplayed()
-        // Selecting: snooze asks how long, unsnooze doesn't.
+        compose.onNodeWithContentDescription("Muted for now").assertIsDisplayed()
+        // Selecting: "Mute for…" asks how long, ending it doesn't.
         compose.onNodeWithText("Camping").performTouchInput { longClick() }
         shot("home-selection")
-        compose.onNodeWithContentDescription("Snooze").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Mute for…").performClick()
         compose.onNodeWithText("8 hours").performClick()
         compose.onNodeWithText("Sam").performTouchInput { longClick() }
-        compose.onNodeWithContentDescription("Unsnooze").performClick()
-        compose.runOnIdle { assertEquals(listOf("snooze:Camping:true", "snooze:Sam:false"), calls) }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Turn notifications back on").performClick()
+        compose.runOnIdle { assertEquals(listOf("muteFor:Camping:true", "muteFor:Sam:false"), calls) }
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithText("Groups").performClick()
         shot("home-search")
@@ -488,7 +525,7 @@ class ScreenUiTest {
     }
 
     @Test
-    fun detailsShowThemeSnoozeAndPeople() {
+    fun detailsShowThemeTimedMuteAndPeople() {
         val maya = RoomPerson("@maya:example.org", "Maya", null)
         val loaded = RoomDetails(
             roomId = "!a:example.org", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
@@ -498,8 +535,8 @@ class ScreenUiTest {
         show {
             ConversationDetailsScreen(
                 title = "Maya", isDirect = true, avatarUrl = null, actions = detailsActions(loaded), refreshKey = 0, muted = false,
-                media = emptyList(), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = {}, starredCount = 1,
-                onMedia = {}, onOpenMedia = {}, onBack = {}, settings = ChatSettings(theme = "Violet", snoozedUntilMillis = SNOOZE_FOREVER),
+                shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = {}, starredCount = 1,
+                onMedia = {}, onOpenMedia = {}, onBack = {}, settings = ChatSettings(theme = "Violet", mutedUntilMillis = MUTE_FOREVER),
                 onChatTheme = { calls += "pickTheme" },
             )
         }
@@ -511,7 +548,7 @@ class ScreenUiTest {
         list.performScrollToNode(hasText("Create group"))
         shot("details-people")
         compose.onNodeWithText("1 other person").assertIsDisplayed()
-        assertEquals(listOf("pickTheme", "snooze"), calls)
+        assertEquals(listOf("pickTheme", "muteUntil:null"), calls)
     }
 
     @Test
@@ -550,10 +587,12 @@ class ScreenUiTest {
 
     @Test
     fun aChatThemeIsPicked() {
-        show { ChatThemePicker(ChatTheme.Rose) { calls += it.name } }
+        show { ChatThemeScreen(ChatLook(ChatTheme.Rose, "Sunset"), photos = null, onApply = { calls += it.toString() }, onBack = {}) }
         shot("theme-picker")
-        compose.onNodeWithText("Default").performClick()
-        assertEquals(listOf("Default"), calls)
+        compose.onNodeWithContentDescription("Preview: Rose, Sunset").assertExists()
+        compose.onNodeWithText("Reset to default").performClick()
+        compose.onNodeWithText("Apply").performClick()
+        assertEquals(listOf(ChatLook().toString()), calls)
     }
 
     @Test

@@ -6,7 +6,7 @@
 
 ### The Matrix messenger that looks like it came with your phone.
 
-Google Messages' look, feel and motion. End-to-end encrypted, always.<br>
+Google Messages' look, feel and motion. End-to-end encrypted by default.<br>
 On an account and a server you choose.
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.send.matrix%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsend-android%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Send%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium"></a>
@@ -63,7 +63,8 @@ location, smart replies, search across every chat, archive, trash and swipe acti
 
 ## Yours, not ours
 
-- **Encrypted, or not at all.** Send never opens an unencrypted room.
+- **Encrypted by default.** Every chat you start is end-to-end encrypted. Public rooms
+  that aren't are clearly marked.
 - **Any Matrix server.** matrix.org, a friend's or your own. Sign in with a QR code,
   single sign-on or a password.
 - **Push without Google.** Notifications arrive through
@@ -87,8 +88,8 @@ releases are candidates (`-rc`) for now.
 
 > [!NOTE]
 > Files with `UNOFFICIAL-ci-signed` in their name are test builds signed with a one-time
-> key. No other build can update them, so Obtainium skips them. If it finds no file at all, the
-> first release signed with Send's own key isn't out yet.
+> key. No other build can update them, so Obtainium skips them. Releases from `v0.1.0-rc.21` on
+> are signed with Send's own key and update each other.
 
 ## Under the hood
 

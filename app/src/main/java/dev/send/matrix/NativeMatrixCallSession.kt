@@ -11,9 +11,11 @@ import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
+import dev.send.matrix.calls.QuietRoomContext
 import dev.send.matrix.calls.backend.SdkElementCallRoomContext
 import dev.send.matrix.calls.backend.SdkMatrixBackend
 import dev.send.matrix.notifications.IncomingCalls
+import dev.send.matrix.notifications.NotificationContent
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallData
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -51,6 +54,11 @@ import org.matrix.rustcomponents.sdk.TimelineItem
  */
 data class PendingCall(val roomId: String, val video: Boolean, val outgoing: Boolean = false)
 
+/** The session that placed or answered a call last, of whichever account: Send is in one call at a time. */
+internal object CallInProgress {
+    val session = MutableStateFlow<NativeMatrixCallSession?>(null)
+}
+
 /**
  * Native MatrixRTC calls (Element Call) for the lifetime of one authenticated Matrix session: the controller
  * the call UI draws, outgoing and incoming call start, and what Android and the user are told about a call: its place
@@ -61,12 +69,14 @@ class NativeMatrixCallSession(
     private val client: Client,
     private val sessionScope: CoroutineScope,
 ) : AutoCloseable {
+    private val account = AccountContext.of(context)
+    internal val accountId: String get() = account.accountId
     private val appContext = context.applicationContext
     private val ownUserId = client.userId()
     private val lifecycle = Lifecycle()
     private val telecom = TelecomCalls.get(appContext)
     /** Telecom's side of the call being started or running; read when Element Call starts audio. */
-    private fun systemAudio() = (activeRoomId ?: _starting.value?.roomId)?.let(telecom::audio)
+    private fun systemAudio() = (activeRoomId ?: _starting.value?.roomId)?.let { telecom.audio(account.accountKey(it)) }
 
     private val _starting = MutableStateFlow<PendingCall?>(null)
     /** The call asked for but not yet in [controller]'s state: the call screen shows it at once. */
@@ -76,7 +86,7 @@ class NativeMatrixCallSession(
     val screenVisible = MutableStateFlow(false)
 
     private val stack = ElementCallStack.Builder(context, SdkMatrixBackend(client, sessionScope))
-        .roomContext(SdkElementCallRoomContext(client))
+        .roomContext(QuietRoomContext(account, SdkElementCallRoomContext(client)))
         .lifecycleListener(lifecycle)
         .audioDeviceController(
             CallAudio(::systemAudio, DefaultCallAudioDeviceController(appContext), ScreenOffByEar.of(appContext), sessionScope),
@@ -86,7 +96,7 @@ class NativeMatrixCallSession(
             ElementCallOptions(
                 notification = ElementCallNotificationConfig(
                     smallIcon = R.drawable.ic_stat_call,
-                    contentIntent = { CallActivity.pendingIntent(it) },
+                    contentIntent = { CallActivity.pendingIntent(account) },
                 ),
                 isScreenSharingEnabled = true,
             ),
@@ -106,18 +116,21 @@ class NativeMatrixCallSession(
         sessionScope.launch {
             controller.state.collect { call ->
                 if (call == null) return@collect
-                _starting.value = null
+                clearStarting(call.callData.roomId.value)
                 if (call.connection == ElementCallConnection.RequestingPermission && granted(Manifest.permission.RECORD_AUDIO)) {
                     controller.setMicrophonePermissionGranted(true)
                 }
                 // Element Call says so once the call stands, or the other person has picked up.
-                if (call.connection == ElementCallConnection.Connected) telecom.connected(call.callData.roomId.value)
+                if (call.connection == ElementCallConnection.Connected) telecom.connected(account.accountKey(call.callData.roomId.value))
                 if (call.video && !call.isCameraPermissionGranted && granted(Manifest.permission.CAMERA)) {
                     controller.setCameraPermissionGranted(true)
                 }
             }
         }
     }
+
+    /** The call in [roomId] is there or over; another one, answered meanwhile, is still being started. */
+    private fun clearStarting(roomId: String?) = _starting.update { if (roomId == null || it?.roomId == roomId) null else it }
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(appContext, permission) == PackageManager.PERMISSION_GRANTED
@@ -140,7 +153,11 @@ class NativeMatrixCallSession(
 
     private fun start(roomId: String, video: Boolean, answering: Boolean) {
         if (activeRoomId != roomId) _starting.value = PendingCall(roomId, video, outgoing = !answering)
+        val other = CallInProgress.session.value?.takeIf { it !== this }
+        CallInProgress.session.value = this
         sessionScope.launch {
+            // Nor do two accounts talk at once.
+            other?.leave()
             val running = controller.state.value
             if (running != null) {
                 if (running.callData.roomId.value == roomId) {
@@ -148,8 +165,7 @@ class NativeMatrixCallSession(
                     return@launch
                 }
                 // Element Call runs one call at a time.
-                controller.hangUp()
-                withTimeoutOrNull(HANG_UP_TIMEOUT_MS) { controller.state.first { it == null } }
+                leave()
             }
             answeringRoomId = if (answering) roomId else null
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
@@ -167,6 +183,13 @@ class NativeMatrixCallSession(
         }
     }
 
+    /** Hangs up, if there is a call, and waits until it is over. */
+    private suspend fun leave() {
+        if (controller.state.value == null) return
+        controller.hangUp()
+        withTimeoutOrNull(HANG_UP_TIMEOUT_MS) { controller.state.first { it == null } }
+    }
+
     /** Whether the room is a 1:1 conversation, and whether a call is going on in it. */
     private suspend fun roomFacts(roomId: String): Pair<Boolean, Boolean> =
         runCatching { client.getRoom(roomId)?.use { it.isDirect() to it.hasActiveRoomCall() } }.getOrNull() ?: (true to false)
@@ -177,12 +200,15 @@ class NativeMatrixCallSession(
         room.use {
             val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Send call"
             val peer = runCatching { room?.takeIf { it.isDirect() }?.heroes()?.firstOrNull()?.userId }.getOrNull()
-            SystemCall(roomId, name, peer, video, incoming = false)
+            // Watches and cars show it, so it says no more than a notification may.
+            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Send call", null, video, incoming = false, accountId = accountId)
+            else SystemCall(roomId, name, peer, video, incoming = false, accountId = accountId)
         }
     }
 
     override fun close() {
-        activeRoomId?.let { telecom.end(it, SystemCallEnd.Local) }
+        activeRoomId?.let { telecom.end(account.accountKey(it), SystemCallEnd.Local) }
+        CallInProgress.session.compareAndSet(this, null)
         stack.close()
         sessionScope.cancel()
     }
@@ -193,18 +219,18 @@ class NativeMatrixCallSession(
         override fun onCallStarted(callData: ElementCallData) {
             val roomId = callData.roomId.value
             // Joining here answers whatever rings for this room.
-            IncomingCalls.stop(appContext, roomId, end = null)
+            IncomingCalls.stop(account, roomId, end = null)
         }
 
         override fun onCallJoined(callData: ElementCallData) {
-            IncomingCalls.stop(appContext, callData.roomId.value, end = null)
+            IncomingCalls.stop(account, callData.roomId.value, end = null)
         }
 
         override fun onCallEnded(callData: ElementCallData?, reason: ElementCallEndReason) {
             answeringRoomId = null
-            _starting.value = null
+            clearStarting(callData?.roomId?.value)
             callEndNotice(reason)?.let(_notices::tryEmit)
-            callData?.let { telecom.end(it.roomId.value, if (reason == ElementCallEndReason.LEFT) SystemCallEnd.Local else SystemCallEnd.Remote) }
+            callData?.let { telecom.end(account.accountKey(it.roomId.value), if (reason == ElementCallEndReason.LEFT) SystemCallEnd.Local else SystemCallEnd.Remote) }
         }
     }
 

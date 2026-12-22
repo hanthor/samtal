@@ -106,12 +106,12 @@ class MessageRequestsTest {
     }
 
     @Test
-    fun anUnencryptedConversationCannotBeAcceptedHere() {
+    fun anUnencryptedInvitationSaysSoAndCanBeAccepted() {
         compose.setContent {
             SendTheme(ThemeChoice.Dark) { MessageRequestsScreen(listOf(request("Maya", encrypted = false)), emptySet(), actions, onBack = {}) }
         }
-        compose.onAllNodesWithText("Accept").assertCountEquals(0)
         compose.onNodeWithText("isn't end-to-end encrypted", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Decline").assertIsDisplayed()
+        compose.onNodeWithText("Accept").performClick()
+        compose.runOnIdle { assertEquals(listOf("accept Maya"), answers) }
     }
 }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
@@ -99,10 +101,8 @@ internal fun scheduleLabel(context: Context, sendAtMillis: Long, nowMillis: Long
     return "$day, $time"
 }
 
-private fun dayNumber(millis: Long): Long = Calendar.getInstance().run {
-    timeInMillis = millis
-    get(Calendar.YEAR) * 1000L + get(Calendar.DAY_OF_YEAR)
-}
+/** Counts on over New Year, so that January 1 is tomorrow on December 31. */
+private fun dayNumber(millis: Long): Long = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
 /**
  * Messages' "Schedule send" sheet (long-press Send): quick times, or "Pick date and time" through the Material
@@ -115,14 +115,16 @@ internal fun ScheduleSendSheet(
     onDismiss: () -> Unit,
     title: String = "Schedule send",
     confirm: String = "Schedule",
+    options: List<ScheduleOption> = remember { scheduleOptions() },
+    /** Below the times: something else to choose with them. */
+    footer: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    val options = remember { scheduleOptions() }
     var pickingDate by remember { mutableStateOf(false) }
     var pickedDay by remember { mutableStateOf<Long?>(null) }
     var tooSoon by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
@@ -141,6 +143,7 @@ internal fun ScheduleSendSheet(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                 )
             }
+            footer()
         }
     }
     if (pickingDate) {

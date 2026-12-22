@@ -2,7 +2,11 @@ package dev.send.matrix.notifications
 
 import android.content.Context
 import android.util.Log
+import dev.send.matrix.AccountContext
+import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.QuietHoursStore
+import dev.send.matrix.accountId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,21 +27,28 @@ internal object NotificationRouter {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notifiedLock = Any()
-    private var notified: LinkedHashSet<String>? = null
+    /** Events handled already, by account. */
+    private val notified = HashMap<String, LinkedHashSet<String>>()
 
     /** Conversation the activity shows (UI state), whether or not the activity is in the foreground. */
     @Volatile var openRoomId: String? = null
+    /** The thread it shows over that conversation, if any. */
+    @Volatile var openThreadRoot: String? = null
+    /** The account [openRoomId] is open in. */
+    @Volatile var openAccountId: String = FIRST_ACCOUNT
     /** Set from MainActivity's onResume/onPause, so it is current even while Compose isn't drawing. */
     @Volatile var activityResumed = false
 
     /** The conversation the user is looking at: its messages show there, so they don't notify. */
     val visibleRoomId: String? get() = openRoomId.takeIf { activityResumed }
 
+    // Every [Context] below is an account's (AccountContext), or stands for the active one.
+
     /** Called on the SDK's sync thread: copies the event out, then decides off that thread. */
     fun onSyncNotification(context: Context, item: NotificationItem, roomId: String) {
         val parsed = parseNotification(item, roomId) ?: return
-        val appContext = context.applicationContext
-        scope.launch { route(appContext, parsed) }
+        val account = AccountContext.of(context)
+        scope.launch { route(account, parsed) }
     }
 
     /**
@@ -47,13 +58,15 @@ internal object NotificationRouter {
     suspend fun fetchAndRoute(context: Context, roomId: String, eventId: String): Boolean {
         val repository = MatrixRepository.get(context)
         if (!repository.restore()) return false
+        if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
         val item = repository.fetchNotification(roomId, eventId) ?: return true
         parseNotification(item, roomId)?.let { route(context, it) }
         return true
     }
 
-    private suspend fun route(context: Context, parsed: ParsedNotification) {
+    internal suspend fun route(context: Context, parsed: ParsedNotification) {
+        if (!context.accountNotifies()) return
         val repository = MatrixRepository.get(context)
         try {
             when (parsed) {
@@ -76,10 +89,12 @@ internal object NotificationRouter {
                 }
                 is ParsedNotification.Message -> notifyMessage(context, repository, parsed)
                 is ParsedNotification.Request ->
-                    if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) MessageNotifier.showRequest(context, parsed)
+                    if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) {
+                        MessageNotifier.showRequest(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
+                    }
                 is ParsedNotification.IncomingCall ->
                     if (parsed.callerId != repository.ownUserId() && claim(context, parsed.eventId)) {
-                        IncomingCalls.onIncomingCall(context, parsed)
+                        IncomingCalls.onIncomingCall(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
                     }
             }
         } catch (cancelled: CancellationException) {
@@ -91,19 +106,37 @@ internal object NotificationRouter {
 
     private suspend fun notifyMessage(context: Context, repository: MatrixRepository, message: ParsedNotification.Message) {
         val ownUserId = repository.ownUserId()
+        // Its thread waits to be read even when nothing is shown for it, such as while the conversation around it is open.
+        message.threadRoot?.let { root ->
+            val seenThere = message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot == root
+            if (message.senderId != ownUserId && !seenThere && message.timestampMillis >= since(context) &&
+                !repository.hasReadSince(message.roomId, message.timestampMillis, root)
+            ) repository.noteThreadReply(message.roomId, root, message.timestampMillis)
+        }
         val skip = message.senderId == ownUserId ||
-            // Send only opens end-to-end encrypted conversations.
-            message.roomEncrypted == false ||
-            message.roomId == visibleRoomId ||
+            // Seen there; a conversation behind one of its threads isn't.
+            (message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
             // A new device doesn't replay the history it syncs.
             message.timestampMillis < since(context) ||
             isNotified(context, message.eventId) ||
             repository.isRoomMuted(message.roomId) ||
-            repository.isSnoozed(message.roomId) ||
+            repository.isHeldBack(message.roomId) ||
+            !repository.roomMarks.current().allowNotification(message.roomId, message.mention) ||
             // Read on this or another device already.
-            repository.hasReadSince(message.roomId, message.timestampMillis)
+            repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip || !claim(context, message.eventId)) return
-        MessageNotifier.showMessage(context, message, ownUserId)
+        MessageNotifier.showMessage(context, message, ownUserId, silent = isQuiet(context, ownUserId, message))
+    }
+
+    /** Whether the quiet hours of [accountId] keep [parsed] silent now. */
+    internal fun isQuiet(context: Context, accountId: String?, parsed: ParsedNotification): Boolean {
+        val quiet = QuietHoursStore.get(context).of(accountId)
+        return when (parsed) {
+            is ParsedNotification.Message -> quiet.silences(parsed.roomId, parsed.senderId, call = false)
+            is ParsedNotification.Encrypted -> isQuiet(context, accountId, parsed.undecrypted)
+            is ParsedNotification.Request -> quiet.silences(parsed.roomId, parsed.inviterId, call = false)
+            is ParsedNotification.IncomingCall -> quiet.silences(parsed.roomId, parsed.callerId, call = true)
+        }
     }
 
     /** An invitation was answered or withdrawn: its notification goes, and a new one to the same place notifies again. */
@@ -111,27 +144,30 @@ internal object NotificationRouter {
         MessageNotifier.cancelRequest(context, roomId)
         synchronized(notifiedLock) {
             val ids = loadNotified(context)
-            if (ids.remove(requestKey(roomId))) prefs(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
+            if (ids.remove(requestKey(roomId))) state(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
         }
     }
 
+    /** Whether [roomId]'s return at [untilMillis] is still to be told here; true only once. */
+    fun claimSnoozeReturn(context: Context, roomId: String, untilMillis: Long): Boolean = claim(context, "snooze:$roomId:$untilMillis")
+
     fun onSignedIn(context: Context) {
         synchronized(notifiedLock) {
-            prefs(context).edit().putLong(KEY_SINCE, System.currentTimeMillis()).remove(KEY_NOTIFIED).commit()
-            notified = LinkedHashSet()
+            state(context).edit().putLong(KEY_SINCE, System.currentTimeMillis()).remove(KEY_NOTIFIED).commit()
+            notified[context.accountId()] = LinkedHashSet()
         }
     }
 
     fun onSignedOut(context: Context) {
         synchronized(notifiedLock) {
-            prefs(context).edit().remove(KEY_SINCE).remove(KEY_NOTIFIED).commit()
-            notified = null
+            state(context).edit().remove(KEY_SINCE).remove(KEY_NOTIFIED).commit()
+            notified.remove(context.accountId())
         }
-        openRoomId = null
+        if (context.accountId() == openAccountId) openRoomId = null
     }
 
     private fun since(context: Context): Long {
-        val prefs = prefs(context)
+        val prefs = state(context)
         if (!prefs.contains(KEY_SINCE)) prefs.edit().putLong(KEY_SINCE, System.currentTimeMillis()).apply()
         return prefs.getLong(KEY_SINCE, System.currentTimeMillis())
     }
@@ -145,13 +181,21 @@ internal object NotificationRouter {
         val ids = loadNotified(context)
         if (!ids.add(eventId)) return false
         while (ids.size > NOTIFIED_LIMIT) ids.remove(ids.first())
-        prefs(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
+        state(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
         true
     }
 
-    private fun loadNotified(context: Context): LinkedHashSet<String> = notified ?: LinkedHashSet(
-        prefs(context).getString(KEY_NOTIFIED, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
-    ).also { notified = it }
+    private fun loadNotified(context: Context): LinkedHashSet<String> = notified.getOrPut(context.accountId()) {
+        LinkedHashSet(state(context).getString(KEY_NOTIFIED, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty())
+    }
 
+    private fun state(context: Context) = AccountContext.of(context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Deletes the first account's part of the file it shares with [prefs]; the others' files go as a whole. */
+    internal fun wipeFirst(app: Context) {
+        prefs(app).edit().remove(KEY_SINCE).remove(KEY_NOTIFIED).commit()
+    }
+
+    /** Whether Send asked for the notification permission: the app's, not an account's. */
     internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

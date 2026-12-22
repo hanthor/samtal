@@ -13,7 +13,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import java.io.File
-import java.security.MessageDigest
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -90,6 +90,7 @@ import org.matrix.rustcomponents.sdk.SqliteStoreBuilder
 import org.matrix.rustcomponents.sdk.SsoHandler
 import org.matrix.rustcomponents.sdk.TextMessageContent
 import org.matrix.rustcomponents.sdk.Timeline
+import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.CreateRoomParameters
 import org.matrix.rustcomponents.sdk.RoomPreset
 import org.matrix.rustcomponents.sdk.RoomVisibility
@@ -150,7 +151,7 @@ data class MatrixRoom(
     val pinned: Boolean = false,
     /** Archived out of the main list: the room's `m.lowpriority` tag. */
     val archived: Boolean = false,
-    /** Marked unread by the user (`m.marked_unread`), independent of [unreadCount]. */
+    /** Marked unread by the user (`m.marked_unread`), or a thread has unread replies; independent of [unreadCount]. */
     val markedUnread: Boolean = false,
     /** For a DM, the other person's Matrix ID (the room's single hero); null for groups. */
     val dmUserId: String? = null,
@@ -158,6 +159,20 @@ data class MatrixRoom(
     val avatarUrl: String? = null,
     /** [lastMessage] is an own message that couldn't be sent. */
     val lastMessageFailed: Boolean = false,
+    /** The room's `u.` tags. */
+    val labels: Set<String> = emptySet(),
+    /** One of [labels] keeps it out of the main list. */
+    val hiddenByLabel: Boolean = false,
+    /** The network a bridge brings it from; null for a conversation on Matrix itself. */
+    val bridge: BridgedNetwork? = null,
+    /** [lastMessage] is this account's own. */
+    val lastMessageOwn: Boolean = false,
+    /** [lastMessage] is still on its way out: [lastTimestampMillis] is this phone's, not yet the homeserver's. */
+    val lastMessageSending: Boolean = false,
+    /** Snoozed: out of the list until then ([withSnoozes]). */
+    val snoozedUntilMillis: Long? = null,
+    /** A question left open here ([withNudges]). */
+    val nudge: Nudge? = null,
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -293,6 +308,8 @@ data class MatrixMessage(
     val senderAvatarUrl: String? = null,
     /** Set when this message replies to another one. */
     val replyTo: ReplyQuote? = null,
+    /** The thread under this message, when it has one; its replies aren't among the conversation's own messages. */
+    val thread: MessageThread? = null,
     /** The text was replaced by an edit (`m.replace`). */
     val edited: Boolean = false,
     /** Redacted ("deleted for everyone"); [text] and [attachment] are empty then. */
@@ -314,6 +331,10 @@ data class MatrixMessage(
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
     val live: LiveLocationMessage? = null,
+    /** Set for a poll; [text] is then its question. */
+    val poll: Poll? = null,
+    /** Says what this is when Send can't show it, or not all of it ([unshownLine]). */
+    val unshown: String? = null,
 )
 
 /** The signed-in Matrix account and this device's session. */
@@ -383,6 +404,8 @@ data class RoomDetails(
     val canSetAvatar: Boolean,
     val dmUserId: String?,
     val dmIdentity: IdentityState?,
+    /** The network a bridge brings it from; its bot isn't among [people]. */
+    val bridge: BridgedNetwork? = null,
 )
 
 /** One of this account's sessions (devices) as the homeserver lists them. */
@@ -434,8 +457,11 @@ private val VerificationFlow.inProgress: Boolean
 /** A finished voice recording ready for upload. */
 data class VoiceRecording(val file: File, val durationMillis: Long, val waveform: List<Float>)
 
-class MatrixRepository(context: Context) {
-    private val appContext = context.applicationContext
+/** One account: its session, conversations and everything kept for it. [get] is the account in view. */
+class MatrixRepository(context: Context, internal val accountId: String = FIRST_ACCOUNT) {
+    /** Files and preferences opened with it are this account's own; see [AccountContext]. */
+    internal val accountContext: Context = AccountContext(context, accountId)
+    private val appContext = accountContext
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     @Volatile private var callSession: NativeMatrixCallSession? = null
     @Volatile private var client: Client? = null
@@ -479,6 +505,20 @@ class MatrixRepository(context: Context) {
     private val roomEntries = mutableListOf<MatrixRoom>()
     private val roomEntriesLock = Mutex()
     private var roomListGeneration = 0
+    private val joinedSpaces = JoinedSpaces(repositoryScope)
+    /** The spaces this account joined, for filtering the conversations; they are no conversations themselves. */
+    val spaces: StateFlow<List<JoinedSpace>> get() = joinedSpaces.spaces
+    /** Labels and bridged networks, which the SDK's sync leaves out. */
+    internal val roomMarks = RoomMarkStore(
+        userId = { runCatching { client?.userId() }.getOrNull() },
+        api = ::clientApi,
+        load = { loadSealed(KEY_ROOM_MARKS) },
+        save = { saveSealed(KEY_ROOM_MARKS, it) },
+        changed = { renamed ->
+            synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
+            renamed.forEach(::refreshRoom)
+        },
+    )
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
     private val pendingRoomFlags = HashMap<String, PendingRoomFlags>()
     /** Conversations being left and forgotten, hidden until the SDK list drops them (guarded by [roomEntries]). */
@@ -501,11 +541,12 @@ class MatrixRepository(context: Context) {
     private val _trashed = MutableStateFlow<Map<String, TrashEntry>>(emptyMap())
     /** Conversations in the Trash (account data [TRASH_EVENT_TYPE]), by room ID. */
     val trashed: StateFlow<Map<String, TrashEntry>> = _trashed.asStateFlow()
-    /** Null until read in this process; a cold push then reads the store's copy ([isSnoozed]). */
+    /** Null until read in this process. */
     private val _chatSettings = MutableStateFlow<Map<String, ChatSettings>?>(null)
-    /** Chat themes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
+    /** Chat themes, timed mutes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
     val chatSettings: StateFlow<Map<String, ChatSettings>?> = _chatSettings.asStateFlow()
     private val chatSettingsLock = Mutex()
+    /** The store's copy when [chatSettings] were last read: once sync brings another, some device changed them. */
     private val trashLock = Mutex()
     private val _starredEvents = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Starred messages per room, oldest star first, from the account data event [STARRED_EVENT_TYPE]. */
@@ -515,6 +556,8 @@ class MatrixRepository(context: Context) {
     /** This account's display name and avatar (Settings → profile), kept current from the homeserver. */
     val ownProfile: StateFlow<OwnProfile?> = _ownProfile.asStateFlow()
     private val starredLock = Mutex()
+    /** Which threads have been read. */
+    internal val threadReads = ThreadReads(load = { loadSealed(KEY_THREADS) }, save = { saveSealed(KEY_THREADS, it) })
     /** The starred map this device last wrote and when, until sync brings it back into the store. */
     private var starredWrite: Pair<Map<String, List<String>>, Long>? = null
     private val _roomListServiceState = MutableStateFlow(org.matrix.rustcomponents.sdk.RoomListServiceState.INITIAL)
@@ -664,6 +707,7 @@ class MatrixRepository(context: Context) {
                 sdk.restoreSession(session)
                 client = sdk
                 attachNotificationHandler(sdk)
+                AccountRegistry.get(appContext).signedIn(accountId, session.userId)
                 true
             } catch (error: Exception) {
                 if (client === sdk) client = null
@@ -725,6 +769,7 @@ class MatrixRepository(context: Context) {
                 val page = handler?.url() ?: sdk.urlForOauth(oauthConfiguration(), null, null, null, null).use { it.loginUrl() }
                 ssoClient = sdk
                 ssoHandler = handler
+                BrowserSignIns.began(accountId)
                 page
             }
         } catch (error: Exception) {
@@ -747,6 +792,8 @@ class MatrixRepository(context: Context) {
             ssoClient = null
             ssoHandler = null
             throw error
+        } finally {
+            BrowserSignIns.ended(accountId)
         }
     }
 
@@ -754,6 +801,7 @@ class MatrixRepository(context: Context) {
         ssoClient?.close()
         ssoClient = null
         ssoHandler = null
+        BrowserSignIns.ended(accountId)
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
@@ -769,8 +817,14 @@ class MatrixRepository(context: Context) {
     }
 
     private suspend fun saveAuthenticatedClient(sdk: Client) {
+        val userId = sdk.userId()
+        if (accountRepositories(appContext).any { it !== this && it.savedSession()?.userId == userId }) {
+            runCatching { sdk.logout() }
+            error("$userId is signed in to Send already.")
+        }
         attachNotificationHandler(sdk)
         persistSession(sdk.session())
+        AccountRegistry.get(appContext).signedIn(accountId, userId)
         // Notifications only cover what arrives after this sign-in, not the history a new device syncs.
         NotificationRouter.onSignedIn(appContext)
         stopSync()
@@ -802,6 +856,7 @@ class MatrixRepository(context: Context) {
         _typingUsers.value = emptyList()
         closeSecurityResources()
         closeRoomListResources()
+        joinedSpaces.close()
         notificationClient?.close()
         notificationClient = null
         notificationSettings?.let { settings ->
@@ -826,6 +881,7 @@ class MatrixRepository(context: Context) {
         _starredEvents.value = emptyMap()
         _trashed.value = emptyMap()
         _chatSettings.value = null
+        threadReads.clear()
         starredWrite = null
         closeSyncRestarts()
         syncService?.close()
@@ -835,6 +891,7 @@ class MatrixRepository(context: Context) {
         callSession = null
         client?.close()
         client = null
+        roomMarks.close()
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.clear() }
         synchronized(roomEntries) {
             roomListGeneration++
@@ -984,13 +1041,19 @@ class MatrixRepository(context: Context) {
 
     /** Sends an own message that failed again (Not sent → Check options → Send again). */
     suspend fun resend(room: Room, messageId: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
         val transaction = eventOrTransactionId(messageId)
         val event = synchronized(timelineItems) { timelineItems.toList() }.firstNotNullOfOrNull { item ->
             item.asEvent()?.takeIf { it.eventOrTransactionId == transaction }
         } ?: error("This message is no longer waiting to be sent.")
         event.lazyProvider.getSendHandle()?.use { it.tryResend() }
         // tryResend only clears a permanent failure; the queue itself may still be off after a lost connection.
+        room.enableSendQueue(true)
+    }
+
+    /** [resend] for a message in [side], such as one in a thread. */
+    internal suspend fun resend(room: Room, side: SideTimeline, messageId: String) = withContext(Dispatchers.IO) {
+        val event = side.find(messageId) ?: error("This message is no longer waiting to be sent.")
+        event.lazyProvider.getSendHandle()?.use { it.tryResend() }
         room.enableSendQueue(true)
     }
 
@@ -1007,9 +1070,18 @@ class MatrixRepository(context: Context) {
         if (ownProfileHandle == null) {
             ownProfileHandle = sdk.subscribeToOwnProfile(object : ProfileListener {
                 override fun onUpdate(profile: UserProfile) {
-                    if (client === sdk) _ownProfile.value = OwnProfile(profile.displayName, profile.avatarUrl)
+                    if (client !== sdk) return
+                    _ownProfile.value = OwnProfile(profile.displayName, profile.avatarUrl)
+                    AccountRegistry.get(appContext).setProfile(accountId, profile.displayName, profile.avatarUrl)
                 }
             })
+        }
+        repositoryScope.launch {
+            try {
+                joinedSpaces.follow(sdk)
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Spaces could not be followed", error)
+            }
         }
         repositoryScope.launch {
             try {
@@ -1030,7 +1102,7 @@ class MatrixRepository(context: Context) {
             try {
                 refreshChatSettings()
             } catch (error: Exception) {
-                android.util.Log.w(TAG, "Chat themes and snoozes could not be read", error)
+                android.util.Log.w(TAG, "Chat settings could not be read", error)
             }
             try {
                 refreshTrash()
@@ -1073,14 +1145,14 @@ class MatrixRepository(context: Context) {
 
     internal fun ownUserId(): String? = client?.let { sdk -> runCatching { sdk.userId() }.getOrNull() }
 
-    /** True when this account's read receipt in [roomId] was sent at or after [timestampMillis] (read on any device). */
-    internal suspend fun hasReadSince(roomId: String, timestampMillis: Long): Boolean = withContext(Dispatchers.IO) {
+    /** True when this account's read receipt in [roomId], or there in the thread [threadRoot], was sent at or after [timestampMillis] (read on any device). */
+    internal suspend fun hasReadSince(roomId: String, timestampMillis: Long, threadRoot: String? = null): Boolean = withContext(Dispatchers.IO) {
         val sdk = client ?: return@withContext false
         try {
             sdk.getRoom(roomId)?.use { room ->
                 val userId = sdk.userId()
                 listOf(ReceiptType.READ, ReceiptType.READ_PRIVATE).any { type ->
-                    listOf(ReceiptThread.Unthreaded, ReceiptThread.Main).any { thread ->
+                    listOf(ReceiptThread.Unthreaded, threadRoot?.let { ReceiptThread.Thread(it) } ?: ReceiptThread.Main).any { thread ->
                         val readAt = room.loadUserReceipt(type, thread, userId)?.receipt?.timestamp?.toLong()
                         readAt != null && readAt >= timestampMillis
                     }
@@ -1148,18 +1220,17 @@ class MatrixRepository(context: Context) {
      * Sends a notification's inline reply as an encrypted text message (restoring the session first when the
      * process was cold) and returns once the homeserver has accepted it.
      */
-    suspend fun sendNotificationReply(roomId: String, text: String): Unit = sendScheduled(roomId, text, emptyList())
+    suspend fun sendNotificationReply(roomId: String, text: String, threadRoot: String? = null): Unit = sendScheduled(roomId, text, emptyList(), threadRoot)
 
     /**
-     * Sends a scheduled message when its time comes — its attachments (m.image / m.video / m.file) and then its
-     * text — restoring the session first when the process was cold, and returns once the homeserver has every
-     * event. The caller deletes the files afterwards.
+     * Sends files and then a text, and returns once the homeserver has every event; with [threadRoot] into that thread.
+     * Scheduled messages go through [ScheduledSender].
      */
-    internal suspend fun sendScheduled(roomId: String, text: String, files: List<SharedFile>): Unit = withContext(Dispatchers.IO) {
+    internal suspend fun sendScheduled(roomId: String, text: String, files: List<SharedFile>, threadRoot: String? = null): Unit = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
         val expected = files.size + if (text.isBlank()) 0 else 1
         require(expected > 0)
-        openEncryptedRoom(roomId).use { room ->
+        openRoom(roomId).use { room ->
             val sentCount = java.util.concurrent.atomic.AtomicInteger()
             val allSent = CompletableDeferred<Unit>()
             val handle = room.subscribeToSendQueueUpdates(object : SendQueueListener {
@@ -1173,7 +1244,7 @@ class MatrixRepository(context: Context) {
                 }
             })
             try {
-                timeline(room).use { timeline ->
+                (if (threadRoot == null) timeline(room) else threadTimeline(room, threadRoot)).use { timeline ->
                     for (shared in files) {
                         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
                         try { sendFileAttachment(timeline, shared.file, shared.mimeType, workDir) } finally { workDir.deleteRecursively() }
@@ -1189,14 +1260,16 @@ class MatrixRepository(context: Context) {
 
     /**
      * Sends a read receipt from a notification: up to [eventId] (the newest notified event) when known, otherwise
-     * for the room's latest event. Restores the session first when the process was cold.
+     * for the room's latest event. With [threadRoot] only that thread is read, otherwise only what is outside threads.
+     * Restores the session first when the process was cold.
      */
-    suspend fun markRoomRead(roomId: String, eventId: String?) = withContext(Dispatchers.IO) {
+    suspend fun markRoomRead(roomId: String, eventId: String?, threadRoot: String? = null) = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
         requireClient().getRoom(roomId)?.use { room ->
-            if (eventId != null) room.sendSingleReceipt(readReceipt(), ReceiptThread.Unthreaded, eventId)
+            if (eventId != null) room.sendSingleReceipt(readReceipt(), threadRoot?.let { ReceiptThread.Thread(it) } ?: ReceiptThread.Main, eventId)
             else room.markAsRead(readReceipt())
         } ?: error("Conversation is unavailable.")
+        if (threadRoot != null) threadReads.markRead(roomId, threadRoot, System.currentTimeMillis())
         refreshRoom(roomId)
     }
 
@@ -1207,7 +1280,7 @@ class MatrixRepository(context: Context) {
             identifiers = PusherIdentifiers(pushkey, PUSHER_APP_ID),
             kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, null)),
             appDisplayName = "Send",
-            deviceDisplayName = "Send on ${android.os.Build.MODEL}",
+            deviceDisplayName = ownDeviceName,
             profileTag = null,
             lang = java.util.Locale.getDefault().toLanguageTag(),
             append = false,
@@ -1306,7 +1379,7 @@ class MatrixRepository(context: Context) {
         }
     }
 
-    private fun requireEncryption(): Encryption = encryption ?: error("Sign in to a Matrix account first.")
+    internal fun requireEncryption(): Encryption = encryption ?: error("Sign in to a Matrix account first.")
 
     /**
      * Creates key backup and secret storage (Encryption.enableRecovery), waiting until existing room keys are
@@ -1339,6 +1412,15 @@ class MatrixRepository(context: Context) {
         requireEncryption().recover(key)
     }
 
+    /** This account's identity was replaced: the verification controller still holds the old one. */
+    internal suspend fun onIdentityReset() {
+        verificationControllerLock.withLock {
+            verificationController?.run { setDelegate(null); close() }
+            verificationController = null
+        }
+        refreshSecurityStatus()
+    }
+
     /** Waits until every room key this device holds has been uploaded to key backup. */
     suspend fun waitForKeyBackup() = withContext(Dispatchers.IO) {
         requireEncryption().waitForBackupUploadSteadyState(null)
@@ -1369,6 +1451,15 @@ class MatrixRepository(context: Context) {
         } catch (error: Exception) {
             _verificationFlow.value = VerificationFlow.Failed(error.message)
         }
+    }
+
+    /** Whom a request to verify this device reaches, for the screen that waits for an answer. */
+    suspend fun verificationHelpers(): VerificationHelpers = withContext(Dispatchers.IO) {
+        val sdk = requireClient()
+        val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
+        val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
+        check(code in 200..299) { apiError(text) ?: "Your devices couldn't be loaded." }
+        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId())
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */
@@ -1422,6 +1513,9 @@ class MatrixRepository(context: Context) {
             }
             sdk.logout()
         }
+        val accounts = AccountRegistry.get(appContext)
+        // From here on an interrupted sign-out is finished on the next start.
+        accounts.leaving(accountId)
         stopSync()
         // Signed out without the server: nothing more leaves this device all the same.
         LiveLocationSharing.get(appContext).run { shares.value.forEach { drop(it.roomId) } }
@@ -1429,20 +1523,26 @@ class MatrixRepository(context: Context) {
         wipeLocalSession()
         PushRegistration.onSignedOut(appContext)
         MessageNotifier.clearAll(appContext)
-        ShareTarget.clearAll(appContext)
+        // A share waiting for a recipient may be meant for another account.
+        if (!accounts.state.value.several) ShareTarget.clearAll(appContext)
         StreetMaps.forget(appContext)
         NotificationRouter.onSignedOut(appContext)
+        accounts.left(accountId)
     }
 
     private fun wipeLocalSession() {
         appContext.filesDir.resolve(STORE_DIR).deleteRecursively()
-        appContext.cacheDir.resolve("media").deleteRecursively()
+        mediaFiles.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
         MessageReminders.get(appContext).clear()
+        SnoozeReturns.clear(appContext)
+        QuietHoursStore.get(appContext).clear()
+        NudgeStore.get(appContext).clearDismissed()
+        AppLock.get(appContext).onSignedOut(accountId)
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(storeKeyAlias(accountId))
     }
 
     private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -1483,9 +1583,48 @@ class MatrixRepository(context: Context) {
         }
     }
 
+    /** The conversations on screen and how many ask for each (the app, a bubble); guarded by itself. */
+    private val followedRooms = LinkedHashMap<String, Int>()
+    private val followedRoomsLock = Mutex()
+
+    /**
+     * Has the homeserver tell all about [roomId] while it is on screen, until [unfollowRoom]: the list alone brings no
+     * pinned messages.
+     */
+    internal fun followRoom(roomId: String) {
+        synchronized(followedRooms) { followedRooms[roomId] = (followedRooms[roomId] ?: 0) + 1 }
+        sendFollowedRooms()
+    }
+
+    internal fun unfollowRoom(roomId: String) {
+        synchronized(followedRooms) {
+            val left = (followedRooms[roomId] ?: return) - 1
+            if (left > 0) followedRooms[roomId] = left else followedRooms.remove(roomId)
+        }
+        sendFollowedRooms()
+    }
+
+    private fun sendFollowedRooms() {
+        repositoryScope.launch {
+            // One at a time, so that the last change is also the last one sent.
+            followedRoomsLock.withLock {
+                val service = roomListService ?: return@withLock
+                try {
+                    service.setRoomSubscriptions(synchronized(followedRooms) { followedRooms.keys.toList() })
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Sync ended meanwhile; the next one asks again.
+                    android.util.Log.w(TAG, "The open conversation could not be followed", error)
+                }
+            }
+        }
+    }
+
     private suspend fun startRoomList(sync: org.matrix.rustcomponents.sdk.SyncService) {
         val service = sync.roomListService()
         roomListService = service
+        if (synchronized(followedRooms) { followedRooms.isNotEmpty() }) sendFollowedRooms()
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
@@ -1497,7 +1636,7 @@ class MatrixRepository(context: Context) {
         roomList = list
         val generation = synchronized(roomEntries) { roomListGeneration }
         val result = list.entriesWithDynamicAdapters(
-            20u,
+            ROOM_LIST_PAGE.toUInt(),
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
                 override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
                     repositoryScope.launch {
@@ -1515,6 +1654,7 @@ class MatrixRepository(context: Context) {
                                 roomEntries.addAll(current)
                                 publishRooms(current)
                             }
+                            if (current.size >= ROOM_LIST_PAGE) askForMoreRooms()
                         }
                     }
                 }
@@ -1523,12 +1663,28 @@ class MatrixRepository(context: Context) {
         roomEntriesResult = result
         val controller = result.controller()
         roomEntriesController = controller
-        controller.setFilter(RoomListEntriesDynamicFilterKind.Joined)
+        controller.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Joined, RoomListEntriesDynamicFilterKind.NonSpace, RoomListEntriesDynamicFilterKind.DeduplicateVersions)))
         roomEntriesHandle = result.entriesStream()
         startMessageRequests(list, generation)
     }
 
     /** Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. */
+    private var moreRooms: Job? = null
+
+    /**
+     * The SDK hands out no more than the pages asked for: the newest conversations first, then the rest, or filters and
+     * search would miss what is further down. It ignores this once every room it knows of has its place, and may learn of
+     * more only after it has told of the newest: hence once more, a little later.
+     */
+    private fun askForMoreRooms() {
+        runCatching { roomEntriesController?.addOnePage() }
+        moreRooms?.cancel()
+        moreRooms = repositoryScope.launch {
+            delay(MORE_ROOMS_MS)
+            runCatching { roomEntriesController?.addOnePage() }
+        }
+    }
+
     private suspend fun <T> MutableList<T>.applyUpdates(updates: List<RoomListEntriesUpdate>, convert: suspend (Room) -> T) {
         for (update in updates) {
             when (update) {
@@ -1668,13 +1824,17 @@ class MatrixRepository(context: Context) {
         val direct = room.isDirect()
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
+        val bot = roomMarks.current().bridge(room.id())?.botId
+        val person = if (direct) info?.heroes?.singleOrNull { it.userId != bot } else null
         val matrixRoom = MatrixRoom(
             id = room.id(),
-            name = room.displayName().orEmpty().ifBlank { room.id() },
+            name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
             encrypted = room.isEncrypted(),
             direct = direct,
             lastMessage = snippet,
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
+            lastMessageOwn = latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
+            lastMessageSending = latest is LatestEventValue.Local,
             lastTimestampMillis = timestamp,
             unreadCount = unread.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
             callActive = info?.hasRoomCall == true,
@@ -1686,13 +1846,21 @@ class MatrixRepository(context: Context) {
             },
             pinned = info?.isFavourite == true,
             archived = info?.isLowPriority == true,
-            markedUnread = info?.isMarkedUnread == true,
-            dmUserId = if (direct) info?.heroes?.singleOrNull()?.userId else null,
-            avatarUrl = info?.avatarUrl ?: if (direct) info?.heroes?.singleOrNull()?.avatarUrl else null,
+            markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
+            dmUserId = person?.userId,
+            avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
         return matrixRoom
     }
+
+    private fun nameWithoutBot(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bot: String?): String = if (info == null || bot == null) name else nameWithoutBot(
+        name,
+        hasOwnName = !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank(),
+        members = info.heroes.map { NamedMember(it.userId, it.displayName) },
+        others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
+        botId = bot,
+    )
 
     /** Snippet + timestamp for the conversation list, Messages-style ("You: …" for own messages). */
     private fun summarize(latest: LatestEventValue): Pair<String?, Long?> = when (latest) {
@@ -1703,7 +1871,7 @@ class MatrixRepository(context: Context) {
         else -> null to null
     }
 
-    private fun describe(content: TimelineItemContent, own: Boolean): String? {
+    internal fun describe(content: TimelineItemContent, own: Boolean): String? {
         if (content is TimelineItemContent.RtcNotification) {
             val kind = if (content.callIntent == CALL_INTENT_VIDEO) "Video call" else "Voice call"
             return when {
@@ -1713,11 +1881,13 @@ class MatrixRepository(context: Context) {
                 else -> kind
             }
         }
+        unshownLine(content)?.let { return if (own) "You: $it" else it }
         val msgLike = content as? TimelineItemContent.MsgLike ?: return null
         val body = when (val kind = msgLike.content.kind) {
             is MsgLikeKind.Message -> messageSummary(kind.content.msgType)
             is MsgLikeKind.Sticker -> "Sticker"
             is MsgLikeKind.LiveLocation -> "Live location"
+            is MsgLikeKind.Poll -> pollSummary(kind.question)
             is MsgLikeKind.UnableToDecrypt -> "Encrypted message"
             is MsgLikeKind.Redacted -> "Message deleted"
             else -> null
@@ -1769,13 +1939,14 @@ class MatrixRepository(context: Context) {
         pendingRemovals.retainAll(merged.mapTo(HashSet(merged.size)) { it.id })
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
+        val marks = roomMarks.current()
         _joinedRooms.value = merged.mapNotNull { room ->
             if (room.id in pendingRemovals) return@mapNotNull null
             val pending = pendingRoomFlags[room.id] ?: return@mapNotNull room
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }
+        }.map(marks::applyTo)
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -1823,7 +1994,10 @@ class MatrixRepository(context: Context) {
     suspend fun setMarkedUnread(roomIds: List<String>, unread: Boolean) =
         updateRooms(roomIds, { it.copy(unread = unread, sinceMillis = now()) }) { room ->
             room.setUnreadFlag(unread)
-            if (!unread) room.markAsRead(readReceipt())
+            if (!unread) {
+                room.markAsRead(readReceipt())
+                threadReads.markAllRead(room.id(), System.currentTimeMillis())
+            }
         }
 
     /** [setRoomMuted] for several conversations. */
@@ -1907,7 +2081,14 @@ class MatrixRepository(context: Context) {
      */
     private suspend fun accountDataJson(type: String): org.json.JSONObject? {
         val client = requireClient()
-        val fromServer = runCatching {
+        val fromServer = serverAccountDataJson(type)
+        if (fromServer.isSuccess) return fromServer.getOrNull()
+        return client.accountData(type)?.let { json -> runCatching { org.json.JSONObject(json) }.getOrNull() }
+    }
+
+    private suspend fun serverAccountDataJson(type: String): Result<org.json.JSONObject?> {
+        val client = requireClient()
+        return runCatching {
             val (code, body) = clientApi("GET", "/_matrix/client/v3/user/${encodePath(client.userId())}/account_data/${encodePath(type)}", null)
             when {
                 code in 200..299 -> org.json.JSONObject(body)
@@ -1915,57 +2096,106 @@ class MatrixRepository(context: Context) {
                 else -> error("HTTP $code")
             }
         }
-        if (fromServer.isSuccess) return fromServer.getOrNull()
-        return client.accountData(type)?.let { json -> runCatching { org.json.JSONObject(json) }.getOrNull() }
     }
 
-    // ---- Chat themes and snoozes (account data dev.send.chats) -----------------------------------------------------
+    // ---- Chat themes, timed mutes and snoozes (account data dev.send.chats) ----------------------------------------
 
-    /** Re-reads [chatSettings] from the server, or from the store's copy while offline. */
+    /** Re-reads [chatSettings] from the server; offline, what this process last knew or the store's copy stands. */
     suspend fun refreshChatSettings(): Map<String, ChatSettings> = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         chatSettingsLock.withLock {
-            val stored = parseChatSettings(accountDataJson(CHAT_SETTINGS_EVENT_TYPE)?.toString())
-            if (client === sdk) _chatSettings.value = stored
-            stored
+            readChatSettings().also { if (client === sdk) showChatSettings(it) }
         }
     }
 
-    /** Changes what is kept for [roomIds]. Starts from the server's copy if this process hasn't read it yet. */
-    private suspend fun updateChatSettings(roomIds: List<String>, change: (ChatSettings) -> ChatSettings) = withContext(Dispatchers.IO) {
+    private suspend fun readChatSettings(): Map<String, ChatSettings> =
+        serverAccountDataJson(CHAT_SETTINGS_EVENT_TYPE).fold(
+            onSuccess = { parseChatSettings(it?.toString()) },
+            onFailure = { _chatSettings.value ?: parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE)) },
+        )
+
+    private fun showChatSettings(settings: Map<String, ChatSettings>) {
+        _chatSettings.value = settings
+        SnoozeReturns.schedule(appContext, settings)
+    }
+
+    /** Changes what is kept for [roomIds], on top of the server's copy: another device may have changed it meanwhile. */
+    private suspend fun updateChatSettings(roomIds: Collection<String>, change: (roomId: String, ChatSettings) -> ChatSettings) = withContext(Dispatchers.IO) {
         val sdk = requireClient()
+        fun changed(from: Map<String, ChatSettings>) =
+            (from + roomIds.associateWith { change(it, from[it] ?: ChatSettings()) }).filterValues { it != ChatSettings() }
         chatSettingsLock.withLock {
-            val current = _chatSettings.value ?: parseChatSettings(accountDataJson(CHAT_SETTINGS_EVENT_TYPE)?.toString())
-            val next = (current + roomIds.associateWith { change(current[it] ?: ChatSettings()) }).filterValues { it != ChatSettings() }
             // Shown at once; taken back if the server refuses it.
-            _chatSettings.value = next
+            val before = _chatSettings.value
+            if (before != null) _chatSettings.value = changed(before)
             try {
+                val next = changed(readChatSettings())
                 sdk.setAccountData(CHAT_SETTINGS_EVENT_TYPE, chatSettingsJson(next))
+                if (client === sdk) showChatSettings(next)
             } catch (failure: Throwable) {
-                if (client === sdk) _chatSettings.value = current
+                if (client === sdk) _chatSettings.value = before
                 throw failure
             }
         }
     }
 
-    internal suspend fun setChatTheme(roomId: String, theme: ChatTheme) =
-        updateChatSettings(listOf(roomId)) { it.copy(theme = theme.name.takeIf { theme != ChatTheme.Default }) }
+    internal val wallpaperPhotos = WallpaperPhotos(appContext)
 
-    /** Silences message notifications of [roomIds] until [untilMillis]; null ends the snooze. */
-    internal suspend fun setSnoozed(roomIds: List<String>, untilMillis: Long?) {
-        updateChatSettings(roomIds) { it.copy(snoozedUntilMillis = untilMillis) }
+    internal suspend fun setChatLook(roomId: String, look: ChatLook) {
+        updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(theme = look.theme.name.takeIf { look.theme != ChatTheme.Default }, wallpaper = look.wallpaper) }
+        _chatSettings.value?.let { all -> wallpaperPhotos.keepOnly(all.values.mapNotNull { it.wallpaper }) }
+    }
+
+    internal suspend fun setTranslateOffer(roomId: String, offer: TranslateOffer) = updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(translate = offer) }
+
+    /** "Mute for…": silences message notifications of [roomIds] until [untilMillis]; null ends that. */
+    internal suspend fun setMutedUntil(roomIds: List<String>, untilMillis: Long?) {
+        updateChatSettings(roomIds) { _, chat -> chat.copy(mutedUntilMillis = untilMillis) }
         if (untilMillis != null) roomIds.forEach { MessageNotifier.cancel(appContext, it) }
     }
 
-    /** Whether [roomId] is snoozed; a cold push has only the store's copy of the setting to go by. */
-    internal suspend fun isSnoozed(roomId: String): Boolean = withContext(Dispatchers.IO) {
-        val settings = _chatSettings.value ?: try {
-            parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE))
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Snooze state for $roomId unavailable", error)
-            emptyMap()
+    /** Takes [roomIds] out of the list for as long as [choice] says; null brings them back now. */
+    internal suspend fun snooze(roomIds: List<String>, choice: SnoozeFor?) {
+        check(restore()) { "Sign in to a Matrix account first." }
+        val snoozes = if (choice == null) emptyMap() else roomIds.associateWith { snoozeOf(conversation(it), choice) }
+        updateChatSettings(roomIds) { id, chat -> chat.copy(snooze = snoozes[id]) }
+        if (choice != null) roomIds.forEach { MessageNotifier.cancel(appContext, it) }
+    }
+
+    /** Notes for every device what became of snoozes that ran out ([ended], from those they were), unless they were changed since. */
+    internal suspend fun endSnoozes(ended: Map<String, Pair<Snooze, Snooze?>>) =
+        updateChatSettings(ended.keys) { id, chat -> if (chat.snooze == ended.getValue(id).first) chat.copy(snooze = ended.getValue(id).second) else chat }
+
+    /** One conversation as the list shows it, also while there is no list; null when this account isn't in it. */
+    internal suspend fun conversation(roomId: String): MatrixRoom? = withContext(Dispatchers.IO) {
+        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) toMatrixRoom(room) else null }
+    }
+
+    /** Follows what other devices change, while Send is on screen: sync brings it into the store without saying so. */
+    internal suspend fun followChatSettings() {
+        while (true) {
+            catchUpChatSettings()
+            delay(CHAT_SETTINGS_FOLLOW_MS)
         }
-        settings[roomId]?.snoozedAt(System.currentTimeMillis()) == true
+    }
+
+    private suspend fun catchUpChatSettings() = withContext(Dispatchers.IO) {
+        try {
+            // Compared with what is shown, not with what was stored last: another device may undo what this one just did.
+            val stored = (client ?: return@withContext).accountData(CHAT_SETTINGS_EVENT_TYPE)
+            if (_chatSettings.value != parseChatSettings(stored)) refreshChatSettings()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Chat settings could not be read", error)
+        }
+    }
+
+    /** Whether [roomId]'s messages don't notify for now: muted for a time, or snoozed whatever arrives. */
+    internal suspend fun isHeldBack(roomId: String): Boolean {
+        catchUpChatSettings()
+        val now = System.currentTimeMillis()
+        return _chatSettings.value?.get(roomId)?.let { it.mutedAt(now) || it.snooze?.holdsBackAt(now) == true } == true
     }
 
     // ---- Trash: Messages' Delete moves a conversation to Trash for 30 days (account data dev.send.trash) ----
@@ -2099,7 +2329,8 @@ class MatrixRepository(context: Context) {
                             eventId = id,
                             sender = event.senderId(),
                             own = event.senderId() == ownUserId,
-                            text = (content as? MessageLikeEventContent.RoomMessage)?.let { messageSummary(it.messageType) },
+                            text = (content as? MessageLikeEventContent.RoomMessage)?.let { messageSummary(it.messageType) }
+                                ?: (content as? MessageLikeEventContent.Poll)?.let { pollSummary(it.question) },
                             timestampMillis = event.timestamp().toLong(),
                         )
                     }
@@ -2164,16 +2395,86 @@ class MatrixRepository(context: Context) {
         return roomId
     }
 
-    suspend fun openEncryptedRoom(roomId: String): Room = withContext(Dispatchers.IO) {
+    suspend fun openRoom(roomId: String): Room = withContext(Dispatchers.IO) {
         val room = requireClient().getRoom(roomId) ?: error("Conversation is unavailable.")
-        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
         room
     }
 
-    /** The room's live timeline; the SDK's default one tracks everyone's read receipts (so own messages can show "Read"). */
+    /** The room's live timeline, without the replies in threads; it tracks everyone's read receipts (so own messages can show "Read"). */
     suspend fun timeline(room: Room): Timeline = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
-        room.timeline()
+        room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Live(hideThreadedEvents = true)))
+    }
+
+    /** The timeline of the thread under [rootId]: what is sent through it goes into the thread. */
+    internal suspend fun threadTimeline(room: Room, rootId: String): Timeline {
+        return room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(rootId)))
+    }
+
+    /** The threads of [room]; the caller closes them. */
+    internal suspend fun openRoomThreads(room: Room): RoomThreads = withContext(Dispatchers.IO) { RoomThreads(room) { describe(it, own = false) } }
+
+    /** The thread [eventId] is a reply in; null for a message of the conversation itself, or one that can't be loaded. */
+    internal suspend fun threadRootOf(room: Room, eventId: String): String? = withContext(Dispatchers.IO) {
+        try {
+            room.loadOrFetchEvent(eventId).use { it.threadRootEventId() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Event $eventId unavailable", error)
+            null
+        }
+    }
+
+    /** When this account last read the thread under [rootId], on any device; 0 when it never did. */
+    internal suspend fun threadReadAt(room: Room, rootId: String): Long = withContext(Dispatchers.IO) {
+        val ownUserId = ownUserId() ?: return@withContext 0L
+        val receipts = listOf(ReceiptType.READ, ReceiptType.READ_PRIVATE).flatMap { type ->
+            // One without a thread, from an app that doesn't know threads, covers them all.
+            listOf(ReceiptThread.Unthreaded, ReceiptThread.Thread(rootId)).mapNotNull { thread ->
+                runCatching { room.loadUserReceipt(type, thread, ownUserId)?.receipt?.timestamp?.toLong() }.getOrNull()
+            }
+        }
+        maxOf(receipts.maxOrNull() ?: 0L, threadReads.read.value[rootId] ?: 0L)
+    }
+
+    private suspend fun hasUnreadThread(room: Room, latest: LatestEventValue): Boolean {
+        val root = (latest as? LatestEventValue.Remote)?.let { (it.content as? TimelineItemContent.MsgLike)?.content?.threadRoot }
+        if (root != null && (latest.isOwn || latest.timestamp.toLong() > threadReadAt(room, root))) threadReads.note(room.id(), root, latest.timestamp.toLong(), latest.isOwn)
+        return threadReads.anyUnread(room.id()) { threadReadAt(room, it) }
+    }
+
+    /** Somebody's unread reply in a thread, which a newer message may already hide from the conversation list. */
+    internal fun noteThreadReply(roomId: String, rootId: String, timestampMillis: Long) {
+        threadReads.note(roomId, rootId, timestampMillis, own = false)
+        refreshRoom(roomId)
+    }
+
+    /** Tells the homeserver that the open thread was read, up to [upToMillis]; the rest of the conversation stays as it is. */
+    internal suspend fun markThreadRead(timeline: Timeline, roomId: String, rootId: String, upToMillis: Long) = withContext(Dispatchers.IO) {
+        timeline.markAsRead(readReceipt())
+        threadRead(roomId, rootId, upToMillis)
+    }
+
+    /** As above for a thread that isn't open. */
+    internal suspend fun markThreadRead(room: Room, thread: ConversationThread) = withContext(Dispatchers.IO) {
+        val latest = thread.thread.latest ?: return@withContext
+        room.sendSingleReceipt(readReceipt(), ReceiptThread.Thread(thread.rootId), latest.eventId ?: return@withContext)
+        threadRead(room.id(), thread.rootId, latest.timestampMillis)
+    }
+
+    private fun threadRead(roomId: String, rootId: String, upToMillis: Long) {
+        threadReads.markRead(roomId, rootId, upToMillis)
+        MessageNotifier.cancelThread(appContext, roomId, rootId)
+        refreshRoom(roomId)
+    }
+
+    /** Opens a timeline beside the one [messages] follows, such as the pinned messages; the caller closes it. */
+    internal suspend fun openSideTimeline(room: Room, focus: TimelineFocus): SideTimeline = withContext(Dispatchers.IO) {
+        val timeline = room.timelineWithConfiguration(timelineConfiguration(focus))
+        SideTimeline(timeline) { items ->
+            val ownUserId = ownUserId()
+            items.mapNotNull { item -> item.asEvent()?.let { toMessage(item, it, ownUserId, timeline) } }
+        }.also { it.follow() }
     }
 
     /** Whether [timeline] is the one [messages] follows (one window re-claims its conversation on resume). */
@@ -2263,7 +2564,7 @@ class MatrixRepository(context: Context) {
         if (typing && !SendSettings.get(appContext).typingIndicators.value) return
         repositoryScope.launch {
             try {
-                if (room.isEncrypted()) room.typingNotice(typing)
+                room.typingNotice(typing)
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "Typing notice could not be sent", error)
             }
@@ -2301,7 +2602,7 @@ class MatrixRepository(context: Context) {
                 ring += 1
                 callMessage(items[index], event, ringTimes.getOrNull(ring), ownUserId, changes)
             } else {
-                toMessage(items[index], event, ownUserId)
+                toMessage(items[index], event, ownUserId)?.copy(thread = threadUnder(event, ownUserId) { describe(it, own = false) })
             }
         }
     }
@@ -2352,9 +2653,11 @@ class MatrixRepository(context: Context) {
         )
     }
 
-    private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?): MatrixMessage? {
+    private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?, from: Timeline? = observedTimeline): MatrixMessage? {
+        unshownLine(event.content)?.let { line -> return messageFrame(item, event, ownUserId).copy(unshown = line) }
         val content = event.content as? TimelineItemContent.MsgLike ?: return null
         val kind = content.content.kind
+        if (kind is MsgLikeKind.Poll) return messageFrame(item, event, ownUserId).copy(text = kind.question, poll = kind.toPoll(), edited = kind.hasBeenEdited)
         if (kind !is MsgLikeKind.Message && kind !is MsgLikeKind.UnableToDecrypt && kind !is MsgLikeKind.Redacted && kind !is MsgLikeKind.Sticker && kind !is MsgLikeKind.LiveLocation) return null
         val key = item.uniqueId().id
         val id = when (val identifier = event.eventOrTransactionId) {
@@ -2431,7 +2734,7 @@ class MatrixRepository(context: Context) {
                 status = status,
                 senderName = senderName,
                 senderAvatarUrl = senderAvatarUrl,
-                replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
+                replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId, from) },
                 editable = false,
                 readBy = readBy,
                 key = key,
@@ -2484,10 +2787,11 @@ class MatrixRepository(context: Context) {
                 },
             ),
             location = location,
+            unshown = unshownAlbumLine(message.msgType),
             status = status,
             senderName = senderName,
             senderAvatarUrl = senderAvatarUrl,
-            replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
+            replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId, from) },
             edited = message.isEdited,
             editable = event.isEditable,
             readBy = readBy,
@@ -2496,7 +2800,7 @@ class MatrixRepository(context: Context) {
     }
 
     /** The quoted message of a reply; asks the SDK to fetch it (once) when it isn't in the local timeline yet. */
-    private fun replyQuoteOf(details: org.matrix.rustcomponents.sdk.InReplyToDetails, replyEventId: String?, ownUserId: String?): ReplyQuote {
+    private fun replyQuoteOf(details: org.matrix.rustcomponents.sdk.InReplyToDetails, replyEventId: String?, ownUserId: String?, timeline: Timeline?): ReplyQuote {
         val quotedId = details.eventId()
         return when (val quoted = details.event()) {
             is EmbeddedEventDetails.Ready -> ReplyQuote(
@@ -2506,7 +2810,6 @@ class MatrixRepository(context: Context) {
                 text = describe(quoted.content, own = false),
             )
             is EmbeddedEventDetails.Unavailable -> {
-                val timeline = observedTimeline
                 if (replyEventId != null && timeline != null && replyDetailsRequested.add(replyEventId)) {
                     repositoryScope.launch {
                         try {
@@ -2537,7 +2840,7 @@ class MatrixRepository(context: Context) {
             UtdCause.UNKNOWN, UtdCause.MALFORMED, null -> DecryptionFailure.MissingKey
         }
 
-    private fun attachmentOf(type: MessageType): MatrixAttachment? = when (type) {
+    internal fun attachmentOf(type: MessageType): MatrixAttachment? = when (type) {
         is MessageType.Image -> type.content.let { image ->
             MatrixAttachment(
                 kind = AttachmentKind.Image,
@@ -2603,7 +2906,6 @@ class MatrixRepository(context: Context) {
         replyToEventId: String? = null,
         mentions: List<RoomPerson> = emptyList(),
     ) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
         require(text.isNotBlank())
         val formatted = if (mentions.isEmpty()) null else FormattedBody(MessageFormat.Html, mentionHtml(text, mentions))
         val plain = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, formatted)))
@@ -2614,7 +2916,6 @@ class MatrixRepository(context: Context) {
 
     /** Replaces the text of own message [messageId] (`m.replace`); local echoes are edited in the send queue. */
     suspend fun editText(timeline: Timeline, room: Room, messageId: String, text: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Editing is disabled because this room is not encrypted." }
         require(text.isNotBlank())
         val content = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, null)))
             ?: error("The Matrix SDK could not create a text message.")
@@ -2623,8 +2924,17 @@ class MatrixRepository(context: Context) {
 
     /** Deletes [messageId] for everyone (redaction); an unsent local echo is just dropped from the send queue. */
     suspend fun redact(timeline: Timeline, room: Room, messageId: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Deleting is disabled because this room is not encrypted." }
-        timeline.redactEvent(eventOrTransactionId(messageId), null)
+        val id = eventOrTransactionId(messageId)
+        // The timeline only deletes what it holds, and it lets go of older messages after a gap in the sync.
+        val loaded = id !is EventOrTransactionId.EventId || try {
+            timeline.getEventTimelineItemByEventId(id.eventId).destroy()
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (loaded) timeline.redactEvent(id, null) else room.redact(messageId, null)
     }
 
     /**
@@ -2633,7 +2943,7 @@ class MatrixRepository(context: Context) {
      */
     suspend fun forward(source: Timeline, eventId: String, targetRoomId: String) = withContext(Dispatchers.IO) {
         val item = source.getEventTimelineItemByEventId(eventId)
-        val target = openEncryptedRoom(targetRoomId)
+        val target = openRoom(targetRoomId)
         when (val kind = (item.content as? TimelineItemContent.MsgLike)?.content?.kind) {
             is MsgLikeKind.Message -> target.timeline().send(contentWithoutRelationFromMessage(kind.content))
             // A sticker's image is already on the server (unencrypted, as pack images are); the event is re-sent as is.
@@ -2685,18 +2995,17 @@ class MatrixRepository(context: Context) {
     private fun mediaSourceJson(url: String): String? = runCatching { MediaSource.fromUrl(url).use { it.toJson() } }.getOrNull()
 
     /** Sends [image] as an `m.sticker` (its body is the description); the pack's image is referenced, not re-uploaded. */
-    suspend fun sendSticker(room: Room, image: PackImage) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Stickers are disabled because this room is not encrypted." }
-        room.sendRaw(STICKER_EVENT_TYPE, stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes).toString())
+    suspend fun sendSticker(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
+        room.sendRaw(STICKER_EVENT_TYPE, stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes).putOpt("m.relates_to", relation).toString())
         Unit
     }
 
     /** Sends an animated pack image as an `m.image` (Messages sends GIFs as pictures), referencing the pack's image. */
-    suspend fun sendGif(room: Room, image: PackImage) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "GIFs are disabled because this room is not encrypted." }
+    suspend fun sendGif(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
         val content = stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes)
             .put("msgtype", "m.image")
             .put("filename", image.body.ifBlank { image.shortcode } + if (image.mimetype == "image/gif") ".gif" else "")
+            .putOpt("m.relates_to", relation)
         room.sendRaw("m.room.message", content.toString())
         Unit
     }
@@ -2786,6 +3095,9 @@ class MatrixRepository(context: Context) {
     /** Searches the text of every conversation's messages; the caller closes it. */
     internal suspend fun openMessageSearch(): MessageSearch = withContext(Dispatchers.IO) { SdkMessageSearch.open(requireClient()) }
 
+    /** The photos, files and links of a conversation; the caller closes it. */
+    internal suspend fun openSharedContent(roomId: String): SharedContent = withContext(Dispatchers.IO) { SdkSharedContent.open(openRoom(roomId), ::attachmentOf) }
+
     private val linkPreviews = android.util.LruCache<String, java.util.Optional<LinkPreview>>(64)
 
     /**
@@ -2829,7 +3141,6 @@ class MatrixRepository(context: Context) {
      * m.image / m.video (with a generated thumbnail) or m.file depending on its MIME type.
      */
     suspend fun sendAttachment(timeline: Timeline, room: Room, uri: Uri) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Attachments are disabled because this room is not encrypted." }
         // A per-send directory keeps the original file name, which the SDK uses as the event body.
         val workDir = appContext.cacheDir.resolve("outgoing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
@@ -2852,7 +3163,6 @@ class MatrixRepository(context: Context) {
         mentions: List<RoomPerson> = emptyList(),
         replyToEventId: String? = null,
     ) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Attachments are disabled because this room is not encrypted." }
         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
         try {
             sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId)
@@ -2868,7 +3178,6 @@ class MatrixRepository(context: Context) {
      * m.video with a thumbnail, or m.file). The caller deletes the staged copies.
      */
     internal suspend fun sendShared(timeline: Timeline, room: Room, text: String?, files: List<SharedFile>) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sharing is disabled because this room is not encrypted." }
         if (!text.isNullOrBlank()) sendText(timeline, room, text)
         for (shared in files) {
             // Thumbnails go beside the copy, not over a shared file that happens to be called thumbnail.jpg.
@@ -2878,7 +3187,7 @@ class MatrixRepository(context: Context) {
     }
 
     /** Sends an already-materialised file; [workDir] receives any generated thumbnail. */
-    private suspend fun sendFileAttachment(
+    internal suspend fun sendFileAttachment(
         timeline: Timeline,
         original: File,
         originalType: String,
@@ -2953,7 +3262,6 @@ class MatrixRepository(context: Context) {
 
     /** Shares a place as an encrypted `m.location` event (MSC3488: this device's own position). */
     internal suspend fun sendLocation(timeline: Timeline, room: Room, location: SharedLocation) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sharing your location is disabled because this room is not encrypted." }
         timeline.sendLocation(
             body = "Location: ${location.geoUri}",
             geoUri = location.geoUri,
@@ -2966,22 +3274,28 @@ class MatrixRepository(context: Context) {
 
     // ---- Live location (MSC3489): a room state event says who shares and until when; the places are encrypted messages. ----
 
-    /** Whether this account may share its live location in [room]: groups made by other apps often leave that to admins. */
+    /**
+     * Whether this account may share its live location in [room]: groups made by other apps often leave that to admins,
+     * and where messages aren't encrypted, every server there could follow along.
+     */
     internal suspend fun canShareLiveLocation(room: Room): Boolean = withContext(Dispatchers.IO) {
         room.isEncrypted() && room.getPowerLevels().use { it.canOwnUserSendState(StateEventType.BeaconInfo) }
     }
 
     internal suspend fun startLiveLocation(roomId: String, duration: kotlin.time.Duration): Unit = withContext(Dispatchers.IO) {
-        openEncryptedRoom(roomId).use { it.startLiveLocationShare(duration.inWholeMilliseconds.toULong()) }
+        openRoom(roomId).use {
+            check(it.isEncrypted()) { "Your live location is only shared where messages are encrypted." }
+            it.startLiveLocationShare(duration.inWholeMilliseconds.toULong())
+        }
     }
 
     internal suspend fun sendLiveLocation(roomId: String, location: SharedLocation): Unit = withContext(Dispatchers.IO) {
-        openEncryptedRoom(roomId).use { it.sendLiveLocation(location.geoUri) }
+        openRoom(roomId).use { it.sendLiveLocation(location.geoUri) }
     }
 
     internal suspend fun stopLiveLocation(roomId: String): Unit = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
-        openEncryptedRoom(roomId).use { it.stopLiveLocationShare() }
+        openRoom(roomId).use { it.stopLiveLocationShare() }
     }
 
     /** Calls [onEnded] with the room of each live location this account ends, on whichever device. */
@@ -3031,7 +3345,6 @@ class MatrixRepository(context: Context) {
     /** Sends a recorded Ogg/Opus clip as an MSC3245 voice message and deletes the local recording. */
     suspend fun sendVoiceMessage(timeline: Timeline, room: Room, recording: VoiceRecording) = withContext(Dispatchers.IO) {
         try {
-            check(room.isEncrypted()) { "Voice messages are disabled because this room is not encrypted." }
             val params = UploadParameters(UploadSource.File(recording.file.absolutePath), null, null, null, null, null)
             val info = AudioInfo(Duration.ofMillis(recording.durationMillis), recording.file.length().toULong(), VOICE_MIMETYPE)
             timeline.sendVoiceMessage(params, info, recording.waveform).use { it.join() }
@@ -3044,17 +3357,10 @@ class MatrixRepository(context: Context) {
      * Downloads (and, for encrypted rooms, decrypts) media through the SDK into a stable cache file so the
      * UI can decode images, play voice clips and hand files to other apps.
      */
-    suspend fun mediaFile(sourceJson: String, filename: String): File = withContext(Dispatchers.IO) {
-        val digest = MessageDigest.getInstance("SHA-256").digest(sourceJson.toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = appContext.cacheDir.resolve("media/${digest.take(32)}/${safeFileName(filename)}")
-        if (file.isFile && file.length() > 0) return@withContext file
-        val bytes = MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) }
-        file.parentFile?.mkdirs()
-        val partial = File(file.parentFile, "${file.name}.part")
-        partial.writeBytes(bytes)
-        check(partial.renameTo(file)) { "Media could not be cached." }
-        file
-    }
+    suspend fun mediaFile(sourceJson: String, filename: String): File =
+        mediaFiles.get(sourceJson, filename) { MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) } }
+
+    private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))
 
     /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
     suspend fun markAsRead(timeline: Timeline, roomId: String) = withContext(Dispatchers.IO) {
@@ -3066,12 +3372,19 @@ class MatrixRepository(context: Context) {
     }
 
     suspend fun react(timeline: Timeline, room: Room, eventId: String, emoji: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Reactions are disabled because this room is not encrypted." }
         timeline.toggleReaction(org.matrix.rustcomponents.sdk.EventOrTransactionId.EventId(eventId), emoji)
     }
 
+    /** Loads a page of older messages; true once the start is reached. */
     suspend fun paginateOlder(timeline: Timeline): Boolean = withContext(Dispatchers.IO) {
-        timeline.paginateBackwards(30u.toUShort())
+        if (observedTimeline !== timeline) return@withContext timeline.paginateBackwards(30u.toUShort())
+        // A page can hold nothing but replies in threads, which don't show here; then the next one is wanted, too.
+        val before = _messages.value.size
+        repeat(OLDER_PAGES) {
+            if (timeline.paginateBackwards(30u.toUShort())) return@withContext true
+            if (withTimeoutOrNull(OLDER_SETTLE_MS) { _messages.first { it.size != before } } != null || observedTimeline !== timeline) return@withContext false
+        }
+        false
     }
     /**
      * Turns free-form server input into a homeserver base URL. Explicit URLs keep
@@ -3150,6 +3463,8 @@ class MatrixRepository(context: Context) {
             // (secret storage) and session verification build on.
             .autoEnableCrossSigning(true)
             .setSessionDelegate(sessionDelegate)
+            // A conversation's unread count then leaves its threads out ([threadReads] looks after those).
+            .threadsEnabled(enabled = true, threadSubscriptions = false)
             // Searching messages: their decrypted words are indexed on this device, encrypted like the other stores.
             .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(storeKey()))
         return reaching(homeserver) { builder.build() }
@@ -3252,6 +3567,7 @@ class MatrixRepository(context: Context) {
         room.use {
             val info = room.roomInfo()
             val ownUserId = room.ownUserId()
+            val bridge = roomMarks.current().bridge(roomId)
             val iterator = try {
                 room.members()
             } catch (error: Exception) {
@@ -3267,7 +3583,7 @@ class MatrixRepository(context: Context) {
                     }
                 }
             }
-            val people = members.filter { it.membership is MembershipState.Join || it.membership is MembershipState.Invite }
+            val people = members.filter { (it.membership is MembershipState.Join || it.membership is MembershipState.Invite) && it.userId != bridge?.botId }
                 .map { member ->
                     RoomPerson(
                         userId = member.userId,
@@ -3285,7 +3601,8 @@ class MatrixRepository(context: Context) {
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
             val direct = room.isDirect()
-            val dmUserId = if (direct) info.heroes.singleOrNull()?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
+            val person = if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
+            val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->
                 try {
                     requireEncryption().userIdentity(userId, true)?.use { identity ->
@@ -3305,9 +3622,9 @@ class MatrixRepository(context: Context) {
             room.getPowerLevels().use { power ->
                 RoomDetails(
                     roomId = roomId,
-                    name = room.displayName().orEmpty().ifBlank { roomId },
+                    name = nameWithoutBot(room.displayName().orEmpty().ifBlank { roomId }, info, bridge?.botId),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
-                    avatarUrl = info.avatarUrl ?: if (direct) info.heroes.singleOrNull()?.avatarUrl else null,
+                    avatarUrl = info.avatarUrl ?: person?.avatarUrl,
                     direct = direct,
                     encrypted = room.isEncrypted(),
                     people = people,
@@ -3318,6 +3635,7 @@ class MatrixRepository(context: Context) {
                     canSetAvatar = power.canOwnUserSendState(StateEventType.RoomAvatar),
                     dmUserId = dmUserId,
                     dmIdentity = identity,
+                    bridge = bridge,
                 )
             }
         }
@@ -3424,10 +3742,32 @@ class MatrixRepository(context: Context) {
     /** This account's sessions (devices) from the homeserver, this one first, then most recently active. */
     suspend fun devices(): List<SessionDevice> = withContext(Dispatchers.IO) {
         val current = requireClient().deviceId()
+        val sessions = loadDevices(current)
+        val own = sessions.firstOrNull { it.current }
+        if (own == null || own.name != null) return@withContext sessions
+        // Signing in on the server's own page leaves this session without a name.
+        try {
+            val (code, text) = clientApi("PUT", "/_matrix/client/v3/devices/${encodePath(current)}", org.json.JSONObject().put("display_name", ownDeviceName).toString())
+            if (code !in 200..299) android.util.Log.w(TAG, "This session could not be named: ${apiError(text) ?: code}")
+        } catch (error: java.io.IOException) {
+            android.util.Log.w(TAG, "This session could not be named", error)
+        }
+        sessions.map { if (it.current) it.copy(name = ownDeviceName) else it }
+    }
+
+    /** The page about this account's sessions on servers that keep accounts elsewhere (OAuth). */
+    internal suspend fun devicesPage(): String? = withContext(Dispatchers.IO) {
+        requireClient().takeIf { it.session().oauthData != null }?.accountUrl(AccountManagementAction.DevicesList)
+    }
+
+    /** What other apps call this device. */
+    private val ownDeviceName = "Send on ${android.os.Build.MODEL}"
+
+    private fun loadDevices(current: String): List<SessionDevice> {
         val (code, text) = clientApi("GET", "/_matrix/client/v3/devices", null)
         check(code in 200..299) { apiError(text) ?: "Your sessions couldn't be loaded." }
         val list = org.json.JSONObject(text).optJSONArray("devices") ?: org.json.JSONArray()
-        List(list.length()) { index ->
+        return List(list.length()) { index ->
             val device = list.getJSONObject(index)
             val id = device.getString("device_id")
             SessionDevice(
@@ -3514,10 +3854,10 @@ class MatrixRepository(context: Context) {
     /** AES-GCM key held by Android Keystore; it seals the SDK store key and the saved session. */
     private fun wrappingKey(): javax.crypto.SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return keyStore.getKey(STORE_KEY_ALIAS, null) as? javax.crypto.SecretKey
+        return keyStore.getKey(storeKeyAlias(accountId), null) as? javax.crypto.SecretKey
             ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
                 init(android.security.keystore.KeyGenParameterSpec.Builder(
-                    STORE_KEY_ALIAS,
+                    storeKeyAlias(accountId),
                     android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
                 ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -3588,20 +3928,26 @@ class MatrixRepository(context: Context) {
         internal const val EMOTE_ROOMS_TYPE = "im.ponies.emote_rooms"
         internal const val USER_PACK_ID = "user"
         private const val MAX_STICKER_BYTES = 4_000_000L
-        private const val PREFS = "matrix_session_locator"
+        internal const val PREFS = "matrix_session_locator"
         private const val KEY_STORE_KEY = "sdk_store_key"
-        private const val KEY_SESSION = "sdk_session"
+        internal const val KEY_SESSION = "sdk_session"
         private const val KEY_DRAFTS = "drafts"
+        private const val KEY_THREADS = "unread_threads"
+        private const val KEY_ROOM_MARKS = "room_marks"
         private const val DRAFT_SAVE_MS = 500L
         private const val TAG = "MatrixRepository"
         private const val THUMBNAIL_PX = 800
         private const val REQUESTS_SHOWN = 100u
+        private const val OLDER_PAGES = 5
+        private const val OLDER_SETTLE_MS = 300L
+        private const val ROOM_LIST_PAGE = 20
+        private const val MORE_ROOMS_MS = 2_000L
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"
         private const val STORE_CACHE_DIR = "store-cache"
         internal const val STORE_SEARCH_DIR = "search-index"
         internal const val LEGACY_UNENCRYPTED_STORE_DIR = "crypto-store"
-        private const val STORE_KEY_ALIAS = "send.matrix.store-key"
+        internal const val STORE_KEY_ALIAS = "send.matrix.store-key"
         private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
         private const val REPLY_SEND_TIMEOUT_MS = 30_000L
         /** Extra wait per attachment of a scheduled message (upload and send). */
@@ -3612,8 +3958,10 @@ class MatrixRepository(context: Context) {
         /** Global account data holding this account's starred messages: `{"rooms": {roomId: [eventId, …]}}`. */
         const val STARRED_EVENT_TYPE = "dev.send.starred"
         const val TRASH_EVENT_TYPE = "dev.send.trash"
-        /** `{"rooms": {roomId: {"theme": name, "snoozed_until": ms | "snoozed": true}}}`. */
+        /** `{"rooms": {roomId: {"theme": name, "snoozed_until": ms | "snoozed": true, "hidden_until": ms, …}}}`: "snoozed" is the timed mute, "hidden" the [Snooze]. */
         const val CHAT_SETTINGS_EVENT_TYPE = "dev.send.chats"
+        /** How often the open app looks for changes made on other devices, in the store that sync fills. */
+        private const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val AVATAR_MIMETYPE = "image/jpeg"
@@ -3656,11 +4004,16 @@ class MatrixRepository(context: Context) {
             for ((roomId, ids) in starred) rooms.put(roomId, org.json.JSONArray(ids))
             return org.json.JSONObject().put("rooms", rooms).toString()
         }
-        @Volatile private var instance: MatrixRepository? = null
+        private val instances = PerAccount { MatrixRepository(it, it.accountId) }
 
-        fun get(context: Context): MatrixRepository = instance ?: synchronized(this) {
-            instance ?: MatrixRepository(context.applicationContext).also { instance = it }
-        }
+        /** The account [context] stands for: the active one, unless it is an account's own or a window showing another. */
+        fun get(context: Context): MatrixRepository = forAccount(context, context.accountId())
+
+        internal fun forAccount(context: Context, accountId: String): MatrixRepository = instances.get(AccountContext(context, accountId))
+
+        /** Every account on this device, the one that has been here longest first. */
+        internal fun accountRepositories(context: Context): List<MatrixRepository> =
+            AccountRegistry.get(context).state.value.accounts.map { forAccount(context, it.id) }
     }
 }
 
@@ -3709,7 +4062,7 @@ internal fun messageSummary(type: MessageType): String = when (type) {
     is MessageType.Emote -> type.content.body
     is MessageType.Notice -> type.content.body
     is MessageType.Location -> "Location"
-    is MessageType.Gallery -> type.content.body
+    is MessageType.Gallery -> type.content.body.ifBlank { "Album" }
     is MessageType.Other -> type.body
 }
 

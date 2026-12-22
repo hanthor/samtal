@@ -1,0 +1,199 @@
+package dev.send.matrix
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+class BridgesTest {
+    @get:Rule val compose = createComposeRule()
+
+    /** What a mautrix bridge writes into the rooms it makes. */
+    private fun mautrix(id: String, name: String?, network: String? = null) = JSONObject()
+        .put("bridgebot", "@${id}bot:example.org")
+        .put("creator", "@${id}bot:example.org")
+        .put("protocol", JSONObject().put("id", id).put("displayname", name).put("avatar_url", "mxc://maunium.net/$id").put("external_url", "https://example.org/"))
+        .put("network", network?.let { JSONObject().put("id", "T1").put("displayname", it) })
+        .put("channel", JSONObject().put("id", "1234").put("displayname", "Maya"))
+        .put("com.beeper.room_type", "dm")
+
+    private fun network(id: String, name: String?) = checkNotNull(parseBridge(mautrix(id, name)))
+
+    @Test
+    fun readsTheCommonMautrixBridges() {
+        val bridges = listOf(
+            Triple("whatsapp", "WhatsApp", "whatsapp"), Triple("signal", "Signal", "signal"), Triple("telegram", "Telegram", "telegram"),
+            Triple("discordgo", "Discord", "discord"), Triple("slackgo", "Slack", "slack"), Triple("facebook", "Facebook Messenger", "facebook"),
+            Triple("instagram", "Instagram", "instagram"), Triple("gmessages", "Google Messages", "googlemessages"), Triple("googlechat", "Google Chat", "googlechat"),
+        )
+        for ((protocol, name, id) in bridges) {
+            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org"), parseBridge(mautrix(protocol, name)))
+        }
+        assertEquals("Acme", parseBridge(mautrix("slackgo", "Slack", "Acme"))?.part)
+        assertEquals("WhatsApp", parseBridge(mautrix("whatsapp", null))?.name)
+        assertEquals("Newnet", parseBridge(mautrix("newnet", null))?.name)
+    }
+
+    @Test
+    fun otherStateIsNoBridge() {
+        assertNull(parseBridge(null))
+        assertNull(parseBridge(JSONObject()))
+        assertNull(parseBridge(JSONObject().put("protocol", "whatsapp")))
+        assertNull(parseBridge(JSONObject().put("protocol", JSONObject().put("displayname", "  "))))
+        val odd = mautrix("irc", "x".repeat(500)).apply { getJSONObject("protocol").put("avatar_url", "https://example.org/track.png") }
+        assertEquals(40, parseBridge(odd)?.name?.length)
+        assertNull(parseBridge(odd)?.avatarUrl)
+    }
+
+    private fun answer(room: String, initial: Boolean, vararg state: JSONObject) = JSONObject().put(
+        "rooms", JSONObject().put(room, JSONObject().put("initial", initial).put("required_state", JSONArray(state.toList()))),
+    )
+
+    private fun event(type: String, content: JSONObject) = JSONObject().put("type", type).put("state_key", "net.maunium://1").put("content", content)
+
+    @Test
+    fun followsWhatTheRoomSays() {
+        val whatsapp = mautrix("whatsapp", "WhatsApp")
+        val bridged = RoomMarks().updatedBy(answer("!a", true, event("m.bridge", whatsapp), event("uk.half-shot.bridge", whatsapp), event("m.room.topic", JSONObject())))
+        assertEquals("whatsapp", bridged.bridge("!a")?.id)
+        assertEquals(bridged, RoomMarks.fromJson(JSONObject(bridged.toJson().toString())))
+        // Nothing about the bridge in a later answer leaves it; emptied state, or a new start without it, ends it.
+        assertEquals("whatsapp", bridged.updatedBy(answer("!a", false)).bridge("!a")?.id)
+        assertNull(bridged.updatedBy(answer("!a", false, event("m.bridge", JSONObject()), event("uk.half-shot.bridge", JSONObject()))).bridge("!a"))
+        assertNull(bridged.updatedBy(answer("!a", true)).bridge("!a"))
+        val room = MatrixRoom("!b", "Maya", encrypted = true, direct = true)
+        assertEquals(room, bridged.applyTo(room))
+    }
+
+    @Test
+    fun theBotIsNotPartOfTheName() {
+        val bot = NamedMember("@whatsappbot:example.org", "WhatsApp bridge bot")
+        val maya = NamedMember("@whatsapp_1:example.org", "Maya")
+        val sam = NamedMember("@whatsapp_2:example.org", "Sam")
+        fun name(members: List<NamedMember>, others: Int, own: Boolean = false, botId: String? = bot.userId) = nameWithoutBot("From the SDK", own, members, others, botId)
+        assertEquals("Maya", name(listOf(maya, bot), 1))
+        assertEquals("Maya and Sam", name(listOf(maya, bot, sam), 2))
+        assertEquals("Maya, Sam and 3 others", name(listOf(maya, bot, sam), 5))
+        assertEquals("From the SDK", name(listOf(maya, bot), 1, own = true))
+        assertEquals("From the SDK", name(listOf(maya), 1))
+        assertEquals("From the SDK", name(listOf(maya, bot), 1, botId = null))
+        assertEquals("From the SDK", name(listOf(bot), 0))
+    }
+
+    @Test
+    fun theListMarksAndFiltersNetworks() {
+        val rooms = listOf(
+            MatrixRoom("!a", "Maya", encrypted = true, direct = true, lastMessage = "See you there", bridge = network("whatsapp", "WhatsApp")),
+            MatrixRoom("!b", "Sam", encrypted = true, direct = true, bridge = network("signal", "Signal")),
+            MatrixRoom("!c", "Camping", encrypted = true, direct = false, lastMessage = "Bring a torch"),
+            MatrixRoom("!d", "Alex", encrypted = true, direct = true, lastMessage = "Thanks!", unreadCount = 1, bridge = network("whatsapp", "WhatsApp")),
+        )
+        compose.setContent {
+            SendTheme(ThemeChoice.Light) {
+                HomeScreen(
+                    rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+                    onAccount = {}, onVerifyDevice = null, groups = ListGroups(networks = listNetworks(rooms)),
+                )
+            }
+        }
+        saveScreenshot(compose, "bridges-list")
+        compose.onAllNodesWithContentDescription("WhatsApp", useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithText("End-to-end encrypted").assertDoesNotExist()
+        compose.onNodeWithText("WhatsApp").performClick()
+        compose.onNodeWithText("Alex").assertIsDisplayed()
+        compose.onNodeWithText("Camping").assertDoesNotExist()
+        compose.onNodeWithText("Sam").assertDoesNotExist()
+    }
+
+    @Test
+    fun theMarkIsTheNetworksPictureOrItsLetter() {
+        val asked = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalAvatarLoader provides { url, size ->
+                asked += url
+                if ("signal" in url) error("not there") else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            }) {
+                Column { NetworkMark(network("whatsapp", "WhatsApp"), 18.dp); NetworkMark(network("signal", "Signal"), 18.dp) }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(setOf("mxc://maunium.net/whatsapp", "mxc://maunium.net/signal"), asked.toSet())
+        compose.onNodeWithText("W", useUnmergedTree = true).assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("Signal").assertCountEquals(1)
+    }
+
+    @Test
+    fun aConversationWithoutABridgeKeepsItsDetails() {
+        val details = RoomDetails(
+            roomId = "!c", name = "Camping", topic = null, avatarUrl = null, direct = false, encrypted = true,
+            people = listOf(RoomPerson("@alice:example.org", "Alice", null, isMe = true), RoomPerson("@sam:example.org", "Sam", null)),
+            notifications = NotificationLevel.All, canInvite = false, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = null, dmIdentity = null,
+        )
+        compose.setContent {
+            SendTheme(ThemeChoice.Light) {
+                ConversationDetailsScreen(
+                    title = "Camping", isDirect = false, avatarUrl = null, refreshKey = null, muted = false, shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") },
+                    actions = ConversationDetailsActions(
+                        load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
+                    ),
+                    onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("End-to-end encrypted"))
+        compose.onNodeWithText("End-to-end encrypted").assertIsDisplayed()
+        compose.onNodeWithText("Network").assertDoesNotExist()
+    }
+
+    @Test
+    fun detailsSayWhoCanReadIt() {
+        val slack = checkNotNull(parseBridge(mautrix("slackgo", "Slack", "Acme")))
+        val details = RoomDetails(
+            roomId = "!a", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
+            people = listOf(RoomPerson("@alice:example.org", "Alice", null, isMe = true), RoomPerson("@slack_1:example.org", "Maya", null)),
+            notifications = NotificationLevel.All, canInvite = false, canRename = false, canSetTopic = false, canSetAvatar = true,
+            dmUserId = "@slack_1:example.org", dmIdentity = IdentityState.NotVerified, bridge = slack,
+        )
+        val actions = ConversationDetailsActions(
+            load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
+        )
+        compose.setContent {
+            SendTheme(ThemeChoice.Dark) {
+                ConversationDetailsScreen(
+                    title = "Maya", isDirect = true, avatarUrl = null, actions = actions, refreshKey = null, muted = false, shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") },
+                    onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
+                )
+            }
+        }
+        saveScreenshot(compose, "bridges-details-top")
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("Encrypted to the bridge"))
+        saveScreenshot(compose, "bridges-details")
+        compose.onNodeWithText("Slack · Acme").assertIsDisplayed()
+        compose.onNodeWithText("whoever runs it can read them", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("End-to-end encrypted").assertDoesNotExist()
+    }
+}

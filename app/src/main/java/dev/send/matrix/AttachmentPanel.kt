@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.GifBox
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Poll
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ShareLocation
 import androidx.compose.material3.Icon
@@ -59,16 +60,18 @@ internal enum class AttachmentShortcut(val label: String, val icon: ImageVector)
     LiveLocation("Real-time location", Icons.Outlined.ShareLocation),
     Location("One-time location", Icons.Outlined.LocationOn),
     Contacts("Contacts", Icons.Outlined.Contacts),
+    Poll("Poll", Icons.Outlined.Poll),
     Schedule("Schedule send", Icons.Outlined.Schedule),
 }
 
 /** The shortcuts this conversation supports: GIFs and stickers need image packs, Schedule send a scheduler, Location a sender. */
-internal fun attachmentShortcuts(stickers: Boolean, schedule: Boolean, location: Boolean = false, liveLocation: Boolean = false): List<AttachmentShortcut> = AttachmentShortcut.entries.filter {
+internal fun attachmentShortcuts(stickers: Boolean, schedule: Boolean, location: Boolean = false, liveLocation: Boolean = false, poll: Boolean = false): List<AttachmentShortcut> = AttachmentShortcut.entries.filter {
     when (it) {
         AttachmentShortcut.Gifs, AttachmentShortcut.Stickers -> stickers
         AttachmentShortcut.Schedule -> schedule
         AttachmentShortcut.Location -> location
         AttachmentShortcut.LiveLocation -> liveLocation
+        AttachmentShortcut.Poll -> poll
         else -> true
     }
 }

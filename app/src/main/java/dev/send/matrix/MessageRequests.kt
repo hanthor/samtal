@@ -104,6 +104,7 @@ internal fun MessageRequestsScreen(
     onBack: () -> Unit,
     /** Why the last answer didn't go through. */
     error: String = "",
+    known: (MessageRequest) -> Boolean = { it.inviterId in knownUserIds },
 ) {
     val leaving = rememberPredictiveBack(onBack = onBack)
     var blocking by remember { mutableStateOf<MessageRequest?>(null) }
@@ -132,7 +133,7 @@ internal fun MessageRequestsScreen(
                     }
                 }
                 items(requests, key = { it.roomId }) { request ->
-                    RequestCard(request, known = request.inviterId in knownUserIds, actions, onBlock = { blocking = request }, modifier = sendItemPlacement())
+                    RequestCard(request, known = known(request), actions, onBlock = { blocking = request }, modifier = sendItemPlacement())
                 }
             }
         }
@@ -152,7 +153,7 @@ private fun RequestCard(request: MessageRequest, known: Boolean, actions: Messag
     Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer, modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(request.inviterName, 48.dp, request.inviterAvatarUrl.takeIf { known })
+                OfAccount(splitAccountKey(request.roomId).first) { Avatar(request.inviterName, 48.dp, request.inviterAvatarUrl.takeIf { known }) }
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(request.inviterName, style = MaterialTheme.typography.titleMedium)
                     // Names can be anything; the Matrix ID can't.
@@ -167,18 +168,19 @@ private fun RequestCard(request: MessageRequest, known: Boolean, actions: Messag
                 if (known) "You already have a conversation with them" else "You have no conversation with them yet",
             ).joinToString(" · ")
             Text(about, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            RowAccountLine(request.roomId)
             if (!request.encrypted) {
                 Text(
-                    "This conversation isn't end-to-end encrypted, so Send can't show it. Accept it in another Matrix app.",
+                    "This conversation isn't end-to-end encrypted. The servers it passes through can read it.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.error,
+                    color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (request.inviterId != null) TextButton(onClick = onBlock) { Text("Block") }
                 TextButton(onClick = { actions.decline(request) }) { Text("Decline") }
-                if (request.encrypted) Button(onClick = { actions.accept(request) }) { Text("Accept") }
+                Button(onClick = { actions.accept(request) }) { Text("Accept") }
             }
         }
     }

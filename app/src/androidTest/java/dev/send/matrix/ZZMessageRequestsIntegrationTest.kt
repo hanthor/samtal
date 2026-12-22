@@ -88,8 +88,9 @@ class ZZMessageRequestsIntegrationTest {
 
     private fun openRequest(name: String, roomId: String) {
         waitForUi("the request for $name", 60_000) { repository.messageRequests.value.any { it.roomId == roomId && it.inviterId == BOB && it.encrypted } }
-        waitForUi("the row above the list", 30_000) { has("Message request") }
-        composeRule.onNodeWithText("Message request").performClick()
+        // One row, however many requests other tests left.
+        waitForUi("the row above the list", 30_000) { has("Message request") || has("Message requests") }
+        composeRule.onNodeWithText(if (has("Message request")) "Message request" else "Message requests").performClick()
         waitForUi("the request on its screen", 30_000) { has("Invites you to “$name”") }
     }
 
@@ -102,7 +103,7 @@ class ZZMessageRequestsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; requests=${repository.messageRequests.value} ignored=${repository.ignoredUsers.value} sync=${repository.roomListServiceState.value}", timeout)
+            throw composeRule.timedOut(what, "requests=${repository.messageRequests.value} ignored=${repository.ignoredUsers.value} sync=${repository.roomListServiceState.value}", timeout)
         }
     }
 

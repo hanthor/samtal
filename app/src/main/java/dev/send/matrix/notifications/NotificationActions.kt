@@ -11,7 +11,14 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.send.matrix.AccountContext
+import dev.send.matrix.FIRST_ACCOUNT
+import dev.send.matrix.AppLock
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.SnoozeFor
+import dev.send.matrix.WORK_ACCOUNT
+import dev.send.matrix.accountId
+import dev.send.matrix.forWork
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -22,27 +29,36 @@ import kotlinx.coroutines.CancellationException
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return
+        val account = AccountContext(context, intent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT)
+        val threadRoot = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
+        // Notifications have these buttons only without the app lock; this stops one that is still in the shade.
+        if (intent.action != ACTION_DECLINE_CALL && !AppLock.rules(account).allowsActions) {
+            MessageNotifier.showActionFailed(account, roomId, "Open Send to do this", threadRoot)
+            MessageNotifier.showRequestFailed(account, roomId, "Open Send to do this")
+            return
+        }
         val input = when (intent.action) {
             ACTION_REPLY -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessageNotifier.REMOTE_INPUT_REPLY)?.toString()?.trim()
                 if (text.isNullOrEmpty()) return
-                workDataOf(KEY_ACTION to ACTION_REPLY, KEY_ROOM_ID to roomId, KEY_TEXT to text)
+                workDataOf(KEY_ACTION to ACTION_REPLY, KEY_ROOM_ID to roomId, KEY_TEXT to text, KEY_THREAD_ROOT to threadRoot)
             }
             ACTION_MARK_READ -> workDataOf(
                 KEY_ACTION to ACTION_MARK_READ,
                 KEY_ROOM_ID to roomId,
                 KEY_EVENT_ID to intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID),
+                KEY_THREAD_ROOT to threadRoot,
             )
             ACTION_ACCEPT_REQUEST, ACTION_DECLINE_REQUEST -> workDataOf(KEY_ACTION to intent.action, KEY_ROOM_ID to roomId)
             ACTION_DECLINE_CALL -> {
                 val eventId = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID) ?: return
                 // Ringing stops at once; the decline event follows from the worker.
-                IncomingCalls.decline(context, roomId, eventId)
+                IncomingCalls.decline(account, roomId, eventId)
                 return
             }
             else -> return
         }
-        enqueue(context, input)
+        enqueue(account, input)
     }
 
     companion object {
@@ -55,11 +71,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
         internal const val KEY_ROOM_ID = "roomId"
         internal const val KEY_EVENT_ID = "eventId"
         internal const val KEY_TEXT = "text"
+        internal const val KEY_THREAD_ROOT = "threadRoot"
+        internal const val ACTION_SNOOZE = "dev.send.matrix.action.SNOOZE"
+        internal const val KEY_UNTIL = "until"
+        internal const val KEY_KEEP = "keep"
 
         internal fun declineIntent(context: Context, roomId: String, eventId: String): Intent =
             Intent(context, NotificationActionReceiver::class.java)
                 .setAction(ACTION_DECLINE_CALL)
                 .putExtra(MessageNotifier.EXTRA_ROOM_ID, roomId)
+                .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
                 .putExtra(MessageNotifier.EXTRA_EVENT_ID, eventId)
 
         /** Sends `m.rtc.decline` for the ring [eventId] in [roomId] (`Room.declineCall`), restoring the session if needed. */
@@ -68,10 +89,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
             workDataOf(KEY_ACTION to ACTION_DECLINE_CALL, KEY_ROOM_ID to roomId, KEY_EVENT_ID to eventId),
         )
 
+        /** The notification's Snooze, once its time is chosen. */
+        internal fun enqueueSnooze(context: Context, roomId: String, choice: SnoozeFor) = enqueue(
+            context,
+            workDataOf(KEY_ACTION to ACTION_SNOOZE, KEY_ROOM_ID to roomId, KEY_UNTIL to choice.untilMillis, KEY_KEEP to choice.keep),
+        )
+
         private fun enqueue(context: Context, input: androidx.work.Data) {
             WorkManager.getInstance(context).enqueue(
                 OneTimeWorkRequestBuilder<NotificationActionWorker>()
-                    .setInputData(input)
+                    .setInputData(androidx.work.Data.Builder().putAll(input).putString(WORK_ACCOUNT, context.accountId()).build())
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build(),
             )
@@ -79,22 +106,28 @@ class NotificationActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** Sends the inline reply (encrypted rooms only), the read receipt or a call decline, restoring the session when cold. */
+/** Sends the inline reply, the read receipt or a call decline, restoring the session when cold. */
 class NotificationActionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val roomId = inputData.getString(NotificationActionReceiver.KEY_ROOM_ID) ?: return Result.failure()
-        val repository = MatrixRepository.get(applicationContext)
+        val threadRoot = inputData.getString(NotificationActionReceiver.KEY_THREAD_ROOT)
+        val account = applicationContext.forWork(inputData)
+        val repository = MatrixRepository.get(account)
         return try {
             when (inputData.getString(NotificationActionReceiver.KEY_ACTION)) {
                 NotificationActionReceiver.ACTION_REPLY -> {
                     val text = inputData.getString(NotificationActionReceiver.KEY_TEXT) ?: return Result.failure()
-                    repository.sendNotificationReply(roomId, text)
-                    MessageNotifier.showSentReply(applicationContext, roomId, text)
+                    repository.sendNotificationReply(roomId, text, threadRoot)
+                    MessageNotifier.showSentReply(account, roomId, text, threadRoot)
                 }
                 NotificationActionReceiver.ACTION_MARK_READ -> {
-                    repository.markRoomRead(roomId, inputData.getString(NotificationActionReceiver.KEY_EVENT_ID))
-                    MessageNotifier.cancel(applicationContext, roomId)
+                    repository.markRoomRead(roomId, inputData.getString(NotificationActionReceiver.KEY_EVENT_ID), threadRoot)
+                    MessageNotifier.cancelThread(account, roomId, threadRoot)
                 }
+                NotificationActionReceiver.ACTION_SNOOZE -> repository.snooze(
+                    listOf(roomId),
+                    SnoozeFor(inputData.getLong(NotificationActionReceiver.KEY_UNTIL, 0L), inputData.getBoolean(NotificationActionReceiver.KEY_KEEP, false)),
+                )
                 NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> repository.acceptRequest(roomId)
                 NotificationActionReceiver.ACTION_DECLINE_REQUEST -> repository.declineRequest(roomId)
                 NotificationActionReceiver.ACTION_DECLINE_CALL -> {
@@ -110,12 +143,14 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
             Log.w(TAG, "Notification action in $roomId failed", error)
             when (val action = inputData.getString(NotificationActionReceiver.KEY_ACTION)) {
                 NotificationActionReceiver.ACTION_REPLY, NotificationActionReceiver.ACTION_MARK_READ -> MessageNotifier.showActionFailed(
-                    applicationContext,
+                    account,
                     roomId,
                     if (action == NotificationActionReceiver.ACTION_REPLY) "Reply not sent" else "Couldn't mark as read",
+                    threadRoot,
                 )
-                NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't accept")
-                NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't decline")
+                NotificationActionReceiver.ACTION_SNOOZE -> MessageNotifier.showActionFailed(account, roomId, "Couldn't snooze")
+                NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(account, roomId, "Couldn't accept")
+                NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(account, roomId, "Couldn't decline")
             }
             Result.failure()
         }

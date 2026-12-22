@@ -5,7 +5,8 @@
 CI (`.github/workflows/android.yml`) is the reference build; a local build needs
 the same toolchain:
 
-- JDK 17 (CI uses Temurin; `app/build.gradle.kts` compiles for Java 17).
+- JDK 21 (CI uses Temurin). The app compiles for Java 17 and builds with JDK 17 as well, but the unit tests that
+  simulate Android 16 need 21.
 - An Android SDK with platform `android-37.2`, build-tools `37.0.0` and NDK
   `29.0.14206865`. The NDK only provides `llvm-strip` (`android.ndkVersion`), so
   the version must match. Point Gradle at the SDK with `ANDROID_HOME` or an
@@ -56,7 +57,8 @@ dev/matrix/check-rtc.sh
 ```
 
 This creates `@alice:send.test`, `@bob:send.test` and `@carol:send.test` (only
-ever invited, by the details test) with password
+ever invited, by the details test), `@dana:send.test` and `@erin:send.test`
+(only for the identity reset test, which replaces their keys) with password
 `local-dev-password` and sets Bob's display name. It also raises Synapse's
 login and message rate limits on this disposable server (and restarts it once),
 because the emulator tests sign in several devices within seconds. Sign into
@@ -77,7 +79,9 @@ The same compose file runs the call backend Element Call needs:
   `https://send.test:8448/_matrix/federation/v1/openid/userinfo`, which the
   `federation` Caddy service serves for Synapse with a throwaway certificate.
 - `livekit` is the SFU (signalling on 7880, media on TCP 7881 and UDP
-  50100–50200).
+  50100–50200). `enable_loopback_candidate` makes it listen on the host's
+  loopback too, where the emulator's traffic for `10.0.2.2` arrives; without it
+  calls join but their media never connects.
 
 The URLs handed to clients name `10.0.2.2`, which is how the Android emulator
 reaches the host. The host must answer on that address too, because
@@ -87,7 +91,7 @@ chain once with Alice's account and prints the backend logs if a link is broken.
 
 GitHub Actions provisions this disposable backend and runs the same real app
 flow on an Android emulator, including calls between the app and an SDK
-client (`ZZRtcCallsIntegrationTest`).
+client (`ZZRtcCallsIntegrationTest`, `ZZCallsFromTheSystemIntegrationTest`).
 
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.
