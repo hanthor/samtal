@@ -139,6 +139,24 @@ class UndoSendTest {
     }
 
     @Test
+    fun aHeldMessageStaysInItsThread() = runBlocking {
+        val store = start()
+        var emptied = 0
+        fun actions(root: String, seconds: Int = 10) = threadUndoSend(store, store.messages.value, ROOM, root, seconds) { emptied++ }
+        assertNull("off", actions("\$root", seconds = 0).hold)
+        checkNotNull(actions("\$root").hold)(draft("To the thread"))
+        assertEquals(1, emptied)
+        val held = actions("\$root").held.single()
+        assertEquals("\$root", held.threadRoot)
+        assertEquals("not in another thread", emptyList<ScheduledMessage>(), actions("\$other").held)
+        // The thread is still known to whoever sends it after a restart, and to who takes it back.
+        kill()
+        val again = start()
+        assertEquals("\$root", again.messages.value.single().threadRoot)
+        assertEquals("\$root", checkNotNull(again.undo(held.id)).threadRoot)
+    }
+
+    @Test
     fun closingTheAppDuringTheWaitStillSendsItOnce() = runBlocking {
         val held = start().hold(ROOM, HeldDraft("Hi @Sam", emptyList(), "\$answered", listOf(sam)), HOLD)
         assertEquals("a job waits for it", WorkInfo.State.ENQUEUED, work(held.id))

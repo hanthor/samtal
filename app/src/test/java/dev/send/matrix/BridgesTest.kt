@@ -156,7 +156,7 @@ class BridgesTest {
         compose.setContent {
             SendTheme(ThemeChoice.Light) {
                 ConversationDetailsScreen(
-                    title = "Camping", isDirect = false, avatarUrl = null, refreshKey = null, muted = false, media = emptyList(), loadMedia = { _, _ -> error("unused") },
+                    title = "Camping", isDirect = false, avatarUrl = null, refreshKey = null, muted = false, shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") },
                     actions = ConversationDetailsActions(
                         load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
                     ),
@@ -184,7 +184,7 @@ class BridgesTest {
         compose.setContent {
             SendTheme(ThemeChoice.Dark) {
                 ConversationDetailsScreen(
-                    title = "Maya", isDirect = true, avatarUrl = null, actions = actions, refreshKey = null, muted = false, media = emptyList(), loadMedia = { _, _ -> error("unused") },
+                    title = "Maya", isDirect = true, avatarUrl = null, actions = actions, refreshKey = null, muted = false, shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") },
                     onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
                 )
             }

@@ -123,7 +123,7 @@ class PinnedMessagesTest {
     private fun openList() {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Details").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Media & files").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Photos, files and links").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("Pinned messages"))
         compose.onNodeWithText("Pinned messages").performClick()
         compose.waitForIdle()

@@ -1186,7 +1186,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 // Messages' Schedule send: kept on this device and sent through the encrypted path when due.
                 scheduled = scheduledMessages.filter { it.roomId == activeRoomId && (!it.held || it.failed) },
                 undoSend = UndoSendActions(
-                    held = scheduledMessages.filter { it.roomId == activeRoomId && it.held && !it.failed },
+                    held = scheduledMessages.filter { it.roomId == activeRoomId && it.threadRoot == null && it.held && !it.failed },
                     hold = if (undoSendSeconds == 0) null else ({ draft ->
                         rooms.firstOrNull { it.id == shownRoomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
                         // Last, and the draft goes only once the message is safe here.
@@ -1399,6 +1399,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                scheduled = scheduledMessages,
+                holdSeconds = undoSendSeconds,
                 onClose = { openThread = null },
             )
             } }

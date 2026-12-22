@@ -197,6 +197,10 @@ internal fun ThreadOverlay(
     sounds: Boolean,
     expressive: Boolean,
     suggestReplies: Boolean,
+    /** What waits on this device; of it the thread shows its own held messages. */
+    scheduled: List<ScheduledMessage>,
+    /** Undo send's wait; 0 when it is off. */
+    holdSeconds: Int,
     onClose: () -> Unit,
 ) {
     // The last thread and room, for the way out.
@@ -370,10 +374,21 @@ internal fun ThreadOverlay(
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                undoSend = threadUndoSend(ScheduledMessages.get(context), scheduled, roomId, root, holdSeconds) { keep("") },
             )
         }
     }
 }
+
+/** Undo send in one thread: its messages wait in the same queue, and stay out of the conversation's own. */
+internal fun threadUndoSend(store: ScheduledMessages, scheduled: List<ScheduledMessage>, roomId: String, root: String, holdSeconds: Int, onHeld: () -> Unit) = UndoSendActions(
+    held = scheduled.filter { it.roomId == roomId && it.threadRoot == root && it.held && !it.failed },
+    hold = if (holdSeconds == 0) null else ({ draft ->
+        store.hold(roomId, draft.copy(threadRoot = root), holdSeconds * 1_000L)
+        onHeld()
+    }),
+    undo = store::undo,
+)
 
 /** A thread's header: what it is, and which conversation it belongs to. */
 @Composable

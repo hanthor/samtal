@@ -54,6 +54,8 @@ data class ScheduledMessage(
     /** What a [held] message answers, and whom it mentions. */
     val replyToEventId: String? = null,
     val mentions: List<RoomPerson> = emptyList(),
+    /** The first message of the thread a [held] message goes into; null for the conversation itself. */
+    val threadRoot: String? = null,
     /** How many of its [parts] the SDK's send queue has; those are out of our hands and never handed over again. */
     val queuedParts: Int = 0,
     /** When handing over the next part began, noted before it does; 0 when none is under way. */
@@ -71,7 +73,7 @@ data class ScheduledMessage(
 }
 
 /** What the composer holds when Send is tapped, and gets back with Undo. */
-internal data class HeldDraft(val text: String, val files: List<SharedFile>, val replyToEventId: String?, val mentions: List<RoomPerson>)
+internal data class HeldDraft(val text: String, val files: List<SharedFile>, val replyToEventId: String?, val mentions: List<RoomPerson>, val threadRoot: String? = null)
 
 /**
  * Messages' scheduled send, kept on this device as Messages keeps it: the text and its time live here, and the
@@ -132,6 +134,7 @@ class ScheduledMessages internal constructor(
             held = true,
             replyToEventId = draft.replyToEventId,
             mentions = draft.mentions,
+            threadRoot = draft.threadRoot,
         )
         change { it + message }
         // The job sends it when Send is closed meanwhile; an open Send does so to the second.
@@ -158,7 +161,7 @@ class ScheduledMessages internal constructor(
             SharedFile(move(File(kept.path), dir.resolve(kept.name)), kept.name, kept.mimeType)
         }
         attachmentsDir(id).deleteRecursively()
-        return HeldDraft(message.text, files, message.replyToEventId, message.mentions)
+        return HeldDraft(message.text, files, message.replyToEventId, message.mentions, message.threadRoot)
     }
 
     /** Moves a staged file into this message's own directory (same filesystem; copied when a move isn't possible). */
@@ -325,6 +328,7 @@ class ScheduledMessages internal constructor(
                     .put("held", message.held)
                     .put("replyTo", message.replyToEventId)
                     .put("mentions", JSONArray().also { people -> message.mentions.forEach { people.put(JSONObject().put("id", it.userId).put("name", it.displayName)) } })
+                    .put("thread", message.threadRoot)
                     .put("queued", message.queuedParts)
                     .put("startedAt", message.startedAtMillis)
                     .put(
@@ -358,6 +362,7 @@ class ScheduledMessages internal constructor(
                 mentions = item.optJSONArray("mentions")?.let { people ->
                     List(people.length()) { i -> people.getJSONObject(i).let { RoomPerson(it.getString("id"), it.optString("name").ifEmpty { null }, null) } }
                 } ?: emptyList(),
+                threadRoot = item.optString("thread").ifEmpty { null },
                 queuedParts = item.optInt("queued", 0),
                 startedAtMillis = item.optLong("startedAt", 0L),
             )

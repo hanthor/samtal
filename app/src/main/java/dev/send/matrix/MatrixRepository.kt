@@ -2280,7 +2280,7 @@ class MatrixRepository(context: Context) {
     }
 
     /** The timeline of the thread under [rootId]: what is sent through it goes into the thread. */
-    private suspend fun threadTimeline(room: Room, rootId: String): Timeline {
+    internal suspend fun threadTimeline(room: Room, rootId: String): Timeline {
         check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
         return room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(rootId)))
     }

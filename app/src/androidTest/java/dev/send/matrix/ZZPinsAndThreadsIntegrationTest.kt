@@ -151,6 +151,14 @@ class ZZPinsAndThreadsIntegrationTest {
             composeRule.onAllNodesWithContentDescription("Back").onLast().performClick()
             waitForUi("two replies under the message", 60_000) { described("Thread, 2 replies") }
             assertTrue(repository.messages.value.none { it.text == answer })
+
+            // With Undo send on, an answer waits in the queue and still arrives in its thread.
+            val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            val later = "Held answer $stamp"
+            ScheduledMessages.get(context).hold(dm, HeldDraft(later, emptyList(), null, emptyList(), rootId), 1_000L)
+            waitForUi("the held answer in Bob's thread", 60_000) { bobEvent(dm, later)?.threadRoot == rootId }
+            waitForUi("three replies under the message", 60_000) { described("Thread, 3 replies") }
+            assertTrue(repository.messages.value.none { it.text == later })
         }
     }
 

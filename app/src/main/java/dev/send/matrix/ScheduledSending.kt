@@ -46,7 +46,7 @@ internal interface ScheduledSender {
 internal class MatrixScheduledSender(private val context: Context) : ScheduledSender {
     private val repository get() = MatrixRepository.get(context)
 
-    override suspend fun enqueue(message: ScheduledMessage, part: ScheduledPart) = inRoom(message.roomId) { room, timeline ->
+    override suspend fun enqueue(message: ScheduledMessage, part: ScheduledPart) = inRoom(message) { room, timeline ->
         if (part.file == null) {
             repository.sendText(timeline, room, part.text.orEmpty(), message.replyToEventId, message.mentions)
         } else {
@@ -66,7 +66,7 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
         Unit
     }
 
-    override suspend fun wasEnqueued(message: ScheduledMessage, part: ScheduledPart): Boolean = inRoom(message.roomId) { _, timeline ->
+    override suspend fun wasEnqueued(message: ScheduledMessage, part: ScheduledPart): Boolean = inRoom(message) { _, timeline ->
         following(timeline) { events ->
             fun List<EventTimelineItem>.holdIt() = any { it.isOwn && startedSince(it, message.startedAtMillis) && matches(it, part) }
             // What still waits to be sent is there from the start; what was sent may be a page back.
@@ -77,7 +77,7 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
         }
     }
 
-    override suspend fun awaitSent(message: ScheduledMessage): Boolean = inRoom(message.roomId) { room, timeline ->
+    override suspend fun awaitSent(message: ScheduledMessage): Boolean = inRoom(message) { room, timeline ->
         following(timeline) { events ->
             withTimeoutOrNull(SEND_TIMEOUT_MS + message.attachments.size * ATTACHMENT_TIMEOUT_MS) {
                 while (true) {
@@ -95,9 +95,11 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
         }
     }
 
-    private suspend fun <T> inRoom(roomId: String, block: suspend (Room, Timeline) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> inRoom(message: ScheduledMessage, block: suspend (Room, Timeline) -> T): T = withContext(Dispatchers.IO) {
         check(repository.restore()) { "Sign in to a Matrix account first." }
-        repository.openEncryptedRoom(roomId).use { room -> repository.timeline(room).use { timeline -> block(room, timeline) } }
+        repository.openEncryptedRoom(message.roomId).use { room ->
+            (if (message.threadRoot == null) repository.timeline(room) else repository.threadTimeline(room, message.threadRoot)).use { timeline -> block(room, timeline) }
+        }
     }
 
     /** The timeline's events while [block] runs; the first list has everything this device knows without asking. */
