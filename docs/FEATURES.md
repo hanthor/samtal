@@ -66,6 +66,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   "Draft: …".
 - Long-press a message → Remind me, for a notification about it later.
 - Turn off read receipts or typing indicators in Settings.
+- Formatted messages show their bold, italic, struck-through and code text,
+  lists and links, in the conversation and in the list's previews. Markdown that
+  others (many bots) send without a formatted version is read too.
 - Settings → Developer options shows the version and how sync is doing (counts
   only), and shares a debug log with IDs, servers and tokens replaced.
 - Verify someone by comparing emoji (conversation Details → End-to-end encrypted).

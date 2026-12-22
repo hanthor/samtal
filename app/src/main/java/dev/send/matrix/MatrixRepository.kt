@@ -139,6 +139,8 @@ data class MatrixRoom(
     val direct: Boolean,
     /** Human-readable summary of the room's latest event, or null when there is nothing to show. */
     val lastMessage: String? = null,
+    /** How parts of [lastMessage] look: bold, struck through and so on. */
+    val lastMessageSpans: List<TextSpan> = emptyList(),
     val lastTimestampMillis: Long? = null,
     val unreadCount: Int = 0,
     /** A MatrixRTC call is running in the room (`RoomInfo.hasRoomCall`). */
@@ -325,6 +327,12 @@ data class MatrixMessage(
     val key: String = id,
     /** Who left each reaction in [reactions], by emoji: Matrix IDs, first reaction first. */
     val reactionSenders: Map<String, List<String>> = emptyMap(),
+    /** How parts of [text] look. */
+    val spans: List<TextSpan> = emptyList(),
+    /** Links in [text] that lead elsewhere than it says there. */
+    val links: List<TextLink> = emptyList(),
+    /** The message as it was typed, when [text] is that without its markup; an edit starts from it. */
+    val typed: String? = null,
     /** Names in [text] that mention someone, shown bold. */
     val mentions: List<String> = emptyList(),
     /** Set for a shared location (`m.location`). */
@@ -1891,7 +1899,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
             },
             direct = direct,
-            lastMessage = snippet,
+            lastMessage = snippet?.text,
+            lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
             lastMessageOwn = latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
             lastMessageSending = latest is LatestEventValue.Local,
@@ -1923,15 +1932,25 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     )
 
     /** Snippet + timestamp for the conversation list, Messages-style ("You: …" for own messages). */
-    private fun summarize(latest: LatestEventValue): Pair<String?, Long?> = when (latest) {
-        is LatestEventValue.Remote -> describe(latest.content, latest.isOwn) to latest.timestamp.toLong()
-        is LatestEventValue.Local -> describe(latest.content, own = true) to latest.timestamp.toLong()
+    private fun summarize(latest: LatestEventValue): Pair<FormattedText?, Long?> = when (latest) {
+        is LatestEventValue.Remote -> describeFormatted(latest.content, latest.isOwn) to latest.timestamp.toLong()
+        is LatestEventValue.Local -> describeFormatted(latest.content, own = true) to latest.timestamp.toLong()
         // An invitation says nothing about when it was sent.
-        is LatestEventValue.RemoteInvite -> "Invitation" to null
+        is LatestEventValue.RemoteInvite -> FormattedText("Invitation") to null
         else -> null to null
     }
 
-    internal fun describe(content: TimelineItemContent, own: Boolean): String? {
+    internal fun describe(content: TimelineItemContent, own: Boolean): String? = describeFormatted(content, own)?.text
+
+    private fun describeFormatted(content: TimelineItemContent, own: Boolean): FormattedText? {
+        val written = ((content as? TimelineItemContent.MsgLike)?.content?.kind as? MsgLikeKind.Message)?.content?.msgType?.preview(own)
+            ?: return describePlain(content, own)?.let { FormattedText(it) }
+        if (!own) return written
+        val prefix = "You: "
+        return FormattedText(prefix + written.text, written.spans.map { it.copy(start = it.start + prefix.length, end = it.end + prefix.length) })
+    }
+
+    private fun describePlain(content: TimelineItemContent, own: Boolean): String? {
         if (content is TimelineItemContent.RtcNotification) {
             val kind = if (content.callIntent == CALL_INTENT_VIDEO) "Video call" else "Voice call"
             return when {
@@ -2829,10 +2848,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is MessageType.File -> type.content.caption.orEmpty()
             else -> message.body
         }
+        val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
         return MatrixMessage(
             id = id,
             sender = event.sender,
-            text = text,
+            text = formatted?.text ?: text,
+            spans = formatted?.spans.orEmpty(),
+            links = formatted?.links.orEmpty(),
+            typed = text.takeIf { formatted != null },
             own = event.isOwn,
             timestampMillis = event.timestamp.toLong(),
             reactions = event.reactions.map { it.key },
@@ -4119,9 +4142,7 @@ internal fun messageSummary(type: MessageType): String = when (type) {
     is MessageType.Video -> "Video"
     is MessageType.Audio -> if (type.content.voice != null) "Voice message" else "Audio"
     is MessageType.File -> type.content.filename
-    is MessageType.Text -> type.content.body
-    is MessageType.Emote -> type.content.body
-    is MessageType.Notice -> type.content.body
+    is MessageType.Text, is MessageType.Emote, is MessageType.Notice -> type.preview(own = false)?.text.orEmpty()
     is MessageType.Location -> "Location"
     is MessageType.Gallery -> type.content.body.ifBlank { "Album" }
     is MessageType.Other -> type.body

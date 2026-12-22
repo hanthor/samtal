@@ -659,7 +659,7 @@ internal fun ConversationScreen(
         replyingTo = null
         if (editing == null) draftBeforeEdit = draft
         editing = message
-        onDraft(message.text)
+        onDraft(message.typed ?: message.text)
         runCatching { composerFocus.requestFocus() }
     }
     fun cancelEdit() {
@@ -2034,9 +2034,12 @@ private fun MessageItem(
                                 )
                             }
                         } else if (attachment == null || message.text.isNotBlank()) {
+                            // A search looks through, and marks, what was written.
+                            val translated = translations?.shown(message)?.takeIf { query.isBlank() }
                             MessageBubble(
-                                // A search looks through, and marks, what was written.
-                                text = translations?.shown(message)?.takeIf { query.isBlank() } ?: message.text,
+                                text = translated ?: message.text,
+                                spans = if (translated == null) message.spans else emptyList(),
+                                sentLinks = if (translated == null) message.links else emptyList(),
                                 isFromMe = message.own,
                                 isFirstInGroup = isFirstInGroup,
                                 isLastInGroup = isLastInGroup,
@@ -2094,16 +2097,20 @@ fun MessageBubble(
     faded: Boolean = false,
     /** Names in [text] that mention someone, in bold. */
     mentions: List<String> = emptyList(),
+    /** How parts of [text] look. */
+    spans: List<TextSpan> = emptyList(),
+    /** Links the message was sent with, besides the addresses in its [text]. */
+    sentLinks: List<TextLink> = emptyList(),
     /** Applied to the bubble surface itself (not the full-width row). */
     bubbleModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val content = (if (isFromMe) colors.onPrimaryContainer else colors.onSurface).let { if (faded) it.copy(alpha = 0.7f) else it }
-    val links = remember(text) { findLinks(text) }
+    val links = remember(text, sentLinks) { mergeLinks(sentLinks, findLinks(text)) }
     // Messages marks matches in yellow, whatever the chat's colours.
     val highlight = if (colors.surface.luminance() < 0.5f) Color(0xFF6B5300) else Color(0xFFFDE68A)
-    val annotated = remember(text, links, query, content, highlight, mentions) {
-        messageText(text, links, query, linkColor = content, highlight = highlight, mentions = mentions)
+    val annotated = remember(text, links, query, content, highlight, mentions, spans) {
+        messageText(text, links, query, linkColor = content, highlight = highlight, mentions = mentions, spans = spans)
     }
     val jumbo = remember(text) { jumboEmoji(text) }
     if (jumbo > 0 && replyTo == null) {

@@ -494,7 +494,7 @@ internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, op
     if (drafts.isEmpty()) rooms else rooms.map { room ->
         val draft = drafts[room.id]
         if (draft.isNullOrBlank() || room.id == openRoomId) room
-        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageFailed = false)
+        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageSpans = emptyList(), lastMessageFailed = false)
     }
 
 @Composable
@@ -2806,7 +2806,10 @@ internal fun ConversationRow(
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
                 }
                 Text(
-                    text = room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted",
+                    text = androidx.compose.ui.text.buildAnnotatedString {
+                        append(room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted")
+                        if (room.lastMessage != null) addSpans(room.lastMessageSpans)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,
