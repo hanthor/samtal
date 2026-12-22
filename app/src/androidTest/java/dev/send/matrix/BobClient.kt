@@ -48,7 +48,7 @@ internal class BobClient(private val context: Context, private val folder: Strin
     fun close() {
         timelines.values.forEach { it.close() }
         rooms.forEach { it.close() }
-        sync?.close()
+        sync?.stopAndClose()
         client?.let { bob ->
             runCatching { runBlocking(Dispatchers.IO) { bob.logout() } }
             bob.close()

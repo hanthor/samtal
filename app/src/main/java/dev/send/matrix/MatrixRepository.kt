@@ -469,6 +469,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     @Volatile private var syncService: org.matrix.rustcomponents.sdk.SyncService? = null
     @Volatile private var syncStarted = false
+    @Volatile private var syncRestarts: SyncRestarts? = null
+    private var syncStateHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private val syncLock = Mutex()
     /** Serialises [restore] so a notification action, a worker and the activity never build two clients on one store. */
     private val restoreLock = Mutex()
@@ -823,6 +826,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         AccountRegistry.get(appContext).signedIn(accountId, userId)
         // Notifications only cover what arrives after this sign-in, not the history a new device syncs.
         NotificationRouter.onSignedIn(appContext)
+        stopSync()
         replaceAuthenticatedClient(sdk)
     }
 
@@ -878,6 +882,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _chatSettings.value = null
         threadReads.clear()
         starredWrite = null
+        closeSyncRestarts()
         syncService?.close()
         syncService = null
         syncStarted = false
@@ -928,13 +933,50 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * [restore] reopens the saved session afterwards.
      */
     suspend fun close() = withContext(Dispatchers.IO) {
+        stopSync()
+        closeSessionResources()
+        cancelSsoLogin()
+    }
+
+    /** Stops sync for good. Has to come before closing the sync service: that alone leaves its sync running. */
+    private suspend fun stopSync() {
+        syncRestarts?.end()
+        closeSyncRestarts()
         try {
             syncService?.stop()
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Sync did not stop cleanly", error)
         }
-        closeSessionResources()
-        cancelSsoLogin()
+    }
+
+    /** Has [service] started again when it ends by itself; see [SyncRestarts]. */
+    private fun watchSync(service: org.matrix.rustcomponents.sdk.SyncService) {
+        closeSyncRestarts()
+        val restarts = SyncRestarts(repositoryScope, now = android.os.SystemClock::elapsedRealtime) {
+            syncLock.withLock { if (syncService === service && syncStarted) service.start() }
+        }
+        syncRestarts = restarts
+        syncStateHandle = service.state(object : org.matrix.rustcomponents.sdk.SyncServiceStateObserver {
+            override fun onUpdate(state: org.matrix.rustcomponents.sdk.SyncServiceState) = restarts.onState(state)
+        })
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) = restarts.onNetwork()
+        }
+        try {
+            appContext.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (error: RuntimeException) {
+            android.util.Log.w(TAG, "The network can't be followed; sync waits its time after an error", error)
+        }
+    }
+
+    private fun closeSyncRestarts() {
+        syncRestarts?.cancel()
+        syncRestarts = null
+        networkCallback?.let { appContext.getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+        networkCallback = null
+        syncStateHandle?.close()
+        syncStateHandle = null
     }
 
     /**
@@ -954,12 +996,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val service = ensureSyncService(sdk)
             try {
                 startRoomList(service)
+                watchSync(service)
                 service.start()
                 syncStarted = true
                 watchSendQueues(sdk)
                 sdk.enableAllSendQueues(true)
                 startSecurity(sdk)
             } catch (error: Exception) {
+                closeSyncRestarts()
                 closeSecurityResources()
                 closeRoomListResources()
                 throw error
@@ -1455,11 +1499,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val accounts = AccountRegistry.get(appContext)
         // From here on an interrupted sign-out is finished on the next start.
         accounts.leaving(accountId)
-        try {
-            syncService?.stop()
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Sync did not stop cleanly", error)
-        }
+        stopSync()
         // Signed out without the server: nothing more leaves this device all the same.
         LiveLocationSharing.get(appContext).run { shares.value.forEach { drop(it.roomId) } }
         closeSessionResources()
@@ -1694,11 +1734,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (room.membership() != Membership.JOINED) room.join()
     }
 
-    /** Turns the invitation down and forgets the conversation. */
+    /** Turns the invitation down; for an invitation the SDK's leave() also forgets the conversation. */
     suspend fun declineRequest(roomId: String) = answerRequest(roomId) { room ->
         check(room.membership() != Membership.JOINED) { "You already accepted this invitation." }
         room.leave()
-        runCatching { room.forget() }.onFailure { android.util.Log.w(TAG, "$roomId could not be forgotten", it) }
     }
 
     /** Turns the invitation down and blocks [inviterId], also when the homeserver doesn't take a [report]. */

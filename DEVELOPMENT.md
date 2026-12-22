@@ -188,6 +188,10 @@ changelog file for its version code, the release notes list the commits since
 the previous tag. *Run workflow* cuts one right away; with "dry run" it only
 shows the tag it would create.
 
+A failed `Android CI` run on `main` and a failed release run each get their failed jobs
+run once more (`dev/release/follow-run.sh`). If that fails too, the workflow opens the
+issue "Automatic release failed"; the next release that comes out closes it.
+
 **Cutting a final release.** *Actions → Autorelease → Run workflow* with "final"
 ticked, or:
 
@@ -253,8 +257,8 @@ set in the environment; otherwise it stays unsigned. No key is ever committed.
 dev/release/setup-signing.sh
 ```
 
-It creates the key, stores it and its password in `~/send-signing`, and sets the four
-repository secrets through the GitHub CLI. Back that folder up offline: every future
+It creates the key, stores it and its password in `~/send-signing`, sets the four
+repository secrets through the GitHub CLI and starts the first signed release. Back that folder up offline: every future
 update must be signed with this key (or with the Play upload key, if Play App Signing
 is used). It never replaces an existing key. By hand, the secrets go under *Settings →
 Secrets and variables → Actions*:

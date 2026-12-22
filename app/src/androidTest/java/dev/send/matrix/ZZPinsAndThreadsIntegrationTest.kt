@@ -67,7 +67,7 @@ class ZZPinsAndThreadsIntegrationTest {
         bobHandles.forEach { it.close() }
         bobTimelines.values.forEach { it.close() }
         bobRooms.values.forEach { it.close() }
-        bobSync?.close()
+        bobSync?.stopAndClose()
         runCatching { runBlocking(Dispatchers.IO) { bob?.logout() } }
         bob?.close()
     }

@@ -72,7 +72,7 @@ class ZZListManagementIntegrationTest {
         probeToken?.let { token -> runCatching { http("POST", "/_matrix/client/v3/logout", token, "{}") } }
         bobTimelines.values.forEach { it.close() }
         bobRooms.values.forEach { it.close() }
-        bobSync?.close()
+        bobSync?.stopAndClose()
         bobClient?.close()
     }
 

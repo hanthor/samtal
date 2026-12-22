@@ -160,9 +160,10 @@ internal object AccountSync {
         val app = context.applicationContext
         for (id in accountIds) {
             val repository = MatrixRepository.forAccount(app, id)
-            if (repository.isSyncStarted) continue
             scope.launch {
                 try {
+                    // Running already; one that ended on an error, or while Send was frozen, goes on.
+                    if (repository.isSyncStarted) return@launch repository.startSync()
                     if (!repository.restore()) return@launch
                     repository.startSync()
                     repository.loadDrafts()

@@ -60,7 +60,7 @@ class ZZPollsIntegrationTest {
         handle?.close()
         timeline?.close()
         room?.close()
-        sync?.close()
+        sync?.stopAndClose()
         runCatching { runBlocking(Dispatchers.IO) { bob?.logout() } }
         bob?.close()
     }
