@@ -50,7 +50,7 @@ Verified by Android CI run [38739979359](https://github.com/hanthor/send-android
 - [x] Call events in the timeline ("Missed voice call", "Voice call · 2:31", "Call declined", "… in progress" with Join, Call back).
 - [x] Group calls: call icon in the list, "Voice call in progress · N people" banner with Join; new groups let every member join calls.
 - [x] *Acceptance:* Bob rings Alice in CI, Alice's device shows the CallStyle ring, decline reaches Bob, answer puts Alice's membership in Bob's session, Alice's call rings Bob and his decline ends it.
-- Not in CI: media (Alice's call stays in `ConnectingMedia` against Bob's SDK-only membership; nobody publishes media, and the RTC core's logs are off), lock-screen/full-screen display (CI's screen is on and unlocked, so the ring is a heads-up), ringtone/vibration. AndroidX Core-Telecom isn't used: Element Call owns call audio (its own audio-device controller, focus and microphone/camera foreground service), which a self-managed Telecom call would also claim. Track Element Call out of release-candidate; re-pin when stable.
+- Not in CI: hearing the other person (Bob's SDK-only client publishes no media; Alice's own connection is asserted), lock-screen/full-screen display (CI's screen is on and unlocked, so the ring is a heads-up), ringtone/vibration. Calls go through AndroidX Core-Telecom (`TelecomCalls.kt`). Track Element Call out of release-candidate; re-pin when stable.
 
 ### 4. Conversation behaviour parity — done
 Verified by Android CI run [38758467321](https://github.com/hanthor/send-android/actions/runs/38758467321) (`ZZConversationActionsIntegrationTest`, `ConversationActionsUiTest`).
@@ -129,7 +129,7 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] Remind me on a message: WorkManager job and a notification that opens the conversation at it.
 - [x] Verify another person from Details (SAS emoji), and accept their request.
 - [x] Home screen widget, New chat launcher shortcut, Android Auto messaging declaration.
-- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`). Not checked on a device: the widget on a launcher, Android Auto in a car, verifying between two people.
+- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`) and on CI's emulator (`ANDROID_INTEGRATIONS.md`, "What is tested"). Not checked on a real phone or car: the widget on a launcher, Android Auto in a car, verifying between two people.
 - [x] Photos: text under a single photo or video goes out as its caption; tap a photo in the composer to crop, turn or draw on it; Settings → Photo quality (optimized for chat by default, or the original file). (`PhotoEditorTest`, caption in `LocalSynapseIntegrationTest`)
 - [x] Voice message transcripts: View transcript under a voice message uses Android's on-device speech recognition; not shown on phones without it, and there is no fallback to online recognition. Transcripts are kept in memory while the conversation is open. (`TranscriptionTest`; `TranscriptionDecodingTest` decodes a real Ogg/Opus clip. Recognition itself isn't in CI.)
 
