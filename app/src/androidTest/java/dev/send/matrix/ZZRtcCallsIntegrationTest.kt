@@ -115,7 +115,7 @@ class ZZRtcCallsIntegrationTest {
         val transports = runBlocking { repository.rtcTransports() }
         assertTrue(
             "transports=$transports",
-            transports.any { it is RtcTransport.LiveKit && it.serviceUrl == LIVEKIT_SERVICE },
+            transports.any { it is RtcTransport.LegacyLiveKit && it.serviceUrl == LIVEKIT_SERVICE },
         )
         // The same list, as Element Call's discovery reads it through Send's call transport.
         val advertised = JSONObject("""{"rtc_transports":${transports.toJson()}}""").getJSONArray("rtc_transports")

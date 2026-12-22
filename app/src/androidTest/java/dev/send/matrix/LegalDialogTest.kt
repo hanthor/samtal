@@ -38,7 +38,7 @@ class LegalDialogTest {
         composeRule.setContent {
             SendTheme {
                 SignInScreen(
-                    homeserver = "https://matrix.example.org",
+                    homeserver = "",
                     onHomeserver = {},
                     user = "",
                     onUser = {},
@@ -56,7 +56,7 @@ class LegalDialogTest {
             }
         }
 
-        composeRule.onNodeWithText("About & licenses").performScrollTo().performClick()
+        composeRule.onNodeWithText("About & licenses").performClick()
         composeRule.onNodeWithText("Copyright (C) 2026 Send contributors.", substring = true)
             .assertIsDisplayed()
     }

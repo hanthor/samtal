@@ -49,6 +49,8 @@ import io.element.android.call.api.audio.CallAudioDeviceController
 import io.element.android.call.api.audio.CallAudioDeviceType
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
+import androidx.core.telecom.CallException
+import kotlinx.coroutines.delay
 import java.io.File
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
@@ -148,6 +150,45 @@ class CallsTest {
     private val requests = Requests()
     private fun calls(telecom: CallRegistrar) = TelecomCalls(telecom, scope, requests)
     private val maya = SystemCall("!dm:example.org", "Maya", "@maya:example.org", video = false, incoming = true)
+
+    /** Telecom as Android runs it: no new call while one is there, and a moment to let a call go. */
+    private inner class BusyTelecom(private var refusals: Int = 0) : CallRegistrar {
+        private val telecom = java.util.concurrent.atomic.AtomicInteger()
+        var added = 0
+        override suspend fun addCall(
+            attributes: CallAttributesCompat,
+            onAnswer: suspend (Int) -> Unit,
+            onDisconnect: suspend (DisconnectCause) -> Unit,
+            block: CallControlScope.() -> Unit,
+        ) {
+            if (telecom.get() > 0 || refusals-- > 0) throw CallException(CallException.ERROR_CALL_NOT_PERMITTED_AT_PRESENT_TIME)
+            telecom.incrementAndGet()
+            added++
+            try {
+                FakeTelecom().addCall(attributes, onAnswer, onDisconnect, block)
+                delay(100)
+            } finally {
+                telecom.decrementAndGet()
+            }
+        }
+    }
+
+    @Test
+    fun aCallRightAfterHangingUpWaitsForTelecomToLetTheLastOneGo() = runBlocking {
+        val telecom = BusyTelecom()
+        val calls = calls(telecom)
+        assertTrue(calls.start(maya))
+        calls.end(maya.roomId, SystemCallEnd.Local)
+        assertTrue(calls.start(maya))
+        assertEquals(2, telecom.added)
+        assertTrue(calls.contains(maya.roomId))
+    }
+
+    @Test
+    fun aCallRefusedForAMomentIsOfferedOnceMore() = runBlocking {
+        assertTrue(calls(BusyTelecom(refusals = 1)).start(maya))
+        assertFalse(calls(BusyTelecom(refusals = 2)).start(maya))
+    }
 
     @Test
     fun aRingAnsweredInSendIsAnsweredForTheSystemToo() = runBlocking {

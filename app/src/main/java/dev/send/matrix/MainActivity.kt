@@ -428,8 +428,20 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         liveShares = emptyList()
         canShareLive = false
         val current = room ?: return@LaunchedEffect
+        // The rules of a room joined a moment ago may still be on their way.
+        launch {
+            for (attempt in 0 until 5) {
+                try {
+                    canShareLive = repository.canShareLiveLocation(current)
+                    break
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (unknown: Exception) {
+                    delay(2_000L shl attempt)
+                }
+            }
+        }
         try {
-            canShareLive = repository.canShareLiveLocation(current)
             repository.liveShares(current).collect { liveShares = it }
         } catch (cancelled: CancellationException) {
             throw cancelled

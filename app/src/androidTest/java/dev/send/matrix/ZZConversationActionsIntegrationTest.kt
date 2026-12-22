@@ -281,7 +281,10 @@ class ZZConversationActionsIntegrationTest {
         val dm = runBlocking { repository.createEncryptedDirectRoom(BOB) }
         val group = runBlocking { repository.createEncryptedGroup("Live location $stamp", listOf(BOB)) }
         startBob(dm, group)
-        assertTrue("Bob may share in a group made by Send", runBlocking { repository.canShareLiveLocation(checkNotNull(bobRooms[group])) })
+        // Bob has just joined: the room's rules reach him with his next sync.
+        waitFor("Bob to be allowed to share in a group made by Send", 60_000, ::bobState) {
+            runCatching { runBlocking { repository.canShareLiveLocation(checkNotNull(bobRooms[group])) } }.getOrDefault(false)
+        }
         val start = SharedLocation(52.52, 13.405, 12.0)
         val moved = SharedLocation(52.53, 13.41, 9.0)
         for (roomId in listOf(dm, group)) {

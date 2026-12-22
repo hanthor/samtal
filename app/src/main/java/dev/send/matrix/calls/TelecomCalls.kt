@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
+import androidx.core.telecom.CallException
 import androidx.core.telecom.CallsManager
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -81,10 +82,15 @@ internal class TelecomCalls(
         val current = MutableStateFlow<CallEndpointCompat?>(null)
         @Volatile var ringing = call.incoming
         @Volatile var ended = false
+        /** Telecom let go of the call, or never had it. */
+        val gone = CompletableDeferred<Unit>()
         val audio = Audio(endpoints.asStateFlow(), current.asStateFlow()) { endpoint -> actions.trySend { requestEndpointChange(endpoint) } }
     }
 
     private val entries = ConcurrentHashMap<String, Entry>()
+
+    /** Every call Telecom still holds, ended ones on their way out included. */
+    private val held: MutableSet<Entry> = ConcurrentHashMap.newKeySet()
 
     /** Tells Telecom that [call] is ringing here. */
     fun ring(call: SystemCall) {
@@ -129,7 +135,32 @@ internal class TelecomCalls(
     private fun add(call: SystemCall): Entry {
         val entry = Entry(call)
         entries[call.roomId] = entry
+        val leaving = held.filter { it.ended }
+        held += entry
         scope.launch {
+            try {
+                // Telecom refuses a call while one that was just hung up is still leaving it (calling again right away).
+                withTimeoutOrNull(LEAVE_TIMEOUT_MS) { leaving.forEach { it.gone.await() } }
+                register(call, entry)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Telecom didn't take the call", error)
+            } finally {
+                entry.ended = true
+                entry.added.complete(false)
+                held -= entry
+                entry.gone.complete(Unit)
+                entries.remove(call.roomId, entry)
+            }
+        }
+        return entry
+    }
+
+    /** Adds the call, once more if Telecom was still busy with the last one. Suspends until the call is over. */
+    private suspend fun register(call: SystemCall, entry: Entry) {
+        for (attempt in 1..2) {
+            if (entry.ended) return
             try {
                 registrar.addCall(
                     attributes = CallAttributesCompat(
@@ -159,17 +190,12 @@ internal class TelecomCalls(
                     // Telecom starts with "not muted", which isn't anyone's request.
                     launch { isMuted.dropWhile { !it }.collect { requests.onMuted(call, it) } }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.w(TAG, "Telecom didn't take the call", error)
-            } finally {
-                entry.ended = true
-                entry.added.complete(false)
-                entries.remove(call.roomId, entry)
+                return
+            } catch (refused: CallException) {
+                if (attempt == 2 || entry.added.isCompleted || refused.code != CallException.ERROR_CALL_NOT_PERMITTED_AT_PRESENT_TIME) throw refused
+                delay(RETRY_MS)
             }
         }
-        return entry
     }
 
     private fun callType(video: Boolean) = if (video) CallAttributesCompat.CALL_TYPE_VIDEO_CALL else CallAttributesCompat.CALL_TYPE_AUDIO_CALL
@@ -178,6 +204,8 @@ internal class TelecomCalls(
         private const val TAG = "SendTelecom"
         /** Telecom answers in milliseconds; a call never waits longer than this for it. */
         internal const val ADD_TIMEOUT_MS = 2_000L
+        private const val LEAVE_TIMEOUT_MS = 1_000L
+        private const val RETRY_MS = 300L
 
         @Volatile private var instance: TelecomCalls? = null
 

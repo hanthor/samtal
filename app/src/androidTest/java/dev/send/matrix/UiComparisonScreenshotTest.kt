@@ -2,6 +2,9 @@ package dev.send.matrix
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
@@ -33,11 +36,12 @@ class UiComparisonScreenshotTest {
 
     @Test
     fun capturesMaterialSignInScreen() {
+        var homeserver by mutableStateOf("")
         composeRule.setContent {
             SendTheme {
                 SignInScreen(
-                    homeserver = "",
-                    onHomeserver = {},
+                    homeserver = homeserver,
+                    onHomeserver = { homeserver = it },
                     user = "",
                     onUser = {},
                     password = "",
@@ -61,8 +65,8 @@ class UiComparisonScreenshotTest {
         composeRule.onNodeWithText("Next").performClick()
         composeRule.waitForIdle()
         saveScreenshot("send-login-screen.png")
-        composeRule.onNodeWithText("Scan QR code").assertIsDisplayed()
-        composeRule.onNodeWithText("Continue with SSO").assertIsDisplayed()
+        composeRule.onNodeWithText("Scan QR code").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Continue with SSO").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -22,6 +22,10 @@ rc_login:
   account: {per_second: 10, burst_count: 100}
   failed_attempts: {per_second: 10, burst_count: 100}
 YAML
+# The tests make more rooms in a few minutes than Synapse lets one person make (burst of 10).
+append_once send-room-overrides <<'YAML' && changed=1
+rc_room_creation: {per_second: 10, burst_count: 100}
+YAML
 # MatrixRTC (Element Call): MSC4143 transport discovery naming lk-jwt-service from compose.yaml,
 # MSC4140 delayed events for the call's delayed leave, and room-event rate limits that leave room for
 # call memberships, rings and their key exchange next to the tests' messages.
