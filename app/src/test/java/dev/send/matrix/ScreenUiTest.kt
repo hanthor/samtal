@@ -124,6 +124,11 @@ class ScreenUiTest {
         expressive: Boolean = false,
         suggestReplies: Boolean = false,
         onTextZoom: ((Float) -> Unit)? = null,
+        roomDetails: ConversationDetailsActions = details,
+        onSendMentioning: ((String, List<RoomPerson>) -> Unit)? = null,
+        onKeepDraft: ((String) -> Unit)? = null,
+        reminded: () -> Set<String> = { emptySet() },
+        onRemind: ((MatrixMessage, Long?) -> Unit)? = null,
     ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
         ConversationScreen(
@@ -149,7 +154,11 @@ class ScreenUiTest {
             starredIds = starred,
             onToggleStar = { _, _ -> },
             loadStarred = { emptyList() },
-            details = details,
+            details = roomDetails,
+            onSendMentioning = onSendMentioning?.let { send -> { _, mentions -> send(draft, mentions) } },
+            onKeepDraft = onKeepDraft,
+            remindedIds = reminded(),
+            onRemind = onRemind,
             onSchedule = { _, _, _ -> },
             stickers = stickers,
             unreadCount = unread,
@@ -582,5 +591,62 @@ class ScreenUiTest {
         shot("large-attachments")
         compose.onNodeWithText("Gallery").assertIsDisplayed()
         compose.onNodeWithContentDescription("Voice message").assertIsDisplayed()
+    }
+
+    @Test
+    fun anAtSignOffersThePeopleInAGroup() {
+        val sam = RoomPerson("@sam:example.org", "Sam", null)
+        val loaded = kotlinx.coroutines.runBlocking { details.load() }.let { it.copy(people = it.people + sam + RoomPerson("@maya:example.org", "Maya", null)) }
+        val sent = mutableListOf<Pair<String, List<RoomPerson>>>()
+        showChat(groupChat, direct = false, roomDetails = detailsActions(loaded), onSendMentioning = { text, mentions -> sent += text to mentions })
+        val composer = compose.onNode(hasSetTextAction())
+        composer.performTextInput("Thanks @s")
+        compose.waitForIdle()
+        shot("mention")
+        compose.onNodeWithTag(MENTION_CHOICES_TAG).assertIsDisplayed()
+        compose.onNodeWithText("@sam:example.org").performClick()
+        composer.performTextInput("see you")
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Thanks @Sam see you" to listOf(sam)), sent)
+    }
+
+    @Test
+    fun aTextBeingEditedIsNotKeptAsADraft() {
+        val kept = mutableListOf<String>()
+        showChat(listOf(chat[2].copy(editable = true)), text = "half a thought", onKeepDraft = { kept += it })
+        compose.onNodeWithText("Sure thing").performTouchInput { longClick() }
+        compose.onNodeWithText("Edit").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf("half a thought"), kept.toSet())
+    }
+
+    @Test
+    fun aMessageCanRemindYouLater() {
+        val asked = mutableListOf<Pair<String, Long?>>()
+        var reminded by mutableStateOf(emptySet<String>())
+        showChat(reminded = { reminded }, onRemind = { message, at ->
+            asked += message.id to at
+            reminded = if (at == null) emptySet() else setOf(message.id)
+        })
+        compose.onNodeWithText("I can book it now").performTouchInput { longClick() }
+        compose.waitForIdle()
+        shot("remind-menu")
+        compose.onNodeWithText("Remind me").performClick()
+        compose.onNodeWithText("Tomorrow, 8:00 AM").performClick()
+        compose.waitForIdle()
+        assertEquals("\$5", asked.single().first)
+        assertTrue(asked.single().second!! > System.currentTimeMillis())
+        compose.onNodeWithText("I can book it now").performTouchInput { longClick() }
+        compose.onNodeWithText("Remove reminder").performClick()
+        compose.waitForIdle()
+        assertEquals("\$5" to null, asked.last())
+    }
+
+    @Test
+    fun aPersonIsVerifiedByName() {
+        show { VerificationScreen(flow = VerificationFlow.Verified, onMatch = {}, onMismatch = {}, onCancel = {}, onDone = {}, peer = "Maya") }
+        compose.onNodeWithText("Maya verified").assertIsDisplayed()
+        shot("verified-person")
     }
 }

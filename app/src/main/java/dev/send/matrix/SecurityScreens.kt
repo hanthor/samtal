@@ -733,7 +733,7 @@ private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (Strin
 
 /** Prompt for a verification request another session of this account sent to this device. */
 @Composable
-internal fun VerificationRequestDialog(request: VerificationFlow.Incoming, onAccept: () -> Unit, onDecline: () -> Unit) {
+internal fun VerificationRequestDialog(request: VerificationFlow.Incoming, onAccept: () -> Unit, onDecline: () -> Unit, peer: String? = null) {
     AlertDialog(
         onDismissRequest = onDecline,
         properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
@@ -741,7 +741,8 @@ internal fun VerificationRequestDialog(request: VerificationFlow.Incoming, onAcc
         title = { Text("Verification request") },
         text = {
             Text(
-                "${request.deviceName ?: "Another session"} (${request.deviceId}) wants to verify with this device. " +
+                if (peer != null) "$peer wants to verify that you are really talking to each other. Accept when you are together or on a call, so that you can compare emoji."
+                else "${request.deviceName ?: "Another session"} (${request.deviceId}) wants to verify with this device. " +
                     "Accept only if you just started verification there.",
             )
         },
@@ -759,8 +760,11 @@ internal fun VerificationScreen(
     onMismatch: () -> Unit,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    /** Whom this verifies: someone's name, or null for another device of this account. */
+    peer: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val there = if (peer == null) "your other device" else "$peer's device"
     val finished = flow is VerificationFlow.Verified || flow is VerificationFlow.Cancelled || flow is VerificationFlow.Failed
     BackHandler { if (finished) onDone() else onCancel() }
     Scaffold(
@@ -774,7 +778,7 @@ internal fun VerificationScreen(
                     IconButton(onClick = if (finished) onDone else onCancel) {
                         Icon(Icons.Filled.Close, contentDescription = if (finished) "Close" else "Cancel verification")
                     }
-                    Text("Verify device", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(if (peer == null) "Verify device" else "Verify $peer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 }
             }
         },
@@ -788,20 +792,21 @@ internal fun VerificationScreen(
                 when (flow) {
                     VerificationFlow.Requesting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Accept on your other device",
-                        body = "Open Send or another Matrix app where you're signed in, and accept the request to verify this device.",
+                        title = if (peer == null) "Accept on your other device" else "Waiting for $peer to accept…",
+                        body = if (peer == null) "Open Send or another Matrix app where you're signed in, and accept the request to verify this device."
+                        else "Do this together or on a call: next, you both compare the emoji you see.",
                         waiting = true,
                     )
                     VerificationFlow.Accepted, VerificationFlow.Starting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Waiting for your other device…",
-                        body = "Keep both devices nearby. The emoji will appear here in a moment.",
+                        title = "Waiting for $there…",
+                        body = (if (peer == null) "Keep both devices nearby. " else "") + "The emoji will appear here in a moment.",
                         waiting = true,
                     )
                     is VerificationFlow.Emojis -> {
                         Text("Compare emoji", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Make sure the emoji below appear in the same order on your other device.",
+                            "Make sure the emoji below appear in the same order on $there.",
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
@@ -828,7 +833,7 @@ internal fun VerificationScreen(
                     is VerificationFlow.Decimals -> {
                         Text("Compare numbers", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Make sure these numbers appear in the same order on your other device.",
+                            "Make sure these numbers appear in the same order on $there.",
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
@@ -837,15 +842,15 @@ internal fun VerificationScreen(
                     }
                     VerificationFlow.Confirming -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Waiting for your other device to confirm…",
-                        body = "Confirm that the emoji match on your other device too.",
+                        title = "Waiting for $there to confirm…",
+                        body = "The emoji must be confirmed on $there too.",
                         waiting = true,
                     )
                     VerificationFlow.Verified -> {
                         VerificationStatus(
                             icon = Icons.Outlined.CheckCircle,
-                            title = "Device verified",
-                            body = "Your devices now trust each other and can share the keys to your encrypted messages.",
+                            title = if (peer == null) "Device verified" else "$peer verified",
+                            body = if (peer != null) "You'll be told if $peer's identity ever changes." else "Your devices now trust each other and can share the keys to your encrypted messages.",
                             waiting = false,
                         )
                         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
@@ -863,7 +868,7 @@ internal fun VerificationScreen(
                         VerificationStatus(
                             icon = Icons.Outlined.ErrorOutline,
                             title = "Verification failed",
-                            body = flow.reason ?: "Something went wrong. Try again from Security.",
+                            body = flow.reason ?: "Something went wrong. Try again.",
                             waiting = false,
                         )
                         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Close") }

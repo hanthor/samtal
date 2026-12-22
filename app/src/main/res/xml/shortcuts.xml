@@ -2,6 +2,17 @@
 <!-- Direct share: long-lived conversation shortcuts carrying this category (MessageNotifier) appear as targets in
      the system share sheet; choosing one starts ShareActivity with EXTRA_SHORTCUT_ID = the room ID. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Long-press on Send's icon. -->
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_chat"
+        android:shortcutShortLabel="@string/new_chat">
+        <intent
+            android:action="dev.send.matrix.action.NEW_CHAT"
+            android:targetPackage="dev.send.matrix"
+            android:targetClass="dev.send.matrix.MainActivity" />
+    </shortcut>
     <share-target android:targetClass="dev.send.matrix.ShareActivity">
         <data android:mimeType="text/*" />
         <data android:mimeType="image/*" />

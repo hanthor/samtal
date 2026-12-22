@@ -116,9 +116,19 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] **Large screens** (PR #81): list-detail at ≥600dp wide and ≥480dp tall; fold/unfold keeps conversation, draft, scroll and keyboard. `LargeScreenUiTest` drives the emulator display (`wm size`/`density`) for tablet, fold/unfold and landscape (`tablet-*`, `fold-*` shots).
 - [x] **Dark theme** (PR #80): every Material token defined in both schemes (several fell back to Material purple), dark fixtures `dark-home/-conversation/-details/-settings`.
 - [x] **Share target** (PR #82): `ACTION_SEND`/`SEND_MULTIPLE` text/images/files → encrypted-only picker → "Send to …?" confirmation; conversation shortcuts are direct-share targets. `ShareTargetUiTest` + `ZZShareTargetIntegrationTest` (Bob receives the shared text and image).
-- Future work, documented in `ANDROID_INTEGRATIONS.md`: bubbles, widgets, Android Auto.
+- Since built: bubbles, the conversation widget and Android Auto messaging (`ANDROID_INTEGRATIONS.md`).
 - Not verified in CI: TalkBack reading order and announcements, real hinge/posture, the system share sheet's Direct Share row, real-device install of the release APK, Play/F-Droid ingestion of the metadata.
 - **What the owner must do to publish:** (1) create the release key offline (`keytool -genkeypair -keystore send-release.jks -storetype PKCS12 -alias send -keyalg RSA -keysize 4096 -validity 10000`) and back it up; (2) add repository secrets `SEND_KEYSTORE_BASE64` (`base64 -w0 send-release.jks`), `SEND_KEYSTORE_PASSWORD`, `SEND_KEY_ALIAS`, `SEND_KEY_PASSWORD` (all four, or the workflow fails on purpose); (3) delete the throwaway-signed `v0.1.0-rc.1`/`rc.2` releases and tags, then push a new tag (`git tag v0.1.0 origin/main && git push origin v0.1.0`); (4) Google Play: a developer account, the app `dev.send.matrix` created in Play Console, the AAB uploaded with Play App Signing (the uploaded key becomes the upload key), the privacy policy URL (`PRIVACY.md` on GitHub), Data safety form (no data collected by the developer; data sent to the user's chosen homeserver), content rating and target-audience forms; listing text/graphics are in `fastlane/` (usable with `fastlane supply`); (5) F-Droid: open a request/merge request on fdroiddata with metadata pointing at this repository and its `v*` tags (F-Droid builds from source and signs itself unless reproducible builds are set up; its build needs the Rust SDK AAR from Maven Central, which F-Droid treats as a prebuilt binary — expect review of that), plus the AGPL source link already in the app.
+
+### 9. Remaining Google Messages features — built, device checks open
+- [x] Drafts kept encrypted on the device and shown as "Draft: …" in the list.
+- [x] @mentions in groups: suggestions while typing, `m.mentions` plus matrix.to links, bold in the bubble. Not carried by scheduled messages, nor by editing a message that has one.
+- [x] Settings for read receipts (off: `m.read.private`) and typing indicators (off: no notices).
+- [x] Remind me on a message: WorkManager job and a notification that opens the conversation at it.
+- [x] Verify another person from Details (SAS emoji), and accept their request.
+- [x] Home screen widget, New chat launcher shortcut, Android Auto messaging declaration.
+- Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`). Not checked on a device: the widget on a launcher, Android Auto in a car, verifying between two people.
+- Not built: transcribing voice messages, captions and editing for photos, photo quality choice.
 
 ## Order and dependencies
 

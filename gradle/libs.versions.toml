@@ -46,6 +46,7 @@ element-call-ui = { module = "io.element.android:element-call-ui" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
 androidx-core-telecom = { module = "androidx.core:core-telecom", version.ref = "core-telecom" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 androidx-work = { module = "androidx.work:work-runtime", version.ref = "work" }
 unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush-connector" }
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }

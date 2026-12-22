@@ -254,6 +254,10 @@ internal fun SettingsScreen(
     onExpressive: (Boolean) -> Unit = {},
     smartReplies: Boolean = true,
     onSmartReplies: (Boolean) -> Unit = {},
+    readReceipts: Boolean = true,
+    onReadReceipts: (Boolean) -> Unit = {},
+    typingIndicators: Boolean = true,
+    onTypingIndicators: (Boolean) -> Unit = {},
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
@@ -298,6 +302,10 @@ internal fun SettingsScreen(
             row { SettingsRow("Choose theme", theme.label, onClick = { choosingTheme = true }) }
             row { SettingsRow("Automatic previews", previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
+        }
+        SettingsGroup {
+            row { SettingsSwitchRow("Send read receipts", readReceipts, onReadReceipts) }
+            row { SettingsSwitchRow("Show typing indicators", typingIndicators, onTypingIndicators) }
         }
         SettingsGroup {
             row { SettingsRow("Security", securitySummary, onClick = onSecurity) }

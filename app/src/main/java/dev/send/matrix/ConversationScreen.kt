@@ -93,6 +93,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -250,6 +253,13 @@ internal fun ConversationScreen(
     onSendLocation: ((SharedLocation) -> Unit)? = null,
     /** Live locations here; null leaves them out. */
     live: LiveLocationActions? = null,
+    /** In place of [onSend]: also says whom the text mentions. */
+    onSendMentioning: ((replyTo: MatrixMessage?, mentions: List<RoomPerson>) -> Unit)? = null,
+    /** Gets the text to keep for next time; not a text that is there only to be edited. */
+    onKeepDraft: ((String) -> Unit)? = null,
+    /** Messages with a reminder set, and [onRemind] to set one, or with null to remove it. */
+    remindedIds: Set<String> = emptySet(),
+    onRemind: ((message: MatrixMessage, atMillis: Long?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -298,6 +308,36 @@ internal fun ConversationScreen(
     /** A scheduled message whose text is back in the composer (Update message); Send re-schedules it. */
     var updatingScheduled by remember { mutableStateOf<ScheduledMessage?>(null) }
     var draftBeforeUpdate by remember { mutableStateOf("") }
+    if (onKeepDraft != null) LaunchedEffect(draft, editing, updatingScheduled) {
+        if (editing == null && updatingScheduled == null) onKeepDraft(draft)
+    }
+    /** The composer's text with its cursor; text put there from outside ends with the cursor behind it. */
+    var composed by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+    val field = if (composed.text == draft) composed else TextFieldValue(draft, TextRange(draft.length))
+    SideEffect { if (composed != field) composed = field }
+    /** People picked from the @ list for this text. */
+    var mentioned by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    val mentioning = if (isDirect || details == null || !field.selection.collapsed) null else mentionQuery(field.text, field.selection.end)
+    var people by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    LaunchedEffect(mentioning != null) {
+        if (mentioning == null) return@LaunchedEffect
+        try {
+            people = checkNotNull(details).load().people
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "The people here could not be loaded", failure)
+        }
+    }
+    fun mention(person: RoomPerson) {
+        val query = mentioning ?: return
+        val label = mentionLabel(person) + " "
+        val text = field.text.replaceRange(query.start, field.selection.end, label)
+        composed = TextFieldValue(text, TextRange(query.start + label.length))
+        mentioned = mentioned + person
+        onDraft(text)
+    }
+    var remindOf by remember { mutableStateOf<MatrixMessage?>(null) }
     /** Photos, videos and files picked for the next message (Messages' composer tray), staged in the cache. */
     val attachments = remember { mutableStateListOf<SharedFile>() }
     var staging by remember { mutableIntStateOf(0) }
@@ -604,7 +644,8 @@ internal fun ConversationScreen(
             // Messages: the tray's photos go first, the text under them.
             attachments.toList().forEach(onSendAttachment)
             attachments.clear()
-            if (draft.isNotBlank()) onSend(replyingTo)
+            if (draft.isNotBlank()) onSendMentioning?.invoke(replyingTo, mentionsIn(draft, mentioned)) ?: onSend(replyingTo)
+            mentioned = emptyList()
             replyingTo = null
         }
     }
@@ -701,6 +742,14 @@ internal fun ConversationScreen(
                 selectedId = null
                 multiSelected = listOf(selected.id)
             },
+            reminded = selected.id in remindedIds,
+            onRemind = if (onRemind == null || !actionsFor(selected).star) null else ({
+                selectedId = null
+                if (selected.id in remindedIds) {
+                    onRemind(selected, null)
+                    composerHint = "Reminder removed"
+                } else remindOf = selected
+            }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText("Message", selected.text))
@@ -869,6 +918,7 @@ internal fun ConversationScreen(
                         }
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
+                        MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
                         SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft)
                         if (attachments.isNotEmpty() && editing == null) {
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, modifier = Modifier.padding(bottom = 8.dp))
@@ -929,10 +979,13 @@ internal fun ConversationScreen(
                                         focusedIndicatorColor = Color.Transparent,
                                         unfocusedIndicatorColor = Color.Transparent,
                                     )
-                                    val field = @Composable { fieldModifier: Modifier ->
+                                    val textField = @Composable { fieldModifier: Modifier ->
                                         BasicTextField(
-                                            value = draft,
-                                            onValueChange = onDraft,
+                                            value = field,
+                                            onValueChange = { value ->
+                                                composed = value
+                                                if (value.text != draft) onDraft(value.text)
+                                            },
                                             modifier = fieldModifier.focusRequester(composerFocus),
                                             maxLines = 4,
                                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
@@ -984,7 +1037,7 @@ internal fun ConversationScreen(
                                     if (LocalDensity.current.fontScale >= 1.5f) {
                                         // Large font sizes: the field gets the pill's full width, the actions go under it.
                                         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                                            field(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                                            textField(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 attachButton()
                                                 Spacer(Modifier.weight(1f))
@@ -994,7 +1047,7 @@ internal fun ConversationScreen(
                                         }
                                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         attachButton()
-                                        field(Modifier.weight(1f))
+                                        textField(Modifier.weight(1f))
                                         emojiButton()
                                         galleryButton()
                                     }
@@ -1514,6 +1567,18 @@ internal fun ConversationScreen(
             )
         }
     }
+    remindOf?.let { message ->
+        ScheduleSendSheet(
+            title = "Remind me",
+            confirm = "Set",
+            onPick = { at ->
+                remindOf = null
+                onRemind?.invoke(message, at)
+                composerHint = "Reminder set for ${scheduleLabel(context, at)}"
+            },
+            onDismiss = { remindOf = null },
+        )
+    }
     if (showSchedulePicker) {
         ScheduleSendSheet(onPick = ::scheduleDraft, onDismiss = { showSchedulePicker = false })
     }
@@ -1688,6 +1753,7 @@ private fun MessageItem(
                                 query = query,
                                 loadLinkPreview = loadLinkPreview,
                                 faded = message.status == DeliveryStatus.Failed,
+                                mentions = message.mentions,
                                 bubbleModifier = Modifier.part(2).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
                             )
                         }
@@ -1731,6 +1797,8 @@ fun MessageBubble(
     loadLinkPreview: (suspend (String) -> LinkPreview?)? = null,
     /** Not sent: Messages greys the text of a failed message. */
     faded: Boolean = false,
+    /** Names in [text] that mention someone, in bold. */
+    mentions: List<String> = emptyList(),
     /** Applied to the bubble surface itself (not the full-width row). */
     bubbleModifier: Modifier = Modifier,
 ) {
@@ -1739,8 +1807,8 @@ fun MessageBubble(
     val links = remember(text) { findLinks(text) }
     // Messages marks matches in yellow, whatever the chat's colours.
     val highlight = if (colors.surface.luminance() < 0.5f) Color(0xFF6B5300) else Color(0xFFFDE68A)
-    val annotated = remember(text, links, query, content, highlight) {
-        messageText(text, links, query, linkColor = content, highlight = highlight)
+    val annotated = remember(text, links, query, content, highlight, mentions) {
+        messageText(text, links, query, linkColor = content, highlight = highlight, mentions = mentions)
     }
     val jumbo = remember(text) { jumboEmoji(text) }
     if (jumbo > 0 && replyTo == null) {

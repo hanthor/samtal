@@ -124,6 +124,8 @@ internal class ConversationDetailsActions(
     /** Starts a group with a DM's other person and someone else, and opens it. */
     val createGroup: suspend (userIds: List<String>) -> Unit = {},
     val setTheme: (ChatTheme) -> Unit = {},
+    /** Compares emoji with a DM's other person; null when this device can't. */
+    val verify: ((userId: String) -> Unit)? = null,
     /** Silences message notifications until then; null ends the snooze. */
     val snooze: (untilMillis: Long?) -> Unit = {},
 )
@@ -400,6 +402,7 @@ internal fun ConversationDetailsScreen(
                                 "End-to-end encrypted",
                                 encryptionSummary(shown, name),
                                 icon = Icons.Outlined.Lock,
+                                onClick = verifiable(shown, actions),
                             )
                         }
                     }
@@ -583,12 +586,19 @@ private fun CountAndChevron(count: Int) {
     }
 }
 
+/** Verifies a DM's other person, when there is an identity to verify and it isn't already. */
+private fun verifiable(details: RoomDetails, actions: ConversationDetailsActions): (() -> Unit)? {
+    val userId = details.dmUserId ?: return null
+    val verify = actions.verify ?: return null
+    return if (details.dmIdentity == IdentityState.NotVerified || details.dmIdentity == IdentityState.Changed) ({ verify(userId) }) else null
+}
+
 /** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 private fun encryptionSummary(details: RoomDetails, name: String): String = when {
     !details.direct -> "Messages and calls are encrypted for the people in this group"
     details.dmIdentity == IdentityState.Verified -> "You verified $name's identity"
-    details.dmIdentity == IdentityState.Changed -> "$name's identity changed since you verified it"
-    details.dmIdentity == IdentityState.NotVerified -> "$name's identity isn't verified"
+    details.dmIdentity == IdentityState.Changed -> "$name's identity changed since you verified it. Tap to verify again."
+    details.dmIdentity == IdentityState.NotVerified -> "$name's identity isn't verified. Tap to compare emoji."
     else -> "Messages and calls are encrypted"
 }
 

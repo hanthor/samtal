@@ -145,6 +145,7 @@ dependencies {
     // Used by calls/backend, Element Call's reference bridge to the Matrix SDK.
     implementation(libs.timber)
     implementation(libs.serialization.json)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(platform(libs.compose.bom))

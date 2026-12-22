@@ -110,7 +110,12 @@ private fun dayNumber(millis: Long): Long = Calendar.getInstance().run {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ScheduleSendSheet(onPick: (sendAtMillis: Long) -> Unit, onDismiss: () -> Unit) {
+internal fun ScheduleSendSheet(
+    onPick: (sendAtMillis: Long) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "Schedule send",
+    confirm: String = "Schedule",
+) {
     val colors = MaterialTheme.colorScheme
     val options = remember { scheduleOptions() }
     var pickingDate by remember { mutableStateOf(false) }
@@ -119,7 +124,7 @@ internal fun ScheduleSendSheet(onPick: (sendAtMillis: Long) -> Unit, onDismiss: 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
-                "Schedule send",
+                title,
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -166,7 +171,7 @@ internal fun ScheduleSendSheet(onPick: (sendAtMillis: Long) -> Unit, onDismiss: 
                     val chosen = localDateTime(day, timeState.hour, timeState.minute)
                     pickedDay = null
                     if (chosen < System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS) tooSoon = true else onPick(chosen)
-                }) { Text("Schedule") }
+                }) { Text(confirm) }
             },
             dismissButton = { TextButton(onClick = { pickedDay = null }) { Text("Cancel") } },
         )

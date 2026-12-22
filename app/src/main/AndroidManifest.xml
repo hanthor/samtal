@@ -103,6 +103,15 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- Android Auto: conversations are read out and answered through their notifications. -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- Home screen widget: the newest conversations. -->
+        <receiver android:name=".ConversationWidget" android:exported="false" android:label="Conversations">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/conversation_widget" />
+        </receiver>
         <!-- UnifiedPush: the connector binds this service to deliver endpoints and push messages. -->
         <service android:name=".notifications.SendPushService" android:exported="false">
             <intent-filter>

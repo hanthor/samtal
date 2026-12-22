@@ -119,6 +119,9 @@ import org.matrix.rustcomponents.sdk.EmbeddedEventDetails
 import org.matrix.rustcomponents.sdk.EditedContent
 import org.matrix.rustcomponents.sdk.ProfileDetails
 import org.matrix.rustcomponents.sdk.contentWithoutRelationFromMessage
+import org.matrix.rustcomponents.sdk.FormattedBody
+import org.matrix.rustcomponents.sdk.Mentions
+import org.matrix.rustcomponents.sdk.MessageFormat
 import org.matrix.rustcomponents.sdk.ReceiptType
 import org.matrix.rustcomponents.sdk.ThumbnailInfo
 import org.matrix.rustcomponents.sdk.TimelineItemContent
@@ -303,6 +306,8 @@ data class MatrixMessage(
     val key: String = id,
     /** Who left each reaction in [reactions], by emoji: Matrix IDs, first reaction first. */
     val reactionSenders: Map<String, List<String>> = emptyMap(),
+    /** Names in [text] that mention someone, shown bold. */
+    val mentions: List<String> = emptyList(),
     /** Set for a shared location (`m.location`). */
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
@@ -532,6 +537,15 @@ class MatrixRepository(context: Context) {
     val hasDevicesToVerifyAgainst: StateFlow<Boolean> = _hasDevicesToVerifyAgainst.asStateFlow()
     private val _verificationFlow = MutableStateFlow<VerificationFlow>(VerificationFlow.Idle)
     val verificationFlow: StateFlow<VerificationFlow> = _verificationFlow.asStateFlow()
+    private val _verificationPeer = MutableStateFlow<String?>(null)
+    /** Who [verificationFlow] is with: someone else's Matrix ID, or null for another session of this account. */
+    val verificationPeer: StateFlow<String?> = _verificationPeer.asStateFlow()
+
+    private val _drafts = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Unsent text by room ID, kept encrypted on this device until it is sent or the account signs out. */
+    val drafts: StateFlow<Map<String, String>> = _drafts.asStateFlow()
+    @Volatile private var draftsLoaded = false
+    private var draftsWrite: Job? = null
 
     // Called on SDK threads; it only publishes state and hands follow-up SDK calls to the repository scope.
     private val verificationDelegate = object : SessionVerificationControllerDelegate {
@@ -542,6 +556,7 @@ class MatrixRepository(context: Context) {
                     val controller = verificationController ?: return@launch
                     controller.acknowledgeVerificationRequest(details.senderProfile.userId, details.flowId)
                     outgoingVerification = false
+                    _verificationPeer.value = details.senderProfile.userId.takeIf { it != ownUserId() }
                     _verificationFlow.value = VerificationFlow.Incoming(
                         userId = details.senderProfile.userId,
                         deviceId = details.deviceId,
@@ -793,6 +808,9 @@ class MatrixRepository(context: Context) {
         ownProfileHandle?.close()
         ownProfileHandle = null
         _ownProfile.value = null
+        draftsWrite?.cancel()
+        _drafts.value = emptyMap()
+        draftsLoaded = false
         _starredEvents.value = emptyMap()
         _trashed.value = emptyMap()
         _chatSettings.value = null
@@ -989,6 +1007,9 @@ class MatrixRepository(context: Context) {
         }
     }
 
+    /** With read receipts off, reading is told only to this account's own devices, so that unread counts still clear. */
+    private fun readReceipt(): ReceiptType = if (SendSettings.get(appContext).readReceipts.value) ReceiptType.READ else ReceiptType.READ_PRIVATE
+
     internal fun ownUserId(): String? = client?.let { sdk -> runCatching { sdk.userId() }.getOrNull() }
 
     /** True when this account's read receipt in [roomId] was sent at or after [timestampMillis] (read on any device). */
@@ -997,9 +1018,11 @@ class MatrixRepository(context: Context) {
         try {
             sdk.getRoom(roomId)?.use { room ->
                 val userId = sdk.userId()
-                listOf(ReceiptThread.Unthreaded, ReceiptThread.Main).any { thread ->
-                    val readAt = room.loadUserReceipt(ReceiptType.READ, thread, userId)?.receipt?.timestamp?.toLong()
-                    readAt != null && readAt >= timestampMillis
+                listOf(ReceiptType.READ, ReceiptType.READ_PRIVATE).any { type ->
+                    listOf(ReceiptThread.Unthreaded, ReceiptThread.Main).any { thread ->
+                        val readAt = room.loadUserReceipt(type, thread, userId)?.receipt?.timestamp?.toLong()
+                        readAt != null && readAt >= timestampMillis
+                    }
                 }
             } ?: false
         } catch (error: Exception) {
@@ -1110,8 +1133,8 @@ class MatrixRepository(context: Context) {
     suspend fun markRoomRead(roomId: String, eventId: String?) = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
         requireClient().getRoom(roomId)?.use { room ->
-            if (eventId != null) room.sendSingleReceipt(ReceiptType.READ, ReceiptThread.Unthreaded, eventId)
-            else room.markAsRead(ReceiptType.READ)
+            if (eventId != null) room.sendSingleReceipt(readReceipt(), ReceiptThread.Unthreaded, eventId)
+            else room.markAsRead(readReceipt())
         } ?: error("Conversation is unavailable.")
         refreshRoom(roomId)
     }
@@ -1261,12 +1284,18 @@ class MatrixRepository(context: Context) {
     }
 
     /** Asks this account's other sessions to verify this device with emoji (SAS). */
-    suspend fun requestDeviceVerification(): Unit = withContext(Dispatchers.IO) {
+    suspend fun requestDeviceVerification(): Unit = requestVerification(null)
+
+    /** Asks [userId] to compare emoji, which proves that their devices, and no one else's, are at the other end. */
+    suspend fun requestUserVerification(userId: String): Unit = requestVerification(userId)
+
+    private suspend fun requestVerification(userId: String?): Unit = withContext(Dispatchers.IO) {
         try {
             val controller = ensureVerificationController()
             outgoingVerification = true
+            _verificationPeer.value = userId
             _verificationFlow.value = VerificationFlow.Requesting
-            controller.requestDeviceVerification()
+            if (userId == null) controller.requestDeviceVerification() else controller.requestUserVerification(userId)
         } catch (error: Exception) {
             _verificationFlow.value = VerificationFlow.Failed(error.message)
         }
@@ -1352,6 +1381,7 @@ class MatrixRepository(context: Context) {
         appContext.cacheDir.resolve("media").deleteRecursively()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
+        MessageReminders.get(appContext).clear()
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)
@@ -1638,7 +1668,7 @@ class MatrixRepository(context: Context) {
     suspend fun setMarkedUnread(roomIds: List<String>, unread: Boolean) =
         updateRooms(roomIds, { it.copy(unread = unread, sinceMillis = now()) }) { room ->
             room.setUnreadFlag(unread)
-            if (!unread) room.markAsRead(ReceiptType.READ)
+            if (!unread) room.markAsRead(readReceipt())
         }
 
     /** [setRoomMuted] for several conversations. */
@@ -2075,6 +2105,7 @@ class MatrixRepository(context: Context) {
      * expire; failures are only logged (a missed notice lapses on its own).
      */
     fun setTyping(room: Room, typing: Boolean) {
+        if (typing && !SendSettings.get(appContext).typingIndicators.value) return
         repositoryScope.launch {
             try {
                 if (room.isEncrypted()) room.typingNotice(typing)
@@ -2289,6 +2320,7 @@ class MatrixRepository(context: Context) {
             reactions = event.reactions.map { it.key },
                 reactionSenders = reactionSendersOf(event),
             attachment = attachment,
+            mentions = mentionedNames((message.msgType as? MessageType.Text)?.content?.formatted?.body),
             location = location,
             status = status,
             senderName = senderName,
@@ -2401,12 +2433,20 @@ class MatrixRepository(context: Context) {
         else -> null
     }
 
-    /** Sends [text]; with [replyToEventId] it goes out as a reply (`m.in_reply_to`) to that event. */
-    suspend fun sendText(timeline: Timeline, room: Room, text: String, replyToEventId: String? = null) = withContext(Dispatchers.IO) {
+    /** Sends [text]; with [replyToEventId] it goes out as a reply (`m.in_reply_to`) to that event. Everyone in [mentions] is notified by name. */
+    suspend fun sendText(
+        timeline: Timeline,
+        room: Room,
+        text: String,
+        replyToEventId: String? = null,
+        mentions: List<RoomPerson> = emptyList(),
+    ) = withContext(Dispatchers.IO) {
         check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
         require(text.isNotBlank())
-        val content = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, null)))
+        val formatted = if (mentions.isEmpty()) null else FormattedBody(MessageFormat.Html, mentionHtml(text, mentions))
+        val plain = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, formatted)))
             ?: error("The Matrix SDK could not create a text message.")
+        val content = if (mentions.isEmpty()) plain else plain.withMentions(Mentions(mentions.map { it.userId }, false))
         if (replyToEventId != null) timeline.sendReply(content, replyToEventId) else timeline.send(content)
     }
 
@@ -2828,7 +2868,7 @@ class MatrixRepository(context: Context) {
 
     /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
     suspend fun markAsRead(timeline: Timeline, roomId: String) = withContext(Dispatchers.IO) {
-        timeline.markAsRead(ReceiptType.READ)
+        timeline.markAsRead(readReceipt())
         client?.getRoom(roomId)?.use { room ->
             if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
         }
@@ -3292,6 +3332,38 @@ class MatrixRepository(context: Context) {
             }
     }
 
+    /** Reads the drafts kept by an earlier run, once per session. */
+    suspend fun loadDrafts() = withContext(Dispatchers.IO) {
+        synchronized(_drafts) {
+            if (draftsLoaded) return@withContext
+            draftsLoaded = true
+            _drafts.value = parseDrafts(loadSealed(KEY_DRAFTS)) + _drafts.value
+        }
+    }
+
+    /** Keeps [text] as [roomId]'s draft; blank forgets it. */
+    fun setDraft(roomId: String, text: String) {
+        if (roomId.isBlank() || _drafts.value[roomId].orEmpty() == text) return
+        synchronized(_drafts) {
+            _drafts.value = if (text.isBlank()) _drafts.value - roomId else _drafts.value + (roomId to text)
+            draftsWrite?.cancel()
+            draftsWrite = repositoryScope.launch {
+                delay(DRAFT_SAVE_MS)
+                saveSealed(KEY_DRAFTS, org.json.JSONObject(_drafts.value).toString())
+            }
+        }
+    }
+
+    /** Keeps [text] encrypted next to the session, which sign-out deletes it with. Nothing is kept without a session. */
+    internal fun saveSealed(name: String, text: String) {
+        if (client == null) return
+        prefs().edit().putString("sealed_$name", seal(text.toByteArray(Charsets.UTF_8))).apply()
+    }
+
+    internal fun loadSealed(name: String): String? = prefs().getString("sealed_$name", null)?.let { sealed ->
+        runCatching { unseal(sealed).toString(Charsets.UTF_8) }.getOrNull()
+    }
+
     /** Encrypts with the Keystore key; the result is Base64 of IV followed by ciphertext. */
     private fun seal(plain: ByteArray): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -3324,6 +3396,8 @@ class MatrixRepository(context: Context) {
         private const val PREFS = "matrix_session_locator"
         private const val KEY_STORE_KEY = "sdk_store_key"
         private const val KEY_SESSION = "sdk_session"
+        private const val KEY_DRAFTS = "drafts"
+        private const val DRAFT_SAVE_MS = 500L
         private const val TAG = "MatrixRepository"
         private const val THUMBNAIL_PX = 800
         internal const val STORE_DIR = "matrix"
@@ -3360,6 +3434,11 @@ class MatrixRepository(context: Context) {
         }
 
         private fun now(): Long = android.os.SystemClock.elapsedRealtime()
+
+        internal fun parseDrafts(json: String?): Map<String, String> = runCatching {
+            val drafts = org.json.JSONObject(json ?: return emptyMap())
+            drafts.keys().asSequence().associateWith { drafts.getString(it) }
+        }.getOrDefault(emptyMap())
 
         internal fun parseStarred(json: String?): Map<String, List<String>> {
             if (json.isNullOrBlank()) return emptyMap()

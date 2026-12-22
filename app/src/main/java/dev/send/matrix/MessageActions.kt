@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -200,6 +203,9 @@ internal fun MessageActionsOverlay(
     onStar: () -> Unit = {},
     /** Starts multi-select with this message; null hides "Select more". */
     onSelectMore: (() -> Unit)? = null,
+    /** Sets a reminder, or takes away the one that is set ([reminded]); null hides it. */
+    onRemind: (() -> Unit)? = null,
+    reminded: Boolean = false,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -233,7 +239,7 @@ internal fun MessageActionsOverlay(
                     if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
-                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore)
+                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded)
                 }
             },
         ) { measurables, constraints ->
@@ -282,6 +288,8 @@ private fun MessageActionMenu(
     starred: Boolean,
     onStar: () -> Unit,
     onSelectMore: (() -> Unit)?,
+    onRemind: (() -> Unit)?,
+    reminded: Boolean,
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -289,11 +297,13 @@ private fun MessageActionMenu(
         shadowElevation = 3.dp,
         modifier = Modifier.width(IntrinsicSize.Max).widthIn(min = 208.dp),
     ) {
-        Column(Modifier.padding(vertical = 8.dp)) {
+        // Scrolls where it is taller than the screen, as in landscape.
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             if (actions.reply) MessageActionItem(Icons.AutoMirrored.Filled.Reply, "Reply", onReply)
             if (actions.forward) MessageActionItem(Icons.AutoMirrored.Filled.Forward, "Forward", onForward)
             if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
             if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
+            if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
             if (actions.edit) MessageActionItem(Icons.Outlined.Edit, "Edit", onEdit)
             if (actions.delete) MessageActionItem(Icons.Outlined.Delete, "Delete", onDelete)
             if (onSelectMore != null) MessageActionItem(Icons.Outlined.CheckCircle, "Select more", onSelectMore)

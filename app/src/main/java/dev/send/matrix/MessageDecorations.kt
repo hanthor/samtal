@@ -108,11 +108,14 @@ internal fun matchRanges(text: String, query: String): List<IntRange> {
 }
 
 /** Message text with tappable links and highlighted search matches. */
-internal fun messageText(text: String, links: List<TextLink>, query: String, linkColor: Color, highlight: Color): AnnotatedString =
+internal fun messageText(text: String, links: List<TextLink>, query: String, linkColor: Color, highlight: Color, mentions: List<String> = emptyList()): AnnotatedString =
     buildAnnotatedString {
         append(text)
         val linkStyle = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
         for (link in links) addLink(LinkAnnotation.Url(link.url, linkStyle), link.start, link.end)
+        for (name in mentions) for (range in matchRanges(text, name)) {
+            addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), range.first, range.last + 1)
+        }
         for (range in matchRanges(text, query)) {
             addStyle(SpanStyle(background = highlight), range.first, range.last + 1)
         }

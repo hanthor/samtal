@@ -81,6 +81,24 @@ class SendSettings private constructor(context: Context) {
         _smartReplies.value = enabled
     }
 
+    private val _readReceipts = MutableStateFlow(prefs.getBoolean(KEY_READ_RECEIPTS, true))
+    /** Messages' "Send read receipts": others see how far you have read. */
+    val readReceipts: StateFlow<Boolean> = _readReceipts.asStateFlow()
+
+    fun setReadReceipts(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_READ_RECEIPTS, enabled).apply()
+        _readReceipts.value = enabled
+    }
+
+    private val _typingIndicators = MutableStateFlow(prefs.getBoolean(KEY_TYPING, true))
+    /** Messages' "Show typing indicators": others see that you are typing. */
+    val typingIndicators: StateFlow<Boolean> = _typingIndicators.asStateFlow()
+
+    fun setTypingIndicators(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TYPING, enabled).apply()
+        _typingIndicators.value = enabled
+    }
+
     fun setPinchToZoom(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PINCH_TO_ZOOM, enabled).apply()
         _pinchToZoom.value = enabled
@@ -126,6 +144,8 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_PINCH_TO_ZOOM = "pinch_to_zoom"
         private const val KEY_TEXT_ZOOM = "text_zoom"
         private const val KEY_SMART_REPLIES = "smart_replies"
+        private const val KEY_READ_RECEIPTS = "read_receipts"
+        private const val KEY_TYPING = "typing_indicators"
         private const val KEY_EXPRESSIVE = "expressive_animations"
 
         @Volatile private var instance: SendSettings? = null

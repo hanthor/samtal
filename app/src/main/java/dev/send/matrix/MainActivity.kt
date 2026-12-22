@@ -192,6 +192,10 @@ open class MainActivity : ComponentActivity() {
     val ssoCallback = mutableStateOf<Uri?>(null)
     /** Conversation to open from a notification tap or conversation shortcut, consumed by SendApp. */
     val pendingConversation = mutableStateOf<String?>(null)
+    /** The message to show in [pendingConversation], from a reminder. */
+    val pendingMessage = mutableStateOf<String?>(null)
+    /** "New chat" from the launcher shortcut or the widget, consumed by SendApp. */
+    val pendingNewChat = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
     val pendingCall = mutableStateOf<PendingCall?>(null)
     /** Content shared from another app (via [ShareActivity]), waiting for a recipient; consumed by SendApp. */
@@ -201,7 +205,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent)) acceptShare(intent)
         } else {
             savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { pendingShare.value = ShareTarget.load(this, it) }
         }
@@ -265,7 +269,7 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -273,7 +277,14 @@ open class MainActivity : ComponentActivity() {
     /** Queues the conversation a notification tap or shortcut asks for; false for any other intent. */
     private fun acceptConversation(intent: android.content.Intent?): Boolean {
         if (intent?.action != MessageNotifier.ACTION_OPEN_CONVERSATION) return false
+        pendingMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID)
         pendingConversation.value = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
+        return true
+    }
+
+    private fun acceptNewChat(intent: android.content.Intent?): Boolean {
+        if (intent?.action != ACTION_NEW_CHAT) return false
+        pendingNewChat.value = true
         return true
     }
 
@@ -309,6 +320,11 @@ open class MainActivity : ComponentActivity() {
             ssoCallback.value = uri
         }
     }
+
+    internal companion object {
+        /** Opens New chat; also in res/xml/shortcuts.xml. */
+        const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
+    }
 }
 
 /**
@@ -319,6 +335,14 @@ open class MainActivity : ComponentActivity() {
 class BubbleActivity : MainActivity() {
     override val bubble: Boolean get() = true
 }
+
+/** The list with "Draft: …" in place of a conversation's newest message where something unsent waits, as in Messages. */
+internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, openRoomId: String): List<MatrixRoom> =
+    if (drafts.isEmpty()) rooms else rooms.map { room ->
+        val draft = drafts[room.id]
+        if (draft.isNullOrBlank() || room.id == openRoomId) room
+        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageFailed = false)
+    }
 
 @Composable
 private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
@@ -350,6 +374,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val verificationState by repository.verificationState.collectAsState()
     val hasDevicesToVerifyAgainst by repository.hasDevicesToVerifyAgainst.collectAsState()
     val verificationFlow by repository.verificationFlow.collectAsState()
+    val verificationPeer by repository.verificationPeer.collectAsState()
+    val keptDrafts by repository.drafts.collectAsState()
+    val reminders by remember(activity) { MessageReminders.get(activity) }.reminders.collectAsState()
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showSecurity by rememberSaveable { mutableStateOf(false) }
@@ -379,6 +406,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val textZoom by settings.textZoom.collectAsState()
     val expressive by settings.expressiveAnimations.collectAsState()
     val suggestReplies by settings.smartReplies.collectAsState()
+    val readReceipts by settings.readReceipts.collectAsState()
+    val typingIndicators by settings.typingIndicators.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -392,6 +421,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val sessionLive = account != null
     LaunchedEffect(sessionLive) {
         if (sessionLive) {
+            repository.loadDrafts()
             callSession = repository.callSession()
         } else callSession = null
     }
@@ -471,9 +501,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     // (sent or cleared) or after a few idle seconds. The SDK only sends a notice when the state changes or
     // the previous one is about to expire.
     val activeDraft = drafts[activeRoomId].orEmpty()
+    /** The draft a conversation opened with: text waiting there isn't being typed. */
+    var draftOnOpen by remember { mutableStateOf("") }
     LaunchedEffect(room, conversationOnScreen, activeDraft) {
         val current = room ?: return@LaunchedEffect
-        val typing = conversationOnScreen != null && activeDraft.isNotBlank()
+        val typing = conversationOnScreen != null && activeDraft.isNotBlank() && activeDraft != draftOnOpen
         repository.setTyping(current, typing)
         if (typing) {
             delay(TYPING_IDLE_MILLIS)
@@ -514,6 +546,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     var unreadOnOpen by remember { mutableStateOf(0) }
     /** Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. */
     suspend fun openConversation(roomId: String, title: String?, direct: Boolean?) {
+        repository.loadDrafts()
         val selectedRoom = repository.openEncryptedRoom(roomId)
         val selectedTimeline = repository.timeline(selectedRoom)
         repository.observeTimeline(selectedTimeline)
@@ -521,17 +554,24 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         room = selectedRoom
         timeline = selectedTimeline
         historyStartReached = false
+        // What was being written here, also before Send was last closed or in its bubble.
+        draftOnOpen = repository.drafts.value[roomId].orEmpty()
+        drafts = drafts + (roomId to draftOnOpen)
         unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
         activeRoomId = roomId
         roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
         activeRoomIsDirect = direct ?: repository.isDirectRoom(selectedRoom)
         showConversationBesideList()
     }
+    /** The message to show once its conversation is open, from a search or a reminder: room ID to event ID. */
+    var jumpTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Notification tap or conversation shortcut: open that conversation once the session is live.
     val requestedConversation = activity.pendingConversation.value
     LaunchedEffect(sessionLive, requestedConversation) {
         val roomId = requestedConversation ?: return@LaunchedEffect
         if (!sessionLive) return@LaunchedEffect
+        activity.pendingMessage.value?.let { jumpTarget = roomId to it }
+        activity.pendingMessage.value = null
         try {
             if (roomId != activeRoomId || timeline == null) {
                 val known = rooms.firstOrNull { it.id == roomId }
@@ -559,8 +599,6 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             }
         }
     }
-    /** The searched message to show once its conversation is open: room ID to event ID. */
-    var jumpTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     val openFromList: (MatrixRoom) -> Unit = open@{ selected ->
         if (jumpTarget?.first != selected.id) jumpTarget = null
         // Beside the list the open conversation's row (in the list or Archived) just shows it as it is.
@@ -587,6 +625,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             return
         }
         room = null; timeline = null; activeRoomId = ""; roomTitle = ""; activeRoomIsDirect = false; error = ""
+    }
+    // New chat asked for outside the app: it opens over the conversation list.
+    val newChatRequested = activity.pendingNewChat.value
+    LaunchedEffect(sessionLive, newChatRequested) {
+        if (!sessionLive || !newChatRequested) return@LaunchedEffect
+        showAccount = false; showSecurity = false
+        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+        if (!twoPane && timeline != null) closeConversation()
     }
     // Archive, pin, unread and delete are tags/flags/membership on each room; block is the account's ignore list.
     // Beside the list, archiving, deleting or blocking the open conversation there closes it, as from its details.
@@ -635,7 +681,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         )
     }
     // Conversation details act on the open room; archive, delete and blocking the DM's person return to the list.
-    val detailsActions = remember(activeRoomId) {
+    val canVerifyPeople = verificationState == VerificationState.VERIFIED
+    val detailsActions = remember(activeRoomId, canVerifyPeople) {
         val roomId = activeRoomId
         if (roomId.isBlank()) null else ConversationDetailsActions(
             load = { repository.roomDetails(roomId) },
@@ -665,6 +712,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 closeConversation()
             },
             createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
+            verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
             setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
             snooze = { until ->
                 listAction("Conversation could not be snoozed.") { repository.setSnoozed(listOf(roomId), until) }
@@ -801,7 +849,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
             else HomeScreen(
-                rooms = rooms,
+                rooms = remember(rooms, keptDrafts, activeRoomId) { withDrafts(rooms, keptDrafts, openRoomId = activeRoomId) },
+                newChatRequested = newChatRequested,
+                onNewChatShown = { activity.pendingNewChat.value = false },
                 mutedRoomIds = mutedRoomIds,
                 blockedUserIds = ignoredUsers,
                 trashedRoomIds = trashed.keys,
@@ -922,9 +972,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },
+                onKeepDraft = { value -> if (shownRoomId == activeRoomId) repository.setDraft(shownRoomId, value) },
                 messages = messages,
                 onBack = { closeConversation() },
-                onSend = { replyTo ->
+                onSend = {},
+                onSendMentioning = { replyTo, mentions ->
                     val currentRoom = room
                     val currentTimeline = timeline
                     val roomId = activeRoomId
@@ -933,8 +985,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         scope.launch {
                             error = ""
                             try {
-                                repository.sendText(currentTimeline, currentRoom, sentText, replyTo?.id)
-                                if (drafts[roomId] == sentText) drafts = drafts - roomId
+                                repository.sendText(currentTimeline, currentRoom, sentText, replyTo?.id, mentions)
+                                if (drafts[roomId] == sentText) drafts = drafts + (roomId to "")
+                                // Also when the conversation was left meanwhile.
+                                if (repository.drafts.value[roomId] == sentText) repository.setDraft(roomId, "")
                                 // Recently messaged conversations are offered in the system share sheet.
                                 rooms.firstOrNull { it.id == roomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
                             } catch (cancelled: CancellationException) {
@@ -1089,10 +1143,16 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         repository.setStarred(roomId, eventId, star)
                     }
                 },
+                remindedIds = reminders.mapTo(HashSet()) { it.eventId },
+                onRemind = { message, at ->
+                    val store = MessageReminders.get(activity)
+                    if (at == null) store.remove(message.id)
+                    else store.set(MessageReminder(shownRoomId, message.id, rooms.firstOrNull { it.id == shownRoomId }?.name ?: roomTitle, messagePreviewText(message), at))
+                },
                 loadStarred = { repository.starredMessages(activeRoomId) },
                 avatarUrl = rooms.firstOrNull { it.id == shownRoomId }?.avatarUrl,
                 details = detailsActions,
-                detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId },
+                detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId } to (verificationFlow == VerificationFlow.Verified),
                 sounds = sounds,
                 sharedKey = shownRoomId,
                 chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
@@ -1209,6 +1269,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onExpressive = settings::setExpressiveAnimations,
                     smartReplies = suggestReplies,
                     onSmartReplies = settings::setSmartReplies,
+                    readReceipts = readReceipts,
+                    onReadReceipts = settings::setReadReceipts,
+                    typingIndicators = typingIndicators,
+                    onTypingIndicators = settings::setTypingIndicators,
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },
@@ -1280,12 +1344,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 )
             }
             val flow = verificationFlow
+            val verificationName = verificationPeer?.let { userId -> rooms.firstOrNull { it.dmUserId == userId }?.name ?: userId }
             AnimatedVisibility(
                 visible = flow != VerificationFlow.Idle && flow !is VerificationFlow.Incoming,
                 enter = SendMotion.openEnter,
                 exit = SendMotion.closeExit,
             ) {
                 VerificationScreen(
+                    peer = verificationName,
                     flow = flow,
                     onMatch = { scope.launch { repository.confirmVerification(matches = true) } },
                     onMismatch = { scope.launch { repository.confirmVerification(matches = false) } },
@@ -1295,6 +1361,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             }
             if (flow is VerificationFlow.Incoming) {
                 VerificationRequestDialog(
+                    peer = verificationName,
                     request = flow,
                     onAccept = { scope.launch { repository.acceptVerificationRequest() } },
                     onDecline = { scope.launch { repository.cancelVerification() } },
@@ -1492,6 +1559,9 @@ internal fun HomeScreen(
     onAccount: () -> Unit,
     /** Non-null while this session is unverified and another session could verify it; shows the banner. */
     onVerifyDevice: (() -> Unit)?,
+    /** New chat was asked for from outside (launcher shortcut, widget); [onNewChatShown] once it is open. */
+    newChatRequested: Boolean = false,
+    onNewChatShown: () -> Unit = {},
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
     mutedRoomIds: Set<String> = emptySet(),
     /** People this account blocked; their DMs stay out of the list. */
@@ -1513,6 +1583,12 @@ internal fun HomeScreen(
     onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { room, _ -> onOpen(room) },
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(newChatRequested) {
+        if (newChatRequested) {
+            showingNewChat = true
+            onNewChatShown()
+        }
+    }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
     var verifyBannerDismissed by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }

@@ -28,6 +28,13 @@ voice and video calls. Unencrypted rooms are never opened.
   up, and a round button jumps back to the newest message, counting what
   arrived meanwhile.
 - Encrypted direct chats and groups; star messages and find them later.
+- Type @ in a group to mention someone: they are notified by name, and mentions
+  show in bold.
+- Unsent text is kept as a draft, also after a restart, and shows in the list as
+  "Draft: …".
+- Long-press a message → Remind me, for a notification about it later.
+- Turn off read receipts or typing indicators in Settings.
+- Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
 - Send your location once or share it live for up to 8 hours, or send a contact,
   encrypted; tap a reaction to see who left it.
 - Suggested replies to common English messages, worked out on the device.
@@ -42,6 +49,8 @@ voice and video calls. Unencrypted rooms are never opened.
 **Conversation list**
 - Snippets, relative times and unread badges; search across every conversation's
   messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
+- A home screen widget with your newest conversations, and New chat on a long press
+  of Send's icon.
 - Snooze a conversation for a few hours, or until you turn it back on.
 - Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),
   long-press to select, pin, mark unread, mute, delete, block or report spam
@@ -126,7 +135,7 @@ CI is the reference build and test run (to build locally, see
 - [ROADMAP.md](ROADMAP.md) — what's done, phase by phase, with the CI runs that verify it.
 - [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) — implemented paths and known limits.
 - [DEVELOPMENT.md](DEVELOPMENT.md) — local Synapse/MatrixRTC backend and comparison tooling.
-- [ANDROID_INTEGRATIONS.md](ANDROID_INTEGRATIONS.md) — Android surfaces: bubbles (done), widgets and Android Auto still to come.
+- [ANDROID_INTEGRATIONS.md](ANDROID_INTEGRATIONS.md) — Android surfaces: bubbles, the widget and Android Auto messaging.
 - [PRIVACY.md](PRIVACY.md) — what leaves the device and why; also shown in the app under About.
 - [docs/accessibility.md](docs/accessibility.md) — accessibility checks and contrast ratios.
 - [fastlane/metadata/android/en-US](fastlane/metadata/android/en-US) — store listing for F-Droid and Google Play.
