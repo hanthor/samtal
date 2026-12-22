@@ -180,6 +180,39 @@ class ZZAccountsIntegrationTest {
         waitForUi("Alice's list alone again", 60_000) { has("Hers $stamp") && !has("His $stamp") }
     }
 
+    /** Both are in the group; what Bob does with it on his homeserver account leaves Alice's as it is. */
+    @Test
+    fun oneSnoozesAndLabelsASharedConversationTheOtherKeepsIt() {
+        composeRule.signInAsAliceIfNeeded()
+        val aliceId = registry.state.value.activeId
+        val alice = MatrixRepository.forAccount(context, aliceId)
+        waitForUi("Alice's session", 60_000) { alice.account.value != null }
+        val id = registry.prepare().also { bobId = it }
+        val bob = MatrixRepository.forAccount(context, id)
+        runBlocking(Dispatchers.IO) {
+            bob.passwordLogin(SYNAPSE_URL, BOB, DEMO_PASSWORD)
+            bob.startSync()
+        }
+        composeRule.runOnUiThread { composeRule.activity.showAccount(aliceId) }
+        val stamp = System.currentTimeMillis()
+        val roomId = runBlocking(Dispatchers.IO) { alice.createEncryptedGroup("Shared $stamp", listOf(BOB)) }
+        waitForUi("Bob's invitation", 60_000) { bob.messageRequests.value.any { it.roomId == roomId } }
+        runBlocking(Dispatchers.IO) { bob.acceptRequest(roomId) }
+        waitForUi("Bob in the group", 60_000) { bob.joinedRooms.value.any { it.id == roomId } }
+
+        composeRule.runOnUiThread { registry.setUnified(true) }
+        waitForUi("the group once for each", 60_000) { composeRule.onAllNodesWithText("Shared $stamp").fetchSemanticsNodes().size == 2 }
+        runBlocking(Dispatchers.IO) {
+            bob.snooze(listOf(roomId), SnoozeFor(System.currentTimeMillis() + 3_600_000))
+            bob.roomMarks.setLabels(listOf(roomId), setOf("u.Bobs"), emptySet())
+        }
+        waitForUi("the group for Alice only", 60_000) { composeRule.onAllNodesWithText("Shared $stamp").fetchSemanticsNodes().size == 1 }
+        assertTrue(alice.chatSettings.value?.get(roomId)?.snooze == null)
+        assertTrue(alice.roomMarks.current().labels[roomId].orEmpty().isEmpty())
+        runBlocking(Dispatchers.IO) { bob.snooze(listOf(roomId), null) }
+        waitForUi("the group for both again", 60_000) { composeRule.onAllNodesWithText("Shared $stamp").fetchSemanticsNodes().size == 2 }
+    }
+
     private fun notification(tag: String): StatusBarNotification? =
         context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag && it.id == MessageNotifier.NOTIFICATION_ID }
 

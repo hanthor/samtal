@@ -765,6 +765,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 val page = handler?.url() ?: sdk.urlForOauth(oauthConfiguration(), null, null, null, null).use { it.loginUrl() }
                 ssoClient = sdk
                 ssoHandler = handler
+                BrowserSignIns.began(accountId)
                 page
             }
         } catch (error: Exception) {
@@ -787,6 +788,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             ssoClient = null
             ssoHandler = null
             throw error
+        } finally {
+            BrowserSignIns.ended(accountId)
         }
     }
 
@@ -794,6 +797,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         ssoClient?.close()
         ssoClient = null
         ssoHandler = null
+        BrowserSignIns.ended(accountId)
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()

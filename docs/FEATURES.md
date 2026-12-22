@@ -113,7 +113,7 @@ The short version is in the [README](../README.md); what is still missing is in 
   vibration or pop-up. People and groups you pick still alert you, and calls
   have a switch of their own.
 - With several accounts, notifications and calls name the account and are
-  answered by it; each account can be kept quiet.
+  answered by it; each account can be kept quiet, and has quiet hours of its own.
 - Share text, photos and files into Send from other apps.
 
 ## Account and security
@@ -124,8 +124,10 @@ The short version is in the [README](../README.md); what is still missing is in 
   add one on the account page, switch there or by swiping the picture at the
   top, and choose whose conversation a new chat or a share becomes.
 - All accounts in one list, if you like: by time, each picture marked with its
-  account; search, Archived, Trash, message requests and the widget include
-  every account, and a conversation says which one you write from.
+  account; search, Archived, Snoozed, Trash, message requests and the widget
+  include every account, and a conversation says which one you write from.
+  Labels, spaces and networks filter all of them at once; what a label hides
+  or silences stays each account's own.
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.

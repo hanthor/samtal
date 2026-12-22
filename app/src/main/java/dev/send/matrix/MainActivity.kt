@@ -222,6 +222,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
             if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptRequests(intent)) acceptShare(intent)
+            // The window that asked was closed while the browser was open.
+            if (BrowserSignIns.waiting != null) acceptSsoCallback(intent.data)
         } else {
             savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { id -> ShareTarget.load(this, id)?.let(::takeShare) }
         }
@@ -249,8 +251,9 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         // An account that was signed out gives way to the one that is active now.
         val shown = if (wanted in ids || wanted in state.joining) wanted else state.activeId
         LaunchedEffect(shown) {
-            if (shown == shownAccount.value) return@LaunchedEffect
-            if (bubble) finish() else shownAccount.value = shown
+            // As it is now: another account may have been opened since this frame was put together.
+            if (accounts.state.value.run { shownAccount.value in joining || accounts.any { it.id == shownAccount.value } }) return@LaunchedEffect
+            if (bubble) finish() else shownAccount.value = accounts.state.value.activeId
         }
         LaunchedEffect(ids, shown, resumes.intValue) { AccountSync.keepUp(this@MainActivity, ids - shown) }
         if (!bubble) FollowOtherAccounts(this, ids - shown)
@@ -419,6 +422,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         // For Android's call system the answered call goes on: it is the one that is joined next.
         if (callBack) IncomingCalls.cancelMissed(this, roomId) else IncomingCalls.stop(this, roomId, end = null)
         pendingCall.value = PendingCall(roomId, video = intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false), outgoing = callBack)
+        pendingMessage.value = null
+        pendingThread.value = null
         pendingConversation.value = roomId
         // Answered on the lock screen: the call (and the rest of Send) shows once the user unlocks.
         getSystemService(android.app.KeyguardManager::class.java).requestDismissKeyguard(this, null)
@@ -427,6 +432,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
 
     private fun acceptSsoCallback(uri: Uri?) {
         if (uri != null && isSignInCallback(uri)) {
+            // Another account may have been opened meanwhile, from a notification for example.
+            BrowserSignIns.waiting?.takeIf { accounts.state.value.run { it in joining || accounts.any { known -> known.id == it } } }?.let { shownAccount.value = it }
             ssoCallback.value = uri
         }
     }
@@ -1059,6 +1066,8 @@ private fun SendApp(
 
     LaunchedEffect(repository, activity.ssoCallback.value) {
         val callback = activity.ssoCallback.value ?: return@LaunchedEffect
+        // Of an account that is giving way to the one that asked.
+        if (repository.accountId != activity.shownAccountId) return@LaunchedEffect
         // Answered once, by the account that asked: another one shown later must not try it again.
         activity.ssoCallback.value = null
         if (signedIn) return@LaunchedEffect

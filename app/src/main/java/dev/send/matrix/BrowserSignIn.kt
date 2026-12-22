@@ -39,3 +39,13 @@ internal fun isSignInCallback(uri: Uri): Boolean = listOf(SSO_REDIRECT_URI, OAUT
     val redirect = Uri.parse(expected)
     uri.scheme == redirect.scheme && uri.authority == redirect.authority && uri.path == redirect.path
 }
+
+/** The account whose sign-in is open in the browser; the callback says nothing about whom it is for. */
+internal object BrowserSignIns {
+    @Volatile var waiting: String? = null
+        private set
+
+    fun began(accountId: String) { waiting = accountId }
+
+    fun ended(accountId: String) { if (waiting == accountId) waiting = null }
+}

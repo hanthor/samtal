@@ -189,7 +189,7 @@ read-only copy to the app you pick. Those apps have their own policies.
   and a scheduled message its text and attachments, in Send's private app
   storage until the time comes. With Undo send on, every message waits there
   for the seconds you chose. None of it is sent to a server early.
-- **Quiet hours.** The hours and days you set for your account, and the people
+- **Quiet hours.** The hours and days you set for each account, and the people
   and groups that may still alert you then, are kept on this phone only.
 - **Nudges.** Send finds questions left open in the conversation list on this
   phone and tells no server. It keeps which nudges you dismissed (the
@@ -197,7 +197,12 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **Media cache.** Media you open is cached, decrypted, in Send's private cache
   folder so it can be shown and handed to viewer apps.
 - **Preferences.** Theme, sounds, link previews, recent emoji, the push
-  endpoint and gateway, and which notifications were already shown.
+  endpoint and gateway, and which notifications were already shown. How Send
+  looks and behaves, such as the theme, Undo send and whether nudges show, is
+  one setting for all accounts on this phone.
+- **Several accounts.** Send keeps a list of your accounts (Matrix ID, name and
+  picture address) and each one's data apart. All accounts in one list are put
+  together on this phone; no homeserver learns of your other accounts from it.
 - **No backups.** Send sets `android:allowBackup="false"`, so Android does not
   copy any of this into cloud or device-transfer backups.
 - **Sign out** deletes the Matrix database, the media cache, the saved session,

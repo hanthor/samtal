@@ -83,6 +83,7 @@ class AccountFeaturesTest {
     @After
     fun end() {
         scopes.forEach { it.cancel() }
+        BrowserSignIns.waiting?.let(BrowserSignIns::ended)
         NotificationRouter.openRoomId = null
         NotificationRouter.openAccountId = FIRST_ACCOUNT
         NotificationRouter.activityResumed = false
@@ -415,6 +416,49 @@ class AccountFeaturesTest {
         assertEquals(listOf(List(6) { 0 }, List(6) { 1 }), both.map(::left))
         assertFalse("a setting of the phone", NudgeStore.open(work).settings.value.reply)
         assertEquals(listOf(second), registry.state.value.accounts.map { it.id })
+    }
+
+    // --- Signing in through the browser
+
+    private val callback = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("$OAUTH_REDIRECT_URI?code=abc&state=xyz"))
+
+    /** No homeserver here, so the sign-in that takes the callback ends by saying so. */
+    private fun tookTheCallback() = compose.onAllNodesWithText("This SSO sign-in has expired", substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theBrowserComesBackToTheAccountBeingAdded() {
+        val joining = registry.prepare()
+        BrowserSignIns.began(joining)
+        // Meanwhile a notification opened another account.
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            assertEquals(FIRST_ACCOUNT, controller.get().shownAccountId)
+            controller.newIntent(callback)
+            assertEquals(joining, controller.get().shownAccountId)
+            compose.waitUntil(20_000) { shadowOf(android.os.Looper.getMainLooper()).idle(); tookTheCallback() }
+            assertNull("taken once", controller.get().ssoCallback.value)
+            assertNull("the account that asked took it", BrowserSignIns.waiting)
+            assertEquals("still there to try again", joining, controller.get().shownAccountId)
+        }
+    }
+
+    @Test
+    fun theBrowserComesBackToAClosedWindow() {
+        val joining = registry.prepare()
+        BrowserSignIns.began(joining)
+        Robolectric.buildActivity(MainActivity::class.java, callback).use { controller ->
+            controller.create()
+            assertEquals(joining, controller.get().shownAccountId)
+            assertEquals(callback.data, controller.get().ssoCallback.value)
+        }
+        // Given up: an old page in the browser changes nothing.
+        MatrixRepository.forAccount(app, joining).cancelSsoLogin()
+        assertNull(BrowserSignIns.waiting)
+        Robolectric.buildActivity(MainActivity::class.java, callback).use { controller ->
+            controller.create()
+            assertEquals(FIRST_ACCOUNT, controller.get().shownAccountId)
+            assertNull(controller.get().ssoCallback.value)
+        }
     }
 
     // --- How it shows
