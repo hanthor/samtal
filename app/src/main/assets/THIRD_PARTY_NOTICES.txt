@@ -175,6 +175,12 @@ Source: https://codeberg.org/UnifiedPush/android-connector
 Artifact: org.unifiedpush.android:connector:3.3.5
 License: Apache-2.0
 
+UnifiedPush embedded FCM distributor (push through Google Play services)
+Copyright UnifiedPush contributors.
+Source: https://codeberg.org/UnifiedPush/android-embedded_fcm_distributor
+Artifact: org.unifiedpush.android:embedded-fcm-distributor:3.1.0
+License: Apache-2.0
+
 Tink (used by the UnifiedPush connector for Web Push decryption)
 Copyright 2017 Google Inc.
 Source: https://github.com/tink-crypto/tink-java

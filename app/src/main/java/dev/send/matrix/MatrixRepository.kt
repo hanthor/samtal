@@ -1054,7 +1054,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             StatusLine("Shown in the list", "${inbox.size}"),
             StatusLine("Kept out of the list", "${listed.count { it.archived }} archived, ${trashed.value.size} in the trash, ${listed.count { it.hiddenByLabel }} by labels"),
             StatusLine("Message requests", "${_messageRequests.value.size}"),
-            StatusLine("Push", push.distributor?.let { if (push.endpoint != null) "UnifiedPush" else "UnifiedPush, not registered yet" } ?: "None: checked in the background"),
+            StatusLine("Push", push.distributor?.let { (if (it == accountContext.packageName) "Google Play services" else "UnifiedPush") + if (push.endpoint != null) "" else ", not registered yet" } ?: "None: checked in the background"),
         )
     }
 
@@ -1411,12 +1411,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         refreshRoom(roomId)
     }
 
-    /** Registers this device's HTTP pusher: the homeserver posts event-ID-only payloads to [gatewayUrl] for [pushkey]. */
-    internal suspend fun setHttpPusher(pushkey: String, gatewayUrl: String) = withContext(Dispatchers.IO) {
+    /**
+     * Registers this device's HTTP pusher: the homeserver posts event-ID-only payloads to [gatewayUrl] for [pushkey],
+     * each with [defaultPayload] (JSON) beside it.
+     */
+    internal suspend fun setHttpPusher(pushkey: String, gatewayUrl: String, defaultPayload: String? = null) = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
         requireClient().setPusher(
             identifiers = PusherIdentifiers(pushkey, PUSHER_APP_ID),
-            kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, null)),
+            kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, defaultPayload)),
             appDisplayName = "Send",
             deviceDisplayName = ownDeviceName,
             profileTag = null,

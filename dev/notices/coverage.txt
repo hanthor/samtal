@@ -36,6 +36,7 @@ com.google.zxing:core = ZXing core (barcode decoding, used by ZXing Android Embe
 
 # UnifiedPush and its Web Push crypto
 org.unifiedpush.android:connector = UnifiedPush Android connector (push notifications)
+org.unifiedpush.android:embedded-fcm-distributor = UnifiedPush embedded FCM distributor (push through Google Play services)
 com.google.crypto.tink:tink = Tink (used by the UnifiedPush connector for Web Push decryption)
 com.google.code.gson:gson = Gson (used by Tink and MapLibre)
 com.google.protobuf:protobuf-java = Protocol Buffers for Java (used by Tink)

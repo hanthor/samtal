@@ -18,6 +18,10 @@ env:
   BUILD_TOOLS: '37.0.0'
   # Keep in sync with android.ndkVersion in app/build.gradle.kts.
   NDK_VERSION: '29.0.14206865'
+  # Push through Google Play services (push-gateway/README.md): the gateway's address and public key. Not secret; a
+  # build without them doesn't offer it.
+  SEND_PUSH_GATEWAY: ${{ vars.SEND_PUSH_GATEWAY }}
+  SEND_PUSH_VAPID: ${{ vars.SEND_PUSH_VAPID }}
 
 defaults:
   run:

@@ -95,10 +95,28 @@ device sign-out in the browser, Send opens your homeserver's page in a browser
 Custom Tab. That page and any identity provider it sends you to are outside
 Send; your browser's own privacy policy applies.
 
-### Push notifications (UnifiedPush)
+### Push notifications
 
-Send uses UnifiedPush, not Google Firebase. Push only works if you install a
-UnifiedPush distributor app (for example ntfy) and choose it in Send.
+Pushes reach your phone through a UnifiedPush distributor app that you install
+(for example ntfy) or, where none is installed, through Google Play services.
+You can choose in Settings → Notifications, or turn push off: with "Background
+sync only", Send asks your homeserver itself about every 15 minutes.
+
+With Google Play services:
+
+- Google Play services give Send a token for your phone. Send registers it as a
+  pusher on your homeserver, with the public key that pushes are encrypted for.
+- Your homeserver sends the room ID, the event ID and your unread count to
+  Send's push gateway, a small program run by Send's maintainer on Cloudflare
+  (`push-gateway/` in the source code). It encrypts the two IDs for your phone,
+  hands them to Google's push server and forgets them. It stores nothing, and
+  logs only that a push failed, not whose.
+- Google can tell that this phone has Send and when a push arrives, but can't
+  read the push. The message itself is never in it: Send fetches it from your
+  homeserver and decrypts it on the phone.
+- Versions of Send built by others only offer this with a gateway of their own.
+
+With a UnifiedPush distributor:
 
 - Your distributor gives Send an endpoint URL. Send asks the push server behind
   that URL whether it is a Matrix gateway (`GET /_matrix/push/v1/notify`). If
@@ -112,7 +130,7 @@ UnifiedPush distributor app (for example ntfy) and choose it in Send.
   distributor's push server, never message content or sender names. Send then
   fetches the message from your homeserver itself.
 - With several accounts, each has an endpoint of its own, registered with its
-  own homeserver. Your distributor's push server can see that they belong to
+  own homeserver. The push server can see that they belong to
   the same phone; the homeservers aren't told of each other.
 
 ### Searching messages

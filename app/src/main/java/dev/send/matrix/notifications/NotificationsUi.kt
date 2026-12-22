@@ -43,7 +43,8 @@ internal fun notificationsAllowed(context: Context): Boolean =
 
 internal fun distributorLabel(context: Context, packageName: String): String = try {
     val packageManager = context.packageManager
-    packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    if (GooglePush.isOwn(context, packageName)) "Google Play services"
+    else packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
 } catch (_: PackageManager.NameNotFoundException) {
     packageName
 }
@@ -85,7 +86,7 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
     }
     val delivery = when {
         status.pushActive && status.distributor != null ->
-            "New messages arrive instantly through ${distributorLabel(context, status.distributor!!)} (UnifiedPush)."
+            "New messages arrive instantly through ${distributorLabel(context, status.distributor!!)}."
         status.distributor != null && status.error == null ->
             "Connecting to ${distributorLabel(context, status.distributor!!)}… Until push is set up, Send checks for new messages about every 15 minutes."
         status.error != null -> "Push isn't working: ${status.error} Send checks for new messages about every 15 minutes instead."
@@ -154,9 +155,11 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                         onSelect = { PushRegistration.useBackgroundSync(context) },
                     )
                 }
-                if (distributors.isEmpty()) {
+                val google = distributors.any { GooglePush.isOwn(context, it) }
+                if (google || distributors.isEmpty()) {
                     Text(
-                        "For instant notifications, install a UnifiedPush distributor such as ntfy, then choose it here.",
+                        if (google) "Google learns when this phone gets a message, but not what it says or whom it is from. To leave Google out, install a UnifiedPush distributor such as ntfy and choose it here."
+                        else "For instant notifications, install a UnifiedPush distributor such as ntfy, then choose it here.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

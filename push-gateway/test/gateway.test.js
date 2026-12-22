@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import gateway from "../src/index.js";
+import { encrypt, fromBase64Url, publicKey, toBase64Url } from "../src/webpush.js";
+
+const ECDH = { name: "ECDH", namedCurve: "P-256" };
+const ECDSA = { name: "ECDSA", namedCurve: "P-256" };
+const URL_ = "https://push.example.org/_matrix/push/v1/notify";
+const TOKEN = "https://fcm.googleapis.com/fcm/send/abc_DEF:123-x";
+const realFetch = globalThis.fetch;
+const realError = console.error;
+let sent, answer, logged, env, vapid, phone, auth, p256dh;
+
+beforeEach(async () => {
+  vapid = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"]);
+  phone = await crypto.subtle.generateKey(ECDH, true, ["deriveBits"]);
+  p256dh = new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey));
+  auth = crypto.getRandomValues(new Uint8Array(16));
+  env = { VAPID_KEY: JSON.stringify(await crypto.subtle.exportKey("jwk", vapid.privateKey)), CONTACT: "https://example.org" };
+  sent = [];
+  logged = [];
+  answer = () => new Response(null, { status: 201 });
+  globalThis.fetch = async (url, init) => (sent.push({ url, ...init }), answer(url));
+  console.error = (line) => logged.push(line);
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  console.error = realError;
+});
+
+const device = (pushkey = TOKEN, keys = { p256dh: toBase64Url(p256dh), auth: toBase64Url(auth) }) =>
+  ({ app_id: "dev.send.matrix", pushkey, data: { format: "event_id_only", default_payload: keys } });
+const post = (notification) => gateway.fetch(new Request(URL_, { method: "POST", body: JSON.stringify({ notification }) }), env);
+const event = (...devices) => ({ event_id: "$event", room_id: "!room:example.org", counts: { unread: 2 }, sender: "@bob:example.org", content: { body: "secret" }, devices });
+
+async function bits(salt, secret, info, length) {
+  const key = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8));
+}
+
+/** What the phone does with it. */
+async function decrypt(body) {
+  const text = (value) => new TextEncoder().encode(value);
+  const salt = body.slice(0, 16), sender = body.slice(21, 86);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", sender, ECDH, false, []) }, phone.privateKey, 256));
+  const secret = await bits(auth, shared, Buffer.concat([text("WebPush: info\0"), p256dh, sender]), 32);
+  const key = await crypto.subtle.importKey("raw", await bits(salt, secret, text("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["decrypt"]);
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: await bits(salt, secret, text("Content-Encoding: nonce\0"), 12) }, key, body.slice(86)));
+  assert.equal(plain.at(-1), 2);
+  return new TextDecoder().decode(plain.slice(0, -1));
+}
+
+test("encrypts as the example in RFC 8291 does", async () => {
+  const pub = fromBase64Url("BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8");
+  const jwk = { kty: "EC", crv: "P-256", x: toBase64Url(pub.slice(1, 33)), y: toBase64Url(pub.slice(33)) };
+  const sender = {
+    publicKey: await crypto.subtle.importKey("jwk", jwk, ECDH, true, []),
+    privateKey: await crypto.subtle.importKey("jwk", { ...jwk, d: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw" }, ECDH, true, ["deriveBits"]),
+  };
+  const body = await encrypt(
+    new TextEncoder().encode("When I grow up, I want to be a watermelon"),
+    fromBase64Url("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"),
+    fromBase64Url("BTBZMqHH6r4Tts7J_aSIgg"), sender, fromBase64Url("DGv6ra1nlYgDCS1FRnbzlw"),
+  );
+  assert.equal(toBase64Url(body), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
+});
+
+test("the phone gets the event's and the room's ID and nothing else", async () => {
+  const response = await post(event(device()));
+  assert.deepEqual([response.status, await response.json()], [200, { rejected: [] }]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, TOKEN);
+  assert.equal(sent[0].headers.Urgency, "high");
+  assert.deepEqual(JSON.parse(await decrypt(sent[0].body)), { event_id: "$event", room_id: "!room:example.org" });
+});
+
+test("signs for Google's push server with the key it publishes", async () => {
+  await post(event(device()));
+  const [, header, claims, signature, key] = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(sent[0].headers.Authorization);
+  const decode = (part) => JSON.parse(new TextDecoder().decode(fromBase64Url(part)));
+  assert.equal(decode(header).alg, "ES256");
+  assert.equal(decode(claims).aud, "https://fcm.googleapis.com");
+  assert.equal(decode(claims).sub, "https://example.org");
+  const left = decode(claims).exp - Date.now() / 1000;
+  assert.ok(left > 3600 && left < 24 * 3600);
+  assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, vapid.publicKey, fromBase64Url(signature), new TextEncoder().encode(`${header}.${claims}`)));
+  const about = await (await gateway.fetch(new Request(URL_), env)).json();
+  assert.deepEqual(about, { unifiedpush: { gateway: "matrix" }, vapid: key });
+  assert.equal(key, publicKey(JSON.parse(env.VAPID_KEY)));
+  assert.equal(key.length, 87);
+});
+
+test("rejects pushers that can't work, and only those", async () => {
+  const strangers = ["https://example.org/fcm/send/x", "https://fcm.googleapis.com.example.org/fcm/send/x", "http://fcm.googleapis.com/fcm/send/x", "https://fcm.googleapis.com/fcm/send/../../x", "x"];
+  const response = await post(event(device(), ...strangers.map((key) => device(key)), device(`${TOKEN}2`, undefined), device(`${TOKEN}3`, null), device(`${TOKEN}4`, { p256dh: toBase64Url(new Uint8Array(65).fill(4)), auth: toBase64Url(auth) })));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).rejected, [...strangers, `${TOKEN}3`, `${TOKEN}4`]);
+  assert.deepEqual(sent.map((each) => each.url), [TOKEN, `${TOKEN}2`]);
+});
+
+test("a token Google has dropped is rejected", async () => {
+  answer = (url) => new Response(null, { status: url === TOKEN ? 410 : 201 });
+  assert.deepEqual(await (await post(event(device(), device(`${TOKEN}2`)))).json(), { rejected: [TOKEN] });
+});
+
+test("the homeserver tries again when Google can't take it now", async () => {
+  for (const status of [403, 429, 500, 302]) {
+    answer = () => new Response(null, { status });
+    assert.equal((await post(event(device()))).status, 502);
+  }
+  answer = () => { throw new TypeError("offline"); };
+  assert.equal((await post(event(device()))).status, 502);
+  // What is written down says nothing about whose push it was.
+  assert.equal(logged.length, 5);
+  for (const line of logged) assert.doesNotMatch(line, /abc_DEF|room|event|example/);
+});
+
+test("unread counts alone don't wake the phone", async () => {
+  const response = await post({ counts: { unread: 0 }, devices: [device()] });
+  assert.deepEqual([response.status, await response.json(), sent.length], [200, { rejected: [] }, 0]);
+});
+
+test("refuses what isn't a push", async () => {
+  const raw = (body) => gateway.fetch(new Request(URL_, { method: "POST", body }), env);
+  assert.equal((await raw("{")).status, 400);
+  assert.equal((await raw("null")).status, 400);
+  assert.equal((await raw(undefined)).status, 400);
+  assert.equal((await raw(JSON.stringify({ notification: { devices: [null], x: "x".repeat(70_000) } }))).status, 400);
+  assert.equal((await post(event(...Array(21).fill(device())))).status, 400);
+  assert.equal((await post({ ...event(device()), event_id: "$".repeat(3000) })).status, 400);
+  assert.equal((await gateway.fetch(new Request("https://push.example.org/"), env)).status, 404);
+  assert.equal((await gateway.fetch(new Request(URL_, { method: "PUT", body: "{}" }), env)).status, 405);
+  assert.equal((await post({ ...event(null) })).status, 200);
+  assert.equal(sent.length, 0);
+});

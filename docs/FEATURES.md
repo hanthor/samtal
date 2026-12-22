@@ -120,7 +120,8 @@ The short version is in the [README](../README.md); what is still missing is in 
 - A full-screen incoming-call screen with Answer and Decline, "Calling…",
   "Call declined" and "No answer", and a missed-call notification with Call back.
 - Conversation notifications with inline Reply and Mark as read, delivered by
-  UnifiedPush or periodic background sync; per-conversation mute; bubbles
+  UnifiedPush, by Google Play services (encrypted, and without the message) or by
+  periodic background sync; per-conversation mute; bubbles
   (let a conversation float over other apps, from the notification's bubble
   settings).
 - Quiet hours on the days you choose: messages arrive and show without a sound,
