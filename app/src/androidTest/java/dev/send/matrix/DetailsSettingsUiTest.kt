@@ -278,6 +278,19 @@ class DetailsSettingsUiTest {
     }
 
     @Test
+    fun addPeopleInTheConversationMenuAsksWhomToInvite() {
+        val fake = FakeDetails(groupDetails)
+        showConversation(fake)
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.auditShot("conversation-menu-group")
+        composeRule.onNodeWithText("Add people").performClick()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(ADD_PEOPLE_INPUT_TAG).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).performTextInput("@carol:example.org")
+        composeRule.onNodeWithText("Invite").performClick()
+        composeRule.waitUntil(10_000) { "invite:@carol:example.org" in fake.calls }
+    }
+
+    @Test
     fun mediaGridShowsThumbnailsFromTheLoadedTimeline() {
         val colors = listOf(0xFF1A73E8 to 0xFFF9AB00, 0xFF34A853 to 0xFF1A73E8, 0xFFEA4335 to 0xFFFBBC04, 0xFF9334E6 to 0xFF4285F4, 0xFF00897B to 0xFFFFCC80)
         val images = colors.mapIndexed { index, (from, to) -> fixtureImage("details-media-$index.png", from.toInt(), to.toInt()) }

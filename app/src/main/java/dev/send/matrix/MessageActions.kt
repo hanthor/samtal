@@ -115,7 +115,7 @@ internal val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "
 internal fun ReactionRow(onReact: (String) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shadowElevation = 3.dp,
         modifier = modifier,
     ) {
@@ -281,10 +281,10 @@ private fun MessageActionMenu(
     onSelectMore: (() -> Unit)?,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shadowElevation = 3.dp,
-        modifier = Modifier.width(IntrinsicSize.Max).widthIn(min = 200.dp),
+        modifier = Modifier.width(IntrinsicSize.Max).widthIn(min = 208.dp),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
             if (actions.reply) MessageActionItem(Icons.AutoMirrored.Filled.Reply, "Reply", onReply)
@@ -307,7 +307,7 @@ private fun MessageActionItem(icon: ImageVector, label: String, onClick: () -> U
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
     }
 }
 
@@ -511,12 +511,8 @@ internal fun ForwardScreen(
             }
         },
     ) { padding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+        ContentSheet(padding) {
+            LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 if (rooms.isEmpty()) {
                     item {
                         Text(

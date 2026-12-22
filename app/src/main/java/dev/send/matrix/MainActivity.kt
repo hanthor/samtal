@@ -4,14 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -44,7 +42,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -66,7 +63,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -80,26 +76,20 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,13 +101,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -187,102 +173,6 @@ private val AvatarColors = listOf(
     Color(0xFF1967D2), Color(0xFF188038), Color(0xFFB06000), Color(0xFFD93025),
     Color(0xFF9334E6), Color(0xFF007B83), Color(0xFFB55400), Color(0xFFD01884),
 )
-
-// Static palette measured from Google Messages on the comparison emulator (cool
-// neutral surfaces, tonal-blue accents, pink voice button). Messages does not
-// follow the wallpaper there, so neither does Send. Tokens Messages doesn't show (secondary, tertiary, outline,
-// error, background, inverse) come from the same tonal-blue scheme instead of M3's purple baseline, so dark and
-// light stay one family; docs/accessibility.md lists the contrast of every text pair.
-private val GoogleLightColors = lightColorScheme(
-    primary = Color(0xFF415F91),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD6E3FF),
-    onPrimaryContainer = Color(0xFF001B3E),
-    secondaryContainer = Color(0xFFDAE2F9),
-    onSecondaryContainer = Color(0xFF131C2B),
-    tertiaryContainer = Color(0xFFFAD8FD),
-    onTertiaryContainer = Color(0xFF2E0D33),
-    surface = Color(0xFFF9F9FF),
-    onSurface = Color(0xFF191C20),
-    onSurfaceVariant = Color(0xFF44474E),
-    surfaceContainerLow = Color(0xFFF3F3FA),
-    surfaceContainer = Color(0xFFEDEDF4),
-    surfaceContainerHigh = Color(0xFFE3E5ED),
-    surfaceContainerHighest = Color(0xFFDDDFE7),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceDim = Color(0xFFD9D9E0),
-    surfaceBright = Color(0xFFF9F9FF),
-    surfaceVariant = Color(0xFFE0E2EC),
-    background = Color(0xFFF9F9FF),
-    onBackground = Color(0xFF191C20),
-    secondary = Color(0xFF565F71),
-    onSecondary = Color(0xFFFFFFFF),
-    tertiary = Color(0xFF705575),
-    onTertiary = Color(0xFFFFFFFF),
-    outline = Color(0xFF74777F),
-    outlineVariant = Color(0xFFC4C6D0),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF93000A),
-    inverseSurface = Color(0xFF2E3036),
-    inverseOnSurface = Color(0xFFF0F0F7),
-    inversePrimary = Color(0xFFAAC7FF),
-)
-private val GoogleDarkColors = darkColorScheme(
-    primary = Color(0xFFAAC7FF),
-    onPrimary = Color(0xFF0A305F),
-    primaryContainer = Color(0xFF284777),
-    onPrimaryContainer = Color(0xFFD6E3FF),
-    secondaryContainer = Color(0xFF3E4759),
-    onSecondaryContainer = Color(0xFFDAE2F9),
-    tertiaryContainer = Color(0xFF5C3F61),
-    onTertiaryContainer = Color(0xFFFAD8FD),
-    surface = Color(0xFF111318),
-    onSurface = Color(0xFFE2E2E9),
-    onSurfaceVariant = Color(0xFFC4C6D0),
-    surfaceContainerLow = Color(0xFF191C20),
-    surfaceContainer = Color(0xFF1D2024),
-    surfaceContainerHigh = Color(0xFF282A2F),
-    surfaceContainerHighest = Color(0xFF33353A),
-    surfaceContainerLowest = Color(0xFF0C0E13),
-    surfaceDim = Color(0xFF111318),
-    surfaceBright = Color(0xFF37393E),
-    surfaceVariant = Color(0xFF44474E),
-    background = Color(0xFF111318),
-    onBackground = Color(0xFFE2E2E9),
-    secondary = Color(0xFFBDC7DC),
-    onSecondary = Color(0xFF273141),
-    tertiary = Color(0xFFDDBCE0),
-    onTertiary = Color(0xFF3F2844),
-    outline = Color(0xFF8E9099),
-    outlineVariant = Color(0xFF44474E),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE2E2E9),
-    inverseOnSurface = Color(0xFF2E3036),
-    inversePrimary = Color(0xFF415F91),
-)
-
-/** Whether Send draws dark: Settings → Choose theme, or the system's night mode for "System default". */
-@Composable
-internal fun sendDarkTheme(theme: ThemeChoice? = null): Boolean {
-    val context = LocalContext.current
-    val saved by remember(context) { SendSettings.get(context) }.theme.collectAsState()
-    return when (theme ?: saved) {
-        ThemeChoice.Light -> false
-        ThemeChoice.Dark -> true
-        ThemeChoice.System -> isSystemInDarkTheme()
-    }
-}
-
-/** Send's colour scheme; [theme] overrides the saved choice (fixtures), null follows Settings. */
-@Composable
-internal fun SendTheme(theme: ThemeChoice? = null, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (sendDarkTheme(theme)) GoogleDarkColors else GoogleLightColors, content = content)
-}
 
 internal fun avatarPalette(name: String): Pair<Color, Color> {
     val index = (name.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }) % AvatarColors.size
@@ -592,6 +482,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
         }
     }
+    /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
+    var unreadOnOpen by remember { mutableStateOf(0) }
     /** Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. */
     suspend fun openConversation(roomId: String, title: String?, direct: Boolean?) {
         val selectedRoom = repository.openEncryptedRoom(roomId)
@@ -601,6 +493,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         room = selectedRoom
         timeline = selectedTimeline
         historyStartReached = false
+        unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
         activeRoomId = roomId
         roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
         activeRoomIsDirect = direct ?: repository.isDirectRoom(selectedRoom)
@@ -967,6 +860,12 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
+                unreadCount = unreadOnOpen,
+                dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                onResend = { message ->
+                    val currentRoom = room
+                    if (currentRoom != null) listAction("Message could not be sent.") { repository.resend(currentRoom, message.id) }
+                },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },
                 messages = messages,
@@ -1308,7 +1207,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onDecline = { scope.launch { repository.cancelVerification() } },
                 )
             }
-            if (showAccount) {
+            AnimatedVisibility(visible = showAccount, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                val unread = rooms.filter { it.unreadCount > 0 || it.markedUnread }.map { it.id }
                 AccountSheet(
                     userId = account?.userId.orEmpty(),
                     profile = ownProfile,
@@ -1319,6 +1219,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onArchived = { showAccount = false; showArchived = true },
                     onBlocked = { showAccount = false; showBlocked = true },
                     onTrash = { showAccount = false; showTrash = true },
+                    onMarkAllRead = if (unread.isEmpty()) null else ({
+                        showAccount = false
+                        listAction("Conversations could not be marked as read.") { repository.setMarkedUnread(unread, unread = false) }
+                    }),
                     onSignOut = { showAccount = false; signOutError = ""; showSignOut = true },
                     onDismiss = { showAccount = false },
                 )
@@ -1917,15 +1821,11 @@ internal fun HomeScreen(
         },
     ) { innerPadding ->
         // List sits on a rounded-top sheet below the header, as in Messages.
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
+        ContentSheet(innerPadding) {
         LazyColumn(
             state = rows,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 96.dp),
+            contentPadding = sheetContentPadding(innerPadding, bottom = 96.dp),
         ) {
             if (onVerifyDevice != null && !verifyBannerDismissed) {
                 item(key = "verify-banner") {
@@ -2209,11 +2109,12 @@ internal fun ConversationRow(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val unread = room.isUnread
-    // Messages: unread conversations get a bold name, bold snippet and timestamp, and a count badge.
-    val emphasis = if (unread) FontWeight.Bold else FontWeight.Normal
+    // Messages: unread conversations get a medium-weight name, snippet and timestamp, and a count badge.
+    val emphasis = if (unread) FontWeight.Medium else FontWeight.Normal
     Row(
         // Messages: pressed (and selected) rows show a rounded pill highlight inset from the screen edges.
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(28.dp))
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (lifted) 0.dp else 8.dp)
+            .clip(RoundedCornerShape(if (lifted) 8.dp else 28.dp))
             .background(
                 when {
                     selected -> colors.surfaceContainer
@@ -2233,7 +2134,8 @@ internal fun ConversationRow(
                 this.selected = selected || open
                 if (accessibilityActions.isNotEmpty()) customActions = accessibilityActions
             }
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            // 80dp rows; the text ends 24dp from the screen edge (16dp while the row is lifted off its inset).
+            .padding(start = if (lifted) 16.dp else 8.dp, end = if (lifted) 24.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.animation.Crossfade(targetState = selected, animationSpec = SendMotion.effectsFast(), label = "rowSelection") { checked ->
@@ -2264,8 +2166,8 @@ internal fun ConversationRow(
                 Box(Modifier.weight(1f)) {
                     Text(
                         text = room.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                        fontWeight = if (unread) FontWeight.Bold else null,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = emphasis,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -2305,7 +2207,7 @@ internal fun ConversationRow(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = room.lastMessage ?: "End-to-end encrypted",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,
                     maxLines = 1,
@@ -2316,13 +2218,13 @@ internal fun ConversationRow(
                 if (room.unreadCount > 0) {
                     val label = if (room.unreadCount > 99) "99+" else room.unreadCount.toString()
                     Box(
-                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 22.dp).widthIn(min = 22.dp)
+                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
                             .background(colors.primary, CircleShape)
                             .clearAndSetSemantics { contentDescription = "${room.unreadCount} unread" }
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.onPrimary)
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onPrimary)
                     }
                 } else if (room.markedUnread) {
                     // Marked unread without new messages: Messages' plain dot instead of a count.

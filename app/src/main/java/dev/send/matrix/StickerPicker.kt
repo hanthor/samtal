@@ -10,6 +10,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,9 +34,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,27 +86,42 @@ internal fun ComposerPanel(
     /** Reports a problem under the composer (a failed send or upload). */
     onError: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** The tab it opens on (the attachment shortcuts open GIFs or Stickers). */
+    initialTab: ComposerTab = ComposerTab.Emoji,
+    /** Deletes the last character of the draft, from the emoji tab's backspace. */
+    onBackspace: (() -> Unit)? = null,
 ) {
     if (stickers == null) {
-        EmojiPickerPanel(onEmoji = onEmoji, modifier = modifier)
+        EmojiPickerPanel(onEmoji = onEmoji, modifier = modifier.padding(top = 8.dp), onBackspace = onBackspace)
         return
     }
-    var tab by rememberSaveable { mutableStateOf(ComposerTab.Emoji) }
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-            ComposerTab.entries.forEachIndexed { index, entry ->
-                SegmentedButton(
-                    selected = tab == entry,
-                    onClick = { tab = entry },
-                    shape = SegmentedButtonDefaults.itemShape(index, ComposerTab.entries.size),
-                    icon = {},
-                ) { Text(entry.label) }
-            }
-        }
+        ComposerTabs(tab, onSelect = { tab = it })
         when (tab) {
-            ComposerTab.Emoji -> EmojiPickerPanel(onEmoji = onEmoji, modifier = Modifier.weight(1f).fillMaxWidth())
+            ComposerTab.Emoji -> EmojiPickerPanel(onEmoji = onEmoji, modifier = Modifier.weight(1f).fillMaxWidth(), onBackspace = onBackspace)
             ComposerTab.Gifs -> PackImageGrid(gifs = true, actions = stickers, loadMedia = loadMedia, onError = onError, modifier = Modifier.weight(1f).fillMaxWidth())
             ComposerTab.Stickers -> PackImageGrid(gifs = false, actions = stickers, loadMedia = loadMedia, onError = onError, modifier = Modifier.weight(1f).fillMaxWidth())
+        }
+    }
+}
+
+/** Messages' three joined tabs: the chosen one a dark pill, the others light with only the row's ends rounded. */
+@Composable
+private fun ComposerTabs(selected: ComposerTab, onSelect: (ComposerTab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        ComposerTab.entries.forEachIndexed { index, entry ->
+            val chosen = entry == selected
+            val start = if (chosen || index == 0) 20.dp else 4.dp
+            val end = if (chosen || index == ComposerTab.entries.lastIndex) 20.dp else 4.dp
+            Box(
+                Modifier.weight(1f).heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end))
+                    .background(if (chosen) colors.secondary else colors.surfaceContainerLowest)
+                    .selectable(selected = chosen, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(entry) }),
+                contentAlignment = Alignment.Center,
+            ) { Text(entry.label, style = MaterialTheme.typography.labelLarge, color = if (chosen) colors.onSecondary else colors.onSurface) }
         }
     }
 }

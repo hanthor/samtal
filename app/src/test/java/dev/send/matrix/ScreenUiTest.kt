@@ -1,0 +1,318 @@
+package dev.send.matrix
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Send's screens on the JVM: the real composables on fixtures, without an emulator. Covers how the conversation,
+ * its panels and menus, and the account page behave. With `-PsendScreenshots=<folder>` (see docs/DEVELOPMENT.md)
+ * each test also saves what it drew, for comparing with Google Messages by eye.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+class ScreenUiTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val today = LocalDateTime.now().toLocalDate().atTime(9, 0)
+    private fun at(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun message(id: String, text: String, own: Boolean = false, minute: Long = 0, who: String = "Maya", status: DeliveryStatus = DeliveryStatus.Sent, day: Long = 0) =
+        MatrixMessage(
+            id = "\$$id",
+            sender = if (own) "@me:example.org" else "@${who.lowercase()}:example.org",
+            text = text,
+            own = own,
+            timestampMillis = at(today.minusDays(day).plusMinutes(minute)),
+            reactions = emptyList(),
+            senderName = who.takeIf { !own },
+            status = status,
+        )
+
+    private val chat = listOf(
+        message("1", "Hey, are you free to talk?", day = 1),
+        message("2", "Made it home. Thanks for today!", minute = 1, day = 1),
+        message("3", "Sure thing", own = true, minute = 2),
+        message("4", "Dinner on Thursday? The new place by the river has a table at seven.", minute = 5),
+        message("5", "I can book it now", minute = 6),
+    )
+
+    private val groupChat = listOf(
+        message("1", "Who's bringing the tent?", who = "Maya"),
+        message("2", "It's in my car", who = "Sam", minute = 1),
+        message("3", "And the stove", who = "Sam", minute = 2),
+        message("4", "Perfect", own = true, minute = 3),
+    )
+
+    private val calls = mutableListOf<String>()
+    private val details = ConversationDetailsActions(
+        load = {
+            RoomDetails(
+                roomId = "!a:example.org", name = "Camping", topic = null, avatarUrl = null, direct = false, encrypted = true,
+                people = listOf(RoomPerson("@me:example.org", "Me", null, isMe = true)), notifications = NotificationLevel.All,
+                canInvite = true, canRename = true, canSetTopic = true, canSetAvatar = true, dmUserId = null, dmIdentity = null,
+            )
+        },
+        setNotifications = {}, invite = { calls += "invite:$it" }, rename = {}, setTopic = {}, setAvatar = {},
+        archive = { calls += "archive" }, delete = { calls += "delete" }, block = { calls += "block:$it" }, message = {},
+    )
+    private val stickers = StickerActions(loadPacks = { emptyList() }, send = { _, _ -> }, add = { error("unused") }, remove = {})
+
+    private fun shot(name: String) {
+        val folder = System.getProperty("send.screenshots")?.takeIf { it.isNotBlank() } ?: return
+        compose.waitForIdle()
+        val file = File(folder, "$name.png").apply { parentFile?.mkdirs() }
+        // The screen itself: menus and dialogs are windows of their own, which this capture can't reach.
+        val screen = compose.onAllNodes(SemanticsMatcher("is root") { it.isRoot })[0]
+        file.outputStream().use { screen.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun show(dark: Boolean = false, content: @Composable () -> Unit) =
+        compose.setContent { SendTheme(if (dark) ThemeChoice.Dark else ThemeChoice.Light) { content() } }
+
+    private fun showChat(
+        messages: List<MatrixMessage> = chat,
+        direct: Boolean = true,
+        unread: Int = 0,
+        starred: Set<String> = emptySet(),
+        dark: Boolean = false,
+        text: String = "",
+    ) = show(dark) {
+        var draft by remember { mutableStateOf(text) }
+        ConversationScreen(
+            title = if (direct) "Maya" else "Camping",
+            isDirect = direct,
+            draft = draft,
+            onDraft = { draft = it },
+            messages = messages,
+            onBack = { calls += "back" },
+            onSend = { calls += "send:$draft" },
+            onOlder = {},
+            onReact = { _, _ -> },
+            onCall = {},
+            onSendAttachment = {},
+            onSendVoice = {},
+            loadMedia = { _, _ -> error("No media in this fixture.") },
+            uploading = false,
+            error = "",
+            decryptionActionLabel = null,
+            onDecryptionAction = {},
+            onToggleMute = { calls += "mute" },
+            onDelete = { calls += "deleteMessage:${it.id}" },
+            starredIds = starred,
+            onToggleStar = { _, _ -> },
+            loadStarred = { emptyList() },
+            details = details,
+            onSchedule = { _, _, _ -> },
+            stickers = stickers,
+            unreadCount = unread,
+            dmUserId = "@maya:example.org".takeIf { direct },
+            onResend = { calls += "resend:${it.id}" },
+        )
+    }
+
+    @Test
+    fun conversationListShowsNamesSnippetsAndUnreadCounts() {
+        val now = at(today)
+        show {
+            HomeScreen(
+                rooms = listOf("Maya Chen" to 2, "Camping" to 0, "Sam" to 0, "Work" to 0).mapIndexed { index, (name, unread) ->
+                    MatrixRoom("!$index:example.org", name, encrypted = true, direct = index != 1, lastMessage = "Dinner on Thursday?", lastTimestampMillis = now - index * 90 * 60_000L, unreadCount = unread)
+                },
+                onOpen = { calls += "open:${it.name}" }, error = "", notice = "", creatingDirectRoom = false,
+                onCreateDirectRoom = {}, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null,
+            )
+        }
+        shot("home")
+        compose.onNodeWithText("Start chat").assertIsDisplayed()
+        compose.onNodeWithText("Maya Chen").performClick()
+        assertEquals(listOf("open:Maya Chen"), calls)
+    }
+
+    @Test
+    fun groupsNameEachSenderOncePerClusterAndDirectChatsDoNot() {
+        showChat(groupChat, direct = false)
+        shot("group")
+        compose.onAllNodesWithText("Sam").assertCountEquals(1)
+        compose.onAllNodesWithText("Maya").assertCountEquals(1)
+    }
+
+    @Test
+    fun directChatsDoNotNameTheSender() {
+        showChat()
+        shot("conversation")
+        // Only the header.
+        compose.onAllNodesWithText("Maya").assertCountEquals(1)
+    }
+
+    @Test
+    fun theUnreadLineMarksWhatArrivedWhileAway() {
+        showChat(unread = 2)
+        shot("unread")
+        compose.onNodeWithText("Unread").assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingUnreadMeansNoUnreadLine() {
+        showChat()
+        compose.onAllNodesWithText("Unread").assertCountEquals(0)
+    }
+
+    @Test
+    fun theAttachButtonOpensAndClosesTheShortcuts() {
+        showChat()
+        compose.onNodeWithContentDescription("Attach file").performClick()
+        compose.onNodeWithTag(ATTACHMENT_PANEL_TAG).assertIsDisplayed()
+        shot("attachments")
+        for (label in listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Schedule send")) compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close attachments").performClick()
+        compose.onNodeWithTag(ATTACHMENT_PANEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theGifShortcutOpensTheGifTab() {
+        showChat()
+        compose.onNodeWithContentDescription("Attach file").performClick()
+        compose.onNodeWithText("GIFs").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("No GIFs yet", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        shot("gifs")
+    }
+
+    @Test
+    fun schedulingNothingAsksForAMessageFirst() {
+        showChat()
+        compose.onNodeWithContentDescription("Attach file").performClick()
+        compose.onNodeWithText("Schedule send").performClick()
+        compose.onNodeWithText("Write a message first, then schedule it.").assertIsDisplayed()
+    }
+
+    @Test
+    fun theEmojiPanelHasTabsAndTogglesBackToTheKeyboard() {
+        showChat(text = "Hi")
+        compose.onNodeWithContentDescription("Emoji").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Delete last character").fetchSemanticsNodes().isNotEmpty() }
+        shot("emoji")
+        compose.onNodeWithText("Stickers").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Delete last character").performClick()
+        compose.onNodeWithText("H").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Keyboard").performClick()
+        compose.onNodeWithText("Stickers").assertDoesNotExist()
+    }
+
+    @Test
+    fun aDirectChatsMenuBlocksAndDeletesAfterConfirming() {
+        showChat()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Add people").assertDoesNotExist()
+        compose.onNodeWithText("Block").performClick()
+        compose.onNodeWithText("Block Maya?").assertIsDisplayed()
+        assertEquals(emptyList<String>(), calls)
+        compose.onNodeWithText("Yes").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(listOf("block:@maya:example.org", "delete"), calls) }
+    }
+
+    @Test
+    fun aGroupsMenuOffersLeavingInsteadOfBlocking() {
+        showChat(groupChat, direct = false)
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Block").assertDoesNotExist()
+        compose.onNodeWithText("Leave group").performClick()
+        compose.onNodeWithText("Leave this group?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        // Opening it is covered on the emulator (DetailsSettingsUiTest): details draw with a native library.
+        compose.onNodeWithText("Add people").assertIsDisplayed()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun aFailedMessageOffersToSendAgainOrDelete() {
+        showChat(chat + message("failed", "On my way", own = true, minute = 9, status = DeliveryStatus.Failed))
+        shot("not-sent")
+        compose.onNodeWithText("Check options", substring = true).performClick()
+        compose.onNodeWithText("Send again").performClick()
+        compose.onNodeWithText("Check options", substring = true).performClick()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("resend:\$failed", "deleteMessage:\$failed"), calls)
+    }
+
+    @Test
+    fun pickingSeveralMessagesShowsCheckCircles() {
+        showChat(starred = setOf("\$4"))
+        compose.onNodeWithContentDescription("Starred").assertIsDisplayed()
+        compose.onNodeWithText("I can book it now").performTouchInput { longClick() }
+        shot("long-press")
+        compose.onNodeWithText("Select more").performClick()
+        shot("select")
+        val checks = compose.onAllNodesWithContentDescription("Select message")
+        checks.assertCountEquals(chat.size)
+        checks[0].assertIsOn()
+    }
+
+    @Test
+    fun theAccountPageMarksEverythingRead() {
+        show {
+            AccountSheet(
+                userId = "@alice:example.org", profile = OwnProfile("Alice", null), securitySummary = "Device verified · recovery on",
+                onSecurity = {}, onSignOut = {}, onDismiss = { calls += "close" }, onSettings = {}, onProfile = {},
+                onArchived = {}, onBlocked = {}, onTrash = {}, onMarkAllRead = { calls += "read" },
+            )
+        }
+        shot("account")
+        compose.onNodeWithText("Mark all as read").performClick()
+        compose.onNodeWithContentDescription("Close").performClick()
+        assertEquals(listOf("read", "close"), calls)
+    }
+
+    @Test
+    fun darkConversation() {
+        showChat(groupChat, direct = false, dark = true, unread = 1)
+        shot("dark-group")
+        compose.onNodeWithText("Perfect").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun panelsFitAtDoubleFontSize() {
+        showChat()
+        compose.onNodeWithContentDescription("Attach file").performClick()
+        shot("large-attachments")
+        compose.onNodeWithText("Gallery").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Voice message").assertIsDisplayed()
+    }
+}

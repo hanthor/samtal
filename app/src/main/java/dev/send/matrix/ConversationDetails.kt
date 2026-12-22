@@ -135,6 +135,9 @@ internal fun ConversationDetailsScreen(
     onMedia: () -> Unit,
     onOpenMedia: (MatrixMessage) -> Unit,
     onBack: () -> Unit,
+    /** Opened from ⋮ → Add people: asks whom to add as soon as the details are loaded, then reports [onAddPeopleShown]. */
+    addPeople: Boolean = false,
+    onAddPeopleShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -179,6 +182,13 @@ internal fun ConversationDetailsScreen(
             if (message != null) snackbar.showSnackbar(message)
         }
     }
+    LaunchedEffect(addPeople, details) {
+        val loaded = details ?: return@LaunchedEffect
+        if (!addPeople) return@LaunchedEffect
+        onAddPeopleShown()
+        if (loaded.canInvite) dialog = DetailsDialog.AddPeople
+        else scope.launch { snackbar.showSnackbar("Only this group's admins can add people.") }
+    }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) change("The group photo couldn't be changed.", "Group photo updated") { actions.setAvatar(uri) }
     }
@@ -194,8 +204,8 @@ internal fun ConversationDetailsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         androidx.compose.foundation.lazy.LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).testTag(DETAILS_LIST_TAG),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).testTag(DETAILS_LIST_TAG),
+            contentPadding = sheetContentPadding(padding, top = 0.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "header") {
@@ -211,7 +221,7 @@ internal fun ConversationDetailsScreen(
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text(name, style = MaterialTheme.typography.headlineMedium, color = colors.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                    Text(name, style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
                     val subtitle = when {
                         shown == null -> null
                         direct -> shown.dmUserId
@@ -229,7 +239,7 @@ internal fun ConversationDetailsScreen(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 24.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
@@ -417,39 +427,13 @@ internal fun ConversationDetailsScreen(
             onDismiss = { dialog = null },
         )
         DetailsDialog.Block -> blockTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { dialog = null },
-                title = { Text("Block ${target.name}?") },
-                text = {
-                    Text(
-                        "You won't receive calls or messages from ${target.userId} on any of your devices, and your conversations " +
-                            "with them leave your list. Unblock them any time from Spam & blocked.",
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        dialog = null
-                        person = null
-                        actions.block(target.userId)
-                    }) { Text("Yes") }
-                },
-                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
-            )
+            BlockDialog(target.name, target.userId, onConfirm = {
+                dialog = null
+                person = null
+                actions.block(target.userId)
+            }, onDismiss = { dialog = null })
         }
-        DetailsDialog.Delete -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text(if (direct) "Delete this conversation?" else "Leave this group?") },
-            text = {
-                Text(
-                    if (direct) "You'll leave this conversation and it will be removed from your list on all your devices."
-                    else "You'll stop getting its messages, and it will be removed from your list on all your devices.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { dialog = null; actions.delete() }) { Text(if (direct) "Delete" else "Leave") }
-            },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
-        )
+        DetailsDialog.Delete -> DeleteConversationDialog(direct, onConfirm = { dialog = null; actions.delete() }, onDismiss = { dialog = null })
         null -> Unit
     }
 
@@ -470,11 +454,45 @@ internal fun ConversationDetailsScreen(
     }
 }
 
-/** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 /** Media & files grid: Messages' four columns with 2dp gaps, edge to edge. */
 internal const val MEDIA_COLUMNS = 4
 internal val MEDIA_GAP = 2.dp
 
+/** Confirms blocking someone, from their details or a conversation's menu. */
+@Composable
+internal fun BlockDialog(name: String, userId: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Block $name?") },
+        text = {
+            Text(
+                "You won't receive calls or messages from $userId on any of your devices, and your conversations " +
+                    "with them leave your list. Unblock them any time from Spam & blocked.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Yes") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Confirms deleting a DM or leaving a group. */
+@Composable
+internal fun DeleteConversationDialog(direct: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (direct) "Delete this conversation?" else "Leave this group?") },
+        text = {
+            Text(
+                if (direct) "You'll leave this conversation and it will be removed from your list on all your devices."
+                else "You'll stop getting its messages, and it will be removed from your list on all your devices.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(if (direct) "Delete" else "Leave") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 private fun encryptionSummary(details: RoomDetails, name: String): String = when {
     !details.direct -> "Messages and calls are encrypted for the people in this group"
     details.dmIdentity == IdentityState.Verified -> "You verified $name's identity"

@@ -163,7 +163,7 @@ internal fun ReplyQuoteBlock(quote: ReplyQuote, isFromMe: Boolean, onClick: () -
 internal fun DeletedBubble(isFromMe: Boolean, shape: Shape, isLastInGroup: Boolean) {
     val colors = MaterialTheme.colorScheme
     Box(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLastInGroup) 4.dp else 1.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
         contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Surface(
@@ -172,7 +172,7 @@ internal fun DeletedBubble(isFromMe: Boolean, shape: Shape, isLastInGroup: Boole
             contentColor = colors.onSurfaceVariant,
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Message deleted", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
@@ -198,13 +198,13 @@ internal fun TypingBubble(names: List<String>, modifier: Modifier = Modifier) {
         2 -> "${names[0]} and ${names[1]} are typing"
         else -> "${names.size} people are typing"
     }
-    Box(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = colors.surfaceContainerHigh,
+            color = colors.surfaceContainer,
             modifier = Modifier.semantics { contentDescription = description },
         ) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 repeat(3) { dot ->
                     // Each dot rises and brightens in turn.
                     val distance = ((phase - dot + 3f) % 3f)

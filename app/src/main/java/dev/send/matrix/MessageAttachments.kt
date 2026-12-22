@@ -506,7 +506,7 @@ private fun AudioRow(
     var loading by remember(messageId) { mutableStateOf(false) }
     val playing = playback.activeId == messageId
     val colors = MaterialTheme.colorScheme
-    val container = if (isFromMe) colors.primaryContainer else colors.surfaceContainerHigh
+    val container = if (isFromMe) colors.primaryContainer else colors.surfaceContainer
     val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
     fun toggle() {
         if (playing) {
@@ -532,7 +532,7 @@ private fun AudioRow(
         shape = shape,
         color = container,
         contentColor = content,
-        modifier = modifier.widthIn(max = 280.dp).combinedClickable(
+        modifier = modifier.widthIn(max = 280.dp).clip(shape).combinedClickable(
             onClickLabel = if (playing) "Pause" else "Play",
             onClick = ::toggle,
             onLongClickLabel = "Select message",
@@ -599,7 +599,7 @@ internal fun Waveform(samples: List<Float>, progress: Float, played: Color, pend
 private fun FileRow(attachment: MatrixAttachment, isFromMe: Boolean, shape: Shape, busy: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val container = if (isFromMe) colors.primaryContainer else colors.surfaceContainerHigh
+    val container = if (isFromMe) colors.primaryContainer else colors.surfaceContainer
     val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
     Surface(shape = shape, color = container, contentColor = content, modifier = Modifier.widthIn(max = 280.dp).then(modifier)) {
         Row(Modifier.padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

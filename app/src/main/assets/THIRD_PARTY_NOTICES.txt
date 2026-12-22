@@ -212,3 +212,9 @@ Copyright 2004-present by the Checker Framework developers.
 Source: https://github.com/typetools/checker-framework
 Artifact: org.checkerframework:checker-qual
 License: MIT
+
+Google Sans Flex (typeface: app/src/main/res/font/google_sans_flex_*.ttf)
+Copyright 2025 The Google Sans Flex Project Authors
+Source: https://github.com/googlefonts/googlesans-flex
+Static regular, medium and bold instances, unmodified, as served by Google Fonts.
+License: OFL-1.1

@@ -237,7 +237,7 @@ internal fun ScheduledBubble(message: ScheduledMessage, onClick: () -> Unit, mod
     ).joinToString(", ")
     Column(
         modifier.fillMaxWidth().clickable(onClickLabel = "Scheduled message options", onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Scheduled message: $described. $status" },
         horizontalAlignment = Alignment.End,
     ) {
@@ -261,10 +261,10 @@ internal fun ScheduledBubble(message: ScheduledMessage, onClick: () -> Unit, mod
             border = BorderStroke(1.dp, if (message.failed) colors.error else colors.primary),
             modifier = Modifier.widthIn(max = 280.dp),
         ) {
-            Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
         Spacer(Modifier.height(2.dp))
-        Row(Modifier.padding(end = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Outlined.Schedule,
                 contentDescription = null,
@@ -272,7 +272,7 @@ internal fun ScheduledBubble(message: ScheduledMessage, onClick: () -> Unit, mod
                 modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(4.dp))
-            Text(status, style = MaterialTheme.typography.labelMedium, color = if (message.failed) colors.error else colors.onSurfaceVariant)
+            Text(status, style = MaterialTheme.typography.bodySmall, color = if (message.failed) colors.error else colors.onSurfaceVariant)
         }
     }
 }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,6 +65,7 @@ import org.matrix.rustcomponents.sdk.SessionVerificationController
 import org.matrix.rustcomponents.sdk.SessionVerificationControllerDelegate
 import org.matrix.rustcomponents.sdk.SessionVerificationData
 import org.matrix.rustcomponents.sdk.SessionVerificationRequestDetails
+import org.matrix.rustcomponents.sdk.SendQueueRoomErrorListener
 import org.matrix.rustcomponents.sdk.TaskHandle
 import org.matrix.rustcomponents.sdk.VerificationState
 import org.matrix.rustcomponents.sdk.VerificationStateListener
@@ -213,6 +215,12 @@ data class MatrixAttachment(
     val waveform: List<Float> = emptyList(),
 )
 
+/** Errors further apart than this start the send retries over; longer than the longest [sendRetryDelay]. */
+private const val SEND_RETRY_RESET_MS = 10 * 60_000L
+
+/** Wait before retry number [attempt] (from 0) of the send queues: 5 s, doubling up to 5 minutes. */
+internal fun sendRetryDelay(attempt: Int): Long = (5_000L shl attempt.coerceIn(0, 6)).coerceAtMost(5 * 60_000L)
+
 enum class DeliveryStatus { Sending, Sent, Failed }
 
 /** Why an encrypted message can't be shown yet, mapped from the SDK's unable-to-decrypt cause. */
@@ -264,6 +272,8 @@ data class MatrixMessage(
     val call: CallEvent? = null,
     /** The sender's display name in this room, when the SDK has their profile. */
     val senderName: String? = null,
+    /** The sender's picture in this room (`mxc://`), shown beside their messages in groups. */
+    val senderAvatarUrl: String? = null,
     /** Set when this message replies to another one. */
     val replyTo: ReplyQuote? = null,
     /** The text was replaced by an edit (`m.replace`). */
@@ -443,6 +453,11 @@ class MatrixRepository(context: Context) {
     /** Conversations being left and forgotten, hidden until the SDK list drops them (guarded by [roomEntries]). */
     private val pendingRemovals = HashSet<String>()
     @Volatile private var ignoredUsersHandle: TaskHandle? = null
+    @Volatile private var sendQueueHandle: TaskHandle? = null
+    /** The pending retry of the send queues; only touched on [repositoryScope], one at a time. */
+    @Volatile private var sendRetry: Job? = null
+    private var sendRetries = 0
+    private var lastSendErrorAt = 0L
     private val _ignoredUsers = MutableStateFlow<Set<String>>(emptySet())
     /** Users this account blocked (`m.ignored_user_list`); their DMs leave the conversation list. */
     val ignoredUsers: StateFlow<Set<String>> = _ignoredUsers.asStateFlow()
@@ -748,6 +763,10 @@ class MatrixRepository(context: Context) {
         ignoredUsersHandle?.close()
         ignoredUsersHandle = null
         _ignoredUsers.value = emptySet()
+        sendQueueHandle?.close()
+        sendQueueHandle = null
+        sendRetry?.cancel()
+        sendRetry = null
         ownProfileHandle?.close()
         ownProfileHandle = null
         _ownProfile.value = null
@@ -814,6 +833,7 @@ class MatrixRepository(context: Context) {
             val running = syncService
             if (syncStarted && running != null) {
                 running.start()
+                sdk.enableAllSendQueues(true)
                 return@withLock
             }
             val service = ensureSyncService(sdk)
@@ -821,6 +841,8 @@ class MatrixRepository(context: Context) {
                 startRoomList(service)
                 service.start()
                 syncStarted = true
+                watchSendQueues(sdk)
+                sdk.enableAllSendQueues(true)
                 startSecurity(sdk)
             } catch (error: Exception) {
                 closeSecurityResources()
@@ -830,6 +852,43 @@ class MatrixRepository(context: Context) {
         }
         refreshMutedRooms()
         startListState()
+    }
+
+    /**
+     * Keeps unsent messages going. The SDK switches a room's send queue off after an error such as a lost
+     * connection and leaves switching it back on to the app; without that, everything written there stays unsent.
+     * Retries after [sendRetryDelay], which grows while errors keep coming; [startSync] (the app coming to the
+     * foreground) retries at once.
+     */
+    private fun watchSendQueues(sdk: Client) {
+        sendQueueHandle?.close()
+        sendQueueHandle = sdk.subscribeToSendQueueStatus(object : SendQueueRoomErrorListener {
+            override fun onError(roomId: String, error: ClientException) {
+                repositoryScope.launch {
+                    if (client !== sdk || sendRetry?.isActive == true) return@launch
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    // A quiet spell since the last error means that sending worked in between.
+                    if (now - lastSendErrorAt > SEND_RETRY_RESET_MS) sendRetries = 0
+                    lastSendErrorAt = now
+                    sendRetry = repositoryScope.launch {
+                        delay(sendRetryDelay(sendRetries++))
+                        if (client === sdk) sdk.enableAllSendQueues(true)
+                    }
+                }
+            }
+        })
+    }
+
+    /** Sends an own message that failed again (Not sent → Check options → Send again). */
+    suspend fun resend(room: Room, messageId: String) = withContext(Dispatchers.IO) {
+        check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
+        val transaction = eventOrTransactionId(messageId)
+        val event = synchronized(timelineItems) { timelineItems.toList() }.firstNotNullOfOrNull { item ->
+            item.asEvent()?.takeIf { it.eventOrTransactionId == transaction }
+        } ?: error("This message is no longer waiting to be sent.")
+        event.lazyProvider.getSendHandle()?.use { it.tryResend() }
+        // tryResend only clears a permanent failure; the queue itself may still be off after a lost connection.
+        room.enableSendQueue(true)
     }
 
     /** Follows the ignored-user list and loads starred messages for the session that just started syncing. */
@@ -1852,14 +1911,15 @@ class MatrixRepository(context: Context) {
 
     suspend fun observeTimeline(timeline: Timeline) = withContext(Dispatchers.IO) {
         timelineHandle?.close()
-        timelineItems.clear()
+        synchronized(timelineItems) { timelineItems.clear() }
         callMemberChanges.clear()
         replyDetailsRequested.clear()
         observedTimeline = timeline
         _messages.value = emptyList()
         timelineHandle = timeline.addListener(object : org.matrix.rustcomponents.sdk.TimelineListener {
             override fun onUpdate(diffs: List<org.matrix.rustcomponents.sdk.TimelineDiff>) {
-                for (diff in diffs) {
+                // Locked against [resend], which looks for its message from another thread.
+                synchronized(timelineItems) { for (diff in diffs) {
                     when (diff) {
                         is org.matrix.rustcomponents.sdk.TimelineDiff.Reset -> {
                             timelineItems.clear()
@@ -1891,7 +1951,7 @@ class MatrixRepository(context: Context) {
                         }
                         is org.matrix.rustcomponents.sdk.TimelineDiff.Clear -> timelineItems.clear()
                     }
-                }
+                } }
                 _messages.value = buildMessages()
             }
         })
@@ -2037,6 +2097,7 @@ class MatrixRepository(context: Context) {
             else -> DeliveryStatus.Sent
         }
         val senderName = (event.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() }
+        val senderAvatarUrl = (event.senderProfile as? ProfileDetails.Ready)?.avatarUrl
         // Receipts the SDK placed on this event; the sender's own (implicit) one isn't a "read".
         val readBy = event.readReceipts
             .filterKeys { it != ownUserId && it != event.sender }
@@ -2051,6 +2112,7 @@ class MatrixRepository(context: Context) {
                 reactions = emptyList(),
                 status = status,
                 senderName = senderName,
+                senderAvatarUrl = senderAvatarUrl,
                 deleted = true,
                 readBy = readBy,
                 key = key,
@@ -2068,6 +2130,7 @@ class MatrixRepository(context: Context) {
                 status = status,
                 decryptionFailure = decryptionFailureOf(kind.msg),
                 senderName = senderName,
+                senderAvatarUrl = senderAvatarUrl,
                 readBy = readBy,
                 key = key,
             )
@@ -2094,6 +2157,7 @@ class MatrixRepository(context: Context) {
                 ),
                 status = status,
                 senderName = senderName,
+                senderAvatarUrl = senderAvatarUrl,
                 replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
                 editable = false,
                 readBy = readBy,
@@ -2119,6 +2183,7 @@ class MatrixRepository(context: Context) {
             attachment = attachment,
             status = status,
             senderName = senderName,
+            senderAvatarUrl = senderAvatarUrl,
             replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
             edited = message.isEdited,
             editable = event.isEditable,

@@ -43,7 +43,7 @@ internal object MessageNotifier {
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
-    private const val ACCENT = 0xFF415F91.toInt()
+    private const val ACCENT = 0xFF495D92.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
 
     fun ensureChannel(context: Context) {

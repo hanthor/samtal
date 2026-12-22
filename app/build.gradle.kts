@@ -87,6 +87,16 @@ android {
             isUniversalApk = true
         }
     }
+    // ScreenUiTest renders Send's screens on the JVM (Robolectric) with the app's own fonts and strings.
+    // -PsendScreenshots=<folder> also saves what they draw, as PNGs.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            test.maxHeapSize = "2g"
+            providers.gradleProperty("sendScreenshots").orNull?.let { test.systemProperty("send.screenshots", it) }
+        }
+    }
     testBuildType = providers.gradleProperty("sendTestBuildType").getOrElse("debug")
     buildFeatures { compose = true }
     compileOptions {
@@ -134,6 +144,9 @@ dependencies {
     implementation(libs.element.call.ui)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)

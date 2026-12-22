@@ -2,4 +2,6 @@
 <paths>
     <!-- Decrypted Matrix media downloaded by MatrixRepository.mediaFile, shared read-only with viewer apps. -->
     <cache-path name="media" path="media/" />
+    <!-- Photos taken with the camera app from the composer: it writes to the one file it is given. -->
+    <cache-path name="composer" path="composer/" />
 </paths>

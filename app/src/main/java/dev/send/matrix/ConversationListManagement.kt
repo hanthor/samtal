@@ -10,10 +10,8 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -39,8 +37,6 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -328,7 +324,7 @@ internal fun SwipeConversation(
                 else -> colors.primary to colors.onPrimary
             }
             Box(
-                Modifier.matchParentSize().clip(RoundedCornerShape(24.dp)).background(track),
+                Modifier.matchParentSize().background(track),
                 contentAlignment = if (offset > 0f) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 Icon(
@@ -395,27 +391,15 @@ internal fun ConversationSelectionBar(
             IconButton(onClick = { state.confirmDelete = selected }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete") }
             Box {
                 IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     val markRead = selected.any { it.isUnread }
-                    DropdownMenuItem(
-                        text = { Text(if (markRead) "Mark as read" else "Mark as unread") },
-                        onClick = { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() },
-                    )
+                    SendMenuItem(if (markRead) "Mark as read" else "Mark as unread") { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() }
                     val unmute = selected.isNotEmpty() && selected.all { it.id in mutedRoomIds }
-                    DropdownMenuItem(
-                        text = { Text(if (unmute) "Unmute" else "Mute") },
-                        onClick = { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() },
-                    )
+                    SendMenuItem(if (unmute) "Unmute" else "Mute") { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() }
                     val dm = selected.singleOrNull()?.takeIf { it.dmUserId != null }
                     if (dm != null) {
-                        DropdownMenuItem(
-                            text = { Text("Block") },
-                            onClick = { showMenu = false; state.confirmBlock = dm },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Report spam") },
-                            onClick = { showMenu = false; state.confirmSpam = dm },
-                        )
+                        SendMenuItem("Block") { showMenu = false; state.confirmBlock = dm }
+                        SendMenuItem("Report spam") { showMenu = false; state.confirmSpam = dm }
                     }
                 }
             }
@@ -524,12 +508,8 @@ internal fun ArchivedScreen(
             }
         },
     ) { padding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
-            LazyColumn(state = rememberTopAnchoredListState(rooms.firstOrNull()?.id), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+        ContentSheet(padding) {
+            LazyColumn(state = rememberTopAnchoredListState(rooms.firstOrNull()?.id), contentPadding = sheetContentPadding(padding)) {
                 if (rooms.isEmpty()) {
                     // Messages centres this line on the empty sheet.
                     item(key = "empty") {
@@ -597,20 +577,16 @@ internal fun TrashScreen(
                     Text("Trash", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
                     if (rooms.isNotEmpty()) Box {
                         IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(text = { Text("Empty Trash") }, onClick = { showMenu = false; confirmEmpty = true })
+                        SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            SendMenuItem("Empty Trash") { showMenu = false; confirmEmpty = true }
                         }
                     }
                 }
             }
         },
     ) { padding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
-            LazyColumn(state = rememberTopAnchoredListState(rooms.firstOrNull()?.id), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+        ContentSheet(padding) {
+            LazyColumn(state = rememberTopAnchoredListState(rooms.firstOrNull()?.id), contentPadding = sheetContentPadding(padding)) {
                 item(key = "about") {
                     Text(
                         "Conversations in the Trash are deleted for good after 30 days.",
@@ -689,12 +665,8 @@ internal fun BlockedContactsScreen(userIds: List<String>, onUnblock: (String) ->
         containerColor = colors.surfaceContainer,
         topBar = { ListScreenTopBar("Spam & blocked", onBack) },
     ) { padding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+        ContentSheet(padding) {
+            LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 item(key = "about") {
                     Text(
                         "You won't receive calls or messages from blocked or reported contacts on any of your devices.",
@@ -752,13 +724,9 @@ internal fun StarredMessagesScreen(
         containerColor = colors.surfaceContainer,
         topBar = { ListScreenTopBar("Starred", onBack) },
     ) { padding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
+        ContentSheet(padding) {
             val result = loaded
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 when {
                     result == null -> item(key = "loading") { EmptyListText("Loading starred messages…") }
                     result.isFailure -> item(key = "error") {

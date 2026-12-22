@@ -46,6 +46,9 @@ import androidx.compose.material.icons.outlined.EmojiTransportation
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -101,7 +104,7 @@ private const val MAX_RECENTS = 36
 private const val ITEM_SEPARATOR = '\u001F'
 private const val PAIR_SEPARATOR = '\u001E'
 
-private val EmojiCellSize = 44.dp
+private val EmojiCellSize = 40.dp
 private val EmojiGlyphSize = 28.dp
 
 private class EmojiSection(val title: String, val icon: ImageVector, val rawRes: Int?)
@@ -130,7 +133,12 @@ private val EmojiSections = listOf(
  * Fills the size it is given.
  */
 @Composable
-internal fun EmojiPickerPanel(onEmoji: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun EmojiPickerPanel(
+    onEmoji: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Shows a backspace beside the categories (the composer's panel). */
+    onBackspace: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val session by produceState<EmojiPickerSession?>(initialValue = null, context) {
         val appContext = context.applicationContext
@@ -147,7 +155,7 @@ internal fun EmojiPickerPanel(onEmoji: (String) -> Unit, modifier: Modifier = Mo
             onQueryChange = { query = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         )
         val loaded = session
         if (loaded != null) {
@@ -155,6 +163,7 @@ internal fun EmojiPickerPanel(onEmoji: (String) -> Unit, modifier: Modifier = Mo
                 session = loaded,
                 query = query,
                 onEmoji = { currentOnEmoji(it) },
+                onBackspace = onBackspace,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -168,6 +177,7 @@ private fun EmojiPickerContent(
     session: EmojiPickerSession,
     query: String,
     onEmoji: (String) -> Unit,
+    onBackspace: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val sticky = remember(session) {
@@ -205,11 +215,6 @@ private fun EmojiPickerContent(
                     sectionStarts.indexOfLast { it <= first }.coerceAtLeast(0)
                 }
             }
-            EmojiCategoryTabs(
-                selected = selected,
-                onSelect = { section -> scope.launch { gridState.animateScrollToItem(sectionStarts[section]) } },
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
             EmojiCategoryGrid(
                 sections = sections,
                 state = gridState,
@@ -220,6 +225,17 @@ private fun EmojiPickerContent(
                     .weight(1f)
                     .fillMaxWidth(),
             )
+            // Messages: the categories run along the bottom, with a backspace at their end.
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                EmojiCategoryTabs(
+                    selected = selected,
+                    onSelect = { section -> scope.launch { gridState.animateScrollToItem(sectionStarts[section]) } },
+                    modifier = Modifier.weight(1f),
+                )
+                if (onBackspace != null) IconButton(onClick = onBackspace) {
+                    Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = "Delete last character", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         } else {
             val results = remember(session, query) { session.data.search(query) }
             EmojiSearchResults(
@@ -253,9 +269,9 @@ private fun EmojiSearchField(query: String, onQueryChange: (String) -> Unit, mod
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
-                    .height(48.dp)
+                    .heightIn(min = 40.dp)
                     .clip(CircleShape)
-                    .background(colors.surfaceContainerHighest)
+                    .background(colors.surfaceContainerLowest)
                     .padding(start = 16.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
