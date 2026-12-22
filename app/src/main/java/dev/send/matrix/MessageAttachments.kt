@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,9 @@ import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.util.LruCache
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -40,11 +45,13 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Image as ImageIcon
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,9 +79,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -196,6 +205,7 @@ internal fun AttachmentBubble(
     shape: Shape,
     loadMedia: MediaLoader,
     playback: VoicePlayback,
+    transcripts: Transcripts?,
     onLongPress: () -> Unit,
     /** Opens a photo or video in the in-app viewer; without it they open in another app. */
     onOpenVisual: (() -> Unit)? = null,
@@ -249,6 +259,7 @@ internal fun AttachmentBubble(
             shape = shape,
             loadMedia = loadMedia,
             playback = playback,
+            transcripts = transcripts,
             onLongPress = onLongPress,
             modifier = modifier,
         )
@@ -499,6 +510,7 @@ private fun AudioRow(
     shape: Shape,
     loadMedia: MediaLoader,
     playback: VoicePlayback,
+    transcripts: Transcripts?,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -540,39 +552,86 @@ private fun AudioRow(
             onLongClick = onLongPress,
         ),
     ) {
-        Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(40.dp).background(content, CircleShape)
-                    .semantics { contentDescription = if (playing) "Pause voice message" else "Play voice message"; role = Role.Button },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = container)
-                } else {
-                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null, tint = container)
+        Column {
+            Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(content, CircleShape)
+                        .semantics { contentDescription = if (playing) "Pause voice message" else "Play voice message"; role = Role.Button },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = container)
+                    } else {
+                        Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null, tint = container)
+                    }
                 }
+                Spacer(Modifier.width(10.dp))
+                if (attachment.kind == AttachmentKind.Voice) {
+                    Waveform(
+                        samples = attachment.waveform,
+                        progress = if (playing) playback.progress else 0f,
+                        played = content,
+                        pending = content.copy(alpha = 0.35f),
+                        modifier = Modifier.width(140.dp).height(32.dp),
+                    )
+                } else {
+                    Text(
+                        attachment.filename,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 140.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                val shown = if (playing) playback.positionMillis else attachment.durationMillis ?: 0L
+                Text(formatDuration(shown), style = MaterialTheme.typography.labelLarge)
             }
-            Spacer(Modifier.width(10.dp))
-            if (attachment.kind == AttachmentKind.Voice) {
-                Waveform(
-                    samples = attachment.waveform,
-                    progress = if (playing) playback.progress else 0f,
-                    played = content,
-                    pending = content.copy(alpha = 0.35f),
-                    modifier = Modifier.width(140.dp).height(32.dp),
-                )
-            } else {
-                Text(
-                    attachment.filename,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 140.dp),
-                )
+            if (transcripts != null && attachment.kind == AttachmentKind.Voice) {
+                TranscriptPart(transcripts, messageId, content) { loadMedia(attachment.sourceJson, attachment.filename) }
             }
-            Spacer(Modifier.width(10.dp))
-            val shown = if (playing) playback.positionMillis else attachment.durationMillis ?: 0L
-            Text(formatDuration(shown), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Under a voice message: the way to its transcript, then the words. */
+@Composable
+private fun TranscriptPart(transcripts: Transcripts, messageId: String, content: Color, clip: suspend () -> File) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) transcripts.start(messageId, clip) else transcripts.refused(messageId)
+    }
+    val state = transcripts[messageId]
+    val shown = (state as? Transcript.Ready)?.takeIf { it.shown }
+    Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp).animateContentSize()) {
+        when {
+            shown != null -> SelectionContainer {
+                Text(shown.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            }
+            state is Transcript.Failed -> Text(
+                state.reason,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        TextButton(
+            onClick = {
+                when {
+                    state is Transcript.Ready -> transcripts.toggle(messageId)
+                    transcripts.permitted -> transcripts.start(messageId, clip)
+                    else -> permission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            enabled = state !is Transcript.Working,
+            colors = ButtonDefaults.textButtonColors(contentColor = content, disabledContentColor = content.copy(alpha = 0.6f)),
+        ) {
+            Text(
+                when {
+                    state is Transcript.Working -> "Transcribing…"
+                    state is Transcript.Failed -> "Try again"
+                    shown != null -> "Hide transcript"
+                    else -> "View transcript"
+                },
+            )
         }
     }
 }
