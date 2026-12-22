@@ -40,6 +40,9 @@ voice and video calls. Unencrypted rooms are never opened.
 - Suggested replies to common English messages, worked out on the device.
 - A color theme per conversation, pinch to zoom the text, large emoji, and
   full-screen effects for festive messages (Settings can turn them off).
+- Tap a picked photo to crop, turn or draw on it; text under a single photo or
+  video goes out as its caption. Settings → Photo quality sends photos smaller
+  (the default) or as the original file.
 - Picked photos, videos and files wait in the composer beside your text until
   you tap Send (or hold it to schedule them together).
 - Hold Send to schedule a message for later (quick times or a date and

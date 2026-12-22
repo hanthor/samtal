@@ -2320,7 +2320,14 @@ class MatrixRepository(context: Context) {
             reactions = event.reactions.map { it.key },
                 reactionSenders = reactionSendersOf(event),
             attachment = attachment,
-            mentions = mentionedNames((message.msgType as? MessageType.Text)?.content?.formatted?.body),
+            mentions = mentionedNames(
+                when (val type = message.msgType) {
+                    is MessageType.Text -> type.content.formatted?.body
+                    is MessageType.Image -> type.content.formattedCaption?.body
+                    is MessageType.Video -> type.content.formattedCaption?.body
+                    else -> null
+                },
+            ),
             location = location,
             status = status,
             senderName = senderName,
@@ -2678,12 +2685,22 @@ class MatrixRepository(context: Context) {
         }
     }
 
-    /** Sends a file the composer staged (a cache copy from [copyToCache]) and deletes it afterwards. */
-    internal suspend fun sendStaged(timeline: Timeline, room: Room, shared: SharedFile) = withContext(Dispatchers.IO) {
+    /**
+     * Sends a file the composer staged (a cache copy from [copyToCache]) and deletes it afterwards. [caption] goes
+     * out as part of it, with the people it mentions and as a reply to [replyToEventId].
+     */
+    internal suspend fun sendStaged(
+        timeline: Timeline,
+        room: Room,
+        shared: SharedFile,
+        caption: String? = null,
+        mentions: List<RoomPerson> = emptyList(),
+        replyToEventId: String? = null,
+    ) = withContext(Dispatchers.IO) {
         check(room.isEncrypted()) { "Attachments are disabled because this room is not encrypted." }
         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
         try {
-            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir)
+            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId)
         } finally {
             workDir.deleteRecursively()
             shared.file.delete()
@@ -2706,9 +2723,27 @@ class MatrixRepository(context: Context) {
     }
 
     /** Sends an already-materialised file; [workDir] receives any generated thumbnail. */
-    private suspend fun sendFileAttachment(timeline: Timeline, file: File, mimetype: String, workDir: File) {
+    private suspend fun sendFileAttachment(
+        timeline: Timeline,
+        original: File,
+        originalType: String,
+        workDir: File,
+        caption: String? = null,
+        mentions: List<RoomPerson> = emptyList(),
+        replyToEventId: String? = null,
+    ) {
+        val optimized = if (SendSettings.get(appContext).photoQuality.value == PhotoQuality.Optimized) optimizedPhoto(original, originalType, workDir.resolve("photo")) else null
+        val file = optimized ?: original
+        val mimetype = if (optimized != null) "image/jpeg" else originalType
         val size = file.length().toULong()
-        val params = UploadParameters(UploadSource.File(file.absolutePath), null, null, null, null, null)
+        val params = UploadParameters(
+            source = UploadSource.File(file.absolutePath),
+            caption = caption,
+            formattedCaption = if (caption == null || mentions.isEmpty()) null else FormattedBody(MessageFormat.Html, mentionHtml(caption, mentions)),
+            mentions = if (mentions.isEmpty()) null else Mentions(mentions.map { it.userId }, false),
+            inReplyTo = replyToEventId,
+            extraContentJson = null,
+        )
         val handle = when {
             mimetype.startsWith("image/") -> {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

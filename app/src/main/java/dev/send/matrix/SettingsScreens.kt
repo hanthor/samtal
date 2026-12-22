@@ -257,6 +257,8 @@ internal fun SettingsScreen(
     readReceipts: Boolean = true,
     onReadReceipts: (Boolean) -> Unit = {},
     typingIndicators: Boolean = true,
+    photoQuality: PhotoQuality = PhotoQuality.Optimized,
+    onPhotoQuality: (PhotoQuality) -> Unit = {},
     onTypingIndicators: (Boolean) -> Unit = {},
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
@@ -270,6 +272,7 @@ internal fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
+    var choosingQuality by rememberSaveable { mutableStateOf(false) }
     var choosingPreviews by rememberSaveable { mutableStateOf(false) }
     var choosingSwipes by rememberSaveable { mutableStateOf(false) }
     if (choosingSwipes) {
@@ -304,6 +307,7 @@ internal fun SettingsScreen(
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
         }
         SettingsGroup {
+            row { SettingsRow("Photo quality", photoQuality.label, onClick = { choosingQuality = true }) }
             row { SettingsSwitchRow("Send read receipts", readReceipts, onReadReceipts) }
             row { SettingsSwitchRow("Show typing indicators", typingIndicators, onTypingIndicators) }
         }
@@ -317,6 +321,16 @@ internal fun SettingsScreen(
         SettingsGroup {
             row { SettingsRow("About & licenses", "Send · AGPL-3.0", onClick = onAbout) }
         }
+    }
+    if (choosingQuality) {
+        ChoiceDialog(
+            title = "Photo quality",
+            options = PhotoQuality.entries.map { it.label },
+            summaries = PhotoQuality.entries.map { it.summary },
+            selected = photoQuality.ordinal,
+            onSelect = { index -> choosingQuality = false; onPhotoQuality(PhotoQuality.entries[index]) },
+            onDismiss = { choosingQuality = false },
+        )
     }
     if (choosingTheme) {
         ChoiceDialog(

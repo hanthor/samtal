@@ -255,6 +255,8 @@ internal fun ConversationScreen(
     live: LiveLocationActions? = null,
     /** In place of [onSend]: also says whom the text mentions. */
     onSendMentioning: ((replyTo: MatrixMessage?, mentions: List<RoomPerson>) -> Unit)? = null,
+    /** Sends a photo or video with the text as its caption; null sends the text on its own after it. */
+    onSendCaptioned: ((photo: SharedFile, replyTo: MatrixMessage?, mentions: List<RoomPerson>) -> Unit)? = null,
     /** Gets the text to keep for next time; not a text that is there only to be edited. */
     onKeepDraft: ((String) -> Unit)? = null,
     /** Messages with a reminder set, and [onRemind] to set one, or with null to remove it. */
@@ -341,6 +343,7 @@ internal fun ConversationScreen(
     /** Photos, videos and files picked for the next message (Messages' composer tray), staged in the cache. */
     val attachments = remember { mutableStateListOf<SharedFile>() }
     var staging by remember { mutableIntStateOf(0) }
+    var editingPhoto by remember { mutableStateOf<SharedFile?>(null) }
     PlayConversationSounds(messages, sounds)
     val composerFocus = remember { FocusRequester() }
 
@@ -641,10 +644,11 @@ internal fun ConversationScreen(
             // Keeps the scheduled time; long-press Send to change it.
             scheduleDraft(maxOf(updating.sendAtMillis, System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS))
         } else {
-            // Messages: the tray's photos go first, the text under them.
-            attachments.toList().forEach(onSendAttachment)
+            // Messages: the tray's photos go first, the text under them; under a single photo it is the caption.
+            val captioned = if (onSendCaptioned == null) null else captionedPhoto(attachments, draft)
+            if (captioned != null) onSendCaptioned?.invoke(captioned, replyingTo, mentionsIn(draft, mentioned)) else attachments.toList().forEach(onSendAttachment)
             attachments.clear()
-            if (draft.isNotBlank()) onSendMentioning?.invoke(replyingTo, mentionsIn(draft, mentioned)) ?: onSend(replyingTo)
+            if (draft.isNotBlank() && captioned == null) onSendMentioning?.invoke(replyingTo, mentionsIn(draft, mentioned)) ?: onSend(replyingTo)
             mentioned = emptyList()
             replyingTo = null
         }
@@ -921,7 +925,7 @@ internal fun ConversationScreen(
                         MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
                         SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft)
                         if (attachments.isNotEmpty() && editing == null) {
-                            ComposerAttachmentTray(attachments, onRemove = ::unstage, modifier = Modifier.padding(bottom = 8.dp))
+                            ComposerAttachmentTray(attachments, onRemove = ::unstage, onEdit = { editingPhoto = it }, modifier = Modifier.padding(bottom = 8.dp))
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                             // Messages composer: 56dp pill with attach, field, emoji and gallery actions.
@@ -1567,6 +1571,19 @@ internal fun ConversationScreen(
             )
         }
     }
+    editingPhoto?.let { photo ->
+        PhotoEditor(
+            photo,
+            newDir = { context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}") },
+            onDone = { edited ->
+                val index = attachments.indexOf(photo)
+                if (index >= 0) attachments.add(index, edited)
+                unstage(photo)
+                editingPhoto = null
+            },
+            onDismiss = { editingPhoto = null },
+        )
+    }
     remindOf?.let { message ->
         ScheduleSendSheet(
             title = "Remind me",
@@ -1907,11 +1924,22 @@ private fun JumpToNewestButton(visible: Boolean, newCount: Int, onClick: () -> U
  * remove button; Send sends them (then the text), long-press Send schedules them together.
  */
 @Composable
-internal fun ComposerAttachmentTray(attachments: List<SharedFile>, onRemove: (SharedFile) -> Unit, modifier: Modifier = Modifier) {
+internal fun ComposerAttachmentTray(
+    attachments: List<SharedFile>,
+    onRemove: (SharedFile) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Opens a photo for editing before it is sent. */
+    onEdit: ((SharedFile) -> Unit)? = null,
+) {
     LazyRow(modifier.fillMaxWidth().testTag(COMPOSER_TRAY_TAG), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
         items(attachments, key = { it.file.absolutePath }) { shared ->
             Box(Modifier.size(72.dp)) {
-                StagedFileTile(shared, Modifier.fillMaxSize())
+                val editable = onEdit != null && canEditPhoto(shared.mimeType)
+                StagedFileTile(
+                    shared,
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                        .then(if (editable) Modifier.clickable(onClickLabel = "Edit photo") { onEdit?.invoke(shared) } else Modifier),
+                )
                 androidx.compose.material3.FilledTonalIconButton(
                     onClick = { onRemove(shared) },
                     modifier = Modifier.align(Alignment.TopEnd).size(24.dp),
@@ -1920,5 +1948,9 @@ internal fun ComposerAttachmentTray(attachments: List<SharedFile>, onRemove: (Sh
         }
     }
 }
+
+/** The one photo or video waiting that [text] is a caption for; null when there are more, or something else. */
+internal fun captionedPhoto(attachments: List<SharedFile>, text: String): SharedFile? =
+    attachments.singleOrNull()?.takeIf { text.isNotBlank() && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) }
 
 internal const val COMPOSER_TRAY_TAG = "composer-attachments"

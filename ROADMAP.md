@@ -128,7 +128,8 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] Verify another person from Details (SAS emoji), and accept their request.
 - [x] Home screen widget, New chat launcher shortcut, Android Auto messaging declaration.
 - Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`). Not checked on a device: the widget on a launcher, Android Auto in a car, verifying between two people.
-- Not built: transcribing voice messages, captions and editing for photos, photo quality choice.
+- [x] Photos: text under a single photo or video goes out as its caption; tap a photo in the composer to crop, turn or draw on it; Settings → Photo quality (optimized for chat by default, or the original file). (`PhotoEditorTest`, caption in `LocalSynapseIntegrationTest`)
+- Not built: transcribing voice messages.
 
 ## Order and dependencies
 
