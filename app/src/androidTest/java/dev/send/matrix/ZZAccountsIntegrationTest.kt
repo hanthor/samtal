@@ -1,7 +1,15 @@
 package dev.send.matrix
 
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -86,6 +94,52 @@ class ZZAccountsIntegrationTest {
         }
         waitForUi("Alice's conversations after a restart", 60_000) { alice.joinedRooms.value.any { it.id == aliceRoom } }
     }
+
+    @Test
+    fun addsSwitchesAndSignsOutOnScreen() {
+        composeRule.signInAsAliceIfNeeded()
+        val aliceId = registry.state.value.activeId
+        val alice = MatrixRepository.forAccount(context, aliceId)
+        waitForUi("Alice's session", 60_000) { alice.account.value != null }
+
+        composeRule.onNodeWithContentDescription("Account").performClick()
+        composeRule.onNodeWithText("Add account").performScrollTo().performClick()
+        waitForUi("the server page", 30_000) { has("Add another account") }
+        composeRule.onNodeWithText("Another server").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).performScrollTo().performTextInput(SYNAPSE_URL)
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Use username and password").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(hasSetTextAction())[0].performScrollTo().performTextInput(BOB)
+        composeRule.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput(DEMO_PASSWORD)
+        composeRule.onNode(signInButton).performClick()
+        waitForUi("Bob's list", 60_000) { registry.state.value.active.userId == BOB && composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() }
+        bobId = registry.state.value.activeId
+        assertEquals(2, registry.state.value.accounts.size)
+
+        // Back to Alice from the account page: her session never stopped.
+        composeRule.onNodeWithContentDescription("Account").performClick()
+        waitForUi("both accounts on the page", 30_000) { has(ALICE) && has(BOB) }
+        composeRule.auditShot("live-accounts")
+        composeRule.onNodeWithText(ALICE).performScrollTo().performClick()
+        waitForUi("Alice shown", 30_000) { registry.state.value.activeId == aliceId && composeRule.activity.shownAccountId == aliceId }
+        assertTrue(alice.isSyncStarted)
+
+        // Bob's own page signs only him out.
+        composeRule.runOnUiThread { composeRule.activity.showAccount(checkNotNull(bobId)) }
+        waitForUi("Bob shown", 30_000) { composeRule.onAllNodesWithContentDescription("Account").fetchSemanticsNodes().isNotEmpty() && registry.state.value.activeId == bobId }
+        composeRule.onNodeWithContentDescription("Account").performClick()
+        composeRule.onNodeWithText("Sign out").performScrollTo().performClick()
+        waitForUi("the question", 30_000) { has("Sign out anyway") || has("Sign out?") }
+        composeRule.onNodeWithText(if (has("Sign out anyway")) "Sign out anyway" else "Sign out").performClick()
+        waitForUi("Alice alone", 90_000) { registry.state.value.accounts.map { it.id } == listOf(aliceId) && composeRule.activity.shownAccountId == aliceId }
+        bobId = null
+        waitForUi("Alice's list", 30_000) { composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(alice.isSyncStarted)
+    }
+
+    private fun has(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitForUi(what: String, timeoutMillis: Long, condition: () -> Boolean) {
         try {

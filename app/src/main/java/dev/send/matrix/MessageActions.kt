@@ -549,6 +549,8 @@ internal fun ForwardScreen(
     onBack: () -> Unit,
     title: String = "Forward to",
     emptyText: String = "No other encrypted conversations.",
+    /** Above the conversations: whose they are. */
+    header: (@Composable () -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val colors = MaterialTheme.colorScheme
@@ -569,6 +571,7 @@ internal fun ForwardScreen(
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
+                if (header != null) item(key = "header") { header() }
                 if (rooms.isEmpty()) {
                     item {
                         Text(

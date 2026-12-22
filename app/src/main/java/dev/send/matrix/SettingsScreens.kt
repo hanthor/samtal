@@ -351,6 +351,7 @@ internal fun SettingsScreen(
             row { SettingsSwitchRow("Send read receipts", readReceipts, onReadReceipts) }
             row { SettingsSwitchRow("Show typing indicators", typingIndicators, onTypingIndicators) }
         }
+        AccountHeading(Modifier.padding(top = 8.dp))
         SettingsGroup {
             row { SettingsRow("Security", securitySummary, onClick = onSecurity) }
             row { SettingsRow("Devices", "Sessions signed in to your account", onClick = onDevices) }

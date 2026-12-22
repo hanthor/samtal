@@ -118,6 +118,9 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Sign in with a QR code, SSO or password. Type a bare server
   (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
   found via `.well-known`, and password managers can fill the Matrix ID alone.
+- Several accounts (up to five) in one Send, each with its own data and keys:
+  add one on the account page, switch there or by swiping the picture at the
+  top, and choose whose conversation a new chat or a share becomes.
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.

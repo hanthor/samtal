@@ -182,6 +182,7 @@ internal fun AccountSheet(
                         }
                     }
                 }
+                OtherAccounts(onLeave = onDismiss)
                 if (onArchived != null || onTrash != null || onBlocked != null || onMarkAllRead != null) AccountCard {
                     if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
                     if (onSnoozed != null) AccountMenuRow(Icons.Outlined.Snooze, "Snoozed", null, onSnoozed)
