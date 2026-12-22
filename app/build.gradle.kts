@@ -141,8 +141,10 @@ dependencies {
     implementation(platform(libs.element.call.bom))
     implementation(libs.element.call.api)
     implementation(libs.element.call.impl)
-    implementation(libs.element.call.matrix)
     implementation(libs.element.call.ui)
+    // Used by calls/backend, Element Call's reference bridge to the Matrix SDK.
+    implementation(libs.timber)
+    implementation(libs.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(platform(libs.compose.bom))

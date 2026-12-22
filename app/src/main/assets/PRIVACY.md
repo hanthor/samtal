@@ -64,6 +64,13 @@ UnifiedPush distributor app (for example ntfy) and choose it in Send.
   distributor's push server, never message content or sender names. Send then
   fetches the message from your homeserver itself.
 
+### Searching messages
+
+Search looks through the text of your messages on the device itself: Send keeps
+an index of them beside the message store, encrypted with a key derived from the
+store's, and fills it from your homeserver's history while you search. What you
+search for isn't sent anywhere. Signing out deletes the index.
+
 ### Calls (Element Call)
 
 Voice and video calls use the native Element Call Android library and
@@ -79,9 +86,10 @@ MatrixRTC.
   participants. Whoever runs that server sees who is in a call, when, and
   network metadata such as your IP address.
 - The library is native code, not a web page: it does not load a web app,
-  remote configuration or remote assets, and it contains no analytics or crash
-  reporting. (Checked against the Element Call Android `v0.1.0-rc.7` and
-  matrix-rust-rtc `v0.5.0-rc.2` sources.)
+  remote configuration or remote assets, and it sends no analytics or crash
+  reports. It can hand call statistics to the app that uses it; Send doesn't
+  take them, so they are dropped on your device. (Checked against the Element
+  Call Android `v0.2.0` and matrix-rust-rtc `v0.6.1` sources.)
 
 ### Chat themes and snoozed conversations
 

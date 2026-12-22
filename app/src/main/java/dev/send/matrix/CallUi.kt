@@ -267,7 +267,7 @@ internal fun ReturnToCallHost(call: ElementCallSnapshot?, onReturn: () -> Unit, 
         LaunchedEffect(call) { if (call != null) last = call }
         val shown = call ?: last
         AnimatedVisibility(visible = call != null, enter = expandVertically(SendMotion.spatialDefault()), exit = shrinkVertically(SendMotion.spatialDefault())) {
-            if (shown != null) ReturnToCallBar(shown.roomName.orEmpty().ifBlank { "Call" }, shown.callData.isAudioCall, shown.connectedAtElapsedMs, onReturn)
+            if (shown != null) ReturnToCallBar(shown.roomName.orEmpty().ifBlank { "Call" }, !shown.video, shown.connectedAtElapsedMs, onReturn)
         }
         // The bar has taken the status bar's place.
         content(Modifier.weight(1f).then(if (call != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier))

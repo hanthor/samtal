@@ -1,11 +1,13 @@
 package dev.send.matrix.calls
 
 import dev.send.matrix.MatrixRoom
-import dev.send.matrix.OutgoingRing
 import dev.send.matrix.PendingCall
+import dev.send.matrix.video
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallFailure
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcConnectionState
 import io.element.android.call.api.rtc.MatrixRtcTile
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
@@ -51,6 +53,9 @@ internal data class CallScreenState(
     val audioDevices: List<CallAudioDevice> = emptyList(),
     val audioDevice: CallAudioDevice? = null,
     val microphoneAllowed: Boolean = true,
+    /** Emoji that can be sent into the call, in the order every client shows them. */
+    val reactions: List<String> = emptyList(),
+    val handRaised: Boolean = false,
 ) {
     /** Somebody's picture is on screen, so the picture gets the whole screen and the controls step aside. */
     val showsVideo: Boolean get() = cameraOn || others.any { it.hasVideo }
@@ -67,7 +72,7 @@ internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScree
 )
 
 /** Element Call's snapshot as Send's call screen shows it. */
-internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, ring: OutgoingRing?): CallScreenState {
+internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList()): CallScreenState {
     val direct = room?.direct ?: call.isDm
     fun tile(tile: MatrixRtcTile, local: Boolean): CallTile {
         val member = call.roomMembers[tile.userId]
@@ -78,7 +83,7 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, ring:
             hasVideo = if (local && tile.id.kind == MatrixRtcTileKind.PERSON) call.isCameraEnabled else tile.hasVideo,
             muted = if (local) call.isMicrophoneMuted else tile.isMicrophoneMuted,
             speaking = tile.isSpeaking,
-            reachable = tile.isReachable,
+            reachable = (local || tile.connection == MatrixRtcConnectionState.CONNECTED),
             handRaised = tile.handRaisedAtMs != null,
             local = local,
         )
@@ -91,17 +96,19 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, ring:
         title = (room?.name ?: call.roomName).orEmpty().ifBlank { "Send call" },
         avatarUrl = room?.avatarUrl,
         direct = direct,
-        video = !call.callData.isAudioCall,
+        video = call.video,
         phase = when {
             connection is ElementCallConnection.Failed -> CallPhase.Failed
             connection == ElementCallConnection.Ended -> CallPhase.Ended
-            connection == ElementCallConnection.Degraded -> CallPhase.Reconnecting
-            // Ringing somebody goes on after this device has connected, until they answer.
-            ring != null && others.isEmpty() -> CallPhase.Calling
+            call.interruptions.isNotEmpty() && connection == ElementCallConnection.Connected -> CallPhase.Reconnecting
+            connection is ElementCallConnection.RingNotSent -> CallPhase.Failed
+            connection is ElementCallConnection.Calling -> CallPhase.Calling
             connection == ElementCallConnection.Connected -> CallPhase.Connected
+            // Placing a call to one person is calling them from the first moment, whatever it takes to set up.
+            direct && call.callData.isStartingCall -> CallPhase.Calling
             else -> CallPhase.Connecting
         },
-        failure = (connection as? ElementCallConnection.Failed)?.message,
+        failure = (connection as? ElementCallConnection.Failed)?.let { callFailure(it.failure) },
         connectedAt = call.connectedAtElapsedMs,
         others = others,
         self = call.ownTile?.let { tile(it, local = true) },
@@ -114,7 +121,18 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, ring:
         audioDevices = call.audioDevices,
         audioDevice = call.selectedAudioDevice,
         microphoneAllowed = call.isMicrophonePermissionGranted,
+        reactions = reactions,
+        handRaised = call.ownTile?.handRaisedAtMs != null,
     )
+}
+
+/** Why the call failed, in words for the person on it. */
+internal fun callFailure(failure: ElementCallFailure): String? = when (failure) {
+    is ElementCallFailure.ConnectionLost -> "The connection was lost"
+    ElementCallFailure.JoinTimedOut -> "Your server took too long to answer"
+    is ElementCallFailure.JoinRefused -> "Your server refused the call"
+    ElementCallFailure.MicrophoneRefused -> "Calls need the microphone. Allow it for Send in Android's settings."
+    is ElementCallFailure.Other -> null
 }
 
 /** "0:07", "12:31", "1:02:31": how long the call has been on. */

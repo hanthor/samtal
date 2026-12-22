@@ -70,6 +70,10 @@ import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.outlined.AddReaction
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.key
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -130,19 +134,25 @@ internal class CallScreenActions(
     val onShareScreen: (Boolean) -> Unit = {},
     val onHangUp: () -> Unit = {},
     val onMinimize: () -> Unit = {},
+    val onReaction: (String) -> Unit = {},
+    val onRaiseHand: (Boolean) -> Unit = {},
     /** Opens the conversation beside the running call. */
     val onMessages: () -> Unit = {},
 )
+
+/** An emoji somebody sent into the call, on its way up the screen. */
+internal data class FlyingReaction(val id: Long, val emoji: String, val name: String)
 
 internal val EndCallRed = Color(0xFFD93025)
 /** Off switches are pink in Meet, so a muted microphone can't be missed. */
 private val OffPink = Color(0xFFF2B8B5)
 private val OffInk = Color(0xFF601410)
 private const val CONTROLS_SHOWN_MS = 5_000L
+private const val FLYING_MS = 3_500
 
 /**
  * A call laid out as Google Meet's: always dark, with who it is in a pill at the top, the sound beside it, and one
- * slim toolbar at the bottom (camera, microphone, messages, more, hang up). Voice: the other person in the middle.
+ * slim toolbar at the bottom (camera, microphone, reactions, more, hang up). Voice: the other person in the middle.
  * Video: their picture fills the screen, your own floats in a corner (drag it to another), and the controls leave
  * after a few seconds until the screen is tapped. [video] draws a tile's live picture (tile, modifier, whether to
  * fill by cropping).
@@ -153,6 +163,8 @@ internal fun CallScreen(
     actions: CallScreenActions,
     video: @Composable (CallTile, Modifier, Boolean) -> Unit,
     pictureInPicture: Boolean = false,
+    flying: List<FlyingReaction> = emptyList(),
+    onLanded: (FlyingReaction) -> Unit = {},
     now: () -> Long = SystemClock::elapsedRealtime,
 ) {
     if (pictureInPicture) {
@@ -161,7 +173,12 @@ internal fun CallScreen(
     }
     BackHandler(onBack = actions.onMinimize)
     SendTheme(ThemeChoice.Dark) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) { CallStage(state, actions, video, now) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Box {
+                CallStage(state, actions, video, now)
+                for (reaction in flying) key(reaction.id) { FlyingEmoji(reaction) { onLanded(reaction) } }
+            }
+        }
     }
 }
 
@@ -176,9 +193,10 @@ private fun CallStage(
     val settled = state.phase == CallPhase.Connected || state.phase == CallPhase.Reconnecting
     var shown by remember { mutableStateOf(true) }
     var more by remember { mutableStateOf(false) }
+    var reacting by remember { mutableStateOf(false) }
     var touches by remember { mutableIntStateOf(0) }
     // With nothing to look at, or nobody there yet, the controls stay.
-    val leaving = watching && state.phase == CallPhase.Connected && !more
+    val leaving = watching && state.phase == CallPhase.Connected && !more && !reacting
     val controls = shown || !leaving
     LaunchedEffect(shown, touches, leaving) {
         if (!leaving) shown = true
@@ -246,7 +264,14 @@ private fun CallStage(
             exit = fadeOut(SendMotion.effectsDefault()) + slideOutVertically(SendMotion.spatialDefault()) { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            CallToolbar(state, actions, onMore = { more = true }, onTouched = { touches++ })
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                AnimatedVisibility(
+                    reacting && settled,
+                    enter = fadeIn(SendMotion.effectsDefault()) + slideInVertically(SendMotion.spatialDefault()) { it / 2 },
+                    exit = fadeOut(SendMotion.effectsDefault()) + slideOutVertically(SendMotion.spatialDefault()) { it / 2 },
+                ) { ReactionStrip(state.reactions, actions.onReaction) }
+                CallToolbar(state, actions, reacting && settled, onReact = { reacting = !reacting }, onMore = { reacting = false; more = true }, onTouched = { touches++ })
+            }
         }
         MoreSheet(more, state, actions, onClose = { more = false })
     }
@@ -375,6 +400,7 @@ private fun CallPeople(state: CallScreenState, avatar: Dp) {
                         Box {
                             SpeakingRing(person.speaking, 80.dp) { Avatar(person.name, 80.dp, person.avatarUrl) }
                             if (person.muted) MutedBadge(Modifier.align(Alignment.BottomEnd))
+                            if (person.handRaised) HandBadge(Modifier.align(Alignment.TopEnd))
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(person.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -424,6 +450,13 @@ private fun MutedBadge(modifier: Modifier = Modifier, size: Dp = 28.dp) {
         modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Filled.MicOff, contentDescription = "Muted", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(size * 0.58f)) }
+}
+
+@Composable
+private fun HandBadge(modifier: Modifier = Modifier, size: Dp = 28.dp) {
+    Box(modifier.size(size).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.PanTool, contentDescription = "Hand raised", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.55f))
+    }
 }
 
 /** Pictures sharing the screen evenly; a shared screen takes the upper part and the people a row below it. */
@@ -554,6 +587,7 @@ private fun BoxScope.FloatingSelf(self: CallTile, video: @Composable (CallTile, 
             if (self.hasVideo) video(self, Modifier.fillMaxSize(), true)
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Avatar(self.name, 40.dp, self.avatarUrl) }
             if (self.muted) MutedBadge(Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp)
+            if (self.handRaised) HandBadge(Modifier.align(Alignment.TopStart).padding(6.dp), size = 22.dp)
             if (onSwitchCamera != null) {
                 IconButton(onClick = onSwitchCamera, modifier = Modifier.align(Alignment.BottomEnd)) {
                     Icon(
@@ -570,7 +604,7 @@ private fun BoxScope.FloatingSelf(self: CallTile, video: @Composable (CallTile, 
 
 /** Meet's one row of controls, held in a rounded bar at the bottom. */
 @Composable
-private fun CallToolbar(state: CallScreenState, actions: CallScreenActions, onMore: () -> Unit, onTouched: () -> Unit) {
+private fun CallToolbar(state: CallScreenState, actions: CallScreenActions, reacting: Boolean, onReact: () -> Unit, onMore: () -> Unit, onTouched: () -> Unit) {
     val live = !state.ended
     Surface(
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
@@ -587,11 +621,64 @@ private fun CallToolbar(state: CallScreenState, actions: CallScreenActions, onMo
                 icon = if (state.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
                 description = "Mute", on = state.muted, off = state.muted, enabled = live, modifier = Modifier.weight(1f),
             ) { onTouched(); actions.onMute(!state.muted) }
-            CallKey(Icons.AutoMirrored.Outlined.Chat, "Messages", enabled = live, modifier = Modifier.weight(1f)) { onTouched(); actions.onMessages() }
+            CallKey(
+                Icons.Outlined.AddReaction, "Reactions", enabled = live && state.reactions.isNotEmpty(), squared = reacting,
+                modifier = Modifier.weight(1f).semantics { stateDescription = if (reacting) "Shown" else "Hidden" },
+                fill = if (reacting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                ink = if (reacting) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            ) { onTouched(); onReact() }
             CallKey(Icons.Filled.MoreVert, "More options", enabled = live, modifier = Modifier.width(44.dp)) { onTouched(); onMore() }
             VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
             EndCallButton(ended = state.phase == CallPhase.Ended, close = state.phase == CallPhase.Failed, onClick = actions.onHangUp, modifier = Modifier.weight(1f))
         }
+    }
+}
+
+/** Emoji to send into the call, in a rounded bar over the toolbar; it stays for as many as one likes. */
+@Composable
+private fun ReactionStrip(reactions: List<String>, onReaction: (String) -> Unit) {
+    Surface(Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            for (emoji in reactions) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Send") { onReaction(emoji) }.semantics { contentDescription = "React with $emoji" },
+                    contentAlignment = Alignment.Center,
+                ) { Text(emoji, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clearAndSetSemantics {}) }
+            }
+        }
+    }
+}
+
+/** A reaction rising along the left edge with who sent it, as in Meet. */
+@Composable
+private fun BoxScope.FlyingEmoji(reaction: FlyingReaction, onLanded: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(FLYING_MS, easing = LinearEasing))
+        onLanded()
+    }
+    // Several at once don't share one path.
+    val lane = (reaction.id % 4).toInt() * 28
+    Column(
+        Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 20.dp + lane.dp, bottom = 112.dp)
+            .graphicsLayer {
+                translationY = -progress.value * 360.dp.toPx()
+                alpha = ((1f - progress.value) * 4f).coerceIn(0f, 1f)
+                val size = (progress.value * 12f).coerceIn(0.3f, 1f)
+                scaleX = size
+                scaleY = size
+            }
+            .clearAndSetSemantics {
+                contentDescription = "${reaction.name} reacted with ${reaction.emoji}"
+                liveRegion = LiveRegionMode.Polite
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(reaction.emoji, style = MaterialTheme.typography.displaySmall)
+        Text(
+            reaction.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -674,6 +761,13 @@ private fun BoxScope.MoreSheet(visible: Boolean, state: CallScreenState, actions
             ) {
                 Box(Modifier.padding(vertical = 20.dp).size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
                 val speaker = state.audioDevice?.type == CallAudioDeviceType.SPEAKER
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Two people just speak: a hand is for a group, and Element Call shows none in a 1:1 call.
+                    if (!state.direct) {
+                        MoreTile(Icons.Filled.PanTool, if (state.handRaised) "Lower hand" else "Raise hand", on = state.handRaised, modifier = Modifier.weight(1f)) { onClose(); actions.onRaiseHand(!state.handRaised) }
+                    }
+                    MoreTile(Icons.AutoMirrored.Outlined.Chat, "In-call messages", modifier = Modifier.weight(1f)) { onClose(); actions.onMessages() }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.canShareScreen || state.sharingScreen) {
                         MoreTile(

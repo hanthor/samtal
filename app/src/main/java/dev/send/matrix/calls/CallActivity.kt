@@ -25,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import dev.send.matrix.MatrixRepository
 import dev.send.matrix.NativeMatrixCallSession
 import dev.send.matrix.R
 import dev.send.matrix.SendTheme
+import dev.send.matrix.video
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
 import io.element.android.call.api.ElementCallConnection
@@ -110,7 +112,18 @@ class CallActivity : ComponentActivity() {
         val session = session
         val call = session?.controller?.state?.collectAsState()?.value
         val starting = session?.starting?.collectAsState()?.value
-        val ring = session?.outgoingRing?.collectAsState()?.value
+        // The list comes with Element Call's native core, which the call has loaded by the time it is connected.
+        val joined = call?.connection == ElementCallConnection.Connected
+        val reactions = remember(session, joined) { if (joined) session?.controller?.reactionCatalogue.orEmpty() else emptyList() }
+        val flying = remember { mutableStateListOf<FlyingReaction>() }
+        LaunchedEffect(session) {
+            session?.controller?.reactions?.collect { reaction ->
+                val from = session.controller.state.value
+                val name = if (reaction.memberId == from?.ownTile?.id?.memberId) "You"
+                else from?.roomMembers?.get(reaction.userId)?.displayName ?: reaction.userId.value.removePrefix("@").substringBefore(':')
+                flying += FlyingReaction(reaction.id, reaction.emoji, name)
+            }
+        }
         val rooms by repository.joinedRooms.collectAsState()
         val roomId = call?.callData?.roomId?.value ?: starting?.roomId
         val room = rooms.firstOrNull { it.id == roomId }
@@ -118,7 +131,7 @@ class CallActivity : ComponentActivity() {
         var outcome by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(session) { session?.notices?.collect { outcome = it } }
         val current = when {
-            call != null -> callScreenState(call, room, ring)
+            call != null -> callScreenState(call, room, reactions.map { it.emoji })
             starting != null -> startingCallState(starting, room)
             else -> null
         }
@@ -133,7 +146,7 @@ class CallActivity : ComponentActivity() {
             }
         }
 
-        Permissions(session, call?.connection, video = call?.callData?.isAudioCall == false, cameraAllowed = call?.isCameraPermissionGranted == true)
+        Permissions(session, call?.connection, video = call?.video == true, cameraAllowed = call?.isCameraPermissionGranted == true)
         val state = current ?: last?.copy(phase = CallPhase.Ended, failure = outcome, cameraOn = false, others = emptyList(), self = null) ?: return
         LaunchedEffect(state.showsVideo, state.muted, state.ended) { updatePictureInPicture(state) }
         LaunchedEffect(state.video, state.showsVideo) {
@@ -155,6 +168,8 @@ class CallActivity : ComponentActivity() {
             CallScreen(
                 state = state,
                 pictureInPicture = inPictureInPicture,
+                flying = flying,
+                onLanded = flying::remove,
                 actions = CallScreenActions(
                     onMute = { controller?.setMicrophoneMuted(it) },
                     onCamera = { on ->
@@ -177,6 +192,8 @@ class CallActivity : ComponentActivity() {
                             controller?.setScreenShareEnabled(null)
                         }
                     },
+                    onReaction = { emoji -> reactions.firstOrNull { it.emoji == emoji }?.let { controller?.sendReaction(it) } },
+                    onRaiseHand = { controller?.setHandRaised(it) },
                     onHangUp = { controller?.hangUp() ?: finish() },
                     onMinimize = ::minimize,
                     onMessages = { if (roomId != null) showConversation(roomId) },

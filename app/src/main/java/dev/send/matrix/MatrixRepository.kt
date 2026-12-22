@@ -1219,7 +1219,7 @@ class MatrixRepository(context: Context) {
     suspend fun enableRecovery(onProgress: (String) -> Unit): String = withContext(Dispatchers.IO) {
         requireEncryption().enableRecovery(
             waitForBackupsToUpload = true,
-            passphrase = null,
+            key = null,
             progressListener = object : EnableRecoveryProgressListener {
                 override fun onUpdate(status: EnableRecoveryProgress) {
                     val text = when (status) {
@@ -1498,7 +1498,8 @@ class MatrixRepository(context: Context) {
     private fun summarize(latest: LatestEventValue): Pair<String?, Long?> = when (latest) {
         is LatestEventValue.Remote -> describe(latest.content, latest.isOwn) to latest.timestamp.toLong()
         is LatestEventValue.Local -> describe(latest.content, own = true) to latest.timestamp.toLong()
-        is LatestEventValue.RemoteInvite -> "Invitation" to latest.timestamp.toLong()
+        // An invitation says nothing about when it was sent.
+        is LatestEventValue.RemoteInvite -> "Invitation" to null
         else -> null to null
     }
 
@@ -2304,7 +2305,7 @@ class MatrixRepository(context: Context) {
             UtdCause.HISTORICAL_MESSAGE_AND_DEVICE_IS_UNVERIFIED -> DecryptionFailure.UnverifiedDevice
             UtdCause.WITHHELD_FOR_UNVERIFIED_OR_INSECURE_DEVICE -> DecryptionFailure.WithheldForUnverified
             UtdCause.WITHHELD_BY_SENDER -> DecryptionFailure.WithheldBySender
-            UtdCause.UNKNOWN, null -> DecryptionFailure.MissingKey
+            UtdCause.UNKNOWN, UtdCause.MALFORMED, null -> DecryptionFailure.MissingKey
         }
 
     private fun attachmentOf(type: MessageType): MatrixAttachment? = when (type) {
@@ -2718,7 +2719,7 @@ class MatrixRepository(context: Context) {
         val digest = MessageDigest.getInstance("SHA-256").digest(sourceJson.toByteArray()).joinToString("") { "%02x".format(it) }
         val file = appContext.cacheDir.resolve("media/${digest.take(32)}/${safeFileName(filename)}")
         if (file.isFile && file.length() > 0) return@withContext file
-        val bytes = MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it) }
+        val bytes = MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) }
         file.parentFile?.mkdirs()
         val partial = File(file.parentFile, "${file.name}.part")
         partial.writeBytes(bytes)
@@ -2814,7 +2815,7 @@ class MatrixRepository(context: Context) {
             .key(storeKey())
         val builder = ClientBuilder()
             .homeserverUrl(homeserver)
-            .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.NATIVE)
+            .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
             .sqliteStore(store)
             // Bootstraps this account's cross-signing identity on its first login, which recovery
             // (secret storage) and session verification build on.

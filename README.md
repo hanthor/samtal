@@ -38,8 +38,8 @@ voice and video calls. Unencrypted rooms are never opened.
   Update / Delete, and goes out encrypted when the time comes.
 
 **Conversation list**
-- Snippets, relative times and unread badges; search with Unread, Starred and
-  Groups filters. Messages that couldn't be sent are marked.
+- Snippets, relative times and unread badges; search across every conversation's
+  messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
 - Snooze a conversation for a few hours, or until you turn it back on.
 - Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),
   long-press to select, pin, mark unread, mute, delete, block or report spam
@@ -47,9 +47,12 @@ voice and video calls. Unencrypted rooms are never opened.
   the Trash for 30 days with Restore, Delete forever and Empty Trash.
 
 **Calls and notifications**
-- Voice and video calls through Element Call (MatrixRTC), with a full-screen
-  incoming-call screen, Answer/Decline, "Calling…" / "Call declined" and a
-  missed-call notification with Call back.
+- Voice and video calls through Element Call (MatrixRTC), registered with
+  Android's own call system (Telecom), so watches, cars and headsets can answer
+  and hang up; a call screen laid out like Google Meet's, with reactions, raised
+  hands, screen sharing and picture-in-picture
+- A full-screen incoming-call screen with Answer and Decline, "Calling…",
+  "Call declined" and "No answer", and a missed-call notification with Call back.
 - Conversation notifications with inline Reply and Mark as read, delivered by
   UnifiedPush or periodic background sync; per-conversation mute; bubbles
   (let a conversation float over other apps, from the notification's bubble

@@ -22,6 +22,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
 import dev.send.matrix.calls.TelecomCalls
+import dev.send.matrix.calls.backend.toJson
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.NotificationRouter
 import java.util.concurrent.ConcurrentHashMap
@@ -117,7 +118,7 @@ class ZZRtcCallsIntegrationTest {
             transports.any { it is RtcTransport.LiveKit && it.serviceUrl == LIVEKIT_SERVICE },
         )
         // The same list, as Element Call's discovery reads it through Send's call transport.
-        val advertised = JSONObject(rtcTransportsJson(transports)).getJSONArray("rtc_transports")
+        val advertised = JSONObject("""{"rtc_transports":${transports.toJson()}}""").getJSONArray("rtc_transports")
         assertEquals("livekit", advertised.getJSONObject(0).getString("type"))
         assertEquals(LIVEKIT_SERVICE, advertised.getJSONObject(0).getString("livekit_service_url"))
     }
@@ -284,7 +285,7 @@ class ZZRtcCallsIntegrationTest {
         val client = runBlocking(Dispatchers.IO) {
             ClientBuilder()
                 .homeserverUrl(SYNAPSE_URL)
-                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.NATIVE)
+                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
                 .sqliteStore(SqliteStoreBuilder(root.resolve("store.db").absolutePath, "").key(ByteArray(32)))
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()

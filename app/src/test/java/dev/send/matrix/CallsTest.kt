@@ -7,6 +7,7 @@ import android.telecom.DisconnectCause
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,6 +27,10 @@ import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlResult
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
+import dev.send.matrix.calls.FlyingReaction
+import dev.send.matrix.calls.callFailure
+import io.element.android.call.api.ElementCallEndReason
+import io.element.android.call.api.ElementCallFailure
 import dev.send.matrix.calls.CallAudio
 import dev.send.matrix.calls.CallPhase
 import dev.send.matrix.calls.CallRegistrar
@@ -373,10 +378,13 @@ class CallsTest {
         ))
         compose.onNodeWithContentDescription("You").assertIsDisplayed()
         shot("call-voice-self")
-        compose.onNodeWithContentDescription("Messages").performClick()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.waitForIdle()
         shot("call-more")
+        // Two people have no use for a raised hand.
+        compose.onNodeWithText("Raise hand").assertDoesNotExist()
+        compose.onNodeWithText("In-call messages").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Speaker").performClick()
         compose.onNodeWithText("Share screen").performClick()
         compose.waitForIdle()
@@ -385,6 +393,56 @@ class CallsTest {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Stop sharing").performClick()
         assertEquals(listOf("messages", "audio SPEAKER", "share true", "share false"), done)
+    }
+
+    @Test
+    fun reactionsAndRaisedHands() {
+        val done = mutableListOf<String>()
+        val flying = mutableStateListOf<FlyingReaction>()
+        var state by mutableStateOf(CallScreenState(
+            "Weekend hikes", direct = false, phase = CallPhase.Connected, connectedAt = 0, reactions = listOf("👍", "🎉", "👏", "🐶"),
+            others = listOf(tile("Maya").copy(handRaised = true), tile("Luis")), self = tile("Me", local = true),
+        ))
+        compose.setContent {
+            CallScreen(
+                state, now = { 151_000 }, video = { _, _, _ -> }, flying = flying, onLanded = flying::remove,
+                actions = CallScreenActions(
+                    onReaction = { done += it; flying += FlyingReaction(flying.size + 1L, it, "You") },
+                    onRaiseHand = { done += "hand $it"; state = state.copy(handRaised = it, self = state.self?.copy(handRaised = it)) },
+                ),
+            )
+        }
+        compose.onNodeWithContentDescription("Hand raised").assertIsDisplayed()
+        compose.onNodeWithContentDescription("React with 🎉").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reactions").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("React with 🎉").performClick()
+        compose.mainClock.advanceTimeBy(1_200)
+        compose.onNodeWithContentDescription("You reacted with 🎉").assertIsDisplayed()
+        shot("call-reactions")
+        // It rises out of sight and is gone; the strip stays for another.
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.waitForIdle()
+        assertEquals(emptyList<FlyingReaction>(), flying.toList())
+        compose.onNodeWithContentDescription("React with 👍").assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Raise hand").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        shot("call-hand")
+        compose.onNodeWithText("Lower hand").performClick()
+        assertEquals(listOf("🎉", "hand true", "hand false"), done)
+    }
+
+    @Test
+    fun aCallThatEndsByItselfSaysWhy() {
+        assertEquals("Call declined", callEndNotice(ElementCallEndReason.DECLINED))
+        assertEquals("No answer", callEndNotice(ElementCallEndReason.UNANSWERED))
+        assertEquals(null, callEndNotice(ElementCallEndReason.LEFT))
+        assertEquals("Your server took too long to answer", callFailure(ElementCallFailure.JoinTimedOut))
     }
 
     @Test
