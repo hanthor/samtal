@@ -151,7 +151,7 @@ Things people send you that Send doesn't show today.
 - [x] **Polls**: show, vote, create and end; other things Send can't show leave a line ([#133](https://github.com/hanthor/send-android/issues/133))
 - [x] **Threads**: read and reply on a screen of their own, with own drafts, read state and notifications ([#134](https://github.com/hanthor/send-android/issues/134))
 - [x] **Spaces**: kept out of the list, and filters for it ([#135](https://github.com/hanthor/send-android/issues/135))
-- [ ] Two downloads of one attachment can spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
+- [x] Two downloads of one attachment could spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
 
 ### 12. Several accounts, one inbox
 In this order; each step needs the one before it.

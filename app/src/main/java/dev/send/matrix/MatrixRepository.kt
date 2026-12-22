@@ -13,7 +13,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import java.io.File
-import java.security.MessageDigest
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1459,7 +1458,7 @@ class MatrixRepository(context: Context) {
 
     private fun wipeLocalSession() {
         appContext.filesDir.resolve(STORE_DIR).deleteRecursively()
-        appContext.cacheDir.resolve("media").deleteRecursively()
+        mediaFiles.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
         MessageReminders.get(appContext).clear()
@@ -3226,17 +3225,10 @@ class MatrixRepository(context: Context) {
      * Downloads (and, for encrypted rooms, decrypts) media through the SDK into a stable cache file so the
      * UI can decode images, play voice clips and hand files to other apps.
      */
-    suspend fun mediaFile(sourceJson: String, filename: String): File = withContext(Dispatchers.IO) {
-        val digest = MessageDigest.getInstance("SHA-256").digest(sourceJson.toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = appContext.cacheDir.resolve("media/${digest.take(32)}/${safeFileName(filename)}")
-        if (file.isFile && file.length() > 0) return@withContext file
-        val bytes = MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) }
-        file.parentFile?.mkdirs()
-        val partial = File(file.parentFile, "${file.name}.part")
-        partial.writeBytes(bytes)
-        check(partial.renameTo(file)) { "Media could not be cached." }
-        file
-    }
+    suspend fun mediaFile(sourceJson: String, filename: String): File =
+        mediaFiles.get(sourceJson, filename) { MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) } }
+
+    private val mediaFiles = MediaFiles(appContext.cacheDir.resolve("media"))
 
     /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
     suspend fun markAsRead(timeline: Timeline, roomId: String) = withContext(Dispatchers.IO) {
