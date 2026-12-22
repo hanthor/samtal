@@ -203,7 +203,11 @@ internal fun ConversationDetailsScreen(
                 busy = false
             }
             // The snackbar outlives the change; the page is usable again meanwhile.
-            if (message != null) snackbar.showSnackbar(message)
+            if (message != null) {
+                // What was said before gives way instead of holding this back.
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(message)
+            }
         }
     }
     LaunchedEffect(addPeople, details) {

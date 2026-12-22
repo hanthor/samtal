@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -298,7 +299,12 @@ class AccessibilityUiTest {
     @Test
     fun settingsAtDoubleFontScale() {
         showSettings(ThemeChoice.Light, fontScale = 2f)
-        listOf("Settings", "Choose theme", "Hear outgoing and incoming message sounds").forEach(::assertShownWhole)
+        assertShownWhole("Settings")
+        // At this size the rows further down start below the fold.
+        listOf("Hear outgoing and incoming message sounds", "Choose theme").forEach { row ->
+            composeRule.onNodeWithText(row).performScrollTo()
+            assertShownWhole(row)
+        }
         assertTarget("Back")
         composeRule.onNode(hasText("Choose theme") and hasClickAction()).assertTouchTarget("Choose theme row")
         assertClickablesLabelled()

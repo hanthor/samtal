@@ -274,7 +274,8 @@ class DetailsSettingsUiTest {
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Invited").fetchSemanticsNodes().size >= 2 }
 
         // A member's profile sheet: Message opens their DM.
-        scrollDetailsTo("Sam")
+        // Past Sam, so that the "Invited" message at the bottom of a small screen doesn't cover the row.
+        scrollDetailsTo("End-to-end encrypted")
         composeRule.onNodeWithText("Sam").performClick()
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(PERSON_SHEET_TAG).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasText("Block") and hasAnyAncestor(hasTestTag(PERSON_SHEET_TAG))).assertIsDisplayed()
