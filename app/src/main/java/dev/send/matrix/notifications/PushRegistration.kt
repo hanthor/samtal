@@ -130,6 +130,7 @@ internal object PushRegistration {
         val accounts = accounts(context)
         accounts.forEach { UnifiedPush.unregister(it.applicationContext, instanceOf(it.accountId), keys(context)) }
         UnifiedPush.removeDistributor(context.applicationContext)
+        refreshStatus(context)
         scope.launch { accounts.forEach { onUnregistered(it) } }
     }
 
