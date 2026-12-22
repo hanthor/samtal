@@ -25,7 +25,9 @@ device log (logcat); nothing is uploaded.
   homeserver through the Matrix Rust SDK: sync, messages, reactions, read
   receipts, typing notifications, profile changes, room settings, and the
   end-to-end encryption keys and key backup the protocol needs. Messages in
-  encrypted rooms are encrypted on your device before they are sent.
+  encrypted rooms are encrypted on your device before they are sent. Rooms
+  that aren't, such as public ones, are marked "Not encrypted": your homeserver
+  and those of the other people there can read and keep what is written.
 - **Read receipts and typing.** With "Send read receipts" off (Settings), how
   far you have read still goes to your homeserver, so that your other devices
   show it, but it isn't passed on to the people you write with. With "Show

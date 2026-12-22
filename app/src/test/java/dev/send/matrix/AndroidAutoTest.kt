@@ -51,7 +51,7 @@ class AndroidAutoTest {
 
     private fun message(id: String, body: String, group: Boolean = false, thread: String? = null, sender: String = "bob") = ParsedNotification.Message(
         roomId = ROOM, eventId = id, senderId = "@$sender:example.org", senderName = sender.replaceFirstChar { it.uppercase() },
-        roomName = if (group) "Climbing" else "Bob", isGroup = group, roomEncrypted = true, body = body,
+        roomName = if (group) "Climbing" else "Bob", isGroup = group, body = body,
         timestampMillis = System.currentTimeMillis(), threadRoot = thread,
     )
 

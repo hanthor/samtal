@@ -72,7 +72,8 @@
             android:foregroundServiceType="microphone|camera|mediaProjection"
             tools:replace="android:foregroundServiceType" />
         <service android:name=".LiveLocationService" android:exported="false" android:foregroundServiceType="location" />
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+        <!-- adjustResize: the screens make room for the keyboard themselves; left to choose, Android also moves the window up. -->
+        <activity android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTop" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -95,11 +96,12 @@
         </activity>
         <!-- Messages-style conversation bubbles: the same screen hosted in a bubble's own floating document
              (allowEmbedded + documentLaunchMode=always + resizeable, as bubbles require). -->
-        <activity android:name=".BubbleActivity" android:exported="false" android:allowEmbedded="true" android:documentLaunchMode="always" android:resizeableActivity="true" android:supportsPictureInPicture="false" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+        <activity android:name=".BubbleActivity" android:windowSoftInputMode="adjustResize" android:exported="false" android:allowEmbedded="true" android:documentLaunchMode="always" android:resizeableActivity="true" android:supportsPictureInPicture="false" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <!-- Receives ACTION_SEND / ACTION_SEND_MULTIPLE (and direct-share) shares: copies the content while it holds
              the sender's read grant, then hands it to MainActivity in Send's own task for recipient confirmation. -->
         <activity
             android:name=".ShareActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -128,6 +130,7 @@
         <!-- Asks until when to snooze, from a message notification, over what is on screen. -->
         <activity
             android:name=".SnoozeActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""

@@ -77,7 +77,7 @@ class AccountNotificationsTest {
     private val first get() = AccountContext(app, FIRST_ACCOUNT)
     private val work get() = AccountContext(app, second)
 
-    private fun message(eventId: String) = ParsedNotification.Message(ROOM, eventId, "@maya:example.org", "Maya", "Climbing", isGroup = true, roomEncrypted = true, body = "Hi", timestampMillis = 1)
+    private fun message(eventId: String) = ParsedNotification.Message(ROOM, eventId, "@maya:example.org", "Maya", "Climbing", isGroup = true, body = "Hi", timestampMillis = 1)
 
     private fun shown(): List<StatusBarNotification> = manager.activeNotifications.toList()
     private fun messages() = shown().filter { it.id == MessageNotifier.NOTIFICATION_ID }.associateBy { it.tag }

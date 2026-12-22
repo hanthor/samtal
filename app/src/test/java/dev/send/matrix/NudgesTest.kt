@@ -87,7 +87,6 @@ class NudgesTest {
     fun onlyChatsOfTwoThatWaitInTheList() {
         val room = chat("Maya")
         assertNull("a group", nudge(room.copy(direct = false, dmUserId = null)))
-        assertNull(nudge(room.copy(encrypted = false)))
         assertNull(nudge(room.copy(archived = true)))
         assertNull(nudge(room.copy(snoozedUntilMillis = 1)))
         assertNull("unread already stands out", nudge(room.copy(unreadCount = 1)))

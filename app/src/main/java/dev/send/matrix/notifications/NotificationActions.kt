@@ -106,7 +106,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** Sends the inline reply (encrypted rooms only), the read receipt or a call decline, restoring the session when cold. */
+/** Sends the inline reply, the read receipt or a call decline, restoring the session when cold. */
 class NotificationActionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val roomId = inputData.getString(NotificationActionReceiver.KEY_ROOM_ID) ?: return Result.failure()

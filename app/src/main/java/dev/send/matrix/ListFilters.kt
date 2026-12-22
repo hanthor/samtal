@@ -61,7 +61,7 @@ internal data class ListGroups(
 
 /** The networks among [rooms], by name. */
 internal fun listNetworks(rooms: List<MatrixRoom>): List<BridgedNetwork> =
-    rooms.filter { it.encrypted }.mapNotNull { it.bridge }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    rooms.mapNotNull { it.bridge }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
 
 /** The filters that are on, by kind. */
 internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap()) {

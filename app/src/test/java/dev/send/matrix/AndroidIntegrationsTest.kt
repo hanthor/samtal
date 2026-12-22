@@ -52,7 +52,7 @@ class AndroidIntegrationsTest {
 
     private fun message(room: String = ROOM, thread: String? = null) = ParsedNotification.Message(
         roomId = room, eventId = "\$1", senderId = "@maya:example.org", senderName = "Maya", roomName = "Maya", isGroup = false,
-        roomEncrypted = true, body = "Dinner?", timestampMillis = 1_000, threadRoot = thread,
+        body = "Dinner?", timestampMillis = 1_000, threadRoot = thread,
     )
 
     @Test

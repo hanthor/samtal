@@ -26,8 +26,6 @@ internal sealed interface ParsedNotification {
         val roomName: String,
         /** Not a 1:1 conversation: the notification shows the room name as its conversation title. */
         val isGroup: Boolean,
-        /** Null when the SDK doesn't know yet; Send never posts for rooms known to be unencrypted. */
-        val roomEncrypted: Boolean?,
         val body: String,
         val timestampMillis: Long,
         /** The first message of the thread this is a reply in; null outside threads. */
@@ -103,7 +101,6 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
             senderName = senderName,
             roomName = roomName,
             isGroup = !item.roomInfo.isDm,
-            roomEncrypted = item.roomInfo.isEncrypted,
             body = body,
             timestampMillis = timestamp,
             threadRoot = threadRoot,

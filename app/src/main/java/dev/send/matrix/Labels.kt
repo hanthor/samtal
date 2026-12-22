@@ -97,7 +97,7 @@ internal fun labelSettingsJson(settings: Map<String, LabelSettings>): JSONObject
 
 /** The labels on [rooms] and those that only have settings, by name. */
 internal fun listLabels(rooms: List<MatrixRoom>, settings: Map<String, LabelSettings>): List<ListLabel> {
-    val counts = rooms.filter { it.encrypted }.flatMap { it.labels }.groupingBy { it }.eachCount()
+    val counts = rooms.flatMap { it.labels }.groupingBy { it }.eachCount()
     return (counts.keys + settings.keys).map { ListLabel(it, counts[it] ?: 0, settings[it] ?: LabelSettings()) }.sortedBy { it.name.lowercase() }
 }
 

@@ -22,6 +22,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -186,6 +188,18 @@ class ScreenUiTest {
             id = id, key = id, text = "", own = mine, reactions = emptyList(),
             attachment = MatrixAttachment(AttachmentKind.Voice, "voice.ogg", "audio/ogg", 9_000, 5_000, null, null, "{}$index", null, List(40) { (it % 7) / 7f }),
         )
+    }
+
+    @Test
+    fun aSendersPictureInAGroupShowsThePerson() {
+        showChat(direct = false, roomDetails = detailsActions())
+        compose.onAllNodesWithTag(SENDER_AVATAR_TAG).onFirst().performClick()
+        compose.onNodeWithTag(PERSON_SHEET_TAG).assertExists()
+        compose.onNodeWithText("Block").performClick()
+        compose.onNodeWithText("Block Maya?").assertExists()
+        compose.onNodeWithText("Yes").performClick()
+        compose.runOnIdle { assertTrue(calls.toString(), calls.any { it.startsWith("block:@") }) }
+        compose.onNodeWithTag(PERSON_SHEET_TAG).assertDoesNotExist()
     }
 
     @Test

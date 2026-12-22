@@ -92,9 +92,10 @@ class MessageSearchTest {
         compose.waitUntil { compose.onAllNodesWithText("Messages").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Let's meet by the river").assertIsDisplayed()
         compose.onNodeWithText("You: The river trail is open").assertIsDisplayed()
-        // Archived conversations count; the Trash, blocked people and unencrypted rooms don't.
+        // Archived conversations count; the Trash and blocked people don't.
         compose.onNodeWithText("Maya: River Street 4").assertIsDisplayed()
-        for (hidden in listOf("river in the trash", "river in the open", "river of spam")) compose.onAllNodesWithText(hidden, substring = true).assertCountEquals(0)
+        compose.onNodeWithText("river in the open", substring = true).assertExists()
+        for (hidden in listOf("river in the trash", "river of spam")) compose.onAllNodesWithText(hidden, substring = true).assertCountEquals(0)
         saveScreenshot(compose, "message-search")
         compose.onNodeWithText("You: The river trail is open").performClick()
         assertEquals(listOf("!hikes" to "\$!hikesThe river trail is open"), opened)

@@ -172,7 +172,7 @@ private fun allowedSummary(quiet: QuietHours, conversations: List<MatrixRoom>): 
 private fun StillAlertPage(quiet: QuietHours, conversations: List<MatrixRoom>, onChange: (QuietHours) -> Unit, onBack: () -> Unit) {
     val leaving = rememberPredictiveBack(onBack = onBack)
     // Those chosen come first, but don't move while choosing.
-    val rows = remember(conversations) { conversations.filter { it.encrypted }.distinctBy { it.dmUserId ?: it.id }.sortedByDescending { it.stillAlerts(quiet) } }
+    val rows = remember(conversations) { conversations.distinctBy { it.dmUserId ?: it.id }.sortedByDescending { it.stillAlerts(quiet) } }
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,

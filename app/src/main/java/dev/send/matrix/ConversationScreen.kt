@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -286,6 +287,8 @@ internal fun ConversationScreen(
     threadOf: String? = null,
     /** Undo send: what waits here before it goes, and holding what is sent next. */
     undoSend: UndoSendActions? = null,
+    /** Whether what is written here is end-to-end encrypted; the composer says so when it isn't, and no call is started. */
+    encrypted: Boolean = true,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -353,6 +356,9 @@ internal fun ConversationScreen(
     var mentioned by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
     val mentioning = if (isDirect || details == null || !field.selection.collapsed) null else mentionQuery(field.text, field.selection.end)
     var people by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    /** Whose picture was tapped, and who is about to be blocked from there. */
+    var person by remember { mutableStateOf<RoomPerson?>(null) }
+    var blocking by remember { mutableStateOf<RoomPerson?>(null) }
     LaunchedEffect(mentioning != null) {
         if (mentioning == null) return@LaunchedEffect
         try {
@@ -948,7 +954,12 @@ internal fun ConversationScreen(
                             val largeText = LocalDensity.current.fontScale >= 1.5f
                             if (!largeText) {
                                 val avatarModifier = if (sharedKey != null) Modifier.sendSharedElement(sharedAvatarKey(sharedKey)) else Modifier
-                                Box(avatarModifier) { Avatar(name = title, size = 40.dp, url = avatarUrl) }
+                                // A chat of two: the picture shows the person, the name beside it the details.
+                                val other = dmUserId?.takeIf { isDirect && details != null && threadOf == null }
+                                Box(
+                                    if (other == null) avatarModifier
+                                    else avatarModifier.clip(CircleShape).clickable(onClickLabel = "Show $title") { person = RoomPerson(other, title, avatarUrl) }.testTag(HEADER_AVATAR_TAG),
+                                ) { Avatar(name = title, size = 40.dp, url = avatarUrl) }
                                 Spacer(modifier = Modifier.width(12.dp))
                             }
                             Column {
@@ -965,10 +976,10 @@ internal fun ConversationScreen(
                             }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
-                        if (threadOf == null) IconButton(onClick = { onCall(true) }) {
+                        if (threadOf == null && encrypted) IconButton(onClick = { onCall(true) }) {
                             Icon(imageVector = Icons.Outlined.Videocam, contentDescription = "Video call")
                         }
-                        if (threadOf == null) IconButton(onClick = { onCall(false) }) {
+                        if (threadOf == null && encrypted) IconButton(onClick = { onCall(false) }) {
                             Icon(imageVector = Icons.Outlined.Call, contentDescription = "Voice call")
                         }
                         Box {
@@ -1025,6 +1036,7 @@ internal fun ConversationScreen(
                         if (status.isNotBlank()) {
                             Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
                         }
+                        if (!encrypted) NotEncryptedLine()
                         val editTarget = editing
                         val replyTarget = replyingTo
                         val updateTarget = updatingScheduled
@@ -1442,7 +1454,7 @@ internal fun ConversationScreen(
                                     call = call,
                                     timestampMillis = message.timestampMillis,
                                     onJoin = onJoinCall,
-                                    onCallBack = if (isDirect) ({ onCall(call.video) }) else null,
+                                    onCallBack = if (isDirect && encrypted) ({ onCall(call.video) }) else null,
                                 )
                             } else {
                                 val selecting = multiSelected.isNotEmpty()
@@ -1452,7 +1464,11 @@ internal fun ConversationScreen(
                                     if (selecting) SelectionCheck(picked, onToggle = { toggleMulti(message) })
                                     Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                                         if (fromMember) Box(Modifier.width(GROUP_AVATAR_INDENT).padding(start = 8.dp, bottom = 1.dp)) {
-                                            if (isLastInGroup) Avatar(name = senderLabel(message), size = 32.dp, url = message.senderAvatarUrl)
+                                            if (isLastInGroup) Box(
+                                                Modifier.clip(CircleShape).clickable(enabled = details != null && !selecting, onClickLabel = "Show ${senderLabel(message)}") {
+                                                    person = people.firstOrNull { it.userId == message.sender } ?: RoomPerson(message.sender, senderLabel(message), message.senderAvatarUrl)
+                                                }.testTag(SENDER_AVATAR_TAG),
+                                            ) { Avatar(name = senderLabel(message), size = 32.dp, url = message.senderAvatarUrl) }
                                         }
                                         Box(Modifier.weight(1f)) { MessageItem(
                                             message = message,
@@ -1771,12 +1787,23 @@ internal fun ConversationScreen(
             )
         }
     }
+    if (details != null) person?.let { shown ->
+        PersonPopup(shown, onMessage = { person = null; details.message(shown.userId) }, onBlock = { blocking = shown }, onDismiss = { person = null })
+    }
+    if (details != null) blocking?.let { target ->
+        BlockDialog(target.name, target.userId, canReport = isDirect, onConfirm = { report ->
+            blocking = null
+            person = null
+            if (report) details.reportSpam(target.userId) else details.block(target.userId)
+        }, onDismiss = { blocking = null })
+    }
     infoFor?.let { message ->
         val index = messages.indexOfFirst { it.id == message.id }
         MessageInfoDialog(
             message = messages.getOrNull(index) ?: message,
             readers = remember(messages, index) { readersFrom(messages, index) },
             isDirect = isDirect,
+            encrypted = encrypted,
             onDismiss = { infoFor = null },
         )
     }
@@ -2192,8 +2219,20 @@ internal fun ComposerAttachmentTray(
     }
 }
 
+/** Over the message box where messages aren't end-to-end encrypted. */
+@Composable
+private fun NotEncryptedLine() {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.LockOpen, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Text("Not encrypted: servers can read what you write here", color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
 /** The one photo or video waiting that [text] is a caption for; null when there are more, or something else. */
 internal fun captionedPhoto(attachments: List<SharedFile>, text: String): SharedFile? =
     attachments.singleOrNull()?.takeIf { text.isNotBlank() && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) }
 
+internal const val SENDER_AVATAR_TAG = "sender-avatar"
+internal const val HEADER_AVATAR_TAG = "header-avatar"
 internal const val COMPOSER_TRAY_TAG = "composer-attachments"

@@ -1041,7 +1041,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Sends an own message that failed again (Not sent → Check options → Send again). */
     suspend fun resend(room: Room, messageId: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
         val transaction = eventOrTransactionId(messageId)
         val event = synchronized(timelineItems) { timelineItems.toList() }.firstNotNullOfOrNull { item ->
             item.asEvent()?.takeIf { it.eventOrTransactionId == transaction }
@@ -1053,7 +1052,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** [resend] for a message in [side], such as one in a thread. */
     internal suspend fun resend(room: Room, side: SideTimeline, messageId: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
         val event = side.find(messageId) ?: error("This message is no longer waiting to be sent.")
         event.lazyProvider.getSendHandle()?.use { it.tryResend() }
         room.enableSendQueue(true)
@@ -1232,7 +1230,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         check(restore()) { "Sign in to a Matrix account first." }
         val expected = files.size + if (text.isBlank()) 0 else 1
         require(expected > 0)
-        openEncryptedRoom(roomId).use { room ->
+        openRoom(roomId).use { room ->
             val sentCount = java.util.concurrent.atomic.AtomicInteger()
             val allSent = CompletableDeferred<Unit>()
             val handle = room.subscribeToSendQueueUpdates(object : SendQueueListener {
@@ -1282,7 +1280,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             identifiers = PusherIdentifiers(pushkey, PUSHER_APP_ID),
             kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, null)),
             appDisplayName = "Send",
-            deviceDisplayName = "Send on ${android.os.Build.MODEL}",
+            deviceDisplayName = ownDeviceName,
             profileTag = null,
             lang = java.util.Locale.getDefault().toLanguageTag(),
             append = false,
@@ -1665,7 +1663,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomEntriesResult = result
         val controller = result.controller()
         roomEntriesController = controller
-        controller.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Joined, RoomListEntriesDynamicFilterKind.NonSpace)))
+        controller.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Joined, RoomListEntriesDynamicFilterKind.NonSpace, RoomListEntriesDynamicFilterKind.DeduplicateVersions)))
         roomEntriesHandle = result.entriesStream()
         startMessageRequests(list, generation)
     }
@@ -2393,21 +2391,18 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return roomId
     }
 
-    suspend fun openEncryptedRoom(roomId: String): Room = withContext(Dispatchers.IO) {
+    suspend fun openRoom(roomId: String): Room = withContext(Dispatchers.IO) {
         val room = requireClient().getRoom(roomId) ?: error("Conversation is unavailable.")
-        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
         room
     }
 
     /** The room's live timeline, without the replies in threads; it tracks everyone's read receipts (so own messages can show "Read"). */
     suspend fun timeline(room: Room): Timeline = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
         room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Live(hideThreadedEvents = true)))
     }
 
     /** The timeline of the thread under [rootId]: what is sent through it goes into the thread. */
     internal suspend fun threadTimeline(room: Room, rootId: String): Timeline {
-        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
         return room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(rootId)))
     }
 
@@ -2471,7 +2466,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Opens a timeline beside the one [messages] follows, such as the pinned messages; the caller closes it. */
     internal suspend fun openSideTimeline(room: Room, focus: TimelineFocus): SideTimeline = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
         val timeline = room.timelineWithConfiguration(timelineConfiguration(focus))
         SideTimeline(timeline) { items ->
             val ownUserId = ownUserId()
@@ -2566,7 +2560,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (typing && !SendSettings.get(appContext).typingIndicators.value) return
         repositoryScope.launch {
             try {
-                if (room.isEncrypted()) room.typingNotice(typing)
+                room.typingNotice(typing)
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "Typing notice could not be sent", error)
             }
@@ -2908,7 +2902,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         replyToEventId: String? = null,
         mentions: List<RoomPerson> = emptyList(),
     ) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sending is disabled because this room is not encrypted." }
         require(text.isNotBlank())
         val formatted = if (mentions.isEmpty()) null else FormattedBody(MessageFormat.Html, mentionHtml(text, mentions))
         val plain = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, formatted)))
@@ -2919,7 +2912,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Replaces the text of own message [messageId] (`m.replace`); local echoes are edited in the send queue. */
     suspend fun editText(timeline: Timeline, room: Room, messageId: String, text: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Editing is disabled because this room is not encrypted." }
         require(text.isNotBlank())
         val content = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, null)))
             ?: error("The Matrix SDK could not create a text message.")
@@ -2928,7 +2920,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Deletes [messageId] for everyone (redaction); an unsent local echo is just dropped from the send queue. */
     suspend fun redact(timeline: Timeline, room: Room, messageId: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Deleting is disabled because this room is not encrypted." }
         timeline.redactEvent(eventOrTransactionId(messageId), null)
     }
 
@@ -2938,7 +2929,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     suspend fun forward(source: Timeline, eventId: String, targetRoomId: String) = withContext(Dispatchers.IO) {
         val item = source.getEventTimelineItemByEventId(eventId)
-        val target = openEncryptedRoom(targetRoomId)
+        val target = openRoom(targetRoomId)
         when (val kind = (item.content as? TimelineItemContent.MsgLike)?.content?.kind) {
             is MsgLikeKind.Message -> target.timeline().send(contentWithoutRelationFromMessage(kind.content))
             // A sticker's image is already on the server (unencrypted, as pack images are); the event is re-sent as is.
@@ -2991,14 +2982,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Sends [image] as an `m.sticker` (its body is the description); the pack's image is referenced, not re-uploaded. */
     suspend fun sendSticker(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Stickers are disabled because this room is not encrypted." }
         room.sendRaw(STICKER_EVENT_TYPE, stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes).putOpt("m.relates_to", relation).toString())
         Unit
     }
 
     /** Sends an animated pack image as an `m.image` (Messages sends GIFs as pictures), referencing the pack's image. */
     suspend fun sendGif(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "GIFs are disabled because this room is not encrypted." }
         val content = stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes)
             .put("msgtype", "m.image")
             .put("filename", image.body.ifBlank { image.shortcode } + if (image.mimetype == "image/gif") ".gif" else "")
@@ -3093,7 +3082,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal suspend fun openMessageSearch(): MessageSearch = withContext(Dispatchers.IO) { SdkMessageSearch.open(requireClient()) }
 
     /** The photos, files and links of a conversation; the caller closes it. */
-    internal suspend fun openSharedContent(roomId: String): SharedContent = withContext(Dispatchers.IO) { SdkSharedContent.open(openEncryptedRoom(roomId), ::attachmentOf) }
+    internal suspend fun openSharedContent(roomId: String): SharedContent = withContext(Dispatchers.IO) { SdkSharedContent.open(openRoom(roomId), ::attachmentOf) }
 
     private val linkPreviews = android.util.LruCache<String, java.util.Optional<LinkPreview>>(64)
 
@@ -3138,7 +3127,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * m.image / m.video (with a generated thumbnail) or m.file depending on its MIME type.
      */
     suspend fun sendAttachment(timeline: Timeline, room: Room, uri: Uri) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Attachments are disabled because this room is not encrypted." }
         // A per-send directory keeps the original file name, which the SDK uses as the event body.
         val workDir = appContext.cacheDir.resolve("outgoing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
@@ -3161,7 +3149,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         mentions: List<RoomPerson> = emptyList(),
         replyToEventId: String? = null,
     ) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Attachments are disabled because this room is not encrypted." }
         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
         try {
             sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId)
@@ -3177,7 +3164,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * m.video with a thumbnail, or m.file). The caller deletes the staged copies.
      */
     internal suspend fun sendShared(timeline: Timeline, room: Room, text: String?, files: List<SharedFile>) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sharing is disabled because this room is not encrypted." }
         if (!text.isNullOrBlank()) sendText(timeline, room, text)
         for (shared in files) {
             // Thumbnails go beside the copy, not over a shared file that happens to be called thumbnail.jpg.
@@ -3262,7 +3248,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Shares a place as an encrypted `m.location` event (MSC3488: this device's own position). */
     internal suspend fun sendLocation(timeline: Timeline, room: Room, location: SharedLocation) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Sharing your location is disabled because this room is not encrypted." }
         timeline.sendLocation(
             body = "Location: ${location.geoUri}",
             geoUri = location.geoUri,
@@ -3275,22 +3260,28 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     // ---- Live location (MSC3489): a room state event says who shares and until when; the places are encrypted messages. ----
 
-    /** Whether this account may share its live location in [room]: groups made by other apps often leave that to admins. */
+    /**
+     * Whether this account may share its live location in [room]: groups made by other apps often leave that to admins,
+     * and where messages aren't encrypted, every server there could follow along.
+     */
     internal suspend fun canShareLiveLocation(room: Room): Boolean = withContext(Dispatchers.IO) {
         room.isEncrypted() && room.getPowerLevels().use { it.canOwnUserSendState(StateEventType.BeaconInfo) }
     }
 
     internal suspend fun startLiveLocation(roomId: String, duration: kotlin.time.Duration): Unit = withContext(Dispatchers.IO) {
-        openEncryptedRoom(roomId).use { it.startLiveLocationShare(duration.inWholeMilliseconds.toULong()) }
+        openRoom(roomId).use {
+            check(it.isEncrypted()) { "Your live location is only shared where messages are encrypted." }
+            it.startLiveLocationShare(duration.inWholeMilliseconds.toULong())
+        }
     }
 
     internal suspend fun sendLiveLocation(roomId: String, location: SharedLocation): Unit = withContext(Dispatchers.IO) {
-        openEncryptedRoom(roomId).use { it.sendLiveLocation(location.geoUri) }
+        openRoom(roomId).use { it.sendLiveLocation(location.geoUri) }
     }
 
     internal suspend fun stopLiveLocation(roomId: String): Unit = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
-        openEncryptedRoom(roomId).use { it.stopLiveLocationShare() }
+        openRoom(roomId).use { it.stopLiveLocationShare() }
     }
 
     /** Calls [onEnded] with the room of each live location this account ends, on whichever device. */
@@ -3340,7 +3331,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Sends a recorded Ogg/Opus clip as an MSC3245 voice message and deletes the local recording. */
     suspend fun sendVoiceMessage(timeline: Timeline, room: Room, recording: VoiceRecording) = withContext(Dispatchers.IO) {
         try {
-            check(room.isEncrypted()) { "Voice messages are disabled because this room is not encrypted." }
             val params = UploadParameters(UploadSource.File(recording.file.absolutePath), null, null, null, null, null)
             val info = AudioInfo(Duration.ofMillis(recording.durationMillis), recording.file.length().toULong(), VOICE_MIMETYPE)
             timeline.sendVoiceMessage(params, info, recording.waveform).use { it.join() }
@@ -3368,7 +3358,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     suspend fun react(timeline: Timeline, room: Room, eventId: String, emoji: String) = withContext(Dispatchers.IO) {
-        check(room.isEncrypted()) { "Reactions are disabled because this room is not encrypted." }
         timeline.toggleReaction(org.matrix.rustcomponents.sdk.EventOrTransactionId.EventId(eventId), emoji)
     }
 
@@ -3739,10 +3728,32 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** This account's sessions (devices) from the homeserver, this one first, then most recently active. */
     suspend fun devices(): List<SessionDevice> = withContext(Dispatchers.IO) {
         val current = requireClient().deviceId()
+        val sessions = loadDevices(current)
+        val own = sessions.firstOrNull { it.current }
+        if (own == null || own.name != null) return@withContext sessions
+        // Signing in on the server's own page leaves this session without a name.
+        try {
+            val (code, text) = clientApi("PUT", "/_matrix/client/v3/devices/${encodePath(current)}", org.json.JSONObject().put("display_name", ownDeviceName).toString())
+            if (code !in 200..299) android.util.Log.w(TAG, "This session could not be named: ${apiError(text) ?: code}")
+        } catch (error: java.io.IOException) {
+            android.util.Log.w(TAG, "This session could not be named", error)
+        }
+        sessions.map { if (it.current) it.copy(name = ownDeviceName) else it }
+    }
+
+    /** The page about this account's sessions on servers that keep accounts elsewhere (OAuth). */
+    internal suspend fun devicesPage(): String? = withContext(Dispatchers.IO) {
+        requireClient().takeIf { it.session().oauthData != null }?.accountUrl(AccountManagementAction.DevicesList)
+    }
+
+    /** What other apps call this device. */
+    private val ownDeviceName = "Send on ${android.os.Build.MODEL}"
+
+    private fun loadDevices(current: String): List<SessionDevice> {
         val (code, text) = clientApi("GET", "/_matrix/client/v3/devices", null)
         check(code in 200..299) { apiError(text) ?: "Your sessions couldn't be loaded." }
         val list = org.json.JSONObject(text).optJSONArray("devices") ?: org.json.JSONArray()
-        List(list.length()) { index ->
+        return List(list.length()) { index ->
             val device = list.getJSONObject(index)
             val id = device.getString("device_id")
             SessionDevice(

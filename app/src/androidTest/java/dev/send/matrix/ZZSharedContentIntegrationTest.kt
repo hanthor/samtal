@@ -30,7 +30,7 @@ class ZZSharedContentIntegrationTest {
         val name = "plan-$stamp.txt"
         val link = "https://example.org/$stamp"
         runBlocking(Dispatchers.IO) {
-            repository.openEncryptedRoom(roomId).use { room ->
+            repository.openRoom(roomId).use { room ->
                 repository.timeline(room).use { timeline ->
                     val file = context.cacheDir.resolve("composer/shared-$stamp/$name").apply { parentFile?.mkdirs(); writeText("Plan") }
                     repository.sendStaged(timeline, room, SharedFile(file, name, "text/plain"))
@@ -55,7 +55,7 @@ class ZZSharedContentIntegrationTest {
                 assertEquals(listOf(link), found.links.map { it.url })
                 fileEvent = found.files.single().id
                 linkEvent = found.links.single().message.id
-                repository.openEncryptedRoom(roomId).use { room ->
+                repository.openRoom(roomId).use { room ->
                     repository.timeline(room).use { timeline ->
                         repository.redact(timeline, room, linkEvent)
                         withTimeout(60_000) { while (content.state.value.links.isNotEmpty()) delay(200) }

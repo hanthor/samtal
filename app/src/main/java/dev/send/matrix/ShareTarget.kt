@@ -247,12 +247,12 @@ internal fun shareSummary(share: SharePayload): String {
     }
 }
 
-/** Conversations a share (or forward) may go to: encrypted rooms, minus DMs with blocked people and [exclude]. */
-internal fun encryptedTargets(rooms: List<MatrixRoom>, ignoredUsers: Set<String>, exclude: String? = null): List<MatrixRoom> =
-    rooms.filter { it.encrypted && it.id != exclude && (it.dmUserId == null || it.dmUserId !in ignoredUsers) }
+/** Conversations a share (or forward) may go to: all but DMs with blocked people and [exclude]. */
+internal fun shareTargets(rooms: List<MatrixRoom>, ignoredUsers: Set<String>, exclude: String? = null): List<MatrixRoom> =
+    rooms.filter { it.id != exclude && (it.dmUserId == null || it.dmUserId !in ignoredUsers) }
 
 /**
- * Incoming share: the Forward picker over the encrypted conversations, then "Send to <name>?" listing exactly what
+ * Incoming share: the Forward picker over the conversations, then "Send to <name>?" listing exactly what
  * goes out. A direct-share [SharePayload.shortcutRoomId] that is still among [rooms] skips the picker. Nothing is
  * sent until Send is tapped; Back on the picker, or Cancel on a direct share, drops the share.
  */
@@ -275,7 +275,7 @@ internal fun ShareFlow(
                 onPick = { picked = it },
                 onBack = onDiscard,
                 title = "Share to",
-                emptyText = "No encrypted conversations yet.",
+                emptyText = "No conversations yet.",
                 header = LocalAccountChoice.current?.takeIf { it.several }?.let { choice -> { AccountPicker(choice.onPick, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) } },
             )
         }

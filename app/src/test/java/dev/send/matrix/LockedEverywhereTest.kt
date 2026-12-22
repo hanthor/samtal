@@ -423,7 +423,7 @@ class LockedEverywhereTest {
     // --- Outside Send
 
     private fun message(name: String, thread: String? = null) =
-        ParsedNotification.Message(ROOM, "\$1", "@$name:example.org", name, "$name room", isGroup = true, roomEncrypted = true, body = "$name words", timestampMillis = 1_000, threadRoot = thread)
+        ParsedNotification.Message(ROOM, "\$1", "@$name:example.org", name, "$name room", isGroup = true, body = "$name words", timestampMillis = 1_000, threadRoot = thread)
 
     private fun call(name: String) =
         ParsedNotification.IncomingCall(ROOM, "\$call", "@$name:example.org", name, "$name room", ring = true, video = false, expiresAtMillis = System.currentTimeMillis() + 60_000)

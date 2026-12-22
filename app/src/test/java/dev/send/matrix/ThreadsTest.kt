@@ -182,7 +182,7 @@ class ThreadsTest {
 
     private fun notification(id: String, threadRoot: String?) = ParsedNotification.Message(
         roomId = "!a:example.org", eventId = "\$$id", senderId = "@sam:example.org", senderName = "Sam", roomName = "Camping", isGroup = true,
-        roomEncrypted = true, body = "Message $id", timestampMillis = now, threadRoot = threadRoot,
+        body = "Message $id", timestampMillis = now, threadRoot = threadRoot,
     )
 
     @Test

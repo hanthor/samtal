@@ -140,7 +140,6 @@ internal fun MsgLikeKind.Poll.toPoll(): Poll = Poll(
 )
 
 internal suspend fun Timeline.startPoll(room: Room, draft: PollDraft) = withContext(Dispatchers.IO) {
-    check(room.isEncrypted()) { "Polls are disabled because this room is not encrypted." }
     createPoll(
         draft.question,
         draft.answers,
@@ -151,12 +150,10 @@ internal suspend fun Timeline.startPoll(room: Room, draft: PollDraft) = withCont
 
 /** Replaces this account's vote; an empty list takes it back. */
 internal suspend fun Timeline.vote(room: Room, pollId: String, optionIds: List<String>) = withContext(Dispatchers.IO) {
-    check(room.isEncrypted()) { "Voting is disabled because this room is not encrypted." }
     sendPollResponse(pollId, optionIds)
 }
 
 internal suspend fun Timeline.finishPoll(room: Room, pollId: String) = withContext(Dispatchers.IO) {
-    check(room.isEncrypted()) { "Polls are disabled because this room is not encrypted." }
     // The text is for apps that don't know polls.
     endPoll(pollId, "The poll has ended.")
 }

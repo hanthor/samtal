@@ -27,6 +27,10 @@ The short version is in the [README](../README.md); what is still missing is in 
   up, and a round button jumps back to the newest message, counting what
   arrived meanwhile.
 - Encrypted direct chats and groups; star messages and find them later.
+- Rooms that aren't encrypted, such as public ones, are marked in the list and
+  above the message box; no calls or live location are started from them.
+- Tap someone's picture beside a message to see who they are, write to them or
+  block them.
 - Message requests: an invitation shows above your conversations and as a
   notification; accept, decline or block, and strangers' pictures aren't loaded
   before that.

@@ -81,6 +81,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.Snooze
@@ -778,7 +779,7 @@ private fun SendApp(
         load = {
             activity.gate.requireOpen(accountKey(repository.accountId, roomId))
             repository.loadDrafts()
-            val selectedRoom = repository.openEncryptedRoom(roomId)
+            val selectedRoom = repository.openRoom(roomId)
             Triple(selectedRoom, repository.timeline(selectedRoom), direct ?: repository.isDirectRoom(selectedRoom))
         },
         follow = { (selectedRoom, selectedTimeline) ->
@@ -901,7 +902,7 @@ private fun SendApp(
                 listAction("The invitation could not be accepted.") {
                     repository.acceptRequest(request.roomId)
                     // It opens once sync has brought the conversation.
-                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { repository.joinedRooms.first { list -> list.any { it.id == request.roomId && it.encrypted } } }
+                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { repository.joinedRooms.first { list -> list.any { it.id == request.roomId } } }
                     if (joined != null) {
                         openConversation(request.roomId, null, request.direct)
                         showRequests = false
@@ -1000,7 +1001,7 @@ private fun SendApp(
                 val (invited, request) = keyed.own()
                 if (invited === repository) requestActions.accept(request) else listAction("The invitation could not be accepted.") {
                     invited.acceptRequest(request.roomId)
-                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { invited.joinedRooms.first { list -> list.any { it.id == request.roomId && it.encrypted } } }
+                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { invited.joinedRooms.first { list -> list.any { it.id == request.roomId } } }
                     if (joined != null) {
                         showRequests = false
                         activity.openConversationOf(invited.accountId, request.roomId)
@@ -1179,7 +1180,7 @@ private fun SendApp(
                     val restoredId = activeRoomId
                     if (open) drafts = drafts + (restoredId to repository.drafts.value[restoredId].orEmpty())
                     val (restoredRoom) = opener.open(
-                        load = { repository.openEncryptedRoom(restoredId).let { it to repository.timeline(it) } },
+                        load = { repository.openRoom(restoredId).let { it to repository.timeline(it) } },
                         follow = { (restored, restoredTimeline) ->
                             repository.observeTimeline(restoredTimeline)
                             repository.observeTyping(restored)
@@ -1345,6 +1346,7 @@ private fun SendApp(
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
+                encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
                 unreadCount = unreadOnOpen,
                 jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
                 onJumped = { jumpTarget = null },
@@ -1651,6 +1653,7 @@ private fun SendApp(
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
                 dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
                 scope = scope,
                 onScreen = conversationOnScreen != null,
                 jumpToEventId = threadJump,
@@ -1683,7 +1686,7 @@ private fun SendApp(
             val shownForward = remember { mutableStateOf<List<MatrixMessage>?>(null) }.apply { if (forwardTarget != null) value = forwardTarget }
             AnimatedVisibility(visible = forwardTarget != null && timeline != null, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 ForwardScreen(
-                    rooms = encryptedTargets(ownRooms, ignoredUsers, exclude = activeRoomId),
+                    rooms = shareTargets(ownRooms, ignoredUsers, exclude = activeRoomId),
                     mutedRoomIds = mutedRoomIds,
                     preview = shownForward.value?.let { picked -> picked.singleOrNull()?.let(::messagePreviewText) ?: "${picked.size} messages" }.orEmpty(),
                     onPick = { target ->
@@ -1711,7 +1714,7 @@ private fun SendApp(
             if (share != null && sessionLive) {
                 ShareFlow(
                     share = share,
-                    rooms = encryptedTargets(ownRooms, ignoredUsers),
+                    rooms = shareTargets(ownRooms, ignoredUsers),
                     mutedRoomIds = mutedRoomIds,
                     onSend = { target ->
                         activity.pendingShare.value = null
@@ -1816,6 +1819,7 @@ private fun SendApp(
                     load = repository::devices,
                     signOut = { deviceId, password, session -> repository.signOutDevice(deviceId, password, session) },
                     onBack = { showDevices = false },
+                    accountPage = repository::devicesPage,
                 )
             }
             AnimatedVisibility(visible = showProfile && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
@@ -2223,10 +2227,10 @@ internal fun HomeScreen(
         }
     }
     val foundMessages = if (messageQuery.isEmpty()) MessageSearchState() else messageSearch?.state?.collectAsState()?.value ?: MessageSearchState()
-    // Archived conversations are found too, as in Messages; blocked, trashed and unencrypted ones aren't.
+    // Archived conversations are found too, as in Messages; blocked and trashed ones aren't.
     val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds, groups) {
         rooms.filter { room ->
-            room.encrypted && room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
+            room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
         }.associateBy { it.id }
     }
     val messagesFound = foundMessages.hits.any { it.roomId in searchableRooms }
@@ -2301,10 +2305,9 @@ internal fun HomeScreen(
                         when {
                             inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
                             inboxRooms.isNotEmpty() -> if (openMessageSearch != null) "No results for “$query”." else "No conversations match “$query”."
-                            rooms.any { it.encrypted && it.hiddenByLabel && !it.archived } -> "Your labels keep the conversations out of this list. Choose a label above to see them."
-                            rooms.any { it.encrypted && it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
+                            rooms.any { it.hiddenByLabel && !it.archived } -> "Your labels keep the conversations out of this list. Choose a label above to see them."
+                            rooms.any { it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
                             rooms.any { it.snoozedUntilMillis != null } -> "No conversations here. Snoozed conversations are under Snoozed in the account menu."
-                            rooms.any { !it.encrypted } -> "Unencrypted rooms are hidden. Send only opens end-to-end encrypted conversations."
                             else -> "No conversations are available yet."
                         },
                         color = colors.onSurfaceVariant,
@@ -2715,6 +2718,14 @@ internal fun ConversationRow(
                         modifier = Modifier.sendSharedBounds(sharedTitleKey(room.id)),
                     )
                 }
+                if (!room.encrypted) {
+                    Icon(
+                        imageVector = Icons.Outlined.LockOpen,
+                        contentDescription = "Not encrypted",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
                 if (room.pinned) {
                     Icon(
                         imageVector = Icons.Filled.PushPin,
@@ -2767,7 +2778,7 @@ internal fun ConversationRow(
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
                 }
                 Text(
-                    text = room.lastMessage ?: room.bridge?.name ?: "End-to-end encrypted",
+                    text = room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,

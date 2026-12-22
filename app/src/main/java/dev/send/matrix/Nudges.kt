@@ -53,7 +53,7 @@ internal fun asksSomething(text: String): Boolean = link.replace(text, " ").let 
 /** The nudge for [room] on [today], from what the list already knows: a chat of two whose last message is a question. */
 internal fun nudgeFor(room: MatrixRoom, settings: NudgeSettings, today: LocalDate, zone: ZoneId): Nudge? {
     val at = room.lastTimestampMillis ?: return null
-    if (!room.encrypted || !room.direct || room.dmUserId == null || room.archived || room.snoozedUntilMillis != null || room.callActive) return null
+    if (!room.direct || room.dmUserId == null || room.archived || room.snoozedUntilMillis != null || room.callActive) return null
     // Unread, it stands out already; not sent, the row says so.
     if (room.isUnread || room.lastMessageFailed) return null
     if (at <= (settings.dismissed[room.id] ?: Long.MIN_VALUE)) return null

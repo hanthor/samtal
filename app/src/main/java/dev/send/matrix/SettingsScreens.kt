@@ -64,6 +64,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -199,23 +200,13 @@ private fun swipeSummary(actions: SwipeActions): String =
 @Composable
 internal fun SwipeActionsPage(actions: SwipeActions, onChange: (SwipeActions) -> Unit, onBack: () -> Unit) {
     SettingsPage("Swipe actions", onBack) {
-        Text(
-            "Swipe right",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 4.dp),
-        )
+        SectionLabel("Swipe right")
         SettingsGroup {
             SwipeAction.entries.forEach { choice ->
                 row { SettingsRadioRow(choice.label, selected = actions.start == choice) { onChange(actions.copy(start = choice)) } }
             }
         }
-        Text(
-            "Swipe left",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 4.dp),
-        )
+        SectionLabel("Swipe left")
         SettingsGroup {
             SwipeAction.entries.forEach { choice ->
                 row { SettingsRadioRow(choice.label, selected = actions.end == choice) { onChange(actions.copy(end = choice)) } }
@@ -228,11 +219,11 @@ internal fun SwipeActionsPage(actions: SwipeActions, onChange: (SwipeActions) ->
 private fun SettingsRadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -595,6 +586,8 @@ internal fun DevicesScreen(
     load: suspend () -> List<SessionDevice>,
     signOut: suspend (deviceId: String, password: String?, session: String?) -> DeviceSignOut,
     onBack: () -> Unit,
+    /** The account's own page about its sessions, on servers that have one. */
+    accountPage: suspend () -> String? = { null },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -663,6 +656,28 @@ internal fun DevicesScreen(
                 }
                 SettingsGroup {
                     others.forEach { device -> row { DeviceRow(device, onSignOut = { error = ""; confirm = device }, enabled = !busy) } }
+                }
+                if (others.isNotEmpty() && others.all { it.lastSeenMillis == null }) {
+                    val page by produceState<String?>(null) {
+                        value = try {
+                            accountPage()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    Text(
+                        "Your server doesn't tell apps when these were last active." + if (page != null) " Your account page may." else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    )
+                    page?.let { url ->
+                        TextButton(onClick = { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Text("Open account page")
+                        }
+                    }
                 }
             }
         }
@@ -748,12 +763,13 @@ private fun DeviceRow(device: SessionDevice, onSignOut: (() -> Unit)?, enabled: 
         device.lastSeenMillis != null -> "Last active " + DateUtils.getRelativeTimeSpanString(
             device.lastSeenMillis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE,
         )
-        else -> "Never active"
+        // Servers with an account page of their own often don't tell apps.
+        else -> null
     }
     Box(Modifier.testTag("device-${device.id}")) {
         SettingsRow(
             title = device.label,
-            summary = listOfNotNull(active, device.lastSeenIp?.takeIf { !device.current }, device.id.takeIf { device.name != null }).joinToString(" · "),
+            summary = listOfNotNull(active, device.lastSeenIp?.takeIf { !device.current }, device.id.takeIf { device.name != null }).joinToString(" · ").ifEmpty { null },
             icon = if (device.current) Icons.Outlined.PhoneAndroid else Icons.Outlined.Devices,
             trailing = if (onSignOut != null) {
                 { TextButton(onClick = onSignOut, enabled = enabled) { Text("Sign out") } }

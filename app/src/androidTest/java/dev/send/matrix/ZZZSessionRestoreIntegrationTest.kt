@@ -52,7 +52,7 @@ class ZZZSessionRestoreIntegrationTest {
         val roomId = runBlocking { repository.createEncryptedGroup(GROUP_NAME, listOf(BOB)) }
         var room: Room? = null
         composeRule.waitUntil(timeoutMillis = 60_000) {
-            room = runBlocking { runCatching { repository.openEncryptedRoom(roomId) }.getOrNull() }
+            room = runBlocking { runCatching { repository.openRoom(roomId) }.getOrNull() }
             room != null
         }
         val sendRoom = checkNotNull(room)

@@ -179,6 +179,7 @@ internal fun ThreadOverlay(
     title: String,
     isDirect: Boolean,
     dmUserId: String?,
+    encrypted: Boolean,
     /** Runs what has to outlive the screen, such as an upload. */
     scope: CoroutineScope,
     /** The thread is in front and Send is on screen, so what arrives has been read. */
@@ -280,6 +281,7 @@ internal fun ThreadOverlay(
             ConversationScreen(
                 threadOf = title,
                 title = title,
+                encrypted = encrypted,
                 isDirect = isDirect,
                 dmUserId = dmUserId,
                 draft = draft,

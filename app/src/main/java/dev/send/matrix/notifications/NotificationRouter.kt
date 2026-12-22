@@ -109,13 +109,11 @@ internal object NotificationRouter {
         // Its thread waits to be read even when nothing is shown for it, such as while the conversation around it is open.
         message.threadRoot?.let { root ->
             val seenThere = message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot == root
-            if (message.senderId != ownUserId && message.roomEncrypted != false && !seenThere && message.timestampMillis >= since(context) &&
+            if (message.senderId != ownUserId && !seenThere && message.timestampMillis >= since(context) &&
                 !repository.hasReadSince(message.roomId, message.timestampMillis, root)
             ) repository.noteThreadReply(message.roomId, root, message.timestampMillis)
         }
         val skip = message.senderId == ownUserId ||
-            // Send only opens end-to-end encrypted conversations.
-            message.roomEncrypted == false ||
             // Seen there; a conversation behind one of its threads isn't.
             (message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
             // A new device doesn't replay the history it syncs.

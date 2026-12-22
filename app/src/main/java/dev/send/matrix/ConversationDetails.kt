@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -283,8 +284,10 @@ internal fun ConversationDetailsScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
-                        DetailsAction(Icons.Outlined.Videocam, "Video call") { onCall(true) }
+                        if (shown?.encrypted != false) {
+                            DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
+                            DetailsAction(Icons.Outlined.Videocam, "Video call") { onCall(true) }
+                        }
                         DetailsAction(Icons.Outlined.Search, "Search", onSearch)
                     }
                 }
@@ -396,10 +399,10 @@ internal fun ConversationDetailsScreen(
                     val network = shown.bridge
                     if (network != null) SettingsGroup {
                         row { SettingsRow("Network", listOfNotNull(network.name, network.part).joinToString(" · "), icon = Icons.Outlined.Hub) }
-                        row { SettingsRow("Encrypted to the bridge", bridgeEncryptionSummary(network), icon = Icons.Outlined.Lock) }
+                        row { if (shown.encrypted) SettingsRow("Encrypted to the bridge", bridgeEncryptionSummary(network), icon = Icons.Outlined.Lock) else NotEncryptedRow() }
                     } else SettingsGroup {
                         row {
-                            SettingsRow(
+                            if (!shown.encrypted) NotEncryptedRow() else SettingsRow(
                                 "End-to-end encrypted",
                                 encryptionSummary(shown, name),
                                 icon = Icons.Outlined.Lock,
@@ -606,6 +609,9 @@ private fun verifiable(details: RoomDetails, actions: ConversationDetailsActions
     val verify = actions.verify ?: return null
     return if (details.dmIdentity == IdentityState.NotVerified || details.dmIdentity == IdentityState.Changed) ({ verify(userId) }) else null
 }
+
+@Composable
+private fun NotEncryptedRow() = SettingsRow("Not encrypted", "The servers this conversation passes through can read it", icon = Icons.Outlined.LockOpen)
 
 /** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 private fun encryptionSummary(details: RoomDetails, name: String): String = when {

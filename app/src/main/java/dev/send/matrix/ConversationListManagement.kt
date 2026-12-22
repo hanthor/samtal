@@ -113,22 +113,22 @@ internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnrea
 private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserId != null && dmUserId in blockedUserIds
 
 /**
- * The main list: encrypted, not archived or snoozed, no blocked person's DM; pinned first, otherwise the SDK's recency order.
+ * The main list: not archived or snoozed, no blocked person's DM; pinned first, otherwise the SDK's recency order.
  * What a label hides is left out unless [withHidden], and what is snoozed unless [withSnoozed], for search and filters.
  */
 internal fun inboxConversations(
     rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet(), withHidden: Boolean = false, withSnoozed: Boolean = false,
 ): List<MatrixRoom> = rooms.filter {
-    it.encrypted && !it.archived && (withHidden || !it.hiddenByLabel) && (withSnoozed || it.snoozedUntilMillis == null) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds
+    !it.archived && (withHidden || !it.hiddenByLabel) && (withSnoozed || it.snoozedUntilMillis == null) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds
 }.sortedByDescending { it.pinned }
 
 /** The Archived screen's list, in the SDK's recency order. */
 internal fun archivedConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =
-    rooms.filter { it.encrypted && it.archived && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }
+    rooms.filter { it.archived && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }
 
 /** The Trash screen's list: most recently trashed first. */
 internal fun trashedConversations(rooms: List<MatrixRoom>, trashed: Map<String, TrashEntry>): List<MatrixRoom> =
-    rooms.filter { it.encrypted && it.id in trashed }.sortedByDescending { trashed.getValue(it.id).trashedAtMillis }
+    rooms.filter { it.id in trashed }.sortedByDescending { trashed.getValue(it.id).trashedAtMillis }
 
 private fun conversationCount(count: Int, what: String) = if (count == 1) "1 conversation $what" else "$count conversations $what"
 

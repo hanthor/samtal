@@ -117,7 +117,7 @@ class ZZAndroidAutoIntegrationTest {
         MessageNotifier.showMessage(
             context,
             ParsedNotification.Message(
-                roomId = GONE, eventId = "\$gone", senderId = BOB, senderName = "Bob", roomName = "Bob", isGroup = false, roomEncrypted = true,
+                roomId = GONE, eventId = "\$gone", senderId = BOB, senderName = "Bob", roomName = "Bob", isGroup = false, 
                 body = "Still there?", timestampMillis = System.currentTimeMillis(), threadRoot = null,
             ),
             ALICE,

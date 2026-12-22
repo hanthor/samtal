@@ -98,7 +98,7 @@ class AccountFeaturesTest {
     private fun summaries() = app.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }.map { it.tag }.toSet()
     private fun StatusBarNotification.subText() = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
 
-    private fun message(eventId: String, thread: String? = null) = ParsedNotification.Message(ROOM, eventId, "@maya:example.org", "Maya", "Climbing", isGroup = true, roomEncrypted = true, body = "Hi", timestampMillis = 1, threadRoot = thread)
+    private fun message(eventId: String, thread: String? = null) = ParsedNotification.Message(ROOM, eventId, "@maya:example.org", "Maya", "Climbing", isGroup = true, body = "Hi", timestampMillis = 1, threadRoot = thread)
 
     private fun await(what: String, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + 10_000

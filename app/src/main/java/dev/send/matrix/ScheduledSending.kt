@@ -97,7 +97,7 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
 
     private suspend fun <T> inRoom(message: ScheduledMessage, block: suspend (Room, Timeline) -> T): T = withContext(Dispatchers.IO) {
         check(repository.restore()) { "Sign in to a Matrix account first." }
-        repository.openEncryptedRoom(message.roomId).use { room ->
+        repository.openRoom(message.roomId).use { room ->
             (if (message.threadRoot == null) repository.timeline(room) else repository.threadTimeline(room, message.threadRoot)).use { timeline -> block(room, timeline) }
         }
     }

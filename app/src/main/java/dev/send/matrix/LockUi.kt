@@ -302,7 +302,7 @@ internal fun unlockedConversations(rooms: List<MatrixRoom>, lockedRooms: Set<Str
 
 /** The list of locked conversations, archived and deleted ones included: they show nowhere else. Blocked people's stay out. */
 internal fun lockedConversations(rooms: List<MatrixRoom>, lockedRooms: Set<String>, blockedUserIds: Set<String> = emptySet()): List<MatrixRoom> =
-    rooms.filter { it.encrypted && it.id in lockedRooms && (it.dmUserId == null || it.dmUserId !in blockedUserIds) }
+    rooms.filter { it.id in lockedRooms && (it.dmUserId == null || it.dmUserId !in blockedUserIds) }
 
 /** Account page → Locked conversations, once unlocked. */
 @Composable

@@ -360,7 +360,7 @@ class SnoozeTest {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         MessageNotifier.showMessage(
             context,
-            ParsedNotification.Message("!a:x", "\$1", "@maya:x", "Maya", "Maya", isGroup = false, roomEncrypted = true, body = "Hi", timestampMillis = now),
+            ParsedNotification.Message("!a:x", "\$1", "@maya:x", "Maya", "Maya", isGroup = false, body = "Hi", timestampMillis = now),
             "@me:x",
         )
         MessageNotifier.showActionFailed(context, "!a:x", "Couldn't snooze")
@@ -373,7 +373,7 @@ class SnoozeTest {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         MessageNotifier.showMessage(
             context,
-            ParsedNotification.Message("!a:x", "\$1", "@maya:x", "Maya", "Maya", isGroup = false, roomEncrypted = true, body = "Hi", timestampMillis = now),
+            ParsedNotification.Message("!a:x", "\$1", "@maya:x", "Maya", "Maya", isGroup = false, body = "Hi", timestampMillis = now),
             "@me:x",
         )
         val actions = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification.actions

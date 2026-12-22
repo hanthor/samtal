@@ -91,7 +91,7 @@ class ZZPollsIntegrationTest {
         // Alice's poll, its totals hidden until she ends it.
         val own = "When $stamp?"
         runBlocking {
-            repository.openEncryptedRoom(roomId).use { alices ->
+            repository.openRoom(roomId).use { alices ->
                 repository.timeline(alices).use { it.startPoll(alices, PollDraft(own, listOf("Friday", "Saturday"), several = true, disclosed = false)) }
             }
         }

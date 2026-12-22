@@ -171,16 +171,16 @@ private fun RequestCard(request: MessageRequest, known: Boolean, actions: Messag
             RowAccountLine(request.roomId)
             if (!request.encrypted) {
                 Text(
-                    "This conversation isn't end-to-end encrypted, so Send can't show it. Accept it in another Matrix app.",
+                    "This conversation isn't end-to-end encrypted. The servers it passes through can read it.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.error,
+                    color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (request.inviterId != null) TextButton(onClick = onBlock) { Text("Block") }
                 TextButton(onClick = { actions.decline(request) }) { Text("Decline") }
-                if (request.encrypted) Button(onClick = { actions.accept(request) }) { Text("Accept") }
+                Button(onClick = { actions.accept(request) }) { Text("Accept") }
             }
         }
     }

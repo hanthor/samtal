@@ -394,7 +394,7 @@ internal fun MessageSelectionBar(
 
 /** Messages' "Message details": sender, times, delivery and read receipts. */
 @Composable
-internal fun MessageInfoDialog(message: MatrixMessage, readers: Map<String, Long>, isDirect: Boolean, onDismiss: () -> Unit) {
+internal fun MessageInfoDialog(message: MatrixMessage, readers: Map<String, Long>, isDirect: Boolean, encrypted: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     fun time(millis: Long) = DateUtils.formatDateTime(
         context,
@@ -417,7 +417,7 @@ internal fun MessageInfoDialog(message: MatrixMessage, readers: Map<String, Long
         add((if (message.own) "Sent" else "Received") to time(message.timestampMillis))
         if (message.own) add("Status" to deliveryLabel(message, readers.size, isDirect))
         if (message.edited) add("Edited" to "Yes")
-        add("Encryption" to "End-to-end encrypted")
+        add("Encryption" to if (encrypted) "End-to-end encrypted" else "Not encrypted")
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -539,7 +539,7 @@ internal fun ConversationSearchBar(
     }
 }
 
-/** Forward (and share) picker: Messages' list rows for the encrypted conversations in [rooms]. */
+/** Forward (and share) picker: Messages' list rows for the conversations in [rooms]. */
 @Composable
 internal fun ForwardScreen(
     rooms: List<MatrixRoom>,
@@ -548,7 +548,7 @@ internal fun ForwardScreen(
     onPick: (MatrixRoom) -> Unit,
     onBack: () -> Unit,
     title: String = "Forward to",
-    emptyText: String = "No other encrypted conversations.",
+    emptyText: String = "No other conversations.",
     /** Above the conversations: whose they are. */
     header: (@Composable () -> Unit)? = null,
 ) {

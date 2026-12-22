@@ -107,7 +107,7 @@ class AppLockTest {
     }
 
     private fun message(text: String = "See you at eight") = ParsedNotification.Message(
-        maya, "\$1", "@maya:example.org", "Maya Lin", "Maya Lin", isGroup = false, roomEncrypted = true, body = text, timestampMillis = 1_000,
+        maya, "\$1", "@maya:example.org", "Maya Lin", "Maya Lin", isGroup = false, body = text, timestampMillis = 1_000,
     )
 
     private fun call(expires: Long = System.currentTimeMillis() + 60_000) =
@@ -389,7 +389,7 @@ class AppLockTest {
         assertEquals(listOf("Maya"), lockedConversations(rooms, setOf(maya)).map { it.name })
         assertEquals(emptyList<MatrixRoom>(), lockedConversations(rooms, setOf(maya), blockedUserIds = setOf("@maya:example.org")))
         assertEquals(emptyList<MatrixRoom>(), lockedConversations(rooms, emptySet()))
-        assertEquals("the share sheet", listOf("Sam"), encryptedTargets(unlockedConversations(rooms, setOf(maya)), emptySet()).map { it.name })
+        assertEquals("the share sheet", listOf("Sam"), shareTargets(unlockedConversations(rooms, setOf(maya)), emptySet()).map { it.name })
     }
 
     // ---- Recents and screenshots ----

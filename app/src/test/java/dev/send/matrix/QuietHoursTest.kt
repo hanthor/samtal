@@ -163,7 +163,7 @@ class QuietHoursTest {
         val manager = context.getSystemService(NotificationManager::class.java)
         // How a notification asks for no sound, vibration or pop-up: only its group's summary may alert, and it isn't one.
         fun silent(tag: String) = manager.activeNotifications.single { it.tag == tag }.notification.let { it.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY && it.group != null }
-        fun message(room: String) = ParsedNotification.Message(room, "\$$room", "@maya:x", "Maya", "Maya", isGroup = false, roomEncrypted = true, body = "Hi", timestampMillis = 1)
+        fun message(room: String) = ParsedNotification.Message(room, "\$$room", "@maya:x", "Maya", "Maya", isGroup = false, body = "Hi", timestampMillis = 1)
         MessageNotifier.showMessage(context, message("!loud"), "@me:x")
         MessageNotifier.showMessage(context, message("!quiet"), "@me:x", silent = true)
         assertFalse(silent("!loud"))
@@ -184,7 +184,7 @@ class QuietHoursTest {
     fun whatArrivesAsksTheAccountsOwnSchedule() {
         val always = QuietHours(enabled = true, startMinute = 0, endMinute = 0, allowedPeople = setOf("@maya:x"))
         QuietHoursStore.get(context).set("@me:x", always)
-        fun message(from: String) = ParsedNotification.Message("!a:x", "\$1", from, "Name", "Name", isGroup = false, roomEncrypted = true, body = "Hi", timestampMillis = 1)
+        fun message(from: String) = ParsedNotification.Message("!a:x", "\$1", from, "Name", "Name", isGroup = false, body = "Hi", timestampMillis = 1)
         val request = ParsedNotification.Request("!b:x", "@sam:x", "Sam", "Sam", direct = true)
         val call = ParsedNotification.IncomingCall("!a:x", "\$2", "@sam:x", "Sam", "Sam", ring = true, video = false, expiresAtMillis = 0)
         fun quiet(what: ParsedNotification, account: String? = "@me:x") = NotificationRouter.isQuiet(context, account, what)
