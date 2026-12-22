@@ -45,6 +45,9 @@ jobs:
         run: |
           sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
           pip install -r dev/readme/requirements.txt
+          # The compiler needs more than the default, as in Android CI.
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> ~/.gradle/gradle.properties
       - name: Draw and frame the screens
         run: dev/readme/screenshots.sh "$RUNNER_TEMP/raw"
       - name: Test the framing
