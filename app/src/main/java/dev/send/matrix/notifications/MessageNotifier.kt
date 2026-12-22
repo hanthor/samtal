@@ -209,13 +209,18 @@ internal object MessageNotifier {
     /** The tag of the notification for [roomId], or for one of its threads, within its account; see [accountKey]. */
     internal fun tag(roomId: String, threadRoot: String?): String = if (threadRoot == null) roomId else "$roomId thread $threadRoot"
 
-    /** Sign-out: removes every conversation notification and shortcut of the old session; other accounts keep theirs. */
+    /** Sign-out: removes every notification (calls included) and conversation shortcut of the old session; other accounts keep theirs. */
     fun clearAll(context: Context) {
+        IncomingCalls.clearAll(context)
         val manager = NotificationManagerCompat.from(context)
         val account = context.accountId()
         manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID) && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
         AccountGroups.clear(context)
-        val ids = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }.filter { splitAccountKey(it).first == account }
+        val ids = ShortcutManagerCompat.getShortcuts(
+            context,
+            // Android keeps those with a notification or a bubble also after newer ones took their place.
+            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
+        ).map { it.id }.filter { splitAccountKey(it).first == account }
         if (ids.isEmpty()) return
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
         ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)

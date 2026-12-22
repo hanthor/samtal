@@ -153,6 +153,14 @@ internal object IncomingCalls {
         }
     }
 
+    /** Sign-out: nothing of this context's account rings on, and no caller's name stays behind. */
+    fun clearAll(context: Context) {
+        val account = context.accountId()
+        _ringing.value.keys.map(::splitAccountKey).filter { it.first == account }.forEach { (_, roomId) -> stop(context, roomId) }
+        val manager = NotificationManagerCompat.from(context)
+        manager.activeNotifications.filter { it.id == MISSED_NOTIFICATION_ID && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
+    }
+
     /** Removes the missed-call notification for [roomId] (the conversation opened, or Call back was tapped). */
     fun cancelMissed(context: Context, roomId: String) {
         NotificationManagerCompat.from(context).cancel(context.accountKey(roomId), MISSED_NOTIFICATION_ID)

@@ -200,6 +200,30 @@ class AccountNotificationsTest {
     }
 
     @Test
+    fun signingOutEndsOnlyItsOwnRingsMissedCallsAndShortcuts() {
+        val here = listOf(first, work)
+        fun ring(room: String, lifetime: Long) = ParsedNotification.IncomingCall(room, "\$$room", "@maya:example.org", "Maya", "Climbing", ring = true, video = false, expiresAtMillis = System.currentTimeMillis() + lifetime)
+        here.forEach { IncomingCalls.onIncomingCall(it, ring("!missed:example.org", 200)) }
+        await { shown().count { it.id == IncomingCalls.MISSED_NOTIFICATION_ID } == 2 }
+        here.forEach {
+            IncomingCalls.onIncomingCall(it, ring(ROOM, 60_000))
+            MessageNotifier.showMessage(it, message("\$1"), "@me")
+        }
+        fun left() = here.map { context ->
+            fun mine(key: String?) = key != null && splitAccountKey(key).first == context.accountId
+            listOf(
+                IncomingCalls.ringing.value.keys.count(::mine), shown().count { it.id == IncomingCalls.NOTIFICATION_ID && mine(it.tag) }, shown().count { it.id == IncomingCalls.MISSED_NOTIFICATION_ID && mine(it.tag) },
+                androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).count { mine(it.id) },
+            )
+        }
+        assertEquals(List(2) { List(4) { 1 } }, left())
+        MessageNotifier.clearAll(work)
+        assertEquals(listOf(List(4) { 1 }, List(4) { 0 }), left())
+        MessageNotifier.clearAll(first)
+        assertEquals(List(2) { List(4) { 0 } }, left())
+    }
+
+    @Test
     fun telecomKeepsTheAccountsCallsApart() {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val over = CompletableDeferred<Unit>()

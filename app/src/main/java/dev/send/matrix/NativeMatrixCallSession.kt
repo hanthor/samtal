@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -113,7 +114,7 @@ class NativeMatrixCallSession(
         sessionScope.launch {
             controller.state.collect { call ->
                 if (call == null) return@collect
-                _starting.value = null
+                clearStarting(call.callData.roomId.value)
                 if (call.connection == ElementCallConnection.RequestingPermission && granted(Manifest.permission.RECORD_AUDIO)) {
                     controller.setMicrophonePermissionGranted(true)
                 }
@@ -125,6 +126,9 @@ class NativeMatrixCallSession(
             }
         }
     }
+
+    /** The call in [roomId] is there or over; another one, answered meanwhile, is still being started. */
+    private fun clearStarting(roomId: String?) = _starting.update { if (roomId == null || it?.roomId == roomId) null else it }
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(appContext, permission) == PackageManager.PERMISSION_GRANTED
@@ -220,7 +224,7 @@ class NativeMatrixCallSession(
 
         override fun onCallEnded(callData: ElementCallData?, reason: ElementCallEndReason) {
             answeringRoomId = null
-            _starting.value = null
+            clearStarting(callData?.roomId?.value)
             callEndNotice(reason)?.let(_notices::tryEmit)
             callData?.let { telecom.end(account.accountKey(it.roomId.value), if (reason == ElementCallEndReason.LEFT) SystemCallEnd.Local else SystemCallEnd.Remote) }
         }

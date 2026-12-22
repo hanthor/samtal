@@ -77,7 +77,9 @@ The same compose file runs the call backend Element Call needs:
   `https://send.test:8448/_matrix/federation/v1/openid/userinfo`, which the
   `federation` Caddy service serves for Synapse with a throwaway certificate.
 - `livekit` is the SFU (signalling on 7880, media on TCP 7881 and UDP
-  50100–50200).
+  50100–50200). `enable_loopback_candidate` makes it listen on the host's
+  loopback too, where the emulator's traffic for `10.0.2.2` arrives; without it
+  calls join but their media never connects.
 
 The URLs handed to clients name `10.0.2.2`, which is how the Android emulator
 reaches the host. The host must answer on that address too, because
@@ -87,7 +89,7 @@ chain once with Alice's account and prints the backend logs if a link is broken.
 
 GitHub Actions provisions this disposable backend and runs the same real app
 flow on an Android emulator, including calls between the app and an SDK
-client (`ZZRtcCallsIntegrationTest`).
+client (`ZZRtcCallsIntegrationTest`, `ZZCallsFromTheSystemIntegrationTest`).
 
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.

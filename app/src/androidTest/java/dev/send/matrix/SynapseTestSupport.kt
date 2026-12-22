@@ -1,5 +1,11 @@
 package dev.send.matrix
 
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.content.Context
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -12,15 +18,41 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.matrix.rustcomponents.sdk.CallDeclineListener
 import org.matrix.rustcomponents.sdk.Client
+import org.matrix.rustcomponents.sdk.ClientBuilder
+import org.matrix.rustcomponents.sdk.EventOrTransactionId
 import org.matrix.rustcomponents.sdk.Membership
+import org.matrix.rustcomponents.sdk.MessageType
+import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.Room
+import org.matrix.rustcomponents.sdk.SlidingSyncVersionBuilder
+import org.matrix.rustcomponents.sdk.SqliteStoreBuilder
 import org.matrix.rustcomponents.sdk.SyncService
+import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.TextMessageContent
+import org.matrix.rustcomponents.sdk.Timeline
+import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineFocus
+import org.matrix.rustcomponents.sdk.TimelineItemContent
+import org.matrix.rustcomponents.sdk.TimelineListener
 
 /** Disposable Synapse seeded by dev/matrix/seed-demo.sh, reached from the emulator. */
 internal const val SYNAPSE_URL = "http://10.0.2.2:8008"
@@ -86,4 +118,310 @@ internal fun ComposeTestRule.signInAsAlice() {
     waitUntil(timeoutMillis = 60_000) {
         onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
     }
+}
+
+/** Polls off the main thread, for when the activity may be stopped; [waitUntilShown] is for when the app's UI has to run. */
+internal fun waitUntil(what: String, state: () -> String, timeoutMillis: Long = 60_000, condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + timeoutMillis
+    while (!condition()) {
+        if (System.currentTimeMillis() > deadline) throw AssertionError("Timed out waiting for $what; ${state()}")
+        Thread.sleep(250)
+    }
+}
+
+/** Compose's waitUntil (which keeps the app's UI composing), saying what it waited for and [state] on timeout. */
+internal fun ComposeTestRule.waitUntilShown(what: String, state: () -> String, timeoutMillis: Long = 60_000, condition: () -> Boolean) {
+    try {
+        waitUntil(timeoutMillis = timeoutMillis, condition = condition)
+    } catch (timeout: ComposeTimeoutException) {
+        throw AssertionError("Timed out waiting for $what; ${state()}", timeout)
+    }
+}
+
+/** Leaves Send for the home screen and waits until its activity has stopped. */
+internal fun <A : androidx.activity.ComponentActivity> SendComposeRule<A>.leaveApp() {
+    UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+    fun state() = runCatching { activityRule.scenario.state }.getOrNull()
+    waitUntil("the activity to stop", { "state=${state()}" }, 10_000) { state() == Lifecycle.State.CREATED }
+}
+
+/** Runs [command] as the shell user and returns what it printed. */
+internal fun shellCommand(command: String): String =
+    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { descriptor ->
+        ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().readText()
+    }
+
+/** Fires an intent that opens a screen as the system does for a tap on a notification: also from the background. */
+internal fun PendingIntent.tap(context: Context) {
+    val options: Bundle = ActivityOptions.makeBasic()
+        .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+        .toBundle()
+    send(context, 0, null, null, null, null, options)
+}
+
+internal fun httpJson(method: String, url: String, token: String?, body: JSONObject? = null): JSONObject {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = method
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 15_000
+        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+        }
+        val code = connection.responseCode
+        val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        check(code in 200..299) { "$method $url → $code $text" }
+        return JSONObject(text.ifBlank { "{}" })
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/** Another device of [user], over the client-server API alone: what the homeserver itself holds, without the app's or an SDK's view of it. */
+internal class RestDevice(private val user: String) : AutoCloseable {
+    private val login = httpJson(
+        "POST", "$SYNAPSE_URL/_matrix/client/v3/login", null,
+        JSONObject()
+            .put("type", "m.login.password")
+            .put("identifier", JSONObject().put("type", "m.id.user").put("user", user))
+            .put("password", DEMO_PASSWORD)
+            .put("initial_device_display_name", "Send integrations test (REST)"),
+    )
+    private val token = login.getString("access_token")
+    private val deviceId = login.getString("device_id")
+    private val memberKey = "_${user}_${deviceId}_m.call"
+
+    private fun request(method: String, path: String, body: JSONObject? = null) = httpJson(method, "$SYNAPSE_URL/_matrix/client/v3$path", token, body)
+
+    /** The event as the homeserver has it. */
+    fun event(roomId: String, eventId: String): JSONObject = request("GET", "/rooms/${roomId.encoded()}/event/${eventId.encoded()}")
+
+    /** The thread [user]'s receipt on [eventId] is for ("main" outside threads), or null while there is none. */
+    fun receiptThread(roomId: String, eventId: String): String? {
+        val filter = JSONObject().put("room", JSONObject().put("rooms", JSONArray().put(roomId)).put("timeline", JSONObject().put("limit", 1)))
+        val events = request("GET", "/sync?timeout=0&filter=${filter.toString().encoded()}")
+            .optJSONObject("rooms")?.optJSONObject("join")?.optJSONObject(roomId)?.optJSONObject("ephemeral")?.optJSONArray("events") ?: return null
+        return (0 until events.length()).map(events::getJSONObject).filter { it.getString("type") == "m.receipt" }.firstNotNullOfOrNull { receipts ->
+            val event = receipts.getJSONObject("content").optJSONObject(eventId) ?: return@firstNotNullOfOrNull null
+            listOf("m.read", "m.read.private").firstNotNullOfOrNull { event.optJSONObject(it)?.optJSONObject(user) }?.optString("thread_id", "none")
+        }
+    }
+
+    /** Joins the call in [roomId] as an Element Call on this device would, without media. */
+    fun joinCall(roomId: String) = setMembership(roomId, callMembership(user, deviceId, roomId, video = false))
+
+    fun leaveCall(roomId: String) = setMembership(roomId, JSONObject())
+
+    private fun setMembership(roomId: String, content: JSONObject) {
+        request("PUT", "/rooms/${roomId.encoded()}/state/$CALL_MEMBER_EVENT/${memberKey.encoded()}", content)
+    }
+
+    override fun close() {
+        runCatching { request("POST", "/logout", JSONObject()) }
+    }
+
+    private fun String.encoded() = URLEncoder.encode(this, "UTF-8").replace("+", "%20")
+}
+
+private const val CALL_MEMBER_EVENT = "org.matrix.msc3401.call.member"
+private const val LIVEKIT_JWT_SERVICE = "http://10.0.2.2:8090"
+
+/** Longer than Element Call's 30 s so a slow emulator still sees the ring live. */
+private const val TEST_RING_LIFETIME_MS = 60_000L
+
+/** Element Call's room-state call membership (MSC3401) for one device. */
+private fun callMembership(userId: String, deviceId: String, roomId: String, video: Boolean) = JSONObject()
+    .put("application", "m.call")
+    .put("call_id", "")
+    .put("scope", "m.room")
+    .put("device_id", deviceId)
+    .put("membershipID", "$userId:$deviceId")
+    .put("created_ts", System.currentTimeMillis())
+    .put("expires", 14_400_000)
+    .put("focus_active", JSONObject().put("type", "livekit").put("focus_selection", "multi_sfu"))
+    .put("foci_preferred", JSONArray().put(JSONObject().put("type", "livekit").put("livekit_service_url", LIVEKIT_JWT_SERVICE).put("livekit_alias", roomId)))
+    .put("m.call.intent", if (video) "video" else "audio")
+
+/**
+ * Bob on a phone of their own: an independent SDK client in this process, with a store in [storeName]. Follows the
+ * rooms given to [join], writes there, and calls the way Element Call does (membership, then an encrypted
+ * MSC4075 notification), without a media stack.
+ */
+internal class TestBob(context: Context, storeName: String) : AutoCloseable {
+    data class Seen(val roomId: String, val eventId: String, val sender: String, val body: String, val threadRoot: String?)
+
+    private val rooms = ConcurrentHashMap<String, Room>()
+    private val timelines = ConcurrentHashMap<String, Timeline>()
+    private val handles = mutableListOf<TaskHandle>()
+    private val calling = ConcurrentHashMap.newKeySet<String>()
+    /** Every text message this client could read, by event ID. */
+    val seen = ConcurrentHashMap<String, Seen>()
+    /** Calls and announcements of calls in the timelines: event ID → sender. */
+    val ringsSeen = ConcurrentHashMap<String, String>()
+    /** Declines: ring event ID → who declined. */
+    val declines = ConcurrentHashMap<String, String>()
+
+    private val client: Client
+    private val sync: SyncService
+
+    init {
+        val root = context.filesDir.resolve(storeName)
+        root.deleteRecursively()
+        root.mkdirs()
+        client = runBlocking(Dispatchers.IO) {
+            ClientBuilder()
+                .homeserverUrl(SYNAPSE_URL)
+                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
+                .sqliteStore(SqliteStoreBuilder(root.resolve("store.db").absolutePath, "").key(ByteArray(32)))
+                .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
+                .build()
+        }
+        sync = runBlocking(Dispatchers.IO) {
+            client.login(BOB, DEMO_PASSWORD, "Send integrations test", null)
+            client.syncService().finish().also { it.start() }
+        }
+    }
+
+    fun join(vararg roomIds: String) = runBlocking(Dispatchers.IO) {
+        for (roomId in roomIds) {
+            val room = client.joinWhenSynced(roomId)
+            rooms[roomId] = room
+            timelines[roomId] = room.timeline().also { follow(roomId, it) }
+        }
+    }
+
+    fun room(roomId: String): Room = checkNotNull(rooms[roomId]) { "Bob didn't join $roomId" }
+
+    /** Bob's view of [body], once there is one. */
+    fun saw(body: String): Seen? = seen.values.firstOrNull { it.body == body }
+
+    override fun toString() = "bob=${seen.values.map { "${it.sender}:${it.body}:${it.threadRoot}" }} rings=$ringsSeen declines=$declines"
+
+    /** Sends [body], in the thread of [threadRoot] if given, and returns its event ID once the homeserver has it. */
+    fun send(roomId: String, body: String, threadRoot: String? = null): String {
+        runBlocking(Dispatchers.IO) {
+            if (threadRoot == null) checkNotNull(timelines[roomId]).say(body)
+            // Its own events come back through the conversation's timeline as well, but only this one tells them at once.
+            else room(roomId).timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(threadRoot))).also { thread ->
+                threads += thread
+                follow(roomId, thread)
+                thread.say(body)
+            }
+        }
+        waitUntil("Bob's message to be sent", ::toString) { saw(body) != null }
+        return checkNotNull(saw(body)).eventId
+    }
+
+    private val threads = mutableListOf<Timeline>()
+
+    private suspend fun Timeline.say(body: String) {
+        send(checkNotNull(createMessageContent(MessageType.Text(TextMessageContent(body, null)))))
+    }
+
+    private suspend fun follow(roomId: String, timeline: Timeline) {
+        handles += timeline.addListener(object : TimelineListener {
+            override fun onUpdate(diffs: List<TimelineDiff>) {
+                for (item in diffs.flatMap(::timelineDiffItems)) {
+                    val event = item.asEvent() ?: continue
+                    val eventId = (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId ?: continue
+                    when (val content = event.content) {
+                        is TimelineItemContent.RtcNotification -> ringsSeen[eventId] = event.sender
+                        is TimelineItemContent.MsgLike -> {
+                            val message = content.content.kind as? MsgLikeKind.Message ?: continue
+                            seen[eventId] = Seen(roomId, eventId, event.sender, message.content.body, content.content.threadRoot)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        })
+    }
+
+    /** Joins the call in [roomId] and rings everyone there, or only announces it; returns the notification's event ID. */
+    fun call(roomId: String, video: Boolean = false, ring: Boolean = true): String = runBlocking(Dispatchers.IO) {
+        val room = room(roomId)
+        val device = client.deviceId()
+        val member = room.sendStateEventRaw(CALL_MEMBER_EVENT, memberKey(), callMembership(BOB, device, roomId, video).toString())
+        calling += roomId
+        val now = System.currentTimeMillis()
+        val type = if (ring) "ring" else "notification"
+        val intent = if (video) "video" else "audio"
+        val content = JSONObject()
+            .put(
+                "application",
+                JSONObject().put("type", "m.call").put("notification_type", type).put("sender_ts", now)
+                    .put("lifetime", TEST_RING_LIFETIME_MS).put("device_id", device).put("m.call.intent", intent),
+            )
+            .put("notification_type", type)
+            .put("sender_ts", now)
+            .put("lifetime", TEST_RING_LIFETIME_MS)
+            .put("m.call.intent", intent)
+            .put("m.text", JSONArray().put(JSONObject().put("body", "Session started by $BOB")))
+            // By name as well: only some members of a group may mention everyone.
+            .put("m.mentions", JSONObject().put("user_ids", JSONArray().put(ALICE)).put("room", true))
+            .put("m.relates_to", JSONObject().put("rel_type", "m.reference").put("event_id", member))
+        val notification = room.sendRaw("org.matrix.msc4075.rtc.notification", content.toString())
+        handles += room.subscribeToCallDeclineEvents(notification, object : CallDeclineListener {
+            override fun call(userId: String) {
+                declines[notification] = userId
+            }
+        })
+        notification
+    }
+
+    fun leaveCall(roomId: String) {
+        if (!calling.remove(roomId)) return
+        runBlocking(Dispatchers.IO) { room(roomId).sendStateEventRaw(CALL_MEMBER_EVENT, memberKey(), "{}") }
+    }
+
+    private fun memberKey() = "_${BOB}_${client.deviceId()}_m.call"
+
+    override fun close() {
+        calling.toList().forEach { runCatching { leaveCall(it) } }
+        handles.forEach { it.close() }
+        (threads + timelines.values).forEach { it.close() }
+        rooms.values.forEach { it.close() }
+        sync.stopAndClose()
+        runCatching { runBlocking(Dispatchers.IO) { client.logout() } }
+        client.close()
+    }
+}
+
+/** The media server's own view of its calls, through its server API with the disposable key from dev/matrix/livekit.yaml. */
+internal object LiveKitServer {
+    private const val URL = "http://10.0.2.2:7880/twirp/livekit.RoomService"
+    private const val KEY = "sendci"
+    private const val SECRET = "send-ci-livekit-secret-0123456789abcdef"
+
+    /** Everyone in any call, as LiveKit's `ParticipantInfo`: `state` is ACTIVE once their media connection stands. */
+    fun participants(): List<JSONObject> {
+        val rooms = request("ListRooms", JSONObject(), JSONObject().put("roomList", true)).objects("rooms").map { it.getString("name") }
+        return rooms.flatMap { room ->
+            // A call that ended in between is gone.
+            runCatching { request("ListParticipants", JSONObject().put("room", room), JSONObject().put("roomAdmin", true).put("room", room)).objects("participants") }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    /** Those whose microphone reaches the server. */
+    fun speaking(): List<JSONObject> = participants().filter { it.optString("state") == "ACTIVE" && it.objects("tracks").any { track -> track.optString("type") == "AUDIO" } }
+
+    fun state(): String = runCatching {
+        participants().map { "${it.optString("identity")}/${it.optString("state")}/${it.objects("tracks").map { track -> "${track.optString("type")} muted=${track.optBoolean("muted")}" }}" }
+    }.toString()
+
+    private fun request(method: String, body: JSONObject, grant: JSONObject): JSONObject = httpJson("POST", "$URL/$method", token(grant), body)
+
+    private fun token(grant: JSONObject): String {
+        val encoder = Base64.getUrlEncoder().withoutPadding()
+        val claims = JSONObject().put("iss", KEY).put("exp", System.currentTimeMillis() / 1000 + 600).put("video", grant)
+        val unsigned = listOf("""{"alg":"HS256","typ":"JWT"}""", claims.toString()).joinToString(".") { encoder.encodeToString(it.toByteArray()) }
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(SECRET.toByteArray(), "HmacSHA256")) }
+        return unsigned + "." + encoder.encodeToString(mac.doFinal(unsigned.toByteArray()))
+    }
+
+    private fun JSONObject.objects(name: String): List<JSONObject> = optJSONArray(name)?.let { array -> List(array.length()) { array.getJSONObject(it) } }.orEmpty()
 }
