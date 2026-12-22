@@ -1265,7 +1265,7 @@ class MatrixRepository(context: Context) {
         }
     }
 
-    private fun requireEncryption(): Encryption = encryption ?: error("Sign in to a Matrix account first.")
+    internal fun requireEncryption(): Encryption = encryption ?: error("Sign in to a Matrix account first.")
 
     /**
      * Creates key backup and secret storage (Encryption.enableRecovery), waiting until existing room keys are
@@ -1296,6 +1296,15 @@ class MatrixRepository(context: Context) {
         val key = recoveryKey.trim()
         require(key.isNotEmpty()) { "Enter your recovery key." }
         requireEncryption().recover(key)
+    }
+
+    /** This account's identity was replaced: the verification controller still holds the old one. */
+    internal suspend fun onIdentityReset() {
+        verificationControllerLock.withLock {
+            verificationController?.run { setDelegate(null); close() }
+            verificationController = null
+        }
+        refreshSecurityStatus()
     }
 
     /** Waits until every room key this device holds has been uploaded to key backup. */

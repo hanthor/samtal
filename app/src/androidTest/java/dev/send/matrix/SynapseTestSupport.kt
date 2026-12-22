@@ -23,6 +23,9 @@ import org.matrix.rustcomponents.sdk.Room
 internal const val SYNAPSE_URL = "http://10.0.2.2:8008"
 internal const val ALICE = "@alice:send.test"
 internal const val BOB = "@bob:send.test"
+/** Only [ZZZZIdentityResetIntegrationTest]'s: their identities change. */
+internal const val DANA = "@dana:send.test"
+internal const val ERIN = "@erin:send.test"
 internal const val DEMO_PASSWORD = "local-dev-password"
 
 internal typealias SendComposeRule<A> = AndroidComposeTestRule<ActivityScenarioRule<A>, A>
@@ -71,8 +74,10 @@ internal fun ComposeTestRule.enterPasswordSignIn(server: String, user: String, p
 internal val signInButton = hasText("Sign in") and hasClickAction()
 
 /** Signs Alice in through setup's password page and waits for the conversation list. */
-internal fun ComposeTestRule.signInAsAlice() {
-    enterPasswordSignIn(SYNAPSE_URL, ALICE, DEMO_PASSWORD)
+internal fun ComposeTestRule.signInAsAlice() = signInAs(ALICE)
+
+internal fun ComposeTestRule.signInAs(user: String) {
+    enterPasswordSignIn(SYNAPSE_URL, user, DEMO_PASSWORD)
     onNode(signInButton).performClick()
     waitUntil(timeoutMillis = 60_000) {
         onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()

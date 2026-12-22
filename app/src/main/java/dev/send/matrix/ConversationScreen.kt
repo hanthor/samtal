@@ -189,6 +189,8 @@ internal fun ConversationScreen(
     onToggleMute: (() -> Unit)? = null,
     /** A call running in this conversation that this device isn't in, with [onJoinCall] to join it. */
     callBanner: RoomCallBanner? = null,
+    /** Says over the messages that someone's encryption identity changed; see [IdentityNoticeRow]. */
+    identityNotice: (@Composable () -> Unit)? = null,
     onJoinCall: () -> Unit = {},
     /** Replaces the text of an own message. */
     onEdit: (message: MatrixMessage, text: String) -> Unit = { _, _ -> },
@@ -1266,6 +1268,7 @@ internal fun ConversationScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
+                if (identityNotice != null) Box(backdrop) { identityNotice() }
                 if (live != null) LiveLocationBanner(live, backdrop) { liveMap = true }
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }

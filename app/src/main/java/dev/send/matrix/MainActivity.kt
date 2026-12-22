@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
@@ -162,6 +163,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -194,6 +196,7 @@ open class MainActivity : ComponentActivity() {
     open val bubble: Boolean get() = false
     /** Holds this window back while Send, or the conversation in it, is locked. */
     internal val gate by lazy { LockGate(this) }
+    internal val security: SecurityState by viewModels()
     val ssoCallback = mutableStateOf<Uri?>(null)
     /** Conversation to open from a notification tap or conversation shortcut, consumed by SendApp. */
     val pendingConversation = mutableStateOf<String?>(null)
@@ -766,6 +769,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             },
         )
     }
+    var identityNotice by remember { mutableStateOf<IdentityNotice?>(null) }
+    LaunchedEffect(room) {
+        identityNotice = null
+        val open = room ?: return@LaunchedEffect
+        repository.identityNotices(open)
+            .catch { android.util.Log.w("SendApp", "Identity changes are not followed", it) }
+            .collect { identityNotice = it.firstOrNull() }
+    }
     // Conversation details act on the open room; archive, delete and blocking the DM's person return to the list.
     val canVerifyPeople = verificationState == VerificationState.VERIFIED
     val activeRoomLocked = activeRoomId in lockRules.lockedRooms
@@ -834,6 +845,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 showDevices = false
                 showPrivacy = false
                 showLockedList = false
+                activity.security.clear()
                 room = null
                 timeline = null
                 activeRoomId = ""
@@ -1177,6 +1189,15 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     callSession?.startCall(activeRoomId, video)
                     activity.showCall()
                 },
+                identityNotice = identityNotice?.let { notice ->
+                    {
+                        IdentityNoticeRow(
+                            notice,
+                            onAccept = { listAction("${notice.name}'s identity could not be accepted.") { repository.acceptIdentity(notice) } },
+                            onVerify = if (canVerifyPeople) ({ scope.launch { repository.requestUserVerification(notice.userId) } }) else null,
+                        )
+                    }
+                },
                 callBanner = rooms.firstOrNull { it.id == activeRoomId }
                     ?.takeIf { it.callActive && it.callParticipants.none { member -> member == account?.userId } && runningCall?.callData?.roomId?.value != activeRoomId }
                     ?.let { RoomCallBanner(participantCount = it.callParticipants.size, video = it.callVideo) },
@@ -1499,6 +1520,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onVerifyWithDevice = { scope.launch { repository.requestDeviceVerification() } },
                     enableRecovery = { onProgress -> repository.enableRecovery(onProgress) },
                     recover = { key -> repository.recover(key) },
+                    changeKey = { repository.changeRecoveryKey() },
+                    startReset = { repository.startIdentityReset() },
+                    state = activity.security,
                 )
             }
             val flow = verificationFlow

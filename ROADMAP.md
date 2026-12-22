@@ -176,7 +176,7 @@ In this order; each step needs the one before it.
 
 ### 15. Privacy
 - [x] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
-- [ ] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
+- [x] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
 
 Phases 13–15 don't depend on each other or on several accounts. Snooze, labels
 and quiet hours are kept per account from the start, so the unified inbox can

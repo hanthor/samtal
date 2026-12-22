@@ -56,7 +56,8 @@ dev/matrix/check-rtc.sh
 ```
 
 This creates `@alice:send.test`, `@bob:send.test` and `@carol:send.test` (only
-ever invited, by the details test) with password
+ever invited, by the details test), `@dana:send.test` and `@erin:send.test`
+(only for the identity reset test, which replaces their keys) with password
 `local-dev-password` and sets Bob's display name. It also raises Synapse's
 login and message rate limits on this disposable server (and restarts it once),
 because the emulator tests sign in several devices within seconds. Sign into

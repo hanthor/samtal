@@ -170,7 +170,11 @@ read-only copy to the app you pick. Those apps have their own policies.
   conversations were locked,
   and the Keystore key. Uninstalling Send deletes everything.
 
-Your recovery key is shown to you once and is never stored by Send.
+Your recovery key is shown to you once and is never stored by Send. You can
+replace it with a new one; the old one then stops working. If you reset your
+encryption identity, the key backup on your homeserver is deleted, and people
+you share conversations with are told that your identity changed. Your account
+password, if your homeserver asks for it, goes only to your homeserver.
 
 ## Permissions
 
