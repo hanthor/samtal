@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # Robolectric's Android 16 needs 21.
+          java-version: '21'
       - uses: android-actions/setup-android@v4
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android API 37 SDK and the NDK (android.ndkVersion; strips the bundled .so files)

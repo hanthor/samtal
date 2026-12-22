@@ -5,7 +5,8 @@
 CI (`.github/workflows/android.yml`) is the reference build; a local build needs
 the same toolchain:
 
-- JDK 17 (CI uses Temurin; `app/build.gradle.kts` compiles for Java 17).
+- JDK 21 (CI uses Temurin). The app compiles for Java 17 and builds with JDK 17 as well, but the unit tests that
+  simulate Android 16 need 21.
 - An Android SDK with platform `android-37.2`, build-tools `37.0.0` and NDK
   `29.0.14206865`. The NDK only provides `llvm-strip` (`android.ndkVersion`), so
   the version must match. Point Gradle at the SDK with `ANDROID_HOME` or an
