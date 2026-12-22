@@ -119,7 +119,12 @@ their shortcut exists (after a message notification, or after sending there).
   (`send-tablet-list-detail-device.png`), fold/unfold with a draft open (`send-fold-unfolded-device.png`,
   `send-fold-folded-device.png`) and a landscape phone; it runs in `LargeScreenFixtureActivity` (src/debug and
   src/minified only, never in release), which like `MainActivity` keeps running through size changes.
-- CI cannot resolve `matrix.reilly.asia`; production SSO is not tested.
+- The local Synapse is plain HTTP. `HttpsTest` therefore asks a public server how it signs people in, so that a build
+  whose SDK can't check certificates fails; it needs the internet and signs in nowhere.
+- A certificate that is known to be revoked is refused, but revocation lists are mostly on plain HTTP, which
+  `network_security_config.xml` blocks, so in practice only what the server itself staples (OCSP) tells.
+- `ZZZZBrowserSignInIntegrationTest` signs in with a token from Synapse in place of the browser. Signing in on an OAuth
+  server (Matrix Authentication Service) isn't tested end to end.
 - `docs/accessibility.md` holds the TalkBack/touch-target conventions and the
   WCAG contrast table for both themes; `AccessibilityUiTest` checks 200% font
   scale, 48dp targets and labels, and captures the `dark-*` screens. Recompute
@@ -184,6 +189,10 @@ the tag, so each candidate is a signed, R8-tested GitHub pre-release. Without a
 changelog file for its version code, the release notes list the commits since
 the previous tag. *Run workflow* cuts one right away; with "dry run" it only
 shows the tag it would create.
+
+A failed `Android CI` run on `main` and a failed release run each get their failed jobs
+run once more (`dev/release/follow-run.sh`). If that fails too, the workflow opens the
+issue "Automatic release failed"; the next release that comes out closes it.
 
 **Cutting a final release.** *Actions → Autorelease → Run workflow* with "final"
 ticked, or:
@@ -250,8 +259,8 @@ set in the environment; otherwise it stays unsigned. No key is ever committed.
 dev/release/setup-signing.sh
 ```
 
-It creates the key, stores it and its password in `~/send-signing`, and sets the four
-repository secrets through the GitHub CLI. Back that folder up offline: every future
+It creates the key, stores it and its password in `~/send-signing`, sets the four
+repository secrets through the GitHub CLI and starts the first signed release. Back that folder up offline: every future
 update must be signed with this key (or with the Play upload key, if Play App Signing
 is used). It never replaces an existing key. By hand, the secrets go under *Settings →
 Secrets and variables → Actions*:

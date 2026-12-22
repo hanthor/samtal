@@ -30,6 +30,11 @@
 -keep class org.matrix.rustcomponents.sdk.** { *; }
 -keep class uniffi.** { *; }
 
+# --- Certificate checks (org.rustls.platformverifier, in this repository)
+# The SDK's HTTP client loads CertificateVerifier by name through JNI, calls its private verifyCertificateChain and reads
+# the fields of the result. Without them every HTTPS request fails with "error sending request".
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+
 # --- Element Call (io.element.android:element-call*, io.element.android:matrix-rtc-android)
 # The RTC core's uniffi records, enums and callback interfaces are resolved by name from Rust (mirrors the rules
 # matrix-rtc-android and element-call ship).

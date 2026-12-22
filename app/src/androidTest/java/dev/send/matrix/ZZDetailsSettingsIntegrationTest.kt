@@ -63,7 +63,7 @@ class ZZDetailsSettingsIntegrationTest {
         runCatching { runBlocking { repository.setDisplayName("alice") } }
         readerToken?.let { token -> runCatching { http("POST", "/_matrix/client/v3/logout", token, "{}") } }
         bobRooms.values.forEach { it.close() }
-        bobSync?.close()
+        bobSync?.stopAndClose()
         bobClient?.close()
     }
 
