@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import dev.send.matrix.calls.CallActivity
 import dev.send.matrix.calls.callTimer
 import dev.send.matrix.notifications.IncomingCalls
+import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.accountLabel
 import io.element.android.call.api.ElementCallSnapshot
 import kotlinx.coroutines.delay
 
@@ -84,13 +86,14 @@ class IncomingCallActivity : ComponentActivity() {
             finish()
             return
         }
+        val account = AccountContext(this, intent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) ?: FIRST_ACCOUNT)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         enableEdgeToEdge()
         setContent {
             SendTheme {
                 val ended by IncomingCalls.ended.collectAsState()
-                LaunchedEffect(ended) { if (call.eventId in ended) finish() }
+                LaunchedEffect(ended) { if (account.accountKey(call.eventId) in ended) finish() }
                 LaunchedEffect(call.expiresAtMillis) {
                     delay(call.expiresAtMillis - System.currentTimeMillis())
                     finish()
@@ -99,16 +102,17 @@ class IncomingCallActivity : ComponentActivity() {
                     callerName = call.callerName,
                     roomName = call.roomName.takeIf { it != call.callerName },
                     video = call.video,
+                    account = account.accountLabel(),
                     onAnswer = {
                         // Over the lock screen the call opens by itself; otherwise with its conversation behind it.
                         val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
                         startActivity(
-                            if (locked) CallActivity.answerIntent(this, call.roomId, call.video) else IncomingCalls.answerIntent(this, call),
+                            if (locked) CallActivity.answerIntent(account, call.roomId, call.video) else IncomingCalls.answerIntent(account, call),
                         )
                         finish()
                     },
                     onDecline = {
-                        IncomingCalls.decline(this, call.roomId, call.eventId)
+                        IncomingCalls.decline(account, call.roomId, call.eventId)
                         finish()
                     },
                 )
@@ -134,6 +138,8 @@ internal fun IncomingCallScreen(
     video: Boolean,
     onAnswer: () -> Unit,
     onDecline: () -> Unit,
+    /** Which account is called, where there are several. */
+    account: String? = null,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
@@ -158,6 +164,10 @@ internal fun IncomingCallScreen(
             if (roomName != null && roomName.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(roomName, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (account != null) {
+                Spacer(Modifier.height(4.dp))
+                Text("To $account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.weight(1f))
             Row(

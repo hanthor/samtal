@@ -562,7 +562,9 @@ private fun SendApp(
         activity.showCall()
         activity.pendingCall.value = null
     }
-    val runningCall = callSession?.controller?.state?.collectAsState()?.value
+    // Whichever account it is with: the way back to it stays when another one is shown.
+    val callInProgress by CallInProgress.session.collectAsState()
+    val runningCall = (callInProgress ?: callSession)?.controller?.state?.collectAsState()?.value
     // Labels may change on another device, bridges with a conversation: asked for while Send is in front, sooner when conversations come or go.
     val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     LaunchedEffect(sessionLive, inFront, remember(rooms) { rooms.mapTo(HashSet()) { it.id } }) {

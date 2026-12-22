@@ -104,6 +104,9 @@ UnifiedPush distributor app (for example ntfy) and choose it in Send.
   the event ID and your unread count through the gateway and your
   distributor's push server, never message content or sender names. Send then
   fetches the message from your homeserver itself.
+- With several accounts, each has an endpoint of its own, registered with its
+  own homeserver. Your distributor's push server can see that they belong to
+  the same phone; the homeservers aren't told of each other.
 
 ### Searching messages
 

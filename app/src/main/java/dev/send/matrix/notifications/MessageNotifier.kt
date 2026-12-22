@@ -132,6 +132,7 @@ internal object MessageNotifier {
             context.accountKey(reminder.eventId), REMINDER_ID,
             builder()
                 .setContentTitle("Reminder: ${reminder.conversation}")
+                .setSubText(context.accountLabel())
                 .setContentText(reminder.text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.text))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -162,7 +163,7 @@ internal object MessageNotifier {
                 .setContentTitle(request.inviterName)
                 .setContentText(text)
                 // Anyone can take any name.
-                .setSubText(request.inviterId)
+                .ofAccount(context, detail = request.inviterId)
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
                 .setSilent(silent)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -173,10 +174,12 @@ internal object MessageNotifier {
                 .addAction(action(R.drawable.ic_stat_message, "Decline", NotificationActionReceiver.ACTION_DECLINE_REQUEST))
                 .build(),
         )
+        AccountGroups.posted(context)
     }
 
     fun cancelRequest(context: Context, roomId: String) {
         NotificationManagerCompat.from(context).cancel(context.accountKey(roomId), REQUEST_ID)
+        AccountGroups.cancelled(context, listOf(context.accountKey(roomId)), REQUEST_ID)
     }
 
     /** Says on the invitation's notification why the answer didn't go through. */
@@ -190,14 +193,17 @@ internal object MessageNotifier {
     /** Takes away everything about new messages in [roomId], in its threads as well. */
     fun cancel(context: Context, roomId: String) {
         val manager = NotificationManagerCompat.from(context)
-        manager.cancel(context.accountKey(roomId), NOTIFICATION_ID)
         val threads = context.accountKey(tag(roomId, ""))
-        manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.tag?.startsWith(threads) == true }.forEach { manager.cancel(it.tag, it.id) }
+        val tags = manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.tag?.startsWith(threads) == true }.map { it.tag } + context.accountKey(roomId)
+        tags.forEach { manager.cancel(it, NOTIFICATION_ID) }
+        AccountGroups.cancelled(context, tags, NOTIFICATION_ID)
     }
 
     /** Takes away the thread [threadRoot]'s notification only; with null, the conversation's without its threads. */
     fun cancelThread(context: Context, roomId: String, threadRoot: String?) {
-        NotificationManagerCompat.from(context).cancel(context.accountKey(tag(roomId, threadRoot)), NOTIFICATION_ID)
+        val tag = context.accountKey(tag(roomId, threadRoot))
+        NotificationManagerCompat.from(context).cancel(tag, NOTIFICATION_ID)
+        AccountGroups.cancelled(context, listOf(tag), NOTIFICATION_ID)
     }
 
     /** The tag of the notification for [roomId], or for one of its threads, within its account; see [accountKey]. */
@@ -208,6 +214,7 @@ internal object MessageNotifier {
         val manager = NotificationManagerCompat.from(context)
         val account = context.accountId()
         manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID) && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
+        AccountGroups.clear(context)
         val ids = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }.filter { splitAccountKey(it).first == account }
         if (ids.isEmpty()) return
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
@@ -266,9 +273,10 @@ internal object MessageNotifier {
             // Messages' bubbles: the conversation can float over other apps (Android asks the user once per app).
             // A bubble is the whole conversation, so a thread doesn't get one.
             .setBubbleMetadata(if (threadRoot == null) bubbleMetadata(context, roomId, style) else null)
-        (status ?: "Thread".takeIf { threadRoot != null })?.let(builder::setSubText)
+        builder.ofAccount(context, detail = status ?: "Thread".takeIf { threadRoot != null })
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         NotificationManagerCompat.from(context).notify(context.accountKey(tag(roomId, threadRoot)), NOTIFICATION_ID, builder.build())
+        AccountGroups.posted(context)
     }
 
     /** Opens [roomId] in [BubbleActivity]; the bubble's icon is the conversation's avatar. */
@@ -337,7 +345,7 @@ internal object MessageNotifier {
     private fun publishShortcut(context: Context, roomId: String, roomName: String, person: Person?) {
         val shortcut = ShortcutInfoCompat.Builder(context, context.accountKey(roomId))
             .setShortLabel(roomName)
-            .setLongLabel(roomName)
+            .setLongLabel(listOfNotNull(roomName, context.accountLabel()).joinToString(" · "))
             .setIcon(IconCompat.createWithAdaptiveBitmap(avatarBitmap(roomName, adaptive = true)))
             .setIntent(conversationIntent(context, roomId))
             .setLongLived(true)

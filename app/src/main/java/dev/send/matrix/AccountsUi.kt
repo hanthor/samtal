@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.send.matrix.notifications.PushRegistration
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -143,6 +144,7 @@ internal object AccountSync {
                     if (!repository.restore()) return@launch
                     repository.startSync()
                     repository.loadDrafts()
+                    PushRegistration.start(AccountContext(app, id))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {

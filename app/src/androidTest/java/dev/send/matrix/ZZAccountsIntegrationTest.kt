@@ -1,5 +1,11 @@
 package dev.send.matrix
 
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -10,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.core.app.NotificationCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import dev.send.matrix.notifications.MessageNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -94,6 +102,43 @@ class ZZAccountsIntegrationTest {
         }
         waitForUi("Alice's conversations after a restart", 60_000) { alice.joinedRooms.value.any { it.id == aliceRoom } }
     }
+
+    @Test
+    fun anAccountOffScreenNotifiesAndAnswersAsItself() {
+        composeRule.signInAsAliceIfNeeded()
+        val aliceId = registry.state.value.activeId
+        val alice = MatrixRepository.forAccount(context, aliceId)
+        waitForUi("Alice's session", 60_000) { alice.account.value != null }
+        val id = registry.prepare().also { bobId = it }
+        val bob = MatrixRepository.forAccount(context, id)
+        runBlocking(Dispatchers.IO) {
+            bob.passwordLogin(SYNAPSE_URL, BOB, DEMO_PASSWORD)
+            bob.startSync()
+        }
+        composeRule.runOnUiThread { composeRule.activity.showAccount(aliceId) }
+        val stamp = System.currentTimeMillis()
+        val roomId = runBlocking(Dispatchers.IO) { alice.createEncryptedGroup("Both of us $stamp", listOf(BOB)) }
+        waitForUi("Bob's invitation", 60_000) { bob.messageRequests.value.any { it.roomId == roomId } }
+        runBlocking(Dispatchers.IO) { bob.acceptRequest(roomId) }
+        waitForUi("Bob in the group", 60_000) { bob.joinedRooms.value.any { it.id == roomId } }
+
+        runBlocking(Dispatchers.IO) { alice.sendNotificationReply(roomId, "To Bob $stamp") }
+        waitForUi("Bob's notification", 60_000) { notification("$id|$roomId")?.let { "To Bob $stamp" in texts(it) } == true }
+        assertTrue("Alice was told of her own message", notification(roomId) == null)
+
+        // The inline reply goes out as Bob, and notifies Alice in the same room.
+        val reply = checkNotNull(notification("$id|$roomId")).notification.actions.first { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY }
+        val fillIn = Intent().also { RemoteInput.addResultsToIntent(reply.remoteInputs, it, Bundle().apply { putCharSequence(MessageNotifier.REMOTE_INPUT_REPLY, "From Bob $stamp") }) }
+        reply.actionIntent.send(context, 0, fillIn)
+        waitForUi("Alice's notification", 60_000) { notification(roomId)?.let { "From Bob $stamp" in texts(it) } == true }
+        assertTrue("two accounts, two notifications", notification("$id|$roomId") != null)
+    }
+
+    private fun notification(tag: String): StatusBarNotification? =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag && it.id == MessageNotifier.NOTIFICATION_ID }
+
+    private fun texts(notification: StatusBarNotification): List<String> =
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification.notification)?.messages.orEmpty().map { it.text.toString() }
 
     @Test
     fun addsSwitchesAndSignsOutOnScreen() {

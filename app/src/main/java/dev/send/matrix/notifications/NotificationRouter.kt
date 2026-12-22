@@ -58,13 +58,15 @@ internal object NotificationRouter {
     suspend fun fetchAndRoute(context: Context, roomId: String, eventId: String): Boolean {
         val repository = MatrixRepository.get(context)
         if (!repository.restore()) return false
+        if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
         val item = repository.fetchNotification(roomId, eventId) ?: return true
         parseNotification(item, roomId)?.let { route(context, it) }
         return true
     }
 
-    private suspend fun route(context: Context, parsed: ParsedNotification) {
+    internal suspend fun route(context: Context, parsed: ParsedNotification) {
+        if (!context.accountNotifies()) return
         val repository = MatrixRepository.get(context)
         try {
             when (parsed) {

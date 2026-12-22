@@ -17,10 +17,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
+import dev.send.matrix.AccountContext
+import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.IncomingCallActivity
 import dev.send.matrix.MainActivity
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.R
+import dev.send.matrix.accountId
+import dev.send.matrix.accountKey
+import dev.send.matrix.splitAccountKey
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
@@ -53,6 +58,8 @@ import org.matrix.rustcomponents.sdk.TaskHandle
  * Answer opens [MainActivity], which joins the room's MatrixRTC session through Element Call; Decline sends
  * `m.rtc.decline` with `Room.declineCall`. The ring is also a call to Android itself ([TelecomCalls]), so a
  * watch, a car or a headset can answer or decline it.
+ *
+ * Every [Context] here is an account's; with several accounts, rooms are told apart by their [accountKey].
  */
 internal object IncomingCalls {
     const val CHANNEL_CALLS = "calls"
@@ -71,10 +78,10 @@ internal object IncomingCalls {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val watchers = ConcurrentHashMap<String, Job>()
     private val _ringing = MutableStateFlow<Map<String, ParsedNotification.IncomingCall>>(emptyMap())
-    /** Rings shown right now, by room. */
+    /** Rings shown right now, by the room's [accountKey]. */
     val ringing: StateFlow<Map<String, ParsedNotification.IncomingCall>> = _ringing.asStateFlow()
     private val _ended = MutableStateFlow<Set<String>>(emptySet())
-    /** Ring events that stopped (answered, declined, expired, joined elsewhere) during this process. */
+    /** Ring events (their [accountKey]) that stopped (answered, declined, expired, joined elsewhere) during this process. */
     val ended: StateFlow<Set<String>> = _ended.asStateFlow()
 
     fun ensureChannel(context: Context) {
@@ -119,10 +126,10 @@ internal object IncomingCalls {
             remaining <= 0 -> Log.i(TAG, "Ring ${call.eventId} in ${call.roomId} already expired")
             repository.activeCallRoomId() == call.roomId -> Log.i(TAG, "Already in the call ringing in ${call.roomId}")
             else -> {
-                _ringing.update { it + (call.roomId to call) }
+                _ringing.update { it + (context.accountKey(call.roomId) to call) }
                 show(context, call, remaining, silent)
                 // Telecom would ring on a watch or in a car.
-                if (!silent) TelecomCalls.get(context).ring(SystemCall(call.roomId, call.callerName, call.callerId, call.video, incoming = true))
+                if (!silent) TelecomCalls.get(context).ring(SystemCall(call.roomId, call.callerName, call.callerId, call.video, incoming = true, accountId = context.accountId()))
                 watch(context, call, remaining, silent)
             }
         }
@@ -133,25 +140,31 @@ internal object IncomingCalls {
      * null when the call goes on, answered on this device.
      */
     fun stop(context: Context, roomId: String, end: SystemCallEnd? = SystemCallEnd.Remote) {
-        val call = _ringing.value[roomId]
-        _ringing.update { it - roomId }
-        if (call != null) _ended.update { it + call.eventId }
-        if (call != null && end != null) TelecomCalls.get(context).end(roomId, end)
-        watchers.remove(roomId)?.cancel()
-        NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
+        val key = context.accountKey(roomId)
+        val call = _ringing.value[key]
+        _ringing.update { it - key }
+        if (call != null) _ended.update { it + context.accountKey(call.eventId) }
+        if (call != null && end != null) TelecomCalls.get(context).end(key, end)
+        watchers.remove(key)?.cancel()
+        NotificationManagerCompat.from(context).cancel(key, NOTIFICATION_ID)
+        // The same call ringing for another account in the room is answered too.
+        if (end == null) _ringing.value.keys.map(::splitAccountKey).filter { it.second == roomId }.forEach { (account, room) ->
+            stop(AccountContext(context, account), room, SystemCallEnd.Remote)
+        }
     }
 
     /** Removes the missed-call notification for [roomId] (the conversation opened, or Call back was tapped). */
     fun cancelMissed(context: Context, roomId: String) {
-        NotificationManagerCompat.from(context).cancel(roomId, MISSED_NOTIFICATION_ID)
+        NotificationManagerCompat.from(context).cancel(context.accountKey(roomId), MISSED_NOTIFICATION_ID)
     }
 
     /** Opens the conversation and places a call there (the missed-call notification's Call back). */
     fun callBackIntent(context: Context, roomId: String, video: Boolean): Intent =
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_CALL_BACK)
-            .setData(Uri.Builder().scheme("dev.send.matrix").authority("callback").appendPath(roomId).build())
+            .setData(Uri.Builder().scheme("dev.send.matrix").authority("callback").appendPath(context.accountKey(roomId)).build())
             .putExtra(MessageNotifier.EXTRA_ROOM_ID, roomId)
+            .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
             .putExtra(EXTRA_VIDEO, video)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
@@ -165,14 +178,16 @@ internal object IncomingCalls {
     fun answerIntent(context: Context, call: ParsedNotification.IncomingCall): Intent =
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_ANSWER)
-            .setData(callUri(call))
+            .setData(callUri(call, context.accountId()))
             .putExtra(MessageNotifier.EXTRA_ROOM_ID, call.roomId)
+            .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
             .putExtra(MessageNotifier.EXTRA_EVENT_ID, call.eventId)
             .putExtra(EXTRA_VIDEO, call.video)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    fun putCall(intent: Intent, call: ParsedNotification.IncomingCall): Intent = intent
-        .setData(callUri(call))
+    fun putCall(intent: Intent, call: ParsedNotification.IncomingCall, accountId: String = FIRST_ACCOUNT): Intent = intent
+        .setData(callUri(call, accountId))
+        .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, accountId)
         .putExtra(MessageNotifier.EXTRA_ROOM_ID, call.roomId)
         .putExtra(MessageNotifier.EXTRA_EVENT_ID, call.eventId)
         .putExtra(EXTRA_CALLER_ID, call.callerId)
@@ -211,14 +226,14 @@ internal object IncomingCalls {
         val decline = PendingIntent.getBroadcast(
             context,
             0,
-            NotificationActionReceiver.declineIntent(context, call.roomId, call.eventId).setData(callUri(call)),
+            NotificationActionReceiver.declineIntent(context, call.roomId, call.eventId).setData(callUri(call, context.accountId())),
             flags,
         )
         // Without the full-screen permission (Android 14+ special access) Android shows this as a heads-up instead.
         val fullScreen = PendingIntent.getActivity(
             context,
             0,
-            putCall(Intent(context, IncomingCallActivity::class.java), call).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            putCall(Intent(context, IncomingCallActivity::class.java), call, context.accountId()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             flags,
         )
         val kind = if (call.video) "Incoming video call" else "Incoming voice call"
@@ -228,7 +243,7 @@ internal object IncomingCalls {
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer).setIsVideo(call.video))
             .setContentTitle(call.callerName)
             .setContentText(kind)
-            .setSubText(call.roomName.takeIf { it.isNotBlank() && it != call.callerName })
+            .setSubText(listOfNotNull(call.roomName.takeIf { it.isNotBlank() && it != call.callerName }, context.accountLabel()).joinToString(" · ").ifEmpty { null })
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -244,7 +259,7 @@ internal object IncomingCalls {
             .build()
         // Rings until answered, declined or timed out rather than playing the ringtone once.
         if (!silent) notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        NotificationManagerCompat.from(context).notify(call.roomId, NOTIFICATION_ID, notification)
+        NotificationManagerCompat.from(context).notify(context.accountKey(call.roomId), NOTIFICATION_ID, notification)
     }
 
     /**
@@ -269,6 +284,7 @@ internal object IncomingCalls {
             .setColor(ACCENT)
             .setContentTitle(kind)
             .setContentText(call.callerName + call.roomName.takeIf { it.isNotBlank() && it != call.callerName }?.let { " · $it" }.orEmpty())
+            .setSubText(context.accountLabel())
             .setLargeIcon(MessageNotifier.avatarBitmap(call.callerName, adaptive = false))
             .addPerson(caller)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
@@ -282,7 +298,7 @@ internal object IncomingCalls {
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .build()
-        NotificationManagerCompat.from(context).notify(call.roomId, MISSED_NOTIFICATION_ID, notification)
+        NotificationManagerCompat.from(context).notify(context.accountKey(call.roomId), MISSED_NOTIFICATION_ID, notification)
     }
 
     /**
@@ -291,8 +307,9 @@ internal object IncomingCalls {
      * the caller gone from the call, or the ring's lifetime over. The last two leave a missed-call notification.
      */
     private fun watch(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean) {
-        val appContext = context.applicationContext
-        watchers.remove(call.roomId)?.cancel()
+        val appContext = AccountContext.of(context)
+        val key = appContext.accountKey(call.roomId)
+        watchers.remove(key)?.cancel()
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val repository = MatrixRepository.get(appContext)
             val ownUserId = repository.ownUserId()
@@ -331,17 +348,17 @@ internal object IncomingCalls {
                 handles.forEach { it.close() }
                 room?.close()
             }
-            if (watchers[call.roomId] === coroutineContext[Job]) {
+            if (watchers[key] === coroutineContext[Job]) {
                 stop(appContext, call.roomId, if (missed) SystemCallEnd.Missed else SystemCallEnd.Remote)
                 // Answered or declined here cancels this watcher first, so reaching this with the ring still up
                 // means nobody picked up on any device.
                 if (missed) showMissed(appContext, call, silent)
             }
         }
-        watchers[call.roomId] = job
+        watchers[key] = job
         job.start()
     }
 
-    private fun callUri(call: ParsedNotification.IncomingCall): Uri =
-        Uri.Builder().scheme("dev.send.matrix").authority("call").appendPath(call.roomId).appendPath(call.eventId).build()
+    private fun callUri(call: ParsedNotification.IncomingCall, accountId: String): Uri =
+        Uri.Builder().scheme("dev.send.matrix").authority("call").appendPath(accountKey(accountId, call.roomId)).appendPath(call.eventId).build()
 }

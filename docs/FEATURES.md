@@ -112,6 +112,8 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Quiet hours on the days you choose: messages arrive and show without a sound,
   vibration or pop-up. People and groups you pick still alert you, and calls
   have a switch of their own.
+- With several accounts, notifications and calls name the account and are
+  answered by it; each account can be kept quiet.
 - Share text, photos and files into Send from other apps.
 
 ## Account and security

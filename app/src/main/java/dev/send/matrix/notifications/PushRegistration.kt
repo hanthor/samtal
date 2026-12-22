@@ -13,7 +13,14 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.send.matrix.AccountContext
+import dev.send.matrix.AccountRegistry
+import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.WORK_ACCOUNT
+import dev.send.matrix.accountId
+import dev.send.matrix.accountKey
+import dev.send.matrix.forWork
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -22,6 +29,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +70,9 @@ internal data class PushStatus(
  * HTTP pusher (`Client.setPusher`) whose gateway is the distributor's Matrix gateway. Without one — or until
  * registration succeeds — [BackgroundSyncWorker] runs every 15 minutes. While the process is alive, the SDK
  * sync's notification handler delivers notifications either way.
+ *
+ * Each account has a registration (UnifiedPush's "instance"), an endpoint and a pusher of its own; the distributor is
+ * the same for all of them.
  */
 internal object PushRegistration {
     private const val PREFS = "send_push"
@@ -73,6 +86,7 @@ internal object PushRegistration {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val _status = MutableStateFlow(PushStatus(null, null, null, null))
+    /** How messages of the account on screen arrive. */
     val status: StateFlow<PushStatus> = _status.asStateFlow()
 
     /** Installed UnifiedPush distributors (package names). */
@@ -88,23 +102,23 @@ internal object PushRegistration {
             ?: UnifiedPush.getSavedDistributor(context)
             ?: distributors(context).singleOrNull()?.also { UnifiedPush.saveDistributor(context, it) }
         if (distributor != null) register(context)
-        if (prefs(context).getString(KEY_ENDPOINT, null) == null) scheduleBackgroundSync(context) else cancelBackgroundSync(context)
+        updateBackgroundSync(context)
         refreshStatus(context)
     }
 
-    /** The user picked [packageName] in the Notifications dialog. */
+    /** The user picked [packageName] in the Notifications dialog, for every account. */
     fun useDistributor(context: Context, packageName: String) {
         UnifiedPush.saveDistributor(context, packageName)
-        register(context)
+        accounts(context).forEach(::register)
         refreshStatus(context)
     }
 
-    /** The user chose background sync: drops the distributor registration and this device's pusher. */
+    /** The user chose background sync: drops the distributor registrations and this device's pushers. */
     fun useBackgroundSync(context: Context) {
-        val appContext = context.applicationContext
-        UnifiedPush.unregister(appContext, INSTANCE)
-        UnifiedPush.removeDistributor(appContext)
-        scope.launch { onUnregistered(appContext) }
+        val accounts = accounts(context)
+        accounts.forEach { UnifiedPush.unregister(it.applicationContext, instanceOf(it.accountId)) }
+        UnifiedPush.removeDistributor(context.applicationContext)
+        scope.launch { accounts.forEach { onUnregistered(it) } }
     }
 
     /** A distributor gave Send an endpoint: register it with the homeserver as this device's pusher. */
@@ -124,13 +138,13 @@ internal object PushRegistration {
             }
             repository.setHttpPusher(endpoint, gateway)
             prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).commit()
-            cancelBackgroundSync(context)
+            updateBackgroundSync(context)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Pusher registration failed", error)
             prefs.edit().putString(KEY_ERROR, error.message ?: "The homeserver didn't accept the push endpoint.").commit()
-            scheduleBackgroundSync(context)
+            updateBackgroundSync(context)
         } finally {
             refreshStatus(context)
         }
@@ -147,7 +161,7 @@ internal object PushRegistration {
             }
         }
         prefs(context).edit().remove(KEY_ENDPOINT).remove(KEY_GATEWAY).remove(KEY_ERROR).commit()
-        if (repository.isSignedIn) scheduleBackgroundSync(context)
+        updateBackgroundSync(context)
         refreshStatus(context)
     }
 
@@ -158,7 +172,7 @@ internal object PushRegistration {
             FailedReason.VAPID_REQUIRED, FailedReason.INTERNAL_ERROR -> "The push distributor refused the registration."
         }
         prefs(context).edit().putString(KEY_ERROR, message).commit()
-        scheduleBackgroundSync(context)
+        updateBackgroundSync(context)
         refreshStatus(context)
     }
 
@@ -174,15 +188,17 @@ internal object PushRegistration {
         }
     }
 
-    /** After sign-out: the distributor registration and background sync end with the session. */
+    /** After sign-out: the distributor registration ends with the session, and background sync with the last one. */
     fun onSignedOut(context: Context) {
-        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context, INSTANCE)
+        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()))
         prefs(context).edit().clear().commit()
-        cancelBackgroundSync(context)
+        updateBackgroundSync(context)
         refreshStatus(context)
     }
 
+    /** Reads [status] again; nothing for an account that isn't on screen. */
     fun refreshStatus(context: Context) {
+        if (context.accountId() != AccountRegistry.get(context).state.value.activeId) return
         val prefs = prefs(context)
         _status.value = PushStatus(
             distributor = UnifiedPush.getAckDistributor(context) ?: UnifiedPush.getSavedDistributor(context),
@@ -198,7 +214,15 @@ internal object PushRegistration {
 
     /** Asks the saved distributor for an endpoint; it answers through [SendPushService.onNewEndpoint]. */
     private fun register(context: Context) {
-        UnifiedPush.register(context, INSTANCE, "Send", null)
+        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Send", null)
+    }
+
+    private fun accounts(context: Context): List<AccountContext> = AccountRegistry.get(context).state.value.accounts.map { AccountContext(context, it.id) }
+
+    /** Background sync runs while an account that is signed in has no push. */
+    private fun updateBackgroundSync(context: Context) {
+        val needed = accounts(context).any { MatrixRepository.get(it).isSignedIn && prefs(it).getString(KEY_ENDPOINT, null) == null }
+        if (needed) scheduleBackgroundSync(context) else cancelBackgroundSync(context)
     }
 
     private fun scheduleBackgroundSync(context: Context) {
@@ -212,10 +236,19 @@ internal object PushRegistration {
         WorkManager.getInstance(context).cancelUniqueWork(BACKGROUND_SYNC_WORK)
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = AccountContext.of(context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Send registers a single UnifiedPush instance (one Matrix session per install). */
-    private const val INSTANCE = "default"
+    /** The instance Send registered before it could hold several accounts. */
+    private const val FIRST_INSTANCE = "default"
+
+    /** An account's UnifiedPush instance. */
+    internal fun instanceOf(accountId: String): String = if (accountId == FIRST_ACCOUNT) FIRST_INSTANCE else accountId
+
+    /** The account [instance] was registered for; null when it was signed out since. */
+    internal fun accountOf(context: Context, instance: String): AccountContext? {
+        val id = if (instance == FIRST_INSTANCE) FIRST_ACCOUNT else instance
+        return AccountRegistry.get(context).account(id)?.let { AccountContext(context, id) }
+    }
 }
 
 /** `scheme://host[:port]/_matrix/push/v1/notify` on the endpoint's push server, or null for a non-HTTP endpoint. */
@@ -262,22 +295,22 @@ internal suspend fun discoverMatrixGateway(endpoint: String): String = withConte
 /** The app's UnifiedPush receiver: endpoints become pushers, messages become notifications. */
 class SendPushService : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
-        val context = applicationContext
-        PushRegistration.launch { PushRegistration.onNewEndpoint(context, endpoint.url) }
+        val account = PushRegistration.accountOf(this, instance) ?: return
+        PushRegistration.launch { PushRegistration.onNewEndpoint(account, endpoint.url) }
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
         val event = parsePushPayload(message.content) ?: return
-        PushEventWorker.enqueue(applicationContext, event)
+        PushEventWorker.enqueue(PushRegistration.accountOf(this, instance) ?: return, event)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
-        PushRegistration.onRegistrationFailed(applicationContext, reason)
+        PushRegistration.onRegistrationFailed(PushRegistration.accountOf(this, instance) ?: return, reason)
     }
 
     override fun onUnregistered(instance: String) {
-        val context = applicationContext
-        PushRegistration.launch { PushRegistration.onUnregistered(context) }
+        val account = PushRegistration.accountOf(this, instance) ?: return
+        PushRegistration.launch { PushRegistration.onUnregistered(account) }
     }
 }
 
@@ -287,7 +320,7 @@ class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val roomId = inputData.getString(KEY_ROOM_ID) ?: return Result.failure()
         val eventId = inputData.getString(KEY_EVENT_ID) ?: return Result.failure()
         return try {
-            NotificationRouter.fetchAndRoute(applicationContext, roomId, eventId)
+            NotificationRouter.fetchAndRoute(applicationContext.forWork(inputData), roomId, eventId)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -303,10 +336,10 @@ class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
         internal fun enqueue(context: Context, event: PushedEvent) {
             WorkManager.getInstance(context).enqueueUniqueWork(
-                "push-${event.eventId}",
+                "push-${context.accountKey(event.eventId)}",
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<PushEventWorker>()
-                    .setInputData(workDataOf(KEY_ROOM_ID to event.roomId, KEY_EVENT_ID to event.eventId))
+                    .setInputData(workDataOf(KEY_ROOM_ID to event.roomId, KEY_EVENT_ID to event.eventId, WORK_ACCOUNT to context.accountId()))
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build(),
             )
@@ -315,24 +348,29 @@ class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWor
 }
 
 /**
- * Fallback without push: every 15 minutes, restores the session if needed and (re)starts the SDK sync, whose
- * notification handler posts what arrived, then gives it time to catch up and decrypt. Sync keeps running for
+ * Fallback without push: every 15 minutes, restores each account's session if needed and (re)starts its SDK sync,
+ * whose notification handler posts what arrived, then gives it time to catch up and decrypt. Sync keeps running for
  * as long as Android keeps the process alive.
  */
 class BackgroundSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val repository = MatrixRepository.get(applicationContext)
+    /** All accounts at once: together they get no more time than one had. */
+    override suspend fun doWork(): Result = coroutineScope {
+        val results = MatrixRepository.accountRepositories(applicationContext).map { async { visit(it) } }.awaitAll()
+        if (results.all { it }) Result.success() else Result.retry()
+    }
+
+    private suspend fun visit(repository: MatrixRepository): Boolean {
         return try {
-            if (!repository.restore()) return Result.success()
+            if (!repository.restore()) return true
             repository.startSync()
             withTimeoutOrNull(SYNC_READY_TIMEOUT_MS) { repository.roomListServiceState.first { it == RoomListServiceState.RUNNING } }
             delay(CATCH_UP_MS)
-            Result.success()
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Background sync failed", error)
-            Result.retry()
+            false
         }
     }
 
