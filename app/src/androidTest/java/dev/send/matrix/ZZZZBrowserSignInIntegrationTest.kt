@@ -74,15 +74,20 @@ class ZZZZBrowserSignInIntegrationTest {
             composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() && repository.account.value != null
         }
         assertEquals("@carol:send.test", repository.account.value?.userId)
-        // The scenario tells its activity by the intent it was started with, which the callback has replaced.
-        composeRule.runOnUiThread { activity.intent = startedWith }
 
         // It is a session like any other: saved, and there again after a restart.
         val device = repository.account.value?.deviceId
         runBlocking { repository.close() }
         assertTrue(runBlocking { repository.restore() })
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitUntil(60_000) { repository.account.value != null }
+        // Not through the scenario: it tells its activity by the intent it was started with, which the callback replaced,
+        // so it missed the activity resuming since. With that intent back it follows the new activity from its start.
+        composeRule.runOnUiThread {
+            activity.intent = startedWith
+            activity.recreate()
+        }
+        composeRule.waitUntil(60_000) {
+            activity.isDestroyed && composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(device, repository.account.value?.deviceId)
     }
 }
