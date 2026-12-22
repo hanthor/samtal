@@ -150,7 +150,7 @@ Things people send you that Send doesn't show today.
 - [x] **Message requests**: see, accept, decline and block invitations; they notify too ([#132](https://github.com/hanthor/send-android/issues/132))
 - [x] **Polls**: show, vote, create and end; other things Send can't show leave a line ([#133](https://github.com/hanthor/send-android/issues/133))
 - [x] **Threads**: read and reply on a screen of their own, with own drafts, read state and notifications ([#134](https://github.com/hanthor/send-android/issues/134))
-- [ ] **Spaces**: keep them out of the list, filter by them ([#135](https://github.com/hanthor/send-android/issues/135))
+- [x] **Spaces**: kept out of the list, and filters for it ([#135](https://github.com/hanthor/send-android/issues/135))
 - [ ] Two downloads of one attachment can spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
 
 ### 12. Several accounts, one inbox

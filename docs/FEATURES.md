@@ -42,6 +42,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   screen, where you read and answer it with its own draft and read state. ⋮ →
   Threads lists them all, new replies show above the messages, and a
   notification about a thread opens that thread.
+- Spaces you joined are chips above your conversations and in search: tap one to
+  see only what is in it, inner spaces included.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as

@@ -86,7 +86,6 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -411,6 +410,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val trashed by repository.trashed.collectAsState()
     val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
     val snoozedRoomIds = activeSnoozes(chatSettings)
+    val spaces by repository.spaces.collectAsState()
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
@@ -924,6 +924,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 mutedRoomIds = mutedRoomIds,
                 blockedUserIds = ignoredUsers,
                 trashedRoomIds = trashed.keys,
+                groups = remember(spaces) { ListGroups(spaces) },
                 listActions = listActions,
                 swipeActions = swipeActions,
                 snoozedRoomIds = snoozedRoomIds,
@@ -1740,6 +1741,8 @@ internal fun HomeScreen(
     blockedUserIds: Set<String> = emptySet(),
     /** Conversations in the Trash; out of the list until restored. */
     trashedRoomIds: Set<String> = emptySet(),
+    /** What the chips above the list and in search filter by. */
+    groups: ListGroups = ListGroups(),
     /** Swipe-to-archive, long-press selection and its bar; without them rows only open. */
     listActions: ConversationListActions? = null,
     /** The conversation open beside the list (two panes); its row is highlighted. */
@@ -1765,14 +1768,12 @@ internal fun HomeScreen(
     var verifyBannerDismissed by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf<HomeFilter?>(null) }
+    // The list keeps its filter; the search starts with it and has its own from there.
+    var listSelection by rememberFilterSelection()
+    var searchSelection by rememberFilterSelection()
+    val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
-    fun matchesFilter(room: MatrixRoom) = when (filter) {
-        null -> true
-        HomeFilter.Unread -> room.unreadCount > 0 || room.markedUnread
-        HomeFilter.Starred -> room.id in starredRoomIds
-        HomeFilter.Groups -> !room.direct
-    }
+    fun matchesFilter(room: MatrixRoom) = filter.matches(room, groups, starredRoomIds)
     val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds)
     val visibleRooms = inboxRooms.filter { room ->
         (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
@@ -1786,9 +1787,9 @@ internal fun HomeScreen(
     fun closeSearch() {
         searching = false
         query = ""
-        filter = null
     }
     BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
+    BackHandler(enabled = !searching && !filter.isEmpty && !listState.selecting) { listSelection = FilterSelection() }
     // The index opens with the search page and follows the typing.
     var messageSearch by remember { mutableStateOf<MessageSearch?>(null) }
     if (searching && openMessageSearch != null) DisposableEffect(Unit) {
@@ -1821,7 +1822,7 @@ internal fun HomeScreen(
     }
     val foundMessages = if (messageQuery.isEmpty()) MessageSearchState() else messageSearch?.state?.collectAsState()?.value ?: MessageSearchState()
     // Archived conversations are found too, as in Messages; blocked, trashed and unencrypted ones aren't.
-    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds) {
+    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds, groups) {
         rooms.filter { room ->
             room.encrypted && room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
         }.associateBy { it.id }
@@ -1834,7 +1835,7 @@ internal fun HomeScreen(
             ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, snoozedRoomIds = snoozedRoomIds)
         } else {
             Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
-                if (search) HomeSearchBar(query, { query = it }, filter, { filter = it }, onClose = ::closeSearch)
+                if (search) HomeSearchBar(query, { query = it }, StateFilters + groupFilters(groups, filter), filter, { searchSelection = it }, onClose = ::closeSearch)
                 // Messages: plain top bar — wordmark left, search + account right; no pill.
                 else Row(
                     modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
@@ -1849,7 +1850,7 @@ internal fun HomeScreen(
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { searching = true }) {
+                    IconButton(onClick = { searchSelection = listSelection; searching = true }) {
                         Icon(imageVector = Icons.Filled.Search, contentDescription = "Search", tint = colors.onSurface)
                     }
                     IconButton(onClick = onAccount) {
@@ -1884,7 +1885,11 @@ internal fun HomeScreen(
                     VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true })
                 }
             }
-            if (messageRequests.isNotEmpty() && !searching) {
+            val filters = if (searching) emptyList() else groupFilters(groups, filter)
+            if (filters.isNotEmpty()) item(key = "filters") {
+                FilterChips(filters, filter, { listSelection = it }, sendItemPlacement())
+            }
+            if (messageRequests.isNotEmpty() && !searching && filter.isEmpty) {
                 item(key = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
             }
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
@@ -1941,12 +1946,9 @@ internal fun HomeScreen(
 /** How long an accepted conversation may take to come through sync before it is left to the list. */
 private const val REQUEST_SYNC_MS = 20_000L
 
-/** What the list's search can be narrowed to, as chips under its field. */
-private enum class HomeFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }
-
 /** The list's search: a field in a pill with the filters under it, ready to type in. */
 @Composable
-private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filter: HomeFilter?, onFilter: (HomeFilter?) -> Unit, onClose: () -> Unit) {
+private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filters: List<ListFilter>, filter: FilterSelection, onFilter: (FilterSelection) -> Unit, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -1970,11 +1972,7 @@ private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filter: Home
                 if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeFilter.entries.forEach { option ->
-                FilterChip(selected = option == filter, onClick = { onFilter(option.takeIf { it != filter }) }, label = { Text(option.label) }, shape = CircleShape)
-            }
-        }
+        FilterChips(filters, filter, onFilter, Modifier.padding(bottom = 8.dp))
     }
 }
 

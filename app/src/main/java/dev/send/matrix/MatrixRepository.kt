@@ -484,6 +484,9 @@ class MatrixRepository(context: Context) {
     private val roomEntries = mutableListOf<MatrixRoom>()
     private val roomEntriesLock = Mutex()
     private var roomListGeneration = 0
+    private val joinedSpaces = JoinedSpaces(repositoryScope)
+    /** The spaces this account joined, for filtering the conversations; they are no conversations themselves. */
+    val spaces: StateFlow<List<JoinedSpace>> get() = joinedSpaces.spaces
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
     private val pendingRoomFlags = HashMap<String, PendingRoomFlags>()
     /** Conversations being left and forgotten, hidden until the SDK list drops them (guarded by [roomEntries]). */
@@ -811,6 +814,7 @@ class MatrixRepository(context: Context) {
         _typingUsers.value = emptyList()
         closeSecurityResources()
         closeRoomListResources()
+        joinedSpaces.close()
         notificationClient?.close()
         notificationClient = null
         notificationSettings?.let { settings ->
@@ -988,6 +992,13 @@ class MatrixRepository(context: Context) {
                     if (client === sdk) _ownProfile.value = OwnProfile(profile.displayName, profile.avatarUrl)
                 }
             })
+        }
+        repositoryScope.launch {
+            try {
+                joinedSpaces.follow(sdk)
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Spaces could not be followed", error)
+            }
         }
         repositoryScope.launch {
             try {
@@ -1480,8 +1491,9 @@ class MatrixRepository(context: Context) {
         val list = service.allRooms()
         roomList = list
         val generation = synchronized(roomEntries) { roomListGeneration }
+        var pages = 1
         val result = list.entriesWithDynamicAdapters(
-            20u,
+            ROOM_LIST_PAGE.toUInt(),
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
                 override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
                     repositoryScope.launch {
@@ -1499,6 +1511,12 @@ class MatrixRepository(context: Context) {
                                 roomEntries.addAll(current)
                                 publishRooms(current)
                             }
+                            // The SDK hands out no more than the pages asked for: the newest first, then the rest, or
+                            // filters and search would miss what is further down.
+                            if (current.size >= pages * ROOM_LIST_PAGE) {
+                                pages++
+                                runCatching { roomEntriesController?.addOnePage() }
+                            }
                         }
                     }
                 }
@@ -1507,7 +1525,7 @@ class MatrixRepository(context: Context) {
         roomEntriesResult = result
         val controller = result.controller()
         roomEntriesController = controller
-        controller.setFilter(RoomListEntriesDynamicFilterKind.Joined)
+        controller.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Joined, RoomListEntriesDynamicFilterKind.NonSpace)))
         roomEntriesHandle = result.entriesStream()
         startMessageRequests(list, generation)
     }
@@ -3674,6 +3692,7 @@ class MatrixRepository(context: Context) {
         private const val REQUESTS_SHOWN = 100u
         private const val OLDER_PAGES = 5
         private const val OLDER_SETTLE_MS = 300L
+        private const val ROOM_LIST_PAGE = 20
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"
         private const val STORE_CACHE_DIR = "store-cache"
