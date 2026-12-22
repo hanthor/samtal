@@ -266,6 +266,9 @@ internal fun SettingsScreen(
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
     onSecurity: () -> Unit,
+    /** Opens Privacy (app lock, what notifications show); null leaves the row out. */
+    onPrivacy: (() -> Unit)? = null,
+    privacySummary: String = "",
     onDevices: () -> Unit,
     onBlocked: () -> Unit,
     onArchived: () -> Unit,
@@ -324,6 +327,7 @@ internal fun SettingsScreen(
         }
         SettingsGroup {
             row { SettingsRow("Security", securitySummary, onClick = onSecurity) }
+            if (onPrivacy != null) row { SettingsRow("Privacy", privacySummary, onClick = onPrivacy) }
             row { SettingsRow("Devices", "Sessions signed in to your account", onClick = onDevices) }
             row { SettingsRow("Spam & blocked", onClick = onBlocked) }
             row { SettingsRow("Archived", onClick = onArchived) }

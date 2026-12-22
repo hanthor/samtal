@@ -350,7 +350,7 @@ internal fun ConversationScreen(
     }
     var remindOf by remember { mutableStateOf<MatrixMessage?>(null) }
     /** Photos, videos and files picked for the next message (Messages' composer tray), staged in the cache. */
-    val attachments = remember { mutableStateListOf<SharedFile>() }
+    val attachments = rememberSaveable(saver = SharedFilesSaver) { mutableStateListOf<SharedFile>() }
     var staging by remember { mutableIntStateOf(0) }
     var editingPhoto by remember { mutableStateOf<SharedFile?>(null) }
     PlayConversationSounds(messages, sounds)

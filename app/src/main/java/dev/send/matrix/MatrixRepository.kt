@@ -1403,6 +1403,7 @@ class MatrixRepository(context: Context) {
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
         MessageReminders.get(appContext).clear()
+        AppLock.get(appContext).onSignedOut()
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)

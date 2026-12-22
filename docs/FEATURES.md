@@ -76,6 +76,11 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.
+- App lock with fingerprint, face or screen lock: at once, after a minute or
+  after an hour. Lock single conversations into a list of their own, choose what
+  notifications say (name and message, name only, neither), block screenshots.
+  With the lock on, Recents, the widget, bubbles, shortcuts and Android Auto
+  show no conversations either; calls can still be answered.
 
 ## Look and feel
 - Google Messages layout and palette, light and dark themes, Messages-derived

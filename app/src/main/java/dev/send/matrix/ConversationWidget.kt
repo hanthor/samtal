@@ -12,13 +12,16 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,10 +59,12 @@ class ConversationWidget : AppWidgetProvider() {
         scope.launch {
             try {
                 val repository = MatrixRepository.get(context)
-                val rows = if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
-                else widgetConversations(repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys)
+                val rules = AppLock.get(context).rules.value
+                val rows = if (rules.appLock) emptyList()
+                else if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT)).filterNot { it.roomId in rules.lockedRooms }
+                else widgetRows(rules, repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys)
                     .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
-                manager.updateAppWidget(appWidgetIds, widgetViews(context, rows))
+                manager.updateAppWidget(appWidgetIds, widgetViews(context, rows, rules.appLock))
             } catch (error: Exception) {
                 android.util.Log.w("SendWidget", "The widget could not be drawn", error)
             } finally {
@@ -78,8 +83,16 @@ class ConversationWidget : AppWidgetProvider() {
             val repository = MatrixRepository.get(context)
             scope.launch {
                 var signedIn = false
-                combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed) { account, rooms, blocked, trashed ->
-                    if (account == null) null else widgetConversations(rooms, blocked, trashed.keys)
+                val rules = AppLock.get(context).rules
+                // The widget can't ask who is looking, so with the app lock on it shows nothing, at once.
+                launch {
+                    rules.map { it.appLock to it.lockedRooms }.distinctUntilChanged().collectIndexed { index, (locked, _) ->
+                        // A cold process may not know its conversations yet; their last picture stays until it does.
+                        if (locked || index > 0) publish(context, widgetRows(rules.value, repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys))
+                    }
+                }
+                combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, rules) { account, rooms, blocked, trashed, now ->
+                    if (account == null || now.appLock) null else widgetRows(now, rooms, blocked, trashed.keys)
                 }.distinctUntilChanged().debounce(1_000).collect { rows ->
                     try {
                         when {
@@ -103,13 +116,19 @@ class ConversationWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))
             if (ids.isEmpty()) return
-            if (rows.isNotEmpty()) MatrixRepository.get(context).saveSealed(SNAPSHOT, widgetJson(rows))
-            manager.updateAppWidget(ids, widgetViews(context, rows))
+            val rules = AppLock.get(context).rules.value
+            val locked = rules.appLock
+            if (rows.isNotEmpty() || locked || rules.lockedRooms.isNotEmpty()) MatrixRepository.get(context).saveSealed(SNAPSHOT, widgetJson(rows))
+            manager.updateAppWidget(ids, widgetViews(context, rows, locked))
         }
     }
 }
 
-internal fun widgetViews(context: Context, rows: List<WidgetConversation>): RemoteViews {
+/** The widget can't ask who is looking: nothing while the app lock is on, and never a locked conversation. */
+internal fun widgetRows(rules: NotificationRules, rooms: List<MatrixRoom>, blocked: Set<String>, trashed: Set<String>): List<WidgetConversation> =
+    if (rules.appLock) emptyList() else widgetConversations(rooms.filterNot { it.id in rules.lockedRooms }, blocked, trashed)
+
+internal fun widgetViews(context: Context, rows: List<WidgetConversation>, locked: Boolean = false): RemoteViews {
     val open = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -132,6 +151,7 @@ internal fun widgetViews(context: Context, rows: List<WidgetConversation>): Remo
         setPendingIntentTemplate(R.id.widget_list, row)
         setRemoteAdapter(R.id.widget_list, items.build())
         setEmptyView(R.id.widget_list, R.id.widget_empty)
+        setTextViewText(R.id.widget_empty, context.getString(if (locked) R.string.widget_locked else R.string.widget_empty))
     }
 }
 

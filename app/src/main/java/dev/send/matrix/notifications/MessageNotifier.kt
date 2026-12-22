@@ -24,6 +24,7 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import dev.send.matrix.AppLock
 import dev.send.matrix.BubbleActivity
 import dev.send.matrix.MainActivity
 import dev.send.matrix.MessageReminder
@@ -70,14 +71,16 @@ internal object MessageNotifier {
             .putExtra(EXTRA_ROOM_ID, roomId)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    fun showMessage(context: Context, message: ParsedNotification.Message, ownUserId: String?) {
+    fun showMessage(context: Context, received: ParsedNotification.Message, ownUserId: String?) {
+        val rules = AppLock.get(context).rules.value
+        val message = rules.apply(received)
         val sender = person(message.senderId, message.senderName)
         val style = activeNotification(context, message.roomId)?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName("You").setKey(ownUserId ?: "self").build())
         style.addMessage(NotificationCompat.MessagingStyle.Message(message.body, message.timestampMillis, sender))
         style.setConversationTitle(if (message.isGroup) message.roomName else null)
         style.setGroupConversation(message.isGroup)
-        publishShortcut(context, message.roomId, message.roomName, if (message.isGroup) null else sender)
+        if (rules.allowsShortcut(message.roomId)) publishShortcut(context, message.roomId, message.roomName, if (message.isGroup) null else sender)
         post(context, message.roomId, style, lastEventId = message.eventId, alert = true, status = null)
     }
 
@@ -85,7 +88,7 @@ internal object MessageNotifier {
     fun showSentReply(context: Context, roomId: String, text: String) {
         val active = activeNotification(context, roomId) ?: return
         val style = messagingStyle(active) ?: return
-        style.addMessage(NotificationCompat.MessagingStyle.Message(text, System.currentTimeMillis(), null as Person?))
+        style.addMessage(NotificationCompat.MessagingStyle.Message(AppLock.get(context).rules.value.ownText(roomId, text), System.currentTimeMillis(), null as Person?))
         post(context, roomId, style, lastEventId(active), alert = false, status = null)
     }
 
@@ -110,6 +113,9 @@ internal object MessageNotifier {
             .setSmallIcon(R.drawable.ic_stat_message)
             .setColor(ACCENT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        val content = AppLock.get(context).rules.value.contentFor(reminder.roomId)
+        val title = if (content == NotificationContent.Hidden) "Reminder" else "Reminder: ${reminder.conversation}"
+        val text = if (content == NotificationContent.Full) reminder.text else "Tap to see the message"
         val open = conversationIntent(context, reminder.roomId)
             // Its own data, or it would share (and change) the conversation's own intent.
             .setData(roomUri(reminder.roomId).buildUpon().appendPath(reminder.eventId).build())
@@ -117,9 +123,9 @@ internal object MessageNotifier {
         NotificationManagerCompat.from(context).notify(
             reminder.eventId, REMINDER_ID,
             builder()
-                .setContentTitle("Reminder: ${reminder.conversation}")
-                .setContentText(reminder.text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.text))
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(builder().setContentTitle("Send").setContentText("Reminder").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -132,7 +138,9 @@ internal object MessageNotifier {
     internal fun showRequest(context: Context, request: ParsedNotification.Request) {
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val text = if (request.direct) "Wants to chat with you" else "Invites you to “${request.roomName}”"
+        val rules = AppLock.get(context).rules.value
+        val hidden = rules.contentFor(request.roomId) == NotificationContent.Hidden
+        val text = if (hidden) "Message request" else if (request.direct) "Wants to chat with you" else "Invites you to “${request.roomName}”"
         fun action(icon: Int, label: String, action: String) = NotificationCompat.Action.Builder(
             icon, label,
             PendingIntent.getBroadcast(context, 0, actionIntent(context, action, request.roomId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
@@ -142,17 +150,20 @@ internal object MessageNotifier {
         NotificationManagerCompat.from(context).notify(
             request.roomId, REQUEST_ID,
             builder()
-                .setContentTitle(request.inviterName)
+                .setContentTitle(if (hidden) "Send" else request.inviterName)
                 .setContentText(text)
                 // Anyone can take any name.
-                .setSubText(request.inviterId)
+                .setSubText(request.inviterId.takeUnless { hidden })
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(builder().setContentTitle("Send").setContentText("Message request").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
-                .addAction(action(R.drawable.ic_stat_message, "Accept", NotificationActionReceiver.ACTION_ACCEPT_REQUEST))
-                .addAction(action(R.drawable.ic_stat_message, "Decline", NotificationActionReceiver.ACTION_DECLINE_REQUEST))
+                .apply {
+                    if (!rules.allowsActions) return@apply
+                    addAction(action(R.drawable.ic_stat_message, "Accept", NotificationActionReceiver.ACTION_ACCEPT_REQUEST))
+                    addAction(action(R.drawable.ic_stat_message, "Decline", NotificationActionReceiver.ACTION_DECLINE_REQUEST))
+                }
                 .build(),
         )
     }
@@ -173,10 +184,21 @@ internal object MessageNotifier {
         NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
     }
 
-    /** Sign-out: removes every conversation notification and shortcut of the old session. */
+    /** [roomId] was locked or unlocked: what already shows of it outside Send goes. */
+    fun forget(context: Context, roomId: String) {
+        val manager = NotificationManagerCompat.from(context)
+        cancel(context, roomId)
+        IncomingCalls.cancelMissed(context, roomId)
+        // A reminder's notification doesn't say which conversation it is from.
+        manager.activeNotifications.filter { it.id == REMINDER_ID }.forEach { manager.cancel(it.tag, it.id) }
+        ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(roomId))
+        ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(roomId))
+    }
+
+    /** Sign-out, or new rules for what may show: removes every conversation notification and shortcut. */
     fun clearAll(context: Context) {
         val manager = NotificationManagerCompat.from(context)
-        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID) && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
+        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID || it.id == IncomingCalls.MISSED_NOTIFICATION_ID) && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
         val ids = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
@@ -199,13 +221,13 @@ internal object MessageNotifier {
             .setContentText(if (messageCount <= 1) "New message" else "$messageCount new messages")
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .build()
+        val rules = AppLock.get(context).rules.value
+        val hidden = rules.contentFor(roomId) == NotificationContent.Hidden
         val builder = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setColor(ACCENT)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setShortcutId(roomId)
-            .setLocusId(LocusIdCompat(roomId))
             .setContentIntent(
                 PendingIntent.getActivity(
                     context,
@@ -221,11 +243,14 @@ internal object MessageNotifier {
             .setWhen(style.messages.lastOrNull()?.timestamp ?: System.currentTimeMillis())
             .setShowWhen(true)
             .addExtras(android.os.Bundle().apply { putString(EXTRA_LAST_EVENT_ID, lastEventId) })
-            // Messages orders the actions "Mark as read", then "Reply".
-            .addAction(markReadAction(context, roomId, lastEventId))
-            .addAction(replyAction(context, roomId))
-            // Messages' bubbles: the conversation can float over other apps (Android asks the user once per app).
-            .setBubbleMetadata(bubbleMetadata(context, roomId, style))
+        // Messages orders the actions "Mark as read", then "Reply". Nobody answers someone they can't see.
+        if (rules.allowsActions) builder.addAction(markReadAction(context, roomId, lastEventId))
+        if (rules.allowsActions && !hidden) builder.addAction(replyAction(context, roomId))
+        if (rules.allowsShortcut(roomId)) {
+            builder.setShortcutId(roomId).setLocusId(LocusIdCompat(roomId))
+                // Messages' bubbles: the conversation can float over other apps (Android asks the user once per app).
+                .setBubbleMetadata(bubbleMetadata(context, roomId, style))
+        }
         if (status != null) builder.setSubText(status)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         NotificationManagerCompat.from(context).notify(roomId, NOTIFICATION_ID, builder.build())
@@ -288,7 +313,7 @@ internal object MessageNotifier {
      * recent conversations show in the system share sheet; [dmUserId] gives a DM its person like a notification does.
      */
     fun publishConversationShortcut(context: Context, roomId: String, roomName: String, dmUserId: String?) {
-        publishShortcut(context, roomId, roomName, dmUserId?.let { person(it, roomName) })
+        if (AppLock.get(context).rules.value.allowsShortcut(roomId)) publishShortcut(context, roomId, roomName, dmUserId?.let { person(it, roomName) })
     }
 
     private fun publishShortcut(context: Context, roomId: String, roomName: String, person: Person?) {

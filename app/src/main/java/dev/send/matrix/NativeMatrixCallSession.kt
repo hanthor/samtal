@@ -14,6 +14,7 @@ import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.calls.backend.SdkElementCallRoomContext
 import dev.send.matrix.calls.backend.SdkMatrixBackend
 import dev.send.matrix.notifications.IncomingCalls
+import dev.send.matrix.notifications.NotificationContent
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallData
@@ -177,7 +178,9 @@ class NativeMatrixCallSession(
         room.use {
             val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Send call"
             val peer = runCatching { room?.takeIf { it.isDirect() }?.heroes()?.firstOrNull()?.userId }.getOrNull()
-            SystemCall(roomId, name, peer, video, incoming = false)
+            // Watches and cars show it, so it says no more than a notification may.
+            if (AppLock.get(appContext).rules.value.contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Send call", null, video, incoming = false)
+            else SystemCall(roomId, name, peer, video, incoming = false)
         }
     }
 

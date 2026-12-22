@@ -11,6 +11,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.send.matrix.AppLock
 import dev.send.matrix.MatrixRepository
 import kotlinx.coroutines.CancellationException
 
@@ -22,6 +23,12 @@ import kotlinx.coroutines.CancellationException
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return
+        // Notifications have these buttons only without the app lock; this stops one that is still in the shade.
+        if (intent.action != ACTION_DECLINE_CALL && !AppLock.get(context).rules.value.allowsActions) {
+            MessageNotifier.showActionFailed(context, roomId, "Open Send to do this")
+            MessageNotifier.showRequestFailed(context, roomId, "Open Send to do this")
+            return
+        }
         val input = when (intent.action) {
             ACTION_REPLY -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessageNotifier.REMOTE_INPUT_REPLY)?.toString()?.trim()
