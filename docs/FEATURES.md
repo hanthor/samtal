@@ -20,6 +20,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   up, and a round button jumps back to the newest message, counting what
   arrived meanwhile.
 - Encrypted direct chats and groups; star messages and find them later.
+- Message requests: an invitation shows above your conversations and as a
+  notification; accept, decline or block, and strangers' pictures aren't loaded
+  before that.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as

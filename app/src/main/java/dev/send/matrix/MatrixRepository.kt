@@ -84,6 +84,8 @@ import org.matrix.rustcomponents.sdk.MessageLikeEventContent
 import org.matrix.rustcomponents.sdk.TimelineEventContent
 import org.matrix.rustcomponents.sdk.QrCodeData
 import org.matrix.rustcomponents.sdk.Room
+import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind
+import org.matrix.rustcomponents.sdk.RoomListEntriesUpdate
 import org.matrix.rustcomponents.sdk.SqliteStoreBuilder
 import org.matrix.rustcomponents.sdk.SsoHandler
 import org.matrix.rustcomponents.sdk.TextMessageContent
@@ -458,6 +460,9 @@ class MatrixRepository(context: Context) {
     private var roomEntriesResult: org.matrix.rustcomponents.sdk.RoomListEntriesWithDynamicAdaptersResult? = null
     private var roomEntriesController: org.matrix.rustcomponents.sdk.RoomListDynamicEntriesController? = null
     private var roomEntriesHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
+    private var requestEntriesResult: org.matrix.rustcomponents.sdk.RoomListEntriesWithDynamicAdaptersResult? = null
+    private var requestEntriesController: org.matrix.rustcomponents.sdk.RoomListDynamicEntriesController? = null
+    private var requestEntriesHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
     private var roomListStateHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
     private var timelineHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
     private val timelineItems = mutableListOf<org.matrix.rustcomponents.sdk.TimelineItem>()
@@ -481,6 +486,12 @@ class MatrixRepository(context: Context) {
     @Volatile private var sendRetry: Job? = null
     private var sendRetries = 0
     private var lastSendErrorAt = 0L
+    /** Guarded by the [roomEntries] monitor: the invitations as sync has them, and those being answered here. */
+    private var requestEntries: List<MessageRequest> = emptyList()
+    private val answeredRequests = mutableSetOf<String>()
+    private val _messageRequests = MutableStateFlow<List<MessageRequest>>(emptyList())
+    /** Invitations that wait for an answer, newest first; people blocked here may still be among them. */
+    val messageRequests: StateFlow<List<MessageRequest>> = _messageRequests.asStateFlow()
     private val _ignoredUsers = MutableStateFlow<Set<String>>(emptySet())
     /** Users this account blocked (`m.ignored_user_list`); their DMs leave the conversation list. */
     val ignoredUsers: StateFlow<Set<String>> = _ignoredUsers.asStateFlow()
@@ -829,6 +840,9 @@ class MatrixRepository(context: Context) {
             pendingRoomFlags.clear()
             pendingRemovals.clear()
             _joinedRooms.value = emptyList()
+            requestEntries = emptyList()
+            answeredRequests.clear()
+            _messageRequests.value = emptyList()
         }
         timelineItems.clear()
         _messages.value = emptyList()
@@ -844,6 +858,12 @@ class MatrixRepository(context: Context) {
         roomEntriesController = null
         roomEntriesResult?.close()
         roomEntriesResult = null
+        requestEntriesHandle?.close()
+        requestEntriesHandle = null
+        requestEntriesController?.close()
+        requestEntriesController = null
+        requestEntriesResult?.close()
+        requestEntriesResult = null
         roomList?.close()
         roomList = null
         roomListService?.close()
@@ -1442,7 +1462,7 @@ class MatrixRepository(context: Context) {
         val result = list.entriesWithDynamicAdapters(
             20u,
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
-                override fun onUpdate(updates: List<org.matrix.rustcomponents.sdk.RoomListEntriesUpdate>) {
+                override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
                     repositoryScope.launch {
                         // toMatrixRoom suspends: the lock keeps a later batch from starting on a stale list, and the
                         // batch works on a copy so a sign-out meanwhile can't be overwritten by a late result.
@@ -1451,40 +1471,7 @@ class MatrixRepository(context: Context) {
                                 if (generation != roomListGeneration) return@withLock
                                 roomEntries.toMutableList()
                             }
-                            for (update in updates) {
-                                when (update) {
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Reset -> {
-                                        current.clear()
-                                        for (room in update.values) current.add(toMatrixRoom(room))
-                                    }
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Append -> {
-                                        for (room in update.values) current.add(toMatrixRoom(room))
-                                    }
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.PushBack ->
-                                        current.add(toMatrixRoom(update.value))
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.PushFront ->
-                                        current.add(0, toMatrixRoom(update.value))
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Insert ->
-                                        current.add(update.index.toInt().coerceIn(0, current.size), toMatrixRoom(update.value))
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Set -> {
-                                        val index = update.index.toInt()
-                                        if (index in current.indices) current[index] = toMatrixRoom(update.value)
-                                    }
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Remove -> {
-                                        val index = update.index.toInt()
-                                        if (index in current.indices) current.removeAt(index)
-                                    }
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.PopBack ->
-                                        if (current.isNotEmpty()) current.removeAt(current.lastIndex)
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.PopFront ->
-                                        if (current.isNotEmpty()) current.removeAt(0)
-                                    is org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Truncate -> {
-                                        val size = update.length.toInt().coerceAtLeast(0)
-                                        if (size < current.size) current.subList(size, current.size).clear()
-                                    }
-                                    org.matrix.rustcomponents.sdk.RoomListEntriesUpdate.Clear -> current.clear()
-                                }
-                            }
+                            current.applyUpdates(updates) { toMatrixRoom(it) }
                             synchronized(roomEntries) {
                                 if (generation != roomListGeneration) return@withLock
                                 roomEntries.clear()
@@ -1499,8 +1486,139 @@ class MatrixRepository(context: Context) {
         roomEntriesResult = result
         val controller = result.controller()
         roomEntriesController = controller
-        controller.setFilter(org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.Joined)
+        controller.setFilter(RoomListEntriesDynamicFilterKind.Joined)
         roomEntriesHandle = result.entriesStream()
+        startMessageRequests(list, generation)
+    }
+
+    /** Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. */
+    private suspend fun <T> MutableList<T>.applyUpdates(updates: List<RoomListEntriesUpdate>, convert: suspend (Room) -> T) {
+        for (update in updates) {
+            when (update) {
+                is RoomListEntriesUpdate.Reset -> {
+                    clear()
+                    for (room in update.values) add(convert(room))
+                }
+                is RoomListEntriesUpdate.Append -> for (room in update.values) add(convert(room))
+                is RoomListEntriesUpdate.PushBack -> add(convert(update.value))
+                is RoomListEntriesUpdate.PushFront -> add(0, convert(update.value))
+                is RoomListEntriesUpdate.Insert -> add(update.index.toInt().coerceIn(0, size), convert(update.value))
+                is RoomListEntriesUpdate.Set -> {
+                    val index = update.index.toInt()
+                    if (index in indices) this[index] = convert(update.value)
+                }
+                is RoomListEntriesUpdate.Remove -> {
+                    val index = update.index.toInt()
+                    if (index in indices) removeAt(index)
+                }
+                is RoomListEntriesUpdate.PopBack -> if (isNotEmpty()) removeAt(lastIndex)
+                is RoomListEntriesUpdate.PopFront -> if (isNotEmpty()) removeAt(0)
+                is RoomListEntriesUpdate.Truncate -> {
+                    val length = update.length.toInt().coerceAtLeast(0)
+                    if (length < size) subList(length, size).clear()
+                }
+                RoomListEntriesUpdate.Clear -> clear()
+            }
+        }
+    }
+
+    // ---- Message requests ------------------------------------------------------------------
+
+    /** Follows the invitations: a list of their own, because the conversation list holds joined rooms only. */
+    private suspend fun startMessageRequests(list: org.matrix.rustcomponents.sdk.RoomList, generation: Int) {
+        val lock = Mutex()
+        val entries = mutableListOf<MessageRequest>()
+        val result = list.entriesWithDynamicAdapters(
+            REQUESTS_SHOWN,
+            object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
+                override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
+                    repositoryScope.launch {
+                        lock.withLock {
+                            entries.applyUpdates(updates) { toMessageRequest(it) }
+                            synchronized(roomEntries) {
+                                if (generation == roomListGeneration) publishRequests(entries.toList())
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        requestEntriesResult = result
+        requestEntriesController = result.controller().also {
+            it.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Invite, RoomListEntriesDynamicFilterKind.NonSpace)))
+        }
+        requestEntriesHandle = result.entriesStream()
+    }
+
+    private suspend fun toMessageRequest(room: Room): MessageRequest {
+        val info = try {
+            room.roomInfo()
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Invitation ${room.id()} unavailable", error)
+            null
+        }
+        val inviter = info?.inviter
+        val inviterName = inviter?.displayName?.takeIf { it.isNotBlank() } ?: inviter?.userId ?: "Someone"
+        val direct = room.isDirect()
+        return MessageRequest(
+            roomId = room.id(),
+            name = if (direct) inviterName else room.displayName().orEmpty().ifBlank { "a group" },
+            direct = direct,
+            encrypted = info?.encryptionState != uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED,
+            inviterId = inviter?.userId,
+            inviterName = inviterName,
+            inviterAvatarUrl = inviter?.avatarUrl,
+            memberCount = info?.joinedMembersCount?.toInt() ?: 0,
+        )
+    }
+
+    /** Caller holds the [roomEntries] monitor. Requests being answered are left out until sync drops them. */
+    private fun publishRequests(entries: List<MessageRequest>) {
+        requestEntries = entries
+        val ids = entries.mapTo(HashSet()) { it.roomId }
+        answeredRequests.retainAll(ids)
+        val shown = entries.filter { it.roomId !in answeredRequests }
+        // Answered here or on another device, or withdrawn.
+        (_messageRequests.value.map { it.roomId } - ids).forEach { NotificationRouter.onRequestGone(appContext, it) }
+        _messageRequests.value = shown
+    }
+
+    private suspend fun answerRequest(roomId: String, answer: suspend (Room) -> Unit) = withContext(Dispatchers.IO) {
+        check(restore()) { "Sign in to a Matrix account first." }
+        synchronized(roomEntries) {
+            answeredRequests += roomId
+            publishRequests(requestEntries)
+        }
+        try {
+            val room = requireClient().getRoom(roomId) ?: error("This invitation is no longer there.")
+            room.use { answer(it) }
+            NotificationRouter.onRequestGone(appContext, roomId)
+        } catch (error: Throwable) {
+            synchronized(roomEntries) {
+                answeredRequests -= roomId
+                publishRequests(requestEntries)
+            }
+            throw error
+        }
+    }
+
+    /** Joins the conversation [roomId] invites to; the inviter sees that. */
+    suspend fun acceptRequest(roomId: String) = answerRequest(roomId) { room ->
+        // Accepted on another device a moment ago: nothing left to do.
+        if (room.membership() != Membership.JOINED) room.join()
+    }
+
+    /** Turns the invitation down and forgets the conversation. */
+    suspend fun declineRequest(roomId: String) = answerRequest(roomId) { room ->
+        check(room.membership() != Membership.JOINED) { "You already accepted this invitation." }
+        room.leave()
+        runCatching { room.forget() }.onFailure { android.util.Log.w(TAG, "$roomId could not be forgotten", it) }
+    }
+
+    /** Turns the invitation down and blocks [inviterId], also when the homeserver doesn't take a [report]. */
+    suspend fun blockRequest(roomId: String, inviterId: String, report: Boolean) {
+        if (report) reportSpam(roomId, inviterId) else blockUser(inviterId)
+        declineRequest(roomId)
     }
 
     private suspend fun toMatrixRoom(room: Room): MatrixRoom {
@@ -3436,6 +3554,7 @@ class MatrixRepository(context: Context) {
         private const val DRAFT_SAVE_MS = 500L
         private const val TAG = "MatrixRepository"
         private const val THUMBNAIL_PX = 800
+        private const val REQUESTS_SHOWN = 100u
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"
         private const val STORE_CACHE_DIR = "store-cache"

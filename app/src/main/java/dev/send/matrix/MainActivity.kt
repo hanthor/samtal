@@ -161,8 +161,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.RecoveryState
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.Timeline
@@ -196,6 +198,8 @@ open class MainActivity : ComponentActivity() {
     val pendingMessage = mutableStateOf<String?>(null)
     /** "New chat" from the launcher shortcut or the widget, consumed by SendApp. */
     val pendingNewChat = mutableStateOf(false)
+    /** The message requests were asked for, from a notification. */
+    val pendingRequests = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
     val pendingCall = mutableStateOf<PendingCall?>(null)
     /** Content shared from another app (via [ShareActivity]), waiting for a recipient; consumed by SendApp. */
@@ -205,7 +209,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptRequests(intent)) acceptShare(intent)
         } else {
             savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { pendingShare.value = ShareTarget.load(this, it) }
         }
@@ -269,7 +273,7 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptRequests(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -285,6 +289,12 @@ open class MainActivity : ComponentActivity() {
     private fun acceptNewChat(intent: android.content.Intent?): Boolean {
         if (intent?.action != ACTION_NEW_CHAT) return false
         pendingNewChat.value = true
+        return true
+    }
+
+    private fun acceptRequests(intent: android.content.Intent?): Boolean {
+        if (intent?.action != ACTION_OPEN_REQUESTS) return false
+        pendingRequests.value = true
         return true
     }
 
@@ -323,6 +333,7 @@ open class MainActivity : ComponentActivity() {
 
     internal companion object {
         /** Opens New chat; also in res/xml/shortcuts.xml. */
+        const val ACTION_OPEN_REQUESTS = "dev.send.matrix.action.OPEN_REQUESTS"
         const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
     }
 }
@@ -392,6 +403,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
     val snoozedRoomIds = activeSnoozes(chatSettings)
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    var showRequests by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showBlocked by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -541,7 +553,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
      */
     fun showConversationBesideList() {
         if (twoPane) {
-            showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+            showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false
         }
     }
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
@@ -633,8 +645,40 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     LaunchedEffect(sessionLive, newChatRequested) {
         if (!sessionLive || !newChatRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
-        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+        showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false
         if (!twoPane && timeline != null) closeConversation()
+    }
+    // A message request's notification: the requests open over the conversation list.
+    val requestsRequested = activity.pendingRequests.value
+    LaunchedEffect(sessionLive, requestsRequested) {
+        if (!sessionLive || !requestsRequested) return@LaunchedEffect
+        showAccount = false; showSecurity = false
+        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+        if (timeline != null) closeConversation()
+        showRequests = true
+        activity.pendingRequests.value = false
+    }
+    val allRequests by repository.messageRequests.collectAsState()
+    val messageRequests = remember(allRequests, ignoredUsers) { openRequests(allRequests, ignoredUsers) }
+    val requestActions = remember(repository) {
+        MessageRequestActions(
+            accept = { request ->
+                error = ""
+                listAction("The invitation could not be accepted.") {
+                    repository.acceptRequest(request.roomId)
+                    // It opens once sync has brought the conversation.
+                    val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { repository.joinedRooms.first { list -> list.any { it.id == request.roomId && it.encrypted } } }
+                    if (joined != null) {
+                        openConversation(request.roomId, null, request.direct)
+                        showRequests = false
+                    }
+                }
+            },
+            decline = { request -> listAction("The invitation could not be declined.") { repository.declineRequest(request.roomId) } },
+            block = { request, report ->
+                request.inviterId?.let { userId -> listAction("$userId could not be blocked.") { repository.blockRequest(request.roomId, userId, report) } }
+            },
+        )
     }
     // Archive, pin, unread and delete are tags/flags/membership on each room; block is the account's ignore list.
     // Beside the list, archiving, deleting or blocking the open conversation there closes it, as from its details.
@@ -852,6 +896,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
             else HomeScreen(
                 rooms = remember(rooms, keptDrafts, activeRoomId) { withDrafts(rooms, keptDrafts, openRoomId = activeRoomId) },
+                messageRequests = messageRequests,
+                onMessageRequests = { showRequests = true },
                 newChatRequested = newChatRequested,
                 onNewChatShown = { activity.pendingNewChat.value = false },
                 mutedRoomIds = mutedRoomIds,
@@ -1333,6 +1379,15 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onBack = { showProfile = false },
                 )
             }
+            AnimatedVisibility(visible = showRequests && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                MessageRequestsScreen(
+                    requests = messageRequests,
+                    knownUserIds = remember(rooms) { rooms.mapNotNullTo(HashSet()) { it.dmUserId } },
+                    actions = requestActions,
+                    error = error,
+                    onBack = { showRequests = false },
+                )
+            }
             // Account menu → Archived; on one pane hidden (not closed) while a conversation opened from it is on screen.
             AnimatedVisibility(visible = showArchived && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 ArchivedScreen(
@@ -1591,6 +1646,9 @@ internal fun HomeScreen(
     onAccount: () -> Unit,
     /** Non-null while this session is unverified and another session could verify it; shows the banner. */
     onVerifyDevice: (() -> Unit)?,
+    /** Invitations that wait for an answer; a row above the conversations leads to them. */
+    messageRequests: List<MessageRequest> = emptyList(),
+    onMessageRequests: () -> Unit = {},
     /** New chat was asked for from outside (launcher shortcut, widget); [onNewChatShown] once it is open. */
     newChatRequested: Boolean = false,
     onNewChatShown: () -> Unit = {},
@@ -1744,6 +1802,9 @@ internal fun HomeScreen(
                     VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true })
                 }
             }
+            if (messageRequests.isNotEmpty() && !searching) {
+                item(key = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
+            }
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (notice.isNotBlank()) item { Text(notice, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (visibleRooms.isEmpty()) {
@@ -1794,6 +1855,9 @@ internal fun HomeScreen(
         )
     }
 }
+
+/** How long an accepted conversation may take to come through sync before it is left to the list. */
+private const val REQUEST_SYNC_MS = 20_000L
 
 /** What the list's search can be narrowed to, as chips under its field. */
 private enum class HomeFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }

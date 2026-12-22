@@ -33,6 +33,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 KEY_ROOM_ID to roomId,
                 KEY_EVENT_ID to intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID),
             )
+            ACTION_ACCEPT_REQUEST, ACTION_DECLINE_REQUEST -> workDataOf(KEY_ACTION to intent.action, KEY_ROOM_ID to roomId)
             ACTION_DECLINE_CALL -> {
                 val eventId = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID) ?: return
                 // Ringing stops at once; the decline event follows from the worker.
@@ -48,6 +49,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_REPLY = "dev.send.matrix.action.NOTIFICATION_REPLY"
         const val ACTION_MARK_READ = "dev.send.matrix.action.NOTIFICATION_MARK_READ"
         const val ACTION_DECLINE_CALL = "dev.send.matrix.action.DECLINE_CALL"
+        const val ACTION_ACCEPT_REQUEST = "dev.send.matrix.action.ACCEPT_REQUEST"
+        const val ACTION_DECLINE_REQUEST = "dev.send.matrix.action.DECLINE_REQUEST"
         internal const val KEY_ACTION = "action"
         internal const val KEY_ROOM_ID = "roomId"
         internal const val KEY_EVENT_ID = "eventId"
@@ -92,6 +95,8 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
                     repository.markRoomRead(roomId, inputData.getString(NotificationActionReceiver.KEY_EVENT_ID))
                     MessageNotifier.cancel(applicationContext, roomId)
                 }
+                NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> repository.acceptRequest(roomId)
+                NotificationActionReceiver.ACTION_DECLINE_REQUEST -> repository.declineRequest(roomId)
                 NotificationActionReceiver.ACTION_DECLINE_CALL -> {
                     val eventId = inputData.getString(NotificationActionReceiver.KEY_EVENT_ID) ?: return Result.failure()
                     repository.declineCall(roomId, eventId)
@@ -109,6 +114,8 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
                     roomId,
                     if (action == NotificationActionReceiver.ACTION_REPLY) "Reply not sent" else "Couldn't mark as read",
                 )
+                NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't accept")
+                NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't decline")
             }
             Result.failure()
         }

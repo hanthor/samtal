@@ -41,6 +41,7 @@ internal object MessageNotifier {
     const val NOTIFICATION_ID = 1
     const val CHANNEL_REMINDERS = "reminders"
     const val REMINDER_ID = 20
+    const val REQUEST_ID = 21
     const val EXTRA_ROOM_ID = "dev.send.matrix.extra.ROOM_ID"
     const val EXTRA_EVENT_ID = "dev.send.matrix.extra.EVENT_ID"
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
@@ -127,6 +128,47 @@ internal object MessageNotifier {
         )
     }
 
+    /** An invitation: tapping it opens the message requests, where whoever invites can also be blocked. */
+    internal fun showRequest(context: Context, request: ParsedNotification.Request) {
+        ensureChannel(context)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val text = if (request.direct) "Wants to chat with you" else "Invites you to “${request.roomName}”"
+        fun action(icon: Int, label: String, action: String) = NotificationCompat.Action.Builder(
+            icon, label,
+            PendingIntent.getBroadcast(context, 0, actionIntent(context, action, request.roomId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+        ).setShowsUserInterface(false).build()
+        val open = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_REQUESTS).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        fun builder() = NotificationCompat.Builder(context, CHANNEL_MESSAGES).setSmallIcon(R.drawable.ic_stat_message).setColor(ACCENT)
+        NotificationManagerCompat.from(context).notify(
+            request.roomId, REQUEST_ID,
+            builder()
+                .setContentTitle(request.inviterName)
+                .setContentText(text)
+                // Anyone can take any name.
+                .setSubText(request.inviterId)
+                .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(builder().setContentTitle("Send").setContentText("Message request").build())
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .addAction(action(R.drawable.ic_stat_message, "Accept", NotificationActionReceiver.ACTION_ACCEPT_REQUEST))
+                .addAction(action(R.drawable.ic_stat_message, "Decline", NotificationActionReceiver.ACTION_DECLINE_REQUEST))
+                .build(),
+        )
+    }
+
+    fun cancelRequest(context: Context, roomId: String) {
+        NotificationManagerCompat.from(context).cancel(roomId, REQUEST_ID)
+    }
+
+    /** Says on the invitation's notification why the answer didn't go through. */
+    fun showRequestFailed(context: Context, roomId: String, status: String) {
+        val manager = NotificationManagerCompat.from(context)
+        val active = manager.activeNotifications.firstOrNull { it.id == REQUEST_ID && it.tag == roomId } ?: return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        manager.notify(roomId, REQUEST_ID, NotificationCompat.Builder(context, active.notification).setSubText(status).setOnlyAlertOnce(true).build())
+    }
+
     fun cancel(context: Context, roomId: String) {
         NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
     }
@@ -134,7 +176,7 @@ internal object MessageNotifier {
     /** Sign-out: removes every conversation notification and shortcut of the old session. */
     fun clearAll(context: Context) {
         val manager = NotificationManagerCompat.from(context)
-        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID) && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
+        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID) && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
         val ids = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
