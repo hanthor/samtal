@@ -37,6 +37,11 @@ device log (logcat); nothing is uploaded.
   (the default), camera photos (JPEG and HEIC) go out without the place they
   were taken; with "Original quality", and for other files, whatever is stored
   in the file goes along.
+- **Voice message transcripts.** When you tap "View transcript", your phone's
+  own speech recognition listens to the clip. Send only uses recognition that
+  works on the phone, and doesn't offer transcripts where there is none, so
+  the clip isn't sent to anyone for this. Your phone may download the speech
+  model for your language. Transcripts aren't saved.
 - **Link previews.** When "Show web link previews" is on (Settings → Automatic
   previews; on by default), Send asks your homeserver for a preview of the
   first link in a message. Your homeserver then fetches that web page, so it
@@ -151,7 +156,8 @@ Your recovery key is shown to you once and is never stored by Send.
 - **Internet**: to talk to your homeserver and the servers above.
 - **Camera** (asked when needed): to scan a sign-in QR code and for video
   calls.
-- **Microphone** (asked when needed): for voice messages and calls.
+- **Microphone** (asked when needed): for voice messages and calls. Android
+  also asks for it to transcribe a voice message, which records nothing.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
 

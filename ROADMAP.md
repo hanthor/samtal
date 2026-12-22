@@ -129,7 +129,7 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] Home screen widget, New chat launcher shortcut, Android Auto messaging declaration.
 - Tested on the JVM (`MentionsAndRemindersTest`, `ScreenUiTest`). Not checked on a device: the widget on a launcher, Android Auto in a car, verifying between two people.
 - [x] Photos: text under a single photo or video goes out as its caption; tap a photo in the composer to crop, turn or draw on it; Settings → Photo quality (optimized for chat by default, or the original file). (`PhotoEditorTest`, caption in `LocalSynapseIntegrationTest`)
-- Not built: transcribing voice messages.
+- [x] Voice message transcripts: View transcript under a voice message uses Android's on-device speech recognition; not shown on phones without it, and there is no fallback to online recognition. Transcripts are kept in memory while the conversation is open. (`TranscriptionTest`; `TranscriptionDecodingTest` decodes a real Ogg/Opus clip. Recognition itself isn't in CI.)
 
 ## Order and dependencies
 

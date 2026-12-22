@@ -203,6 +203,8 @@ internal fun ConversationScreen(
     loadLinkPreview: (suspend (String) -> LinkPreview?)? = null,
     /** Voice recorder for the composer; the microphone recorder when null. */
     voiceCapture: VoiceCapture? = null,
+    /** Transcribes voice messages; the phone's own speech recognition when null. */
+    transcriber: Transcriber? = null,
     /** Event IDs starred in this conversation (account data); their bubbles show a star. */
     starredIds: Set<String> = emptySet(),
     /** Stars or unstars an event; null hides Star from the long-press menu. */
@@ -348,6 +350,7 @@ internal fun ConversationScreen(
     val composerFocus = remember { FocusRequester() }
 
     val playback = rememberVoicePlayback()
+    val transcripts = rememberTranscripts(transcriber)
     val recorder = remember(voiceCapture) { voiceCapture ?: VoiceRecorder(context.applicationContext) }
     var recording by remember { mutableStateOf(false) }
     var recordingLocked by remember { mutableStateOf(false) }
@@ -1314,6 +1317,7 @@ internal fun ConversationScreen(
                                             query = if (searching) query else "",
                                             loadMedia = loadMedia,
                                             playback = playback,
+                                            transcripts = transcripts,
                                             loadLinkPreview = loadLinkPreview,
                                             decryptionActionLabel = decryptionActionLabel,
                                             onDecryptionAction = onDecryptionAction,
@@ -1675,6 +1679,7 @@ private fun MessageItem(
     query: String,
     loadMedia: MediaLoader,
     playback: VoicePlayback,
+    transcripts: Transcripts?,
     loadLinkPreview: (suspend (String) -> LinkPreview?)?,
     decryptionActionLabel: String?,
     onDecryptionAction: () -> Unit,
@@ -1738,6 +1743,7 @@ private fun MessageItem(
                                     shape = shape,
                                     loadMedia = loadMedia,
                                     playback = playback,
+                                    transcripts = transcripts,
                                     onLongPress = onLongPress,
                                     onOpenVisual = onOpenVisual.takeIf { attachment.kind == AttachmentKind.Image || attachment.kind == AttachmentKind.Video || attachment.kind == AttachmentKind.Sticker },
                                     modifier = a11yActions,

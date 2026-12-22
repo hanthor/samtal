@@ -129,6 +129,8 @@ class ScreenUiTest {
         onKeepDraft: ((String) -> Unit)? = null,
         reminded: () -> Set<String> = { emptySet() },
         onRemind: ((MatrixMessage, Long?) -> Unit)? = null,
+        transcriber: Transcriber? = null,
+        loadMedia: MediaLoader = { _, _ -> error("No media in this fixture.") },
     ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
         ConversationScreen(
@@ -144,7 +146,8 @@ class ScreenUiTest {
             onCall = {},
             onSendAttachment = {},
             onSendVoice = {},
-            loadMedia = { _, _ -> error("No media in this fixture.") },
+            loadMedia = loadMedia,
+            transcriber = transcriber,
             uploading = false,
             error = "",
             decryptionActionLabel = null,
@@ -172,6 +175,36 @@ class ScreenUiTest {
             onSendLocation = { calls += "location:${it.geoUri}" },
         )
     } }
+
+    private class StandInTranscriber(override val available: Boolean = true) : Transcriber {
+        override val permitted = true
+        override suspend fun transcribe(clip: java.io.File) = "Running ten minutes late, order me a coffee please."
+    }
+
+    private fun voiceMessages() = listOf("voice-in" to false, "voice-out" to true).mapIndexed { index, (id, mine) ->
+        chat.first().copy(
+            id = id, key = id, text = "", own = mine, reactions = emptyList(),
+            attachment = MatrixAttachment(AttachmentKind.Voice, "voice.ogg", "audio/ogg", 9_000, 5_000, null, null, "{}$index", null, List(40) { (it % 7) / 7f }),
+        )
+    }
+
+    @Test
+    fun aVoiceMessageShowsItsTranscript() {
+        showChat(messages = voiceMessages(), transcriber = StandInTranscriber(), loadMedia = { _, name -> java.io.File(name) })
+        compose.onAllNodesWithText("View transcript").assertCountEquals(2)
+        compose.onAllNodesWithText("View transcript")[0].performClick()
+        compose.onNodeWithText("Running ten minutes late", substring = true).assertIsDisplayed()
+        shot("voice-transcript")
+        compose.onNodeWithText("Hide transcript").performClick()
+        compose.onNodeWithText("Running ten minutes late", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPhoneThatCannotTranscribeDoesNotOfferIt() {
+        showChat(messages = voiceMessages(), transcriber = StandInTranscriber(available = false))
+        compose.onAllNodesWithContentDescription("Play voice message", useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithText("View transcript").assertDoesNotExist()
+    }
 
     @Test
     fun conversationListShowsNamesSnippetsAndUnreadCounts() {
