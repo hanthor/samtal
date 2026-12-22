@@ -71,6 +71,12 @@ an index of them beside the message store, encrypted with a key derived from the
 store's, and fills it from your homeserver's history while you search. What you
 search for isn't sent anywhere. Signing out deletes the index.
 
+### Suggested replies
+
+The short answers offered over the text field come from a fixed list of phrases
+in the app. Nothing about your messages leaves the device for them, and nothing
+is learned from what you pick. Settings → Suggest replies turns them off.
+
 ### Calls (Element Call)
 
 Voice and video calls use the native Element Call Android library and
@@ -138,6 +144,11 @@ Your recovery key is shown to you once and is never stored by Send.
   sends it, encrypted like any message, only after you tap Send. "Approximate"
   works too. Send draws its own sketch rather than loading a map, so no map
   service learns the place; opening a shared place hands it to your maps app.
+  If you pick a time to share your live location for, Send keeps sending where
+  you are until then, also while it is closed, behind a notification that can
+  stop it. The places are encrypted; that you share, since when and for how
+  long is not, so your homeserver sees it. Sharing ends when you stop it, when
+  the time is up or when you sign out.
 
 Send does not ask for contacts, storage or phone-state access. To send a
 contact you pick one in your phone's own contacts list, and Send gets that

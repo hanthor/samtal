@@ -252,6 +252,8 @@ internal fun SettingsScreen(
     onPinchToZoom: (Boolean) -> Unit = {},
     expressive: Boolean = true,
     onExpressive: (Boolean) -> Unit = {},
+    smartReplies: Boolean = true,
+    onSmartReplies: (Boolean) -> Unit = {},
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
@@ -292,6 +294,7 @@ internal fun SettingsScreen(
             row { SettingsSwitchRow("Hear outgoing and incoming message sounds", sounds, onSounds) }
             row { SettingsSwitchRow("Pinch to zoom conversation text", pinchToZoom, onPinchToZoom) }
             row { SettingsSwitchRow("Show expressive animations", expressive, onExpressive) }
+            row { SettingsSwitchRow("Suggest replies", smartReplies, onSmartReplies) }
             row { SettingsRow("Choose theme", theme.label, onClick = { choosingTheme = true }) }
             row { SettingsRow("Automatic previews", previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }

@@ -244,8 +244,12 @@ internal fun ConversationScreen(
     onTextZoom: ((Float) -> Unit)? = null,
     /** Full-screen effects for festive messages (Settings). */
     expressive: Boolean = false,
+    /** Suggested answers to the newest message (Settings). */
+    suggestReplies: Boolean = false,
     /** Sends this device's place; null leaves Location out of the attachments. */
     onSendLocation: ((SharedLocation) -> Unit)? = null,
+    /** Live locations here; null leaves them out. */
+    live: LiveLocationActions? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -859,6 +863,13 @@ internal fun ConversationScreen(
                             }
                             ComposerContextBar("Replying to $name", messagePreviewText(replyTarget), "Cancel reply") { replyingTo = null }
                         }
+                        val newest = messages.lastOrNull()
+                        val suggested = remember(newest, suggestReplies) {
+                            if (suggestReplies) smartReplies(newest, System.currentTimeMillis()) else emptyList()
+                        }
+                        val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
+                            replyingTo == null && !recording && !recordingLocked && !searching
+                        SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft)
                         if (attachments.isNotEmpty() && editing == null) {
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, modifier = Modifier.padding(bottom = 8.dp))
                         }
@@ -1149,6 +1160,7 @@ internal fun ConversationScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
+                if (live != null) LiveLocationBanner(live, backdrop)
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
@@ -1266,6 +1278,7 @@ internal fun ConversationScreen(
                                             },
                                             onReply = { startReply(message) },
                                             onQuote = { eventId -> if (multiSelected.isEmpty()) jumpTo(eventId) else toggleMulti(message) },
+                                            onStopLive = live?.onStop,
                                             onOpenVisual = {
                                                 when {
                                                     multiSelected.isNotEmpty() -> toggleMulti(message)
@@ -1464,6 +1477,7 @@ internal fun ConversationScreen(
             find = { currentLocation(context) },
             onSend = { place -> sharingLocation = false; onSendLocation(place) },
             onDismiss = { sharingLocation = false },
+            onShareLive = live?.onShare?.let { share -> { place, duration -> sharingLocation = false; share(place, duration) } },
         )
     }
     reactionsFor?.let { id ->
@@ -1586,6 +1600,7 @@ private fun MessageItem(
     onLongPress: () -> Unit,
     onReply: () -> Unit,
     onQuote: (String) -> Unit,
+    onStopLive: (() -> Unit)?,
     onOpenVisual: () -> Unit,
     /** Non-null while selected: receives the on-screen bounds of the bubble's pieces. */
     reportBounds: ((List<Rect>) -> Unit)?,
@@ -1648,7 +1663,7 @@ private fun MessageItem(
                             }
                         }
                         val location = message.location
-                        if (location != null) {
+                        if (location != null || message.live != null) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
                                 contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
@@ -1656,6 +1671,8 @@ private fun MessageItem(
                                 LocationBubble(
                                     location, message.own, shape, onLongPress,
                                     Modifier.part(1).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
+                                    live = message.live,
+                                    onStop = onStopLive.takeIf { message.own },
                                 )
                             }
                         } else if (attachment == null || message.text.isNotBlank()) {

@@ -104,6 +104,16 @@ import org.matrix.rustcomponents.sdk.ProfileListener
 import org.matrix.rustcomponents.sdk.UserProfile
 import uniffi.matrix_sdk.RoomMemberRole
 import uniffi.ruma_events.StateEventType
+import org.matrix.rustcomponents.sdk.BeaconInfoListener
+import org.matrix.rustcomponents.sdk.BeaconInfoUpdate
+import org.matrix.rustcomponents.sdk.LiveLocationShare
+import org.matrix.rustcomponents.sdk.LiveLocationShareUpdate
+import org.matrix.rustcomponents.sdk.LiveLocationsListener
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.EmbeddedEventDetails
 import org.matrix.rustcomponents.sdk.EditedContent
@@ -295,6 +305,8 @@ data class MatrixMessage(
     val reactionSenders: Map<String, List<String>> = emptyMap(),
     /** Set for a shared location (`m.location`). */
     val location: SharedLocation? = null,
+    /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
+    val live: LiveLocationMessage? = null,
 )
 
 /** The signed-in Matrix account and this device's session. */
@@ -1310,6 +1322,7 @@ class MatrixRepository(context: Context) {
         if (sdk != null && serverSide) {
             // Pushers outlive the access token on some servers; remove this device's while the session still works.
             PushRegistration.removePusher(appContext, this@MatrixRepository)
+            LiveLocationSharing.get(appContext).stopAll()
             if (_backupState.value == BackupState.ENABLED) {
                 try {
                     withTimeoutOrNull(BACKUP_UPLOAD_TIMEOUT_MS) { encryption?.waitForBackupUploadSteadyState(null) }
@@ -1324,6 +1337,8 @@ class MatrixRepository(context: Context) {
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Sync did not stop cleanly", error)
         }
+        // Signed out without the server: nothing more leaves this device all the same.
+        LiveLocationSharing.get(appContext).run { shares.value.forEach { drop(it.roomId) } }
         closeSessionResources()
         wipeLocalSession()
         PushRegistration.onSignedOut(appContext)
@@ -1517,6 +1532,7 @@ class MatrixRepository(context: Context) {
         val body = when (val kind = msgLike.content.kind) {
             is MsgLikeKind.Message -> messageSummary(kind.content.msgType)
             is MsgLikeKind.Sticker -> "Sticker"
+            is MsgLikeKind.LiveLocation -> "Live location"
             is MsgLikeKind.UnableToDecrypt -> "Encrypted message"
             is MsgLikeKind.Redacted -> "Message deleted"
             else -> null
@@ -2153,7 +2169,7 @@ class MatrixRepository(context: Context) {
     private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?): MatrixMessage? {
         val content = event.content as? TimelineItemContent.MsgLike ?: return null
         val kind = content.content.kind
-        if (kind !is MsgLikeKind.Message && kind !is MsgLikeKind.UnableToDecrypt && kind !is MsgLikeKind.Redacted && kind !is MsgLikeKind.Sticker) return null
+        if (kind !is MsgLikeKind.Message && kind !is MsgLikeKind.UnableToDecrypt && kind !is MsgLikeKind.Redacted && kind !is MsgLikeKind.Sticker && kind !is MsgLikeKind.LiveLocation) return null
         val key = item.uniqueId().id
         val id = when (val identifier = event.eventOrTransactionId) {
             is EventOrTransactionId.EventId -> identifier.eventId
@@ -2231,6 +2247,25 @@ class MatrixRepository(context: Context) {
                 senderAvatarUrl = senderAvatarUrl,
                 replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
                 editable = false,
+                readBy = readBy,
+                key = key,
+            )
+        }
+        if (kind is MsgLikeKind.LiveLocation) {
+            val live = kind.content
+            return MatrixMessage(
+                id = id,
+                sender = event.sender,
+                text = "Live location",
+                own = event.isOwn,
+                timestampMillis = event.timestamp.toLong(),
+                reactions = event.reactions.map { it.key },
+                reactionSenders = reactionSendersOf(event),
+                location = live.locations.maxByOrNull { it.ts }?.let { parseGeoUri(it.geoUri) },
+                live = LiveLocationMessage(endsMillis = (live.ts + live.timeoutMs).toLong(), stopped = !live.isLive),
+                status = status,
+                senderName = senderName,
+                senderAvatarUrl = senderAvatarUrl,
                 readBy = readBy,
                 key = key,
             )
@@ -2698,6 +2733,70 @@ class MatrixRepository(context: Context) {
             repliedToEventId = null,
         )
     }
+
+    // ---- Live location (MSC3489): a room state event says who shares and until when; the places are encrypted messages. ----
+
+    /** Whether this account may share its live location in [room]: groups made by other apps often leave that to admins. */
+    internal suspend fun canShareLiveLocation(room: Room): Boolean = withContext(Dispatchers.IO) {
+        room.isEncrypted() && room.getPowerLevels().use { it.canOwnUserSendState(StateEventType.BeaconInfo) }
+    }
+
+    internal suspend fun startLiveLocation(roomId: String, duration: kotlin.time.Duration): Unit = withContext(Dispatchers.IO) {
+        openEncryptedRoom(roomId).use { it.startLiveLocationShare(duration.inWholeMilliseconds.toULong()) }
+    }
+
+    internal suspend fun sendLiveLocation(roomId: String, location: SharedLocation): Unit = withContext(Dispatchers.IO) {
+        openEncryptedRoom(roomId).use { it.sendLiveLocation(location.geoUri) }
+    }
+
+    internal suspend fun stopLiveLocation(roomId: String): Unit = withContext(Dispatchers.IO) {
+        check(restore()) { "Sign in to a Matrix account first." }
+        openEncryptedRoom(roomId).use { it.stopLiveLocationShare() }
+    }
+
+    /** Calls [onEnded] with the room of each live location this account ends, on whichever device. */
+    internal fun onOwnLiveLocationEnded(onEnded: (String) -> Unit): AutoCloseable =
+        requireClient().subscribeToOwnBeaconInfoUpdates(object : BeaconInfoListener {
+            override fun onUpdate(update: BeaconInfoUpdate) {
+                if (!update.live) onEnded(update.roomId)
+            }
+        })
+
+    /** Who shares their live location in [room], as it changes. */
+    internal fun liveShares(room: Room): Flow<List<LiveShare>> = callbackFlow {
+        val observer = room.liveLocationsObserver()
+        val shares = mutableListOf<LiveLocationShare>()
+        val batches = Channel<List<LiveLocationShareUpdate>>(Channel.UNLIMITED)
+        val handle = observer.subscribe(object : LiveLocationsListener {
+            override fun onUpdate(updates: List<LiveLocationShareUpdate>) {
+                batches.trySend(updates)
+            }
+        })
+        val names = mutableMapOf<String, String>()
+        launch {
+            for (batch in batches) {
+                batch.forEach(shares::applyUpdate)
+                trySend(shares.map { share ->
+                    val name = names.getOrPut(share.userId) {
+                        runCatching { room.memberDisplayName(share.userId) }.getOrNull()?.takeIf { it.isNotBlank() } ?: share.userId
+                    }
+                    LiveShare(
+                        userId = share.userId,
+                        name = name,
+                        own = share.userId == _account.value?.userId,
+                        location = share.lastLocation?.location?.geoUri?.let(::parseGeoUri),
+                        updatedMillis = share.lastLocation?.ts?.toLong(),
+                        endsMillis = (share.startTs + share.timeout).toLong(),
+                    )
+                })
+            }
+        }
+        awaitClose {
+            handle.cancel()
+            handle.close()
+            observer.close()
+        }
+    }.flowOn(Dispatchers.IO)
 
     /** Sends a recorded Ogg/Opus clip as an MSC3245 voice message and deletes the local recording. */
     suspend fun sendVoiceMessage(timeline: Timeline, room: Room, recording: VoiceRecording) = withContext(Dispatchers.IO) {
@@ -3316,6 +3415,9 @@ private val GROUP_POWER_LEVELS = PowerLevels(
         "m.room.encryption" to 100,
         "org.matrix.msc3401.call.member" to 0,
         "m.call.member" to 0,
+        // Everyone can share their live location; the event is the sender's own.
+        "org.matrix.msc3672.beacon_info" to 0,
+        "m.beacon_info" to 0,
     ),
 )
 
@@ -3345,4 +3447,20 @@ internal fun sampleSize(width: Int, height: Int, targetPx: Int): Int {
     var sample = 1
     while (maxOf(width, height) / (sample * 2) >= targetPx) sample *= 2
     return sample
+}
+
+private fun MutableList<LiveLocationShare>.applyUpdate(update: LiveLocationShareUpdate) {
+    when (update) {
+        is LiveLocationShareUpdate.Append -> addAll(update.values)
+        is LiveLocationShareUpdate.Clear -> clear()
+        is LiveLocationShareUpdate.Insert -> add(update.index.toInt().coerceIn(0, size), update.value)
+        is LiveLocationShareUpdate.PopBack -> removeLastOrNull()
+        is LiveLocationShareUpdate.PopFront -> removeFirstOrNull()
+        is LiveLocationShareUpdate.PushBack -> add(update.value)
+        is LiveLocationShareUpdate.PushFront -> add(0, update.value)
+        is LiveLocationShareUpdate.Remove -> if (update.index.toInt() in indices) removeAt(update.index.toInt())
+        is LiveLocationShareUpdate.Reset -> { clear(); addAll(update.values) }
+        is LiveLocationShareUpdate.Set -> if (update.index.toInt() in indices) this[update.index.toInt()] = update.value
+        is LiveLocationShareUpdate.Truncate -> while (size > update.length.toInt()) removeAt(lastIndex)
+    }
 }

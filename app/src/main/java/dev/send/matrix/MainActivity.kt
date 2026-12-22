@@ -227,6 +227,7 @@ open class MainActivity : ComponentActivity() {
         NotificationRouter.activityResumed = true
         // Scheduled messages that come due while Send is on screen go out from here, on the minute.
         ScheduledMessages.get(this).onForeground(true)
+        LiveLocationSharing.get(this).resume()
         resumes.intValue += 1
         conversationVisible(NotificationRouter.openRoomId)
     }
@@ -376,6 +377,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val pinchToZoom by settings.pinchToZoom.collectAsState()
     val textZoom by settings.textZoom.collectAsState()
     val expressive by settings.expressiveAnimations.collectAsState()
+    val suggestReplies by settings.smartReplies.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -420,6 +422,21 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
     LaunchedEffect(conversationShown) { activity.showConversation(conversationShown) }
     val messages by repository.messages.collectAsState()
+    var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
+    var canShareLive by remember { mutableStateOf(false) }
+    LaunchedEffect(room) {
+        liveShares = emptyList()
+        canShareLive = false
+        val current = room ?: return@LaunchedEffect
+        try {
+            canShareLive = repository.canShareLiveLocation(current)
+            repository.liveShares(current).collect { liveShares = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("SendApp", "Live locations are unavailable", failure)
+        }
+    }
     // Opening a conversation (and every new arrival while it is open) sends a read receipt so unread badges clear.
     val latestMessageId = messages.lastOrNull()?.id
     LaunchedEffect(conversationOnScreen, latestMessageId) {
@@ -1070,6 +1087,19 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 textZoom = if (pinchToZoom) textZoom else 1f,
                 onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
                 expressive = expressive,
+                suggestReplies = suggestReplies,
+                live = LiveLocationActions(
+                    shares = liveShares,
+                    onShare = if (!canShareLive) null else ({ place, duration ->
+                        scope.launch {
+                            error = ""
+                            try { LiveLocationSharing.get(activity).start(shownRoomId, roomTitle, place, duration) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = failure.message ?: "Your live location could not be shared." }
+                        }
+                    }),
+                    onStop = { LiveLocationSharing.get(activity).stop(shownRoomId) },
+                ),
                 onSendLocation = { place ->
                     val currentRoom = room
                     val currentTimeline = timeline
@@ -1164,6 +1194,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onPinchToZoom = settings::setPinchToZoom,
                     expressive = expressive,
                     onExpressive = settings::setExpressiveAnimations,
+                    smartReplies = suggestReplies,
+                    onSmartReplies = settings::setSmartReplies,
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },

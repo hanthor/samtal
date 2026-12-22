@@ -34,7 +34,7 @@ Screenshots land in the `Send-UI-Screenshots` CI artifact as `send-<name>-device
 
 Everything interactive is at least 48dp. Deliberate exceptions: none on Send's own screens. Message bubbles shorter
 than 48dp (one-line text) rely on Compose's automatic touch-target expansion; growing them would break the
-Messages bubble rhythm. Element Call's WebView UI is outside Send's control.
+Messages bubble rhythm.
 
 ## Contrast (WCAG 2.x ratios)
 
@@ -85,5 +85,4 @@ over thumbnails and the call screen's answer/decline buttons (white on `#1E8E3E`
 
 ## Only verifiable on a device with TalkBack
 
-Reading order and focus traversal, how TalkBack announces custom actions and the hold-to-record flow, Switch Access,
-and the Element Call WebView.
+Reading order and focus traversal, how TalkBack announces custom actions and the hold-to-record flow and Switch Access.

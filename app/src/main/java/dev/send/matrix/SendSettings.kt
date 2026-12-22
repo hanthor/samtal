@@ -72,6 +72,15 @@ class SendSettings private constructor(context: Context) {
     /** Messages' "Show expressive animations": full-screen effects for festive messages. */
     val expressiveAnimations: StateFlow<Boolean> = _expressiveAnimations.asStateFlow()
 
+    private val _smartReplies = MutableStateFlow(prefs.getBoolean(KEY_SMART_REPLIES, true))
+    /** Messages' "Smart reply": short answers offered over the composer, worked out on the device. */
+    val smartReplies: StateFlow<Boolean> = _smartReplies.asStateFlow()
+
+    fun setSmartReplies(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SMART_REPLIES, enabled).apply()
+        _smartReplies.value = enabled
+    }
+
     fun setPinchToZoom(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PINCH_TO_ZOOM, enabled).apply()
         _pinchToZoom.value = enabled
@@ -116,6 +125,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_LINK_PREVIEWS = "link_previews"
         private const val KEY_PINCH_TO_ZOOM = "pinch_to_zoom"
         private const val KEY_TEXT_ZOOM = "text_zoom"
+        private const val KEY_SMART_REPLIES = "smart_replies"
         private const val KEY_EXPRESSIVE = "expressive_animations"
 
         @Volatile private var instance: SendSettings? = null

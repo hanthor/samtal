@@ -28,7 +28,9 @@ voice and video calls. Unencrypted rooms are never opened.
   up, and a round button jumps back to the newest message, counting what
   arrived meanwhile.
 - Encrypted direct chats and groups; star messages and find them later.
-- Send your location or a contact, encrypted; tap a reaction to see who left it.
+- Send your location once or share it live for up to 8 hours, or send a contact,
+  encrypted; tap a reaction to see who left it.
+- Suggested replies to common English messages, worked out on the device.
 - A color theme per conversation, pinch to zoom the text, large emoji, and
   full-screen effects for festive messages (Settings can turn them off).
 - Picked photos, videos and files wait in the composer beside your text until

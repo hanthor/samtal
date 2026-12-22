@@ -122,6 +122,7 @@ class ScreenUiTest {
         settings: ChatSettings = ChatSettings(),
         ownUserId: String? = null,
         expressive: Boolean = false,
+        suggestReplies: Boolean = false,
         onTextZoom: ((Float) -> Unit)? = null,
     ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
@@ -157,6 +158,7 @@ class ScreenUiTest {
             chatSettings = settings,
             ownUserId = ownUserId,
             expressive = expressive,
+            suggestReplies = suggestReplies,
             onTextZoom = onTextZoom,
             onSendLocation = { calls += "location:${it.geoUri}" },
         )
@@ -266,6 +268,25 @@ class ScreenUiTest {
         compose.onNodeWithText("Report as spam").performClick()
         compose.onNodeWithText("Yes").performClick()
         compose.runOnIdle { assertEquals(listOf("report:@maya:example.org", "block:@maya:example.org"), calls) }
+    }
+
+    @Test
+    fun aSuggestedReplyIsPutInTheComposerNotSent() {
+        showChat(messages = listOf(message("1", "Are you free on Thursday?")), suggestReplies = true)
+        shot("smart-replies")
+        compose.onNodeWithText("Not right now").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), calls)
+        // The suggestions step aside for what is being written.
+        compose.onAllNodesWithText("Can I call you later?").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Send").performClick()
+        assertEquals(listOf("send:Not right now"), calls)
+    }
+
+    @Test
+    fun suggestionsCanBeTurnedOff() {
+        showChat(messages = listOf(message("1", "Are you free on Thursday?")))
+        compose.onAllNodesWithText("Not right now").assertCountEquals(0)
     }
 
     @Test
