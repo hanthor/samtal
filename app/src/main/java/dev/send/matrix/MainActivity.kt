@@ -1257,6 +1257,29 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         catch (failure: Exception) { error = failure.message ?: "Your location could not be sent." }
                     }
                 },
+                polls = PollActions(
+                    create = { poll -> checkNotNull(timeline) { "Open a conversation first." }.startPoll(checkNotNull(room), poll) },
+                    vote = { pollId, answers ->
+                        val currentRoom = room
+                        val currentTimeline = timeline
+                        if (currentRoom != null && currentTimeline != null) scope.launch {
+                            error = ""
+                            try { currentTimeline.vote(currentRoom, pollId, answers) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = failure.message ?: "Your vote could not be sent." }
+                        }
+                    },
+                    end = { pollId ->
+                        val currentRoom = room
+                        val currentTimeline = timeline
+                        if (currentRoom != null && currentTimeline != null) scope.launch {
+                            error = ""
+                            try { currentTimeline.finishPoll(currentRoom, pollId) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = failure.message ?: "The poll could not be ended." }
+                        }
+                    },
+                ),
             ) } }
         }
         }

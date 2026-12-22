@@ -268,6 +268,8 @@ internal fun ConversationScreen(
     /** Messages with a reminder set, and [onRemind] to set one, or with null to remove it. */
     remindedIds: Set<String> = emptySet(),
     onRemind: ((message: MatrixMessage, atMillis: Long?) -> Unit)? = null,
+    /** Voting, ending and creating polls; null shows them without. */
+    polls: PollActions? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -295,6 +297,9 @@ internal fun ConversationScreen(
     /** The sheet shares the place for a while rather than once. */
     var sharingLive by remember { mutableStateOf(false) }
     var liveMap by remember { mutableStateOf(false) }
+    var creatingPoll by rememberSaveable { mutableStateOf(false) }
+    /** The poll whose votes are listed, or that is about to end. */
+    var pollOpen by remember { mutableStateOf<Pair<String, PollTap>?>(null) }
     /** The message whose reactions are listed. */
     var reactionsFor by remember { mutableStateOf<String?>(null) }
     /** The text size while pinching; saved when the fingers lift. */
@@ -481,6 +486,7 @@ internal fun ConversationScreen(
             AttachmentShortcut.Stickers -> panel = ComposerPane.Stickers
             AttachmentShortcut.LiveLocation -> askWhere(live = true)
             AttachmentShortcut.Location -> askWhere(live = false)
+            AttachmentShortcut.Poll -> { keyboard?.hide(); creatingPoll = true }
             AttachmentShortcut.Contacts -> try {
                 contactPicker.launch(Unit)
             } catch (_: android.content.ActivityNotFoundException) {
@@ -1233,7 +1239,7 @@ internal fun ConversationScreen(
                         null -> Spacer(Modifier.fillMaxWidth())
                         ComposerPane.Attachments -> ComposerPanelSurface {
                             AttachmentPanel(
-                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null),
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls != null),
                                 onPick = ::pickShortcut,
                                 modifier = Modifier.heightIn(max = 320.dp),
                             )
@@ -1386,6 +1392,15 @@ internal fun ConversationScreen(
                                             onReply = { startReply(message) },
                                             onQuote = { eventId -> if (multiSelected.isEmpty()) jumpTo(eventId) else toggleMulti(message) },
                                             me = live?.me ?: OwnProfile(null, null),
+                                            ownUserId = ownUserId,
+                                            onPoll = if (polls == null || message.status != DeliveryStatus.Sent) null else ({ tap ->
+                                                when {
+                                                    multiSelected.isNotEmpty() -> toggleMulti(message)
+                                                    selectedId != null -> selectedId = null
+                                                    tap is PollTap.Vote -> polls.vote(message.id, tap.optionIds)
+                                                    else -> pollOpen = message.id to tap
+                                                }
+                                            }),
                                             onOpenLive = if (live?.shares.isNullOrEmpty()) null else ({ liveMap = true }),
                                             onOpenVisual = {
                                                 when {
@@ -1596,6 +1611,21 @@ internal fun ConversationScreen(
             onDismiss = { liveMap = false },
         )
     }
+    pollOpen?.let { (id, tap) ->
+        val message = messages.firstOrNull { it.id == id }
+        if (message?.poll == null) pollOpen = null else {
+            val names = remember(messages) { messages.filter { it.senderName != null }.associate { it.sender to senderLabel(it) } }
+            PollDialogs(
+                message, tap, ownUserId,
+                nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
+                onEnd = { pollOpen = null; polls?.end?.invoke(id) },
+                onDismiss = { pollOpen = null },
+            )
+        }
+    }
+    if (polls != null) AnimatedVisibility(visible = creatingPoll, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        CreatePollScreen(create = polls.create, onClose = { creatingPoll = false })
+    }
     reactionsFor?.let { id ->
         val reacted = messages.firstOrNull { it.id == id }
         if (reacted == null) reactionsFor = null else {
@@ -1744,6 +1774,8 @@ private fun MessageItem(
     onQuote: (String) -> Unit,
     onOpenLive: (() -> Unit)?,
     me: OwnProfile,
+    ownUserId: String?,
+    onPoll: ((PollTap) -> Unit)?,
     onOpenVisual: () -> Unit,
     /** Non-null while selected: receives the on-screen bounds of the bubble's pieces. */
     reportBounds: ((List<Rect>) -> Unit)?,
@@ -1807,7 +1839,16 @@ private fun MessageItem(
                             }
                         }
                         val location = message.location
-                        if (location != null || message.live != null) {
+                        if (message.poll != null || message.unshown != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+                                contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
+                            ) {
+                                val bubble = Modifier.part(1).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions)
+                                if (message.poll != null) PollBubble(message.poll, ownUserId, message.own, shape, onPoll, onTap, onLongPress, bubble)
+                                else UnshownBubble(message.unshown.orEmpty(), message.text, shape, onTap, onLongPress, bubble)
+                            }
+                        } else if (location != null || message.live != null) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
                                 contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,

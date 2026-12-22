@@ -1,7 +1,9 @@
 package dev.send.matrix.notifications
 
 import android.util.Log
+import dev.send.matrix.OLD_CALL_LINE
 import dev.send.matrix.messageSummary
+import dev.send.matrix.pollSummary
 import org.json.JSONException
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.MessageLikeEventContent
@@ -103,6 +105,8 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
         when (val content = (timelineEvent.content() as? TimelineEventContent.MessageLike)?.content) {
             is MessageLikeEventContent.RoomMessage -> message(messageSummary(content.messageType))
             is MessageLikeEventContent.Sticker -> message("Sticker")
+            is MessageLikeEventContent.Poll -> message(pollSummary(content.question))
+            is MessageLikeEventContent.CallInvite -> message(OLD_CALL_LINE)
             is MessageLikeEventContent.RoomEncrypted -> ParsedNotification.Encrypted(message(UNDECRYPTED_BODY))
             is MessageLikeEventContent.RtcNotification -> ParsedNotification.IncomingCall(
                 roomId = roomId,

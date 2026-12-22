@@ -148,7 +148,7 @@ is done.
 ### 11. Nothing goes missing — first
 Things people send you that Send doesn't show today.
 - [x] **Message requests**: see, accept, decline and block invitations; they notify too ([#132](https://github.com/hanthor/send-android/issues/132))
-- [ ] **Polls**: left out of the conversation; show, vote, create ([#133](https://github.com/hanthor/send-android/issues/133))
+- [x] **Polls**: show, vote, create and end; other things Send can't show leave a line ([#133](https://github.com/hanthor/send-android/issues/133))
 - [ ] **Threads**: read and reply ([#134](https://github.com/hanthor/send-android/issues/134))
 - [ ] **Spaces**: keep them out of the list, filter by them ([#135](https://github.com/hanthor/send-android/issues/135))
 - [ ] Two downloads of one attachment can spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))

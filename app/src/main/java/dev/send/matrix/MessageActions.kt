@@ -175,9 +175,9 @@ internal fun actionsFor(message: MatrixMessage): MessageActionSet {
     return MessageActionSet(
         reply = readable && onServer,
         copy = readable && message.text.isNotBlank(),
-        edit = readable && message.own && message.editable && message.attachment == null,
+        edit = readable && message.own && message.editable && message.attachment == null && message.poll == null && message.unshown == null,
         delete = message.own && !message.deleted && message.call == null,
-        forward = readable && onServer && (message.text.isNotBlank() || message.attachment != null),
+        forward = readable && onServer && message.poll == null && (message.text.isNotBlank() || message.attachment != null),
         react = readable && onServer,
         star = readable && onServer,
     )
@@ -453,6 +453,7 @@ internal fun ComposerContextBar(title: String, text: String, cancelDescription: 
 internal fun messagePreviewText(message: MatrixMessage): String = when {
     message.deleted -> "Message deleted"
     message.location != null -> "Location"
+    message.poll != null -> pollSummary(message.poll.question)
     message.text.isNotBlank() -> message.text
     message.attachment?.kind == AttachmentKind.Sticker -> "Sticker"
     message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else "Photo"
@@ -460,6 +461,7 @@ internal fun messagePreviewText(message: MatrixMessage): String = when {
     message.attachment?.kind == AttachmentKind.Voice -> "Voice message"
     message.attachment?.kind == AttachmentKind.Audio -> "Audio"
     message.attachment != null -> message.attachment.filename
+    message.unshown != null -> message.unshown
     else -> "Message"
 }
 

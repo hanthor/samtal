@@ -31,6 +31,10 @@ device log (logcat); nothing is uploaded.
   show it, but it isn't passed on to the people you write with. With "Show
   typing indicators" off, no typing notice is sent.
 - **Mentions.** Whom you mention with @ is part of the encrypted message.
+- **Polls.** Questions, answers and votes are encrypted like messages. Your
+  homeserver can tell that you sent something about a poll, not what you chose.
+  Everyone in the conversation receives who voted for what, also in a poll that
+  shows its results only at the end: Send hides it, another app might not.
 - **Media.** Photos, videos, files and voice messages you send are uploaded to
   your homeserver (encrypted first in encrypted rooms). Media you see is
   downloaded from your homeserver. With Photo quality on "Optimized for chat"

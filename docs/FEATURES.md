@@ -23,6 +23,11 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Message requests: an invitation shows above your conversations and as a
   notification; accept, decline or block, and strangers' pictures aren't loaded
   before that.
+- Polls: ask a question from the composer's ⊕, with one or several answers to
+  choose and the votes open or hidden until the end; vote, change your vote, see
+  who chose what, and end your own poll.
+- What Send can't show (a call from an older app, an album, a message it can't
+  read) leaves a line saying so.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as

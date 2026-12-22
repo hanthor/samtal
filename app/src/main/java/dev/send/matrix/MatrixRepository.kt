@@ -314,6 +314,10 @@ data class MatrixMessage(
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
     val live: LiveLocationMessage? = null,
+    /** Set for a poll; [text] is then its question. */
+    val poll: Poll? = null,
+    /** Says what this is when Send can't show it, or not all of it ([unshownLine]). */
+    val unshown: String? = null,
 )
 
 /** The signed-in Matrix account and this device's session. */
@@ -1677,11 +1681,13 @@ class MatrixRepository(context: Context) {
                 else -> kind
             }
         }
+        unshownLine(content)?.let { return if (own) "You: $it" else it }
         val msgLike = content as? TimelineItemContent.MsgLike ?: return null
         val body = when (val kind = msgLike.content.kind) {
             is MsgLikeKind.Message -> messageSummary(kind.content.msgType)
             is MsgLikeKind.Sticker -> "Sticker"
             is MsgLikeKind.LiveLocation -> "Live location"
+            is MsgLikeKind.Poll -> pollSummary(kind.question)
             is MsgLikeKind.UnableToDecrypt -> "Encrypted message"
             is MsgLikeKind.Redacted -> "Message deleted"
             else -> null
@@ -2063,7 +2069,8 @@ class MatrixRepository(context: Context) {
                             eventId = id,
                             sender = event.senderId(),
                             own = event.senderId() == ownUserId,
-                            text = (content as? MessageLikeEventContent.RoomMessage)?.let { messageSummary(it.messageType) },
+                            text = (content as? MessageLikeEventContent.RoomMessage)?.let { messageSummary(it.messageType) }
+                                ?: (content as? MessageLikeEventContent.Poll)?.let { pollSummary(it.question) },
                             timestampMillis = event.timestamp().toLong(),
                         )
                     }
@@ -2317,8 +2324,10 @@ class MatrixRepository(context: Context) {
     }
 
     private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?): MatrixMessage? {
+        unshownLine(event.content)?.let { line -> return messageFrame(item, event, ownUserId).copy(unshown = line) }
         val content = event.content as? TimelineItemContent.MsgLike ?: return null
         val kind = content.content.kind
+        if (kind is MsgLikeKind.Poll) return messageFrame(item, event, ownUserId).copy(text = kind.question, poll = kind.toPoll(), edited = kind.hasBeenEdited)
         if (kind !is MsgLikeKind.Message && kind !is MsgLikeKind.UnableToDecrypt && kind !is MsgLikeKind.Redacted && kind !is MsgLikeKind.Sticker && kind !is MsgLikeKind.LiveLocation) return null
         val key = item.uniqueId().id
         val id = when (val identifier = event.eventOrTransactionId) {
@@ -2448,6 +2457,7 @@ class MatrixRepository(context: Context) {
                 },
             ),
             location = location,
+            unshown = unshownAlbumLine(message.msgType),
             status = status,
             senderName = senderName,
             senderAvatarUrl = senderAvatarUrl,
@@ -3668,7 +3678,7 @@ internal fun messageSummary(type: MessageType): String = when (type) {
     is MessageType.Emote -> type.content.body
     is MessageType.Notice -> type.content.body
     is MessageType.Location -> "Location"
-    is MessageType.Gallery -> type.content.body
+    is MessageType.Gallery -> type.content.body.ifBlank { "Album" }
     is MessageType.Other -> type.body
 }
 
