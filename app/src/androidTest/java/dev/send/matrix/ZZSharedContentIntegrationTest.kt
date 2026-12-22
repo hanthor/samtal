@@ -59,8 +59,13 @@ class ZZSharedContentIntegrationTest {
                     repository.timeline(room).use { timeline ->
                         // Too old to be loaded here: deleting has to work all the same.
                         repository.redact(timeline, room, linkEvent)
-                        withTimeout(60_000) { while (content.state.value.links.isNotEmpty()) delay(200) }
-                        assertEquals("the file stays", 1, content.state.value.files.size)
+                        // The link goes and the file stays. The list can start over in between, while messages still go out.
+                        withTimeout(60_000) {
+                            while (content.state.value.run { links.isNotEmpty() || files.size != 1 }) {
+                                if (content.state.value.files.isEmpty()) content.more(SharedKind.Files)
+                                delay(200)
+                            }
+                        }
                         repository.redact(timeline, room, fileEvent)
                         withTimeout(60_000) { while (content.state.value.files.isNotEmpty()) delay(200) }
                     }
@@ -68,6 +73,11 @@ class ZZSharedContentIntegrationTest {
             } finally {
                 content.close()
             }
+            // Developer options count what is there.
+            val status = repository.status().associate { it.label to it.value }
+            assertEquals("running", status["Sync"])
+            assertEquals(repository.joinedRooms.value.size.toString(), status["Loaded into the list"])
+            assertEquals(true, status.getValue("Conversations and spaces on the server").toInt() >= 1)
             // Nor does what the SDK keeps on this device bring them back.
             repository.openSharedContent(roomId).use { again ->
                 withTimeout(60_000) { while (!again.state.value.complete) again.more(SharedKind.Files) }

@@ -125,6 +125,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -494,7 +495,7 @@ internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, op
     if (drafts.isEmpty()) rooms else rooms.map { room ->
         val draft = drafts[room.id]
         if (draft.isNullOrBlank() || room.id == openRoomId) room
-        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageFailed = false)
+        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageSpans = emptyList(), lastMessageFailed = false)
     }
 
 @Composable
@@ -608,6 +609,8 @@ private fun SendApp(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
+    var linkingDevice by remember { mutableStateOf(false) }
+    var qrSignIn by remember { mutableStateOf<QrSignInStep?>(null) }
     val settings = remember { SendSettings.get(activity) }
     val theme by settings.theme.collectAsState()
     val sounds by settings.sounds.collectAsState()
@@ -1141,13 +1144,15 @@ private fun SendApp(
             error = ""
             activeJob = scope.launch {
                 try {
-                    repository.qrLogin(homeserver, payload)
+                    repository.qrLogin(scannedBytes(result.originalIntent, payload)) { step -> scope.launch { if (activeJob?.isActive == true) qrSignIn = step } }
                     signedIn = true
                     repository.startSync()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    error = failure.message ?: "QR sign-in failed."
+                    error = qrSignInFailure(failure)
+                } finally {
+                    qrSignIn = null
                 }
             }
         }
@@ -1306,7 +1311,7 @@ private fun SendApp(
                 Text("Connecting to Matrix…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
-            1 -> SignInScreen(
+            1 -> qrSignIn?.let { step -> QrSignInPage(step, onCancel = { activeJob?.cancel(); activeJob = null }) } ?: SignInScreen(
                 homeserver = homeserver,
                 onHomeserver = { homeserver = it },
                 user = user,
@@ -1799,6 +1804,7 @@ private fun SendApp(
                     onAbout = { showAbout = true },
                     conversations = ownRooms,
                     accountId = account?.userId,
+                    status = repository::status,
                     onBack = { showSettings = false },
                 )
             }
@@ -1834,6 +1840,17 @@ private fun SendApp(
                     signOut = { deviceId, password, session -> repository.signOutDevice(deviceId, password, session) },
                     onBack = { showDevices = false },
                     accountPage = repository::devicesPage,
+                    onLink = { linkingDevice = true },
+                )
+            }
+            AnimatedVisibility(visible = showDevices && linkingDevice && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                LinkDevicePage(
+                    link = repository::linkDevice,
+                    authenticate = { AppLock.get(activity).authenticator.askStrictly(activity, "Link a device to your account") },
+                    supported = repository::canLinkDevices,
+                    onBack = { linkingDevice = false },
+                    // Opens the list again, with the new device in it.
+                    onLinked = { linkingDevice = false; showDevices = false },
                 )
             }
             AnimatedVisibility(visible = showProfile && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
@@ -1927,6 +1944,7 @@ private fun SendApp(
                     onCancel = { scope.launch { repository.cancelVerification() } },
                     onDone = repository::dismissVerification,
                     loadHelpers = repository::verificationHelpers,
+                    onAskAgain = { scope.launch { repository.repeatDeviceVerification() } },
                 )
             }
             if (flow is VerificationFlow.Incoming) {
@@ -1998,52 +2016,25 @@ private fun SendApp(
     }
 }
 
+private val MarkBubble = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z").toPath()
+private val MarkWing = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z").toPath()
+private val MarkFold = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z").toPath()
+
+/** Send's mark in the theme's colours: the launcher icon's bubble and paper plane (docs/brand/send-icon.svg). */
 @Composable
 internal fun SendBrandLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    // Google-style vector mark: two overlapping translucent bubbles with a darker
-    // lens intersection, drawn dynamically in Material You theme colors.
     val colors = MaterialTheme.colorScheme
     Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val radius = 0.31f * w
-        val leftCenter = Offset(0.38f * w, 0.44f * h)
-        val rightCenter = Offset(0.62f * w, 0.44f * h)
-        drawCircle(color = colors.primary.copy(alpha = 0.82f), radius = radius, center = leftCenter)
-        drawCircle(color = colors.tertiary.copy(alpha = 0.82f), radius = radius, center = rightCenter)
-        drawCircle(color = colors.primary.copy(alpha = 0.55f), radius = radius * 0.52f, center = Offset((leftCenter.x + rightCenter.x) / 2f, (leftCenter.y + rightCenter.y) / 2f))
-        val tailPath = Path().apply {
-            moveTo(0.30f * w, 0.78f * h)
-            lineTo(0.42f * w, 0.78f * h)
-            lineTo(0.33f * w, 0.94f * h)
-            close()
+        // The bubble with its tail takes up 32..78 by 30..76 of the icon's 108 units.
+        val unit = this.size.minDimension / 47f
+        withTransform({
+            scale(unit, unit, Offset.Zero)
+            translate(-31.6f, -29.6f)
+        }) {
+            drawPath(MarkBubble, colors.primary)
+            drawPath(MarkWing, colors.onPrimary)
+            drawPath(MarkFold, colors.onPrimary.copy(alpha = 0.62f))
         }
-        drawPath(path = tailPath, color = colors.primary.copy(alpha = 0.82f))
-        val shield = Offset(0.74f * w, 0.76f * h)
-        val shieldR = 0.16f * w
-        drawCircle(color = colors.surface, radius = shieldR * 1.35f, center = shield)
-        drawCircle(color = colors.primary, radius = shieldR, center = shield)
-        drawLine(
-            color = colors.onPrimary,
-            start = Offset(shield.x - shieldR * 0.35f, shield.y),
-            end = Offset(shield.x - shieldR * 0.02f, shield.y + shieldR * 0.35f),
-            strokeWidth = shieldR * 0.28f,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = colors.onPrimary,
-            start = Offset(shield.x - shieldR * 0.02f, shield.y + shieldR * 0.35f),
-            end = Offset(shield.x + shieldR * 0.42f, shield.y - shieldR * 0.32f),
-            strokeWidth = shieldR * 0.28f,
-            cap = StrokeCap.Round,
-        )
-        drawRoundRect(
-            color = colors.outline.copy(alpha = 0.35f),
-            topLeft = Offset(0.06f * w, 0.06f * h),
-            size = Size(0.88f * w, 0.88f * h),
-            cornerRadius = CornerRadius(0.26f * w, 0.26f * h),
-            style = Stroke(width = (0.035f * w).coerceAtLeast(2f)),
-        )
     }
 }
 
@@ -2805,7 +2796,10 @@ internal fun ConversationRow(
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
                 }
                 Text(
-                    text = room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted",
+                    text = androidx.compose.ui.text.buildAnnotatedString {
+                        append(room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted")
+                        if (room.lastMessage != null) addSpans(room.lastMessageSpans)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,

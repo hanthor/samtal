@@ -22,7 +22,10 @@ import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationRouter
+import dev.send.matrix.notifications.GooglePush
+import dev.send.matrix.notifications.PushGateway
 import dev.send.matrix.notifications.PushRegistration
+import org.unifiedpush.android.connector.data.PublicKeySet
 import dev.send.matrix.notifications.PushedEvent
 import dev.send.matrix.notifications.discoverMatrixGateway
 import dev.send.matrix.notifications.parsePushPayload
@@ -238,6 +241,22 @@ class ZZNotificationsIntegrationTest {
                     assertEquals("Send", pusher.getString("app_display_name"))
                     assertEquals(gateway, pusher.getJSONObject("data").getString("url"))
                     assertEquals("event_id_only", pusher.getJSONObject("data").getString("format"))
+
+                    // One of Google's goes to Send's own gateway, with the keys to encrypt for; the homeserver keeps them.
+                    val google = "https://fcm.googleapis.com/fcm/send/sendCi${System.currentTimeMillis()}"
+                    val before = GooglePush.gateway
+                    GooglePush.gateway = PushGateway(gateway, "unused")
+                    try {
+                        runBlocking { PushRegistration.onNewEndpoint(context, google, PublicKeySet("public", "secret")) }
+                        val data = checkNotNull(pushers(token).firstOrNull { it.getString("pushkey") == google }) { "pushers=${pushers(token)}" }.getJSONObject("data")
+                        assertEquals(gateway, data.getString("url"))
+                        assertEquals("public", data.getJSONObject("default_payload").getString("p256dh"))
+                        assertEquals("secret", data.getJSONObject("default_payload").getString("auth"))
+                        assertTrue("the endpoint before it is gone", pushers(token).none { it.getString("pushkey") == endpoint })
+                        runBlocking { PushRegistration.onNewEndpoint(context, endpoint) }
+                    } finally {
+                        GooglePush.gateway = before
+                    }
 
                     // Unregistering deletes it.
                     runBlocking { PushRegistration.onUnregistered(context) }

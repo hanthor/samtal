@@ -66,6 +66,11 @@ The short version is in the [README](../README.md); what is still missing is in 
   "Draft: …".
 - Long-press a message → Remind me, for a notification about it later.
 - Turn off read receipts or typing indicators in Settings.
+- Formatted messages show their bold, italic, struck-through and code text,
+  lists and links, in the conversation and in the list's previews. Markdown that
+  others (many bots) send without a formatted version is read too.
+- Settings → Developer options shows the version and how sync is doing (counts
+  only), and shares a debug log with IDs, servers and tokens replaced.
 - Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
 - Send your location once, or share it in real time for an hour, the rest of the
   day, a time you set or until you turn it off, on a live OpenStreetMap map; or send a contact,
@@ -115,7 +120,8 @@ The short version is in the [README](../README.md); what is still missing is in 
 - A full-screen incoming-call screen with Answer and Decline, "Calling…",
   "Call declined" and "No answer", and a missed-call notification with Call back.
 - Conversation notifications with inline Reply and Mark as read, delivered by
-  UnifiedPush or periodic background sync; per-conversation mute; bubbles
+  UnifiedPush, by Google Play services (encrypted, and without the message) or by
+  periodic background sync; per-conversation mute; bubbles
   (let a conversation float over other apps, from the notification's bubble
   settings).
 - Quiet hours on the days you choose: messages arrive and show without a sound,
@@ -126,13 +132,16 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Share text, photos and files into Send from other apps.
 
 ## Account and security
+- Link another device from Settings → Devices: Send shows a QR code, after your
+  fingerprint, that signs the other device in and verifies it (on servers that
+  support it).
 - Sign in with a QR code, in the browser (OAuth or SSO) or with a password. Type a bare server
   (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
   found via `.well-known`, and password managers can fill the Matrix ID alone.
 - Several accounts (up to five) in one Send, each with its own data and keys:
   add one on the account page, switch there or by swiping the picture at the
   top, and choose whose conversation a new chat or a share becomes.
-- All accounts in one list, if you like: by time, each picture marked with its
+- All accounts in one list, until you pick one of them: by time, each picture marked with its
   account; search, Archived, Snoozed, Trash, message requests and the widget
   include every account, and a conversation says which one you write from.
   Labels, spaces and networks filter all of them at once; what a label hides

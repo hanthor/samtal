@@ -33,6 +33,7 @@ import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
 import java.util.concurrent.ConcurrentHashMap
+import dev.send.matrix.timelineDiffItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.CallDeclineListener
 import org.matrix.rustcomponents.sdk.RoomInfo
 import org.matrix.rustcomponents.sdk.RoomInfoListener
+import org.matrix.rustcomponents.sdk.EventOrTransactionId
 import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.Timeline
+import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineItemContent
+import org.matrix.rustcomponents.sdk.TimelineListener
 
 /**
  * Incoming MatrixRTC rings. Every `m.rtc.notification` that reaches a notification source — sync handler,
@@ -323,7 +329,7 @@ internal object IncomingCalls {
 
     /**
      * Stops the ring when it no longer applies: declined on another of the user's devices (`m.rtc.decline` from
-     * the user, `subscribeToCallDeclineEvents`), joined on any device (the user in `activeRoomCallParticipants`),
+     * the user), joined on any device (the user in `activeRoomCallParticipants`),
      * the caller gone from the call, or the ring's lifetime over. The last two leave a missed-call notification.
      */
     private fun watch(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean) {
@@ -336,6 +342,7 @@ internal object IncomingCalls {
             val done = CompletableDeferred<String>()
             val handles = mutableListOf<TaskHandle>()
             val room = repository.sdkRoom(call.roomId)
+            var timeline: Timeline? = null
             var callerSeen = false
             var missed = false
             fun check(info: RoomInfo) {
@@ -355,6 +362,20 @@ internal object IncomingCalls {
                         override fun call(roomInfo: RoomInfo) = check(roomInfo)
                     })
                     check(room.roomInfo())
+                    // The subscription above misses a decline whose key arrives after it; the timeline doesn't.
+                    try {
+                        timeline = room.timeline().also { opened ->
+                            handles += opened.addListener(object : TimelineListener {
+                                override fun onUpdate(diffs: List<TimelineDiff>) {
+                                    if (ownUserId != null && ownUserId in declinedBy(diffs, call.eventId)) done.complete("declined on a device")
+                                }
+                            })
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.w(TAG, "No timeline to watch ring ${call.eventId} in", error)
+                    }
                 }
                 val reason = withTimeoutOrNull(remaining) { done.await() } ?: "expired"
                 Log.i(TAG, "Ring ${call.eventId} in ${call.roomId} stopped: $reason")
@@ -366,6 +387,7 @@ internal object IncomingCalls {
                 missed = withTimeoutOrNull(remaining) { done.await() } == null
             } finally {
                 handles.forEach { it.close() }
+                timeline?.close()
                 room?.close()
             }
             if (watchers[key] === coroutineContext[Job]) {
@@ -381,4 +403,10 @@ internal object IncomingCalls {
 
     private fun callUri(call: ParsedNotification.IncomingCall, accountId: String): Uri =
         Uri.Builder().scheme("dev.send.matrix").authority("call").appendPath(accountKey(accountId, call.roomId)).appendPath(call.eventId).build()
+}
+
+/** Who declined the ring [eventId], as far as [diffs] of its conversation's timeline say. */
+internal fun declinedBy(diffs: List<TimelineDiff>, eventId: String): List<String> = diffs.flatMap(::timelineDiffItems).flatMap { item ->
+    val event = item.asEvent()?.takeIf { (it.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId == eventId }
+    (event?.content as? TimelineItemContent.RtcNotification)?.declinedBy.orEmpty()
 }

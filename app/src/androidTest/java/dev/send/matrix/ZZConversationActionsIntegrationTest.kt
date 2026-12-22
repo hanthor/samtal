@@ -297,7 +297,13 @@ class ZZConversationActionsIntegrationTest {
                     waitFor("a place to be taken", 60_000, { "seen=${seen.get()}" }) {
                         runCatching { runBlocking { repository.sendLiveLocation(roomId, place) } }.isSuccess
                     }
+                    // And once more, also as the service does: the first can overtake its key, and Bob's SDK skips it then.
+                    var again = System.currentTimeMillis() + 5_000
                     waitFor("Bob to see Alice at $place", 60_000, { "seen=${seen.get()}" }) {
+                        if (System.currentTimeMillis() > again) {
+                            again = Long.MAX_VALUE
+                            runBlocking { repository.sendLiveLocation(roomId, place) }
+                        }
                         seen.get().singleOrNull()?.location?.let { metersBetween(it, place) < 1 } == true
                     }
                 }

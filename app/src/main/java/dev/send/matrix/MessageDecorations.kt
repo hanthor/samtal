@@ -81,7 +81,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A web link found in message text: [start]/[end] index the text, [url] is normalised (scheme added). */
-internal data class TextLink(val start: Int, val end: Int, val url: String)
+data class TextLink(val start: Int, val end: Int, val url: String)
+
+/** The links to show in a message: those it was sent with, and the addresses [found] elsewhere in it. */
+internal fun mergeLinks(sent: List<TextLink>, found: List<TextLink>): List<TextLink> =
+    (sent + found.filter { link -> sent.none { link.start < it.end && it.start < link.end } }).sortedBy { it.start }
 
 /** Web links in [text], found the way Android's own text views do (`Linkify.WEB_URLS`). */
 internal fun findLinks(text: String): List<TextLink> {
@@ -108,9 +112,10 @@ internal fun matchRanges(text: String, query: String): List<IntRange> {
 }
 
 /** Message text with tappable links and highlighted search matches. */
-internal fun messageText(text: String, links: List<TextLink>, query: String, linkColor: Color, highlight: Color, mentions: List<String> = emptyList()): AnnotatedString =
+internal fun messageText(text: String, links: List<TextLink>, query: String, linkColor: Color, highlight: Color, mentions: List<String> = emptyList(), spans: List<TextSpan> = emptyList()): AnnotatedString =
     buildAnnotatedString {
         append(text)
+        addSpans(spans)
         val linkStyle = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
         for (link in links) addLink(LinkAnnotation.Url(link.url, linkStyle), link.start, link.end)
         for (name in mentions) for (range in matchRanges(text, name)) {

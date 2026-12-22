@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -272,6 +273,8 @@ internal fun SettingsScreen(
     conversations: List<MatrixRoom> = emptyList(),
     /** Whose quiet hours these are; null leaves the row out. */
     accountId: String? = null,
+    /** What Developer options says about this account; null leaves the row out. */
+    status: (suspend () -> List<StatusLine>)? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +294,11 @@ internal fun SettingsScreen(
     var showingNudges by rememberSaveable { mutableStateOf(false) }
     if (showingNudges) {
         NudgesPage(onBack = { showingNudges = false })
+        return
+    }
+    var showingDeveloper by rememberSaveable { mutableStateOf(false) }
+    if (showingDeveloper && status != null) {
+        DeveloperOptionsPage(status, onBack = { showingDeveloper = false })
         return
     }
     if (choosingPreviews) {
@@ -354,7 +362,11 @@ internal fun SettingsScreen(
             row { SettingsRow("Trash", "Deleted conversations, kept for 30 days", onClick = onTrash) }
         }
         SettingsGroup {
-            row { SettingsRow("About & licenses", "Send · AGPL-3.0", onClick = onAbout) }
+            row {
+                val context = LocalContext.current
+                SettingsRow("About & licenses", "Send ${remember { appVersion(context) }} · AGPL-3.0", onClick = onAbout)
+            }
+            if (status != null) row { SettingsRow("Developer options", "Sync status and debug log", onClick = { showingDeveloper = true }) }
         }
     }
     if (choosingQuality) {
@@ -588,6 +600,8 @@ internal fun DevicesScreen(
     onBack: () -> Unit,
     /** The account's own page about its sessions, on servers that have one. */
     accountPage: suspend () -> String? = { null },
+    /** Signs another device in from this one. */
+    onLink: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -635,6 +649,9 @@ internal fun DevicesScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
         )
+        if (onLink != null) SettingsGroup {
+            row { SettingsRow(title = "Link a device", summary = "Sign in elsewhere with a QR code", icon = Icons.Outlined.QrCode2, onClick = onLink) }
+        }
         val list = devices
         when {
             list == null && loadError.isBlank() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

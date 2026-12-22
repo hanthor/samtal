@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed (monochrome) launcher icon: the bubble as an outline around the arrow, one colour. -->
+<!-- Themed (monochrome) launcher icon: the bubble with the plane cut out of it, one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M42,30H66A14,14 0,0 1,80 44V58A14,14 0,0 1,66 72H46L34,80L33,68.7A14,14 0,0 1,28 58V44A14,14 0,0 1,42 30Z"
-        android:strokeWidth="5"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M41,51H65M55,41L65,51L55,61"
-        android:strokeWidth="7"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30ZM46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q73,53 70,54.5L47.9,64.9Q45.3,66.1 46.2,63.4L49.6,53Z" />
 </vector>

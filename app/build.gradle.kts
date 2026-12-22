@@ -33,6 +33,16 @@ fun requiredSigningEnv(name: String): String =
         "$name must be set together with SEND_KEYSTORE_FILE"
     }
 
+// Push through Google Play services needs a gateway of the builder's own (push-gateway/README.md). Without both of these
+// the build doesn't offer it. Neither is secret: every copy of the app holds them.
+val pushGateway: String = providers.environmentVariable("SEND_PUSH_GATEWAY").getOrElse("").trim()
+val pushVapid: String = providers.environmentVariable("SEND_PUSH_VAPID").getOrElse("").trim()
+require(pushGateway.isEmpty() == pushVapid.isEmpty()) { "Set SEND_PUSH_GATEWAY and SEND_PUSH_VAPID together" }
+require(pushGateway.isEmpty() || Regex("https://[A-Za-z0-9.-]+/_matrix/push/v1/notify").matches(pushGateway)) {
+    "SEND_PUSH_GATEWAY must be https://<host>/_matrix/push/v1/notify"
+}
+require(pushVapid.isEmpty() || Regex("[A-Za-z0-9_-]{87}").matches(pushVapid)) { "SEND_PUSH_VAPID must be a public VAPID key" }
+
 android {
     namespace = "dev.send.matrix"
     compileSdk = 37
@@ -47,6 +57,8 @@ android {
         versionCode = sendVersion.second
         versionName = sendVersion.first
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "PUSH_GATEWAY", "\"$pushGateway\"")
+        buildConfigField("String", "PUSH_VAPID", "\"$pushVapid\"")
     }
     signingConfigs {
         releaseKeystore?.let { keystorePath ->
@@ -98,7 +110,10 @@ android {
         }
     }
     testBuildType = providers.gradleProperty("sendTestBuildType").getOrElse("debug")
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -138,6 +153,8 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.unifiedpush.connector)
+    // Push through Google Play services where no other distributor is installed; free software, no Firebase library.
+    implementation(libs.unifiedpush.embedded.fcm)
     // Street maps of shared places, drawn from OpenStreetMap data.
     implementation(libs.maplibre)
     implementation(platform(libs.element.call.bom))

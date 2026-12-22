@@ -118,11 +118,15 @@ internal fun metersBetween(a: SharedLocation, b: SharedLocation): Double {
     return 2 * 6_371_000.0 * atan2(sqrt(h), sqrt(1 - h))
 }
 
-/** Whether [next] is news to the others: this device moved, or nothing was said for a while. */
-internal fun worthSending(last: SharedLocation?, next: SharedLocation, sinceLastMillis: Long): Boolean =
-    last == null || sinceLastMillis >= HEARTBEAT_MS || metersBetween(last, next) >= MOVED_METERS
+/**
+ * Whether [next] is news to the others: this device moved, or nothing was said for a while. The first place is worth
+ * saying twice: apps can miss it when it overtakes the key that decrypts it, and would show none until the next.
+ */
+internal fun worthSending(last: SharedLocation?, next: SharedLocation, sinceLastMillis: Long, saidOnce: Boolean = false): Boolean =
+    last == null || saidOnce && sinceLastMillis >= AGAIN_MS || sinceLastMillis >= HEARTBEAT_MS || metersBetween(last, next) >= MOVED_METERS
 
 private const val MOVED_METERS = 15.0
+private const val AGAIN_MS = 5_000L
 private const val HEARTBEAT_MS = 3 * 60_000L
 private const val TAG = "SendLiveLocation"
 
@@ -225,8 +229,10 @@ class LiveLocationService : Service() {
     private var running = false
     private val ownShareUpdates = mutableMapOf<String, AutoCloseable>()
 
-    /** What was last said in each account's share, and when. */
-    private val sent = mutableMapOf<Pair<String, OwnLiveShare>, Pair<SharedLocation, Long>>()
+    private class Said(val place: SharedLocation, val atMillis: Long, val first: Boolean)
+
+    /** What was last said in each account's share. */
+    private val sent = mutableMapOf<Pair<String, OwnLiveShare>, Said>()
 
     private fun allShares(): Map<AccountContext, List<OwnLiveShare>> = accounts.associateWith { LiveLocationSharing.get(it).shares.value }
 
@@ -305,10 +311,10 @@ class LiveLocationService : Service() {
         for (share in sharing.shares.value) {
             val now = System.currentTimeMillis()
             val last = sent[id to share]
-            if (!worthSending(last?.first, place, now - (last?.second ?: 0))) continue
+            if (!worthSending(last?.place, place, now - (last?.atMillis ?: 0), saidOnce = last?.first == true)) continue
             try {
                 repository.sendLiveLocation(share.roomId, place)
-                sent[id to share] = place to now
+                sent[id to share] = Said(place, now, first = last == null)
                 if (id !in ownShareUpdates) {
                     // Stopped from another device of this account: this one stops too. A share that hasn't sent
                     // anything is newer than the end being told.

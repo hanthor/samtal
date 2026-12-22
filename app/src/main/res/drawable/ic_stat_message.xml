@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for message notifications: a speech bubble (Material Symbols "chat_bubble", Apache 2.0). -->
+<!-- Status-bar icon for message notifications: Send's mark, as in ic_launcher_monochrome.xml. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M20,2H4C2.9,2 2,2.9 2,4v18l4,-4h14c1.1,0 2,-0.9 2,-2V4C22,2.9 21.1,2 20,2z" />
+    android:viewportWidth="50"
+    android:viewportHeight="50">
+    <group
+        android:translateX="-30"
+        android:translateY="-28">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30ZM46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q73,53 70,54.5L47.9,64.9Q45.3,66.1 46.2,63.4L49.6,53Z" />
+    </group>
 </vector>

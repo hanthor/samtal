@@ -15,6 +15,7 @@ import javax.crypto.spec.GCMParameterSpec
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,7 +83,12 @@ import org.matrix.rustcomponents.sdk.IgnoredUsersListener
 import org.matrix.rustcomponents.sdk.Membership
 import org.matrix.rustcomponents.sdk.MessageLikeEventContent
 import org.matrix.rustcomponents.sdk.TimelineEventContent
+import org.matrix.rustcomponents.sdk.GrantGeneratedQrLoginProgress
+import org.matrix.rustcomponents.sdk.GrantGeneratedQrLoginProgressListener
 import org.matrix.rustcomponents.sdk.QrCodeData
+import org.matrix.rustcomponents.sdk.QrLoginProgress
+import uniffi.matrix_sdk.QrCodeLoginSupport
+import uniffi.matrix_sdk_crypto.QrCodeIntent
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind
 import org.matrix.rustcomponents.sdk.RoomListEntriesUpdate
@@ -139,6 +145,8 @@ data class MatrixRoom(
     val direct: Boolean,
     /** Human-readable summary of the room's latest event, or null when there is nothing to show. */
     val lastMessage: String? = null,
+    /** How parts of [lastMessage] look: bold, struck through and so on. */
+    val lastMessageSpans: List<TextSpan> = emptyList(),
     val lastTimestampMillis: Long? = null,
     val unreadCount: Int = 0,
     /** A MatrixRTC call is running in the room (`RoomInfo.hasRoomCall`). */
@@ -325,6 +333,12 @@ data class MatrixMessage(
     val key: String = id,
     /** Who left each reaction in [reactions], by emoji: Matrix IDs, first reaction first. */
     val reactionSenders: Map<String, List<String>> = emptyMap(),
+    /** How parts of [text] look. */
+    val spans: List<TextSpan> = emptyList(),
+    /** Links in [text] that lead elsewhere than it says there. */
+    val links: List<TextLink> = emptyList(),
+    /** The message as it was typed, when [text] is that without its markup; an edit starts from it. */
+    val typed: String? = null,
     /** Names in [text] that mention someone, shown bold. */
     val mentions: List<String> = emptyList(),
     /** Set for a shared location (`m.location`). */
@@ -604,13 +618,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     @Volatile private var draftsLoaded = false
     private var draftsWrite: Job? = null
 
+    /** The next cancel the SDK reports is of a request that a newer one takes the place of. */
+    private val replacing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private suspend fun cancelQuietly(controller: SessionVerificationController) {
+        replacing.set(true)
+        try {
+            controller.cancelVerification()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            replacing.set(false)
+            android.util.Log.w(TAG, "The earlier request could not be cancelled", error)
+        }
+    }
+
     // Called on SDK threads; it only publishes state and hands follow-up SDK calls to the repository scope.
     private val verificationDelegate = object : SessionVerificationControllerDelegate {
         override fun didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
-            if (_verificationFlow.value.inProgress) return
+            val before = _verificationFlow.value
+            if (before.inProgress && before !is VerificationFlow.Incoming) return
             repositoryScope.launch {
                 try {
                     val controller = verificationController ?: return@launch
+                    // Asked again: the request still waiting for an answer here is the old one.
+                    if (_verificationFlow.value is VerificationFlow.Incoming) cancelQuietly(controller)
                     controller.acknowledgeVerificationRequest(details.senderProfile.userId, details.flowId)
                     outgoingVerification = false
                     _verificationPeer.value = details.senderProfile.userId.takeIf { it != ownUserId() }
@@ -660,6 +692,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
 
         override fun didCancel() {
+            if (replacing.getAndSet(false)) return
             // A cancel this device initiated already returned the flow to Idle.
             if (_verificationFlow.value == VerificationFlow.Idle) return
             val controller = verificationController
@@ -730,25 +763,81 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
 
-    suspend fun qrLogin(homeserver: String, qrPayload: String) = withContext(Dispatchers.IO) {
-        discardUnrestorableStore()
-        val url = resolveHomeserverUrl(homeserver)
-        val sdk = createClient(url)
-        try {
-            check(reaching(url) { sdk.isLoginWithQrCodeSupported() }) { "This homeserver does not support Matrix QR sign-in." }
-            val handler = sdk.newLoginWithQrCodeHandler(oauthConfiguration())
-            // Returns only once the exchange is through and this client is signed in, or throws.
-            handler.scan(
-                QrCodeData.fromBytes(qrPayload.toByteArray(Charsets.UTF_8)),
-                object : org.matrix.rustcomponents.sdk.QrLoginProgressListener {
-                    override fun onUpdate(state: org.matrix.rustcomponents.sdk.QrLoginProgress) = Unit
-                },
-            )
-            // Signed in already: restoring the session on this client as well would crash the SDK.
-            saveAuthenticatedClient(sdk)
+    /** Signs in with the code that another device shows, scanned as [scanned]; the code names the server. */
+    internal suspend fun qrLogin(scanned: ByteArray, onStep: (QrSignInStep) -> Unit) = withContext(Dispatchers.IO) {
+        val code = try {
+            QrCodeData.fromBytes(scanned)
         } catch (error: Exception) {
-            sdk.close()
-            throw error
+            throw IllegalStateException("That isn't a code for signing in to Matrix.", error)
+        }
+        code.use { data ->
+            if (data.intent() == QrCodeIntent.LOGIN) error("That device isn't signed in. Show the code on one that is.")
+            val server: String = data.baseUrl() ?: data.serverName() ?: error("That code doesn't say which server it is for.")
+            discardUnrestorableStore()
+            val url = resolveHomeserverUrl(server)
+            val sdk = createClient(url)
+            try {
+                check(reaching(url) { sdk.isLoginWithQrCodeSupported() }) { "This homeserver does not support Matrix QR sign-in." }
+                sdk.newLoginWithQrCodeHandler(oauthConfiguration()).use { handler ->
+                    val task = handler.scan(
+                        data,
+                        object : org.matrix.rustcomponents.sdk.QrLoginProgressListener {
+                            override fun onUpdate(state: QrLoginProgress) {
+                                when (state) {
+                                    is QrLoginProgress.EstablishingSecureChannel -> onStep(QrSignInStep.Digits(state.checkCodeString))
+                                    is QrLoginProgress.WaitingForToken -> onStep(QrSignInStep.Compare(state.userCode))
+                                    is QrLoginProgress.SyncingSecrets -> onStep(QrSignInStep.Finishing)
+                                    else -> Unit
+                                }
+                            }
+                        },
+                    )
+                    // The exchange runs on its own: signed in only once it is through.
+                    task.use {
+                        try {
+                            it.wait()
+                        } catch (cancelled: CancellationException) {
+                            it.cancel()
+                            throw cancelled
+                        }
+                    }
+                }
+                // Signed in already: restoring the session on this client as well would crash the SDK.
+                saveAuthenticatedClient(sdk)
+            } catch (error: Exception) {
+                sdk.close()
+                throw error
+            }
+        }
+    }
+
+    /** Whether the server lets this device show a code that signs another one in. */
+    internal suspend fun canLinkDevices(): Boolean = withContext(Dispatchers.IO) {
+        requireClient().checkQrGrantLoginSupport() == QrCodeLoginSupport.SCAN_AND_GENERATE
+    }
+
+    /** Shows a code that signs another device in to this account, and hands it the account's keys. */
+    internal suspend fun linkDevice(onStep: (LinkStep) -> Unit) = withContext(Dispatchers.IO) {
+        requireClient().newGrantLoginWithQrCodeHandler().use { handler ->
+            val task = handler.generate(object : GrantGeneratedQrLoginProgressListener {
+                override fun onUpdate(state: GrantGeneratedQrLoginProgress) {
+                    when (state) {
+                        is GrantGeneratedQrLoginProgress.QrReady -> onStep(LinkStep.Code(state.qrCode.toBytes()))
+                        is GrantGeneratedQrLoginProgress.QrScanned -> onStep(LinkStep.EnterCode { state.checkCodeSender.send(it.toUByte()) })
+                        is GrantGeneratedQrLoginProgress.WaitingForAuth -> onStep(LinkStep.Approve(state.verificationUri) { state.continuationSender.confirm() })
+                        is GrantGeneratedQrLoginProgress.SyncingSecrets -> onStep(LinkStep.Sharing)
+                        else -> Unit
+                    }
+                }
+            })
+            task.use {
+                try {
+                    it.wait()
+                } catch (cancelled: CancellationException) {
+                    it.cancel()
+                    throw cancelled
+                }
+            }
         }
     }
 
@@ -911,6 +1000,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private fun closeRoomListResources() {
         roomListStateHandle?.close()
         roomListStateHandle = null
+        roomsLoadingHandle?.close()
+        roomsLoadingHandle = null
         roomEntriesHandle?.close()
         roomEntriesHandle = null
         roomEntriesController?.close()
@@ -927,6 +1018,44 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomList = null
         roomListService?.close()
         roomListService = null
+        roomsOnServer = null
+    }
+
+    /** How many conversations the homeserver says there are, spaces included; null until it has. */
+    @Volatile private var roomsOnServer: Int? = null
+    private var roomsLoadingHandle: TaskHandle? = null
+
+    /** What Developer options says about this account: counts and states, nothing about anybody. */
+    internal suspend fun status(): List<StatusLine> = withContext(Dispatchers.IO) {
+        val sdk = client ?: return@withContext listOf(StatusLine("Sync", "Signed out"))
+        var joined = 0
+        var spaces = 0
+        var unencrypted = 0
+        var unknown = 0
+        for (room in sdk.rooms()) room.use {
+            if (it.membership() != Membership.JOINED) return@use
+            if (it.isSpace()) { spaces++; return@use }
+            joined++
+            when (it.encryptionState()) {
+                uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED -> unencrypted++
+                uniffi.matrix_sdk_base.EncryptionState.UNKNOWN -> unknown++
+                else -> Unit
+            }
+        }
+        val listed = _joinedRooms.value
+        val inbox = inboxConversations(listed, _ignoredUsers.value, trashed.value.keys)
+        val push = dev.send.matrix.notifications.PushRegistration.also { it.refreshStatus(accountContext) }.status.value
+        listOf(
+            StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') else "not started"),
+            StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
+            StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
+            StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
+            StatusLine("Loaded into the list", "${listed.size}"),
+            StatusLine("Shown in the list", "${inbox.size}"),
+            StatusLine("Kept out of the list", "${listed.count { it.archived }} archived, ${trashed.value.size} in the trash, ${listed.count { it.hiddenByLabel }} by labels"),
+            StatusLine("Message requests", "${_messageRequests.value.size}"),
+            StatusLine("Push", push.distributor?.let { (if (it == accountContext.packageName) "Google Play services" else "UnifiedPush") + if (push.endpoint != null) "" else ", not registered yet" } ?: "None: checked in the background"),
+        )
     }
 
     /**
@@ -998,6 +1127,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             try {
                 startRoomList(service)
                 watchSync(service)
+                // A request to verify that waits on the server comes with the first sync, and is lost if nothing listens yet.
+                try {
+                    ensureVerificationController()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Right after signing in, the account's identity isn't known yet; startSecurity tries again.
+                    android.util.Log.i(TAG, "Verification is set up after the first sync", error)
+                }
                 service.start()
                 syncStarted = true
                 watchSendQueues(sdk)
@@ -1273,12 +1411,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         refreshRoom(roomId)
     }
 
-    /** Registers this device's HTTP pusher: the homeserver posts event-ID-only payloads to [gatewayUrl] for [pushkey]. */
-    internal suspend fun setHttpPusher(pushkey: String, gatewayUrl: String) = withContext(Dispatchers.IO) {
+    /**
+     * Registers this device's HTTP pusher: the homeserver posts event-ID-only payloads to [gatewayUrl] for [pushkey],
+     * each with [defaultPayload] (JSON) beside it.
+     */
+    internal suspend fun setHttpPusher(pushkey: String, gatewayUrl: String, defaultPayload: String? = null) = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
         requireClient().setPusher(
             identifiers = PusherIdentifiers(pushkey, PUSHER_APP_ID),
-            kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, null)),
+            kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, defaultPayload)),
             appDisplayName = "Send",
             deviceDisplayName = ownDeviceName,
             profileTag = null,
@@ -1429,6 +1570,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Asks this account's other sessions to verify this device with emoji (SAS). */
     suspend fun requestDeviceVerification(): Unit = requestVerification(null)
 
+    /** The same again, for a device that wasn't open the first time. */
+    suspend fun repeatDeviceVerification(): Unit = withContext(Dispatchers.IO) {
+        if (_verificationFlow.value != VerificationFlow.Requesting) return@withContext
+        verificationController?.let { cancelQuietly(it) }
+        requestVerification(null)
+    }
+
     /** Asks [userId] to compare emoji, which proves that their devices, and no one else's, are at the other end. */
     suspend fun requestUserVerification(userId: String): Unit = requestVerification(userId)
 
@@ -1459,7 +1607,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
         val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
         check(code in 200..299) { apiError(text) ?: "Your devices couldn't be loaded." }
-        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId())
+        // Not every server says a device's name along with its keys.
+        val names = try {
+            loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Device names unavailable", error)
+            emptyMap()
+        }
+        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId(), names)
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */
@@ -1665,6 +1820,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomEntriesController = controller
         controller.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Joined, RoomListEntriesDynamicFilterKind.NonSpace, RoomListEntriesDynamicFilterKind.DeduplicateVersions)))
         roomEntriesHandle = result.entriesStream()
+        // More pages are only handed out once the server has said how many conversations there are, however long that takes.
+        val loading = list.loadingState(object : org.matrix.rustcomponents.sdk.RoomListLoadingStateListener {
+            override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListLoadingState) = onRoomsLoading(state, generation)
+        })
+        roomsLoadingHandle = loading.stateStream
+        onRoomsLoading(loading.state, generation)
         startMessageRequests(list, generation)
     }
 
@@ -1682,6 +1843,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         moreRooms = repositoryScope.launch {
             delay(MORE_ROOMS_MS)
             runCatching { roomEntriesController?.addOnePage() }
+        }
+    }
+
+    private fun onRoomsLoading(state: org.matrix.rustcomponents.sdk.RoomListLoadingState, generation: Int) {
+        val count = (state as? org.matrix.rustcomponents.sdk.RoomListLoadingState.Loaded)?.maximumNumberOfRooms?.toInt() ?: return
+        repositoryScope.launch {
+            if (synchronized(roomEntries) { generation != roomListGeneration }) return@launch
+            roomsOnServer = count
+            askForMoreRooms()
         }
     }
 
@@ -1829,9 +1999,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val matrixRoom = MatrixRoom(
             id = room.id(),
             name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
-            encrypted = room.isEncrypted(),
+            // Asking the server, as isEncrypted() does, for one conversation after another would hold up the whole list.
+            encrypted = when (info?.encryptionState) {
+                uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
+                uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED -> false
+                else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
+            },
             direct = direct,
-            lastMessage = snippet,
+            lastMessage = snippet?.text,
+            lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
             lastMessageOwn = latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
             lastMessageSending = latest is LatestEventValue.Local,
@@ -1863,15 +2039,25 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     )
 
     /** Snippet + timestamp for the conversation list, Messages-style ("You: …" for own messages). */
-    private fun summarize(latest: LatestEventValue): Pair<String?, Long?> = when (latest) {
-        is LatestEventValue.Remote -> describe(latest.content, latest.isOwn) to latest.timestamp.toLong()
-        is LatestEventValue.Local -> describe(latest.content, own = true) to latest.timestamp.toLong()
+    private fun summarize(latest: LatestEventValue): Pair<FormattedText?, Long?> = when (latest) {
+        is LatestEventValue.Remote -> describeFormatted(latest.content, latest.isOwn) to latest.timestamp.toLong()
+        is LatestEventValue.Local -> describeFormatted(latest.content, own = true) to latest.timestamp.toLong()
         // An invitation says nothing about when it was sent.
-        is LatestEventValue.RemoteInvite -> "Invitation" to null
+        is LatestEventValue.RemoteInvite -> FormattedText("Invitation") to null
         else -> null to null
     }
 
-    internal fun describe(content: TimelineItemContent, own: Boolean): String? {
+    internal fun describe(content: TimelineItemContent, own: Boolean): String? = describeFormatted(content, own)?.text
+
+    private fun describeFormatted(content: TimelineItemContent, own: Boolean): FormattedText? {
+        val written = ((content as? TimelineItemContent.MsgLike)?.content?.kind as? MsgLikeKind.Message)?.content?.msgType?.preview(own)
+            ?: return describePlain(content, own)?.let { FormattedText(it) }
+        if (!own) return written
+        val prefix = "You: "
+        return FormattedText(prefix + written.text, written.spans.map { it.copy(start = it.start + prefix.length, end = it.end + prefix.length) })
+    }
+
+    private fun describePlain(content: TimelineItemContent, own: Boolean): String? {
         if (content is TimelineItemContent.RtcNotification) {
             val kind = if (content.callIntent == CALL_INTENT_VIDEO) "Video call" else "Voice call"
             return when {
@@ -2769,10 +2955,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is MessageType.File -> type.content.caption.orEmpty()
             else -> message.body
         }
+        val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
         return MatrixMessage(
             id = id,
             sender = event.sender,
-            text = text,
+            text = formatted?.text ?: text,
+            spans = formatted?.spans.orEmpty(),
+            links = formatted?.links.orEmpty(),
+            typed = text.takeIf { formatted != null },
             own = event.isOwn,
             timestampMillis = event.timestamp.toLong(),
             reactions = event.reactions.map { it.key },
@@ -3941,6 +4131,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
+        private const val ENCRYPTION_STATE_MS = 1_500L
         private const val MORE_ROOMS_MS = 2_000L
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"
@@ -4058,9 +4249,7 @@ internal fun messageSummary(type: MessageType): String = when (type) {
     is MessageType.Video -> "Video"
     is MessageType.Audio -> if (type.content.voice != null) "Voice message" else "Audio"
     is MessageType.File -> type.content.filename
-    is MessageType.Text -> type.content.body
-    is MessageType.Emote -> type.content.body
-    is MessageType.Notice -> type.content.body
+    is MessageType.Text, is MessageType.Emote, is MessageType.Notice -> type.preview(own = false)?.text.orEmpty()
     is MessageType.Location -> "Location"
     is MessageType.Gallery -> type.content.body.ifBlank { "Album" }
     is MessageType.Other -> type.body

@@ -73,6 +73,9 @@ class LiveLocationTest {
         assertTrue(worthSending(berlin, across, 1_000))
         // Standing still, the others still learn that the place is current.
         assertTrue(worthSending(berlin, berlin, 180_000))
+        // The first place once more, for those it reached before its key did.
+        assertTrue(worthSending(berlin, berlin, 15_000, saidOnce = true))
+        assertFalse(worthSending(berlin, berlin, 1_000, saidOnce = true))
     }
 
     @Test

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "send-push-gateway",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-22",
+  "vars": {
+    // Whom Google's push server can reach about this gateway (RFC 8292, "sub").
+    "CONTACT": "https://github.com/hanthor/send-android"
+  },
+  "secrets": { "required": ["VAPID_KEY"] },
+  // Only what the gateway writes itself: a log line per request would record which homeserver pushed, and when.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

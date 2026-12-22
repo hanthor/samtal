@@ -1,10 +1,15 @@
 <!-- send-icon.svg with rounded corners, for the README. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="14 14 80 80">
-  <rect id="background" x="14" y="14" width="80" height="80" rx="22" fill="#415F91"/>
+  <defs>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90">
+      <stop offset="0" stop-color="#6C97F0"/>
+      <stop offset="1" stop-color="#2B53AE"/>
+    </linearGradient>
+  </defs>
+  <rect id="background" x="14" y="14" width="80" height="80" rx="22" fill="url(#sky)"/>
   <g id="foreground">
-    <path id="bubble" fill="#FFFFFF"
-        d="M42,30H66A14,14 0 0 1 80,44V58A14,14 0 0 1 66,72H46L34,80L33,68.7A14,14 0 0 1 28,58V44A14,14 0 0 1 42,30Z"/>
-    <path id="arrow" fill="none" stroke="#415F91" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"
-        d="M41,51H65M55,41L65,51L55,61"/>
+    <path id="bubble" fill="#FFFFFF" d="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z"/>
+    <path id="wing" fill="#2F5FC4" d="M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z"/>
+    <path id="fold" fill="#86A9F5" d="M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z"/>
   </g>
 </svg>

@@ -92,6 +92,15 @@ class SendSettings private constructor(context: Context) {
         _streetMaps.value = enabled
     }
 
+    private val _detailedLogs = MutableStateFlow(prefs.getBoolean(KEY_DETAILED_LOGS, false))
+    /** Developer options: the Matrix SDK writes a detailed log on this device, from the next start of the app. */
+    val detailedLogs: StateFlow<Boolean> = _detailedLogs.asStateFlow()
+
+    fun setDetailedLogs(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DETAILED_LOGS, enabled).apply()
+        _detailedLogs.value = enabled
+    }
+
     private val _readReceipts = MutableStateFlow(prefs.getBoolean(KEY_READ_RECEIPTS, true))
     /** Messages' "Send read receipts": others see how far you have read. */
     val readReceipts: StateFlow<Boolean> = _readReceipts.asStateFlow()
@@ -172,6 +181,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_LINK_PREVIEWS = "link_previews"
         private const val KEY_PINCH_TO_ZOOM = "pinch_to_zoom"
         private const val KEY_TEXT_ZOOM = "text_zoom"
+        private const val KEY_DETAILED_LOGS = "detailed_logs"
         private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_SMART_REPLIES = "smart_replies"
         private const val KEY_PHOTO_QUALITY = "photo_quality"

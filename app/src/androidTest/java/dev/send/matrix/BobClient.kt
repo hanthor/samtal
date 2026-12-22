@@ -38,6 +38,8 @@ internal class BobClient(private val context: Context, private val folder: Strin
             rooms += room
             timelines[roomId] = room.timeline()
         }
+        // Joining one conversation can take long enough for a late response to touch the one before it.
+        rooms.forEach { it.awaitJoined() }
     }
 
     fun sends(roomId: String, body: String) {

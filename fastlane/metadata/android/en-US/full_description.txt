@@ -26,10 +26,11 @@ Calls
 • Screen sharing, reactions, raised hands and picture-in-picture
 • Answer from a watch, car or headset
 
-Notifications without Google
-• Push notifications through UnifiedPush with a distributor of your choice (for example ntfy)
+Notifications on your terms
+• Push through UnifiedPush with a distributor of your choice (for example ntfy), without Google
+• Or through Google Play services, encrypted so that Google can't read it
 • Pushes carry only event IDs, never message content
-• Without a distributor, Send checks for new messages about every 15 minutes
+• Without either, Send checks for new messages about every 15 minutes
 • Reply and mark as read from the notification
 
 Security and privacy

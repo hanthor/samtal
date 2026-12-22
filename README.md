@@ -67,8 +67,9 @@ location, smart replies, search across every chat, archive, trash and swipe acti
   that aren't are clearly marked.
 - **Any Matrix server.** matrix.org, a friend's or your own. Sign in with a QR code,
   single sign-on or a password.
-- **Push without Google.** Notifications arrive through
-  [UnifiedPush](https://unifiedpush.org) and carry no message content.
+- **Push on your terms.** Notifications arrive at once, through
+  [UnifiedPush](https://unifiedpush.org) without Google or through Google Play services.
+  Messages are never in them, and what Google passes on is encrypted for your phone.
 - **Nothing to sell.** No ads, no analytics, no crash reporting, no Send account.
 
 [PRIVACY.md](PRIVACY.md) lists everything that leaves your phone, and why.

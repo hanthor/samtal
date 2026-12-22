@@ -47,8 +47,11 @@ import org.matrix.rustcomponents.sdk.RoomListServiceState
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.UnifiedPush
+import org.unifiedpush.android.connector.data.PublicKeySet
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
+import org.unifiedpush.android.connector.keys.DefaultKeyManager
+import org.unifiedpush.android.connector.keys.KeyManager
 
 /** How new messages reach this device. */
 internal data class PushStatus(
@@ -67,8 +70,8 @@ internal data class PushStatus(
 
 /**
  * UnifiedPush first: with a distributor (e.g. ntfy) installed, Send registers for an endpoint and sets it as an
- * HTTP pusher (`Client.setPusher`) whose gateway is the distributor's Matrix gateway. Without one — or until
- * registration succeeds — [BackgroundSyncWorker] runs every 15 minutes. While the process is alive, the SDK
+ * HTTP pusher (`Client.setPusher`) whose gateway is the distributor's Matrix gateway. Without one, Google Play services
+ * deliver ([GooglePush]). Where neither works — or until registration succeeds — [BackgroundSyncWorker] runs every 15 minutes. While the process is alive, the SDK
  * sync's notification handler delivers notifications either way.
  *
  * Each account has a registration (UnifiedPush's "instance"), an endpoint and a pusher of its own; the distributor is
@@ -79,9 +82,14 @@ internal object PushRegistration {
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_GATEWAY = "gateway"
     private const val KEY_ERROR = "error"
+    /** Kept with the first account's, for all of them: background sync was chosen over push. */
+    private const val KEY_BACKGROUND = "background_chosen"
     private const val BACKGROUND_SYNC_WORK = "background-sync"
     /** Gateway for endpoints whose push server has no Matrix gateway of its own (UnifiedPush spec). */
     const val DEFAULT_MATRIX_GATEWAY = "https://matrix.gateway.unifiedpush.org/_matrix/push/v1/notify"
+
+    /** Holds the keys that pushes are encrypted for; tests have no Android keystore. */
+    internal var keys: (Context) -> KeyManager = { DefaultKeyManager(it.applicationContext) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -89,18 +97,20 @@ internal object PushRegistration {
     /** How messages of the account on screen arrive. */
     val status: StateFlow<PushStatus> = _status.asStateFlow()
 
-    /** Installed UnifiedPush distributors (package names). */
-    fun distributors(context: Context): List<String> = UnifiedPush.getDistributors(context)
+    /** UnifiedPush distributors to choose from (package names); Send's own stands for Google Play services. */
+    fun distributors(context: Context): List<String> =
+        UnifiedPush.getDistributors(context).filter { !GooglePush.isOwn(context, it) || GooglePush.gateway != null }.sortedBy { GooglePush.isOwn(context, it) }
 
     /**
      * Called whenever a session is live. Registers again with the chosen distributor (it answers with the current
-     * endpoint, which may have changed); picks the only installed distributor automatically; otherwise keeps the
-     * periodic background sync.
+     * endpoint, which may have changed); picks one by itself where it can ([automaticDistributor]); otherwise keeps
+     * the periodic background sync.
      */
     fun start(context: Context) {
         val distributor = UnifiedPush.getAckDistributor(context)
             ?: UnifiedPush.getSavedDistributor(context)
-            ?: distributors(context).singleOrNull()?.also { UnifiedPush.saveDistributor(context, it) }
+            ?: automaticDistributor(distributors(context), context.packageName, devicePrefs(context).getBoolean(KEY_BACKGROUND, false))
+                ?.also { UnifiedPush.saveDistributor(context, it) }
         if (distributor != null) register(context)
         updateBackgroundSync(context)
         refreshStatus(context)
@@ -108,6 +118,7 @@ internal object PushRegistration {
 
     /** The user picked [packageName] in the Notifications dialog, for every account. */
     fun useDistributor(context: Context, packageName: String) {
+        devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, false).apply()
         UnifiedPush.saveDistributor(context, packageName)
         accounts(context).forEach(::register)
         refreshStatus(context)
@@ -115,20 +126,27 @@ internal object PushRegistration {
 
     /** The user chose background sync: drops the distributor registrations and this device's pushers. */
     fun useBackgroundSync(context: Context) {
+        devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, true).apply()
         val accounts = accounts(context)
-        accounts.forEach { UnifiedPush.unregister(it.applicationContext, instanceOf(it.accountId)) }
+        accounts.forEach { UnifiedPush.unregister(it.applicationContext, instanceOf(it.accountId), keys(context)) }
         UnifiedPush.removeDistributor(context.applicationContext)
+        refreshStatus(context)
         scope.launch { accounts.forEach { onUnregistered(it) } }
     }
 
-    /** A distributor gave Send an endpoint: register it with the homeserver as this device's pusher. */
-    suspend fun onNewEndpoint(context: Context, endpoint: String) = mutex.withLock {
+    /**
+     * A distributor gave Send an endpoint: register it with the homeserver as this device's pusher. One of Google's needs
+     * the [keys] that its messages are encrypted for.
+     */
+    suspend fun onNewEndpoint(context: Context, endpoint: String, keys: PublicKeySet? = null) = mutex.withLock {
         val prefs = prefs(context)
         val previous = prefs.getString(KEY_ENDPOINT, null)
         try {
             val repository = MatrixRepository.get(context)
             if (!repository.restore()) return@withLock
-            val gateway = discoverMatrixGateway(endpoint)
+            val google = GooglePush.handles(endpoint)
+            val gateway = if (google) checkNotNull(GooglePush.gateway?.url) { "This version of Send has no gateway for Google's push." } else discoverMatrixGateway(endpoint)
+            val payload = if (google) GooglePush.payload(checkNotNull(keys) { "The push registration came without keys." }) else null
             if (previous != null && previous != endpoint) {
                 try {
                     repository.deletePusher(previous)
@@ -136,7 +154,7 @@ internal object PushRegistration {
                     Log.w(TAG, "Previous pusher could not be removed", error)
                 }
             }
-            repository.setHttpPusher(endpoint, gateway)
+            repository.setHttpPusher(endpoint, gateway, payload)
             prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).commit()
             updateBackgroundSync(context)
         } catch (cancelled: CancellationException) {
@@ -166,7 +184,8 @@ internal object PushRegistration {
     }
 
     fun onRegistrationFailed(context: Context, reason: FailedReason) {
-        val message = when (reason) {
+        val google = GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))
+        val message = if (google) "Google Play services didn't answer." else when (reason) {
             FailedReason.NETWORK -> "The push distributor couldn't reach its server."
             FailedReason.ACTION_REQUIRED -> "Open your push distributor to finish setting it up."
             FailedReason.VAPID_REQUIRED, FailedReason.INTERNAL_ERROR -> "The push distributor refused the registration."
@@ -190,8 +209,10 @@ internal object PushRegistration {
 
     /** After sign-out: the distributor registration ends with the session, and background sync with the last one. */
     fun onSignedOut(context: Context) {
-        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()))
+        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
+        val background = devicePrefs(context).getBoolean(KEY_BACKGROUND, false)
         prefs(context).edit().clear().commit()
+        devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, background).commit()
         updateBackgroundSync(context)
         refreshStatus(context)
     }
@@ -214,7 +235,9 @@ internal object PushRegistration {
 
     /** Asks the saved distributor for an endpoint; it answers through [SendPushService.onNewEndpoint]. */
     private fun register(context: Context) {
-        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Send", null)
+        // Only Google's push takes signed pushes; other distributors would then refuse the unsigned ones they get.
+        val vapid = GooglePush.gateway?.vapid?.takeIf { GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context)) }
+        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Send", vapid, keys(context))
     }
 
     private fun accounts(context: Context): List<AccountContext> = AccountRegistry.get(context).state.value.accounts.map { AccountContext(context, it.id) }
@@ -235,6 +258,8 @@ internal object PushRegistration {
     private fun cancelBackgroundSync(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(BACKGROUND_SYNC_WORK)
     }
+
+    private fun devicePrefs(context: Context) = prefs(AccountContext(context, FIRST_ACCOUNT))
 
     private fun prefs(context: Context) = AccountContext.of(context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -296,7 +321,7 @@ internal suspend fun discoverMatrixGateway(endpoint: String): String = withConte
 class SendPushService : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
         val account = PushRegistration.accountOf(this, instance) ?: return
-        PushRegistration.launch { PushRegistration.onNewEndpoint(account, endpoint.url) }
+        PushRegistration.launch { PushRegistration.onNewEndpoint(account, endpoint.url, endpoint.pubKeySet) }
     }
 
     override fun onMessage(message: PushMessage, instance: String) {

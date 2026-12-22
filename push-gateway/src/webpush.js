@@ -1,0 +1,64 @@
+// Web Push for one message: RFC 8291 (encryption, aes128gcm) and RFC 8292 (VAPID). Web Crypto only.
+
+const encoder = new TextEncoder();
+const CURVE = { name: "ECDH", namedCurve: "P-256" };
+const SIGNING = { name: "ECDSA", namedCurve: "P-256" };
+const RECORD_SIZE = 4096;
+
+export function toBase64Url(bytes) {
+  let text = "";
+  for (const byte of new Uint8Array(bytes)) text += String.fromCharCode(byte);
+  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+export function fromBase64Url(text) {
+  return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) => char.charCodeAt(0));
+}
+
+function concat(...parts) {
+  const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
+async function hkdf(salt, secret, info, length) {
+  const key = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8));
+}
+
+/** The body for `Content-Encoding: aes128gcm`, readable only with the phone's private key. The last two are for tests. */
+export async function encrypt(plaintext, p256dh, auth, sender = undefined, salt = crypto.getRandomValues(new Uint8Array(16))) {
+  const pair = sender ?? (await crypto.subtle.generateKey(CURVE, true, ["deriveBits"]));
+  const phoneKey = await crypto.subtle.importKey("raw", p256dh, CURVE, false, []);
+  const senderPublic = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: phoneKey }, pair.privateKey, 256));
+  const secret = await hkdf(auth, shared, concat(encoder.encode("WebPush: info\0"), p256dh, senderPublic), 32);
+  const contentKey = await hkdf(salt, secret, encoder.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, secret, encoder.encode("Content-Encoding: nonce\0"), 12);
+  const key = await crypto.subtle.importKey("raw", contentKey, "AES-GCM", false, ["encrypt"]);
+  // 0x02 ends the last (here the only) record.
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, key, concat(plaintext, new Uint8Array([2]))));
+  const header = new Uint8Array(21);
+  header.set(salt);
+  new DataView(header.buffer).setUint32(16, RECORD_SIZE);
+  header[20] = senderPublic.length;
+  return concat(header, senderPublic, sealed);
+}
+
+/** The public half of a private JWK, as browsers and Android take it: uncompressed, base64url. */
+export function publicKey(jwk) {
+  return toBase64Url(concat(new Uint8Array([4]), fromBase64Url(jwk.x), fromBase64Url(jwk.y)));
+}
+
+/** The Authorization header that lets this gateway, and nobody else, push to tokens registered with its key. */
+export async function vapidHeader(jwk, audience, subject, now = Date.now()) {
+  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d }, SIGNING, false, ["sign"]);
+  const part = (value) => toBase64Url(encoder.encode(JSON.stringify(value)));
+  const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: audience, exp: Math.floor(now / 1000) + 12 * 3600, sub: subject })}`;
+  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(unsigned));
+  return `vapid t=${unsigned}.${toBase64Url(signature)}, k=${publicKey(jwk)}`;
+}

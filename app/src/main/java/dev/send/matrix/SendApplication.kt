@@ -3,6 +3,7 @@ package dev.send.matrix
 import android.app.Application
 import org.matrix.rustcomponents.sdk.LogLevel
 import org.matrix.rustcomponents.sdk.TracingConfiguration
+import org.matrix.rustcomponents.sdk.TracingFileConfiguration
 import org.matrix.rustcomponents.sdk.initPlatform
 import org.matrix.rustsdk.Android
 
@@ -14,13 +15,20 @@ class SendApplication : Application() {
         // It must run before initPlatform() and before any ClientBuilder is used.
         System.loadLibrary("matrix_sdk_ffi")
         Android.init(this)
+        val detailed = SendSettings.get(this).detailedLogs.value
         initPlatform(
             config = TracingConfiguration(
-                logLevel = LogLevel.WARN,
+                logLevel = if (detailed) LogLevel.DEBUG else LogLevel.WARN,
                 traceLogPacks = emptyList(),
                 extraTargets = emptyList(),
                 writeToStdoutOrSystem = true,
-                writeToFiles = null,
+                writeToFiles = if (!detailed) null else TracingFileConfiguration(
+                    path = DebugLogs.dir(this).apply { mkdirs() }.absolutePath,
+                    filePrefix = "send",
+                    fileSuffix = ".log",
+                    maxTotalSizeBytes = DebugLogs.MAX_BYTES.toULong(),
+                    maxAgeSeconds = DebugLogs.MAX_AGE_SECONDS.toULong(),
+                ),
                 sentryConfig = null,
             ),
             useLightweightTokioRuntime = false,

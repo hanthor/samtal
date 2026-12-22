@@ -154,8 +154,8 @@ internal class AccountRegistry(
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AccountsState> = _state.asStateFlow()
 
-    private val _unified = MutableStateFlow(prefs.getBoolean(KEY_UNIFIED, false))
-    /** Whether the list shows every account at once; it has a meaning only with several. */
+    private val _unified = MutableStateFlow(prefs.getBoolean(KEY_UNIFIED, true))
+    /** Whether the list shows every account at once, as it does until one is picked; it has a meaning only with several. */
     val unified: StateFlow<Boolean> = _unified.asStateFlow()
 
     fun setUnified(on: Boolean) {

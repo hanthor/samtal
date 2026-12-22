@@ -73,6 +73,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -776,6 +777,8 @@ internal fun VerificationScreen(
     peer: String? = null,
     /** Which other devices were asked. */
     loadHelpers: suspend () -> VerificationHelpers = { error("Not known.") },
+    /** Sends the request once more, for a device that wasn't open the first time. */
+    onAskAgain: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val there = if (peer == null) "your other device" else "$peer's device"
@@ -812,7 +815,7 @@ internal fun VerificationScreen(
                             else "Do this together or on a call: next, you both compare the emoji you see.",
                             waiting = true,
                         )
-                        if (peer == null) WhoWasAsked(loadHelpers)
+                        if (peer == null) WhoWasAsked(loadHelpers, onAskAgain)
                     }
                     VerificationFlow.Accepted, VerificationFlow.Starting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
@@ -900,9 +903,10 @@ internal fun VerificationScreen(
 
 /** Which devices can answer, and, when none does for a while, what else there is to do. */
 @Composable
-private fun WhoWasAsked(load: suspend () -> VerificationHelpers) {
+private fun WhoWasAsked(load: suspend () -> VerificationHelpers, onAskAgain: () -> Unit) {
     var helpers by remember { mutableStateOf<VerificationHelpers?>(null) }
     var waitedLong by remember { mutableStateOf(false) }
+    var asks by remember { mutableIntStateOf(1) }
     LaunchedEffect(Unit) {
         helpers = try {
             load()
@@ -912,7 +916,7 @@ private fun WhoWasAsked(load: suspend () -> VerificationHelpers) {
             null
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(asks) {
         delay(NO_ANSWER_MS)
         waitedLong = true
     }
@@ -932,6 +936,7 @@ private fun WhoWasAsked(load: suspend () -> VerificationHelpers) {
     for (line in lines) {
         Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
+    if (waitedLong && helpers?.asked?.isEmpty() != true) OutlinedButton(onClick = { waitedLong = false; asks++; onAskAgain() }) { Text("Ask again") }
 }
 
 @Composable

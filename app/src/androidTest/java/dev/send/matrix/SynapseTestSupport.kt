@@ -35,7 +35,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
-import org.matrix.rustcomponents.sdk.CallDeclineListener
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
@@ -76,10 +75,17 @@ internal suspend fun Client.joinWhenSynced(roomId: String): Room {
         while (getRoom(roomId)?.use { true } != true) delay(100)
     }
     val room = joinRoomById(roomId)
-    withTimeout(60_000) {
-        while (room.membership() != Membership.JOINED) delay(100)
-    }
+    room.awaitJoined()
     return room
+}
+
+/** Waits until the client sees itself joined and goes on doing so: a late response may still say "invited". */
+internal suspend fun Room.awaitJoined() = withTimeout(60_000) {
+    var steady = 0
+    while (steady < 10) {
+        if (membership() == Membership.JOINED) steady++ else steady = 0
+        delay(100)
+    }
 }
 
 /** Ends a test client's sync. Closing the service alone leaves it syncing for the rest of the test run. */
@@ -136,10 +142,20 @@ internal fun waitUntil(what: String, state: () -> String, timeoutMillis: Long = 
     }
 }
 
-/** Compose's waitUntil (which keeps the app's UI composing), saying what it waited for and [state] on timeout. */
+/**
+ * Compose's waitUntil (which keeps the app's UI composing), saying what it waited for and [state] on timeout.
+ * While Android replaces the activity there is no UI to look at, which counts as not yet.
+ */
 internal fun ComposeTestRule.waitUntilShown(what: String, state: () -> String, timeoutMillis: Long = 60_000, condition: () -> Boolean) {
     try {
-        waitUntil(timeoutMillis = timeoutMillis, condition = condition)
+        waitUntil(timeoutMillis = timeoutMillis) {
+            try {
+                condition()
+            } catch (error: IllegalStateException) {
+                if (error.message?.startsWith("No compose hierarchies found") != true) throw error
+                false
+            }
+        }
     } catch (timeout: ComposeTimeoutException) {
         throw timedOut(what, state(), timeout)
     }
@@ -343,7 +359,10 @@ internal class TestBob(context: Context, storeName: String) : AutoCloseable {
                     val event = item.asEvent() ?: continue
                     val eventId = (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId ?: continue
                     when (val content = event.content) {
-                        is TimelineItemContent.RtcNotification -> ringsSeen[eventId] = event.sender
+                        is TimelineItemContent.RtcNotification -> {
+                            ringsSeen[eventId] = event.sender
+                            content.declinedBy.forEach { declines[eventId] = it }
+                        }
                         is TimelineItemContent.MsgLike -> {
                             val message = content.content.kind as? MsgLikeKind.Message ?: continue
                             seen[eventId] = Seen(roomId, eventId, event.sender, message.content.body, content.content.threadRoot)
@@ -378,13 +397,7 @@ internal class TestBob(context: Context, storeName: String) : AutoCloseable {
             // By name as well: only some members of a group may mention everyone.
             .put("m.mentions", JSONObject().put("user_ids", JSONArray().put(ALICE)).put("room", true))
             .put("m.relates_to", JSONObject().put("rel_type", "m.reference").put("event_id", member))
-        val notification = room.sendRaw("org.matrix.msc4075.rtc.notification", content.toString())
-        handles += room.subscribeToCallDeclineEvents(notification, object : CallDeclineListener {
-            override fun call(userId: String) {
-                declines[notification] = userId
-            }
-        })
-        notification
+        room.sendRaw("org.matrix.msc4075.rtc.notification", content.toString())
     }
 
     fun leaveCall(roomId: String) {

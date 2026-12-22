@@ -38,7 +38,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.matrix.rustcomponents.sdk.CallDeclineListener
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
@@ -154,7 +153,6 @@ class ZZRtcCallsIntegrationTest {
         assertEquals(firstRing, IncomingCalls.ringing.value[roomId]?.eventId)
         // The ring is a call to Android as well, for watches, cars and headsets, until it is declined.
         assertTrue("the ring isn't registered with Telecom", TelecomCalls.get(context).contains(roomId))
-        subscribeBobToDeclines(firstRing)
         intentExtra(ringing, Notification.EXTRA_DECLINE_INTENT).send()
         waitFor("Bob to see Alice decline", 60_000, { "declines=$bobSawDeclines" }) { bobSawDeclines[firstRing] == ALICE }
         assertNull(callNotification(roomId))
@@ -209,7 +207,7 @@ class ZZRtcCallsIntegrationTest {
         waitForUi("the call screen", 30_000, ::callState) {
             composeRule.onAllNodes(hasContentDescription("End call")).fetchSemanticsNodes().isNotEmpty()
         }
-        assertTrue(TelecomCalls.get(context).audio(roomId)?.endpoints?.value.orEmpty().isNotEmpty())
+        waitForUi("Telecom's audio devices", 30_000, ::callState) { TelecomCalls.get(context).audio(roomId)?.endpoints?.value.orEmpty().isNotEmpty() }
         // Media is best effort here (Bob publishes nothing); the log records how far the call got.
         runCatching {
             waitForUi("media", 30_000, ::callState) {
@@ -318,9 +316,10 @@ class ZZRtcCallsIntegrationTest {
                 override fun onUpdate(diffs: List<TimelineDiff>) {
                     for (item in diffs.flatMap(::timelineDiffItems)) {
                         val event = item.asEvent() ?: continue
-                        if (event.content !is TimelineItemContent.RtcNotification) continue
+                        val content = event.content as? TimelineItemContent.RtcNotification ?: continue
                         val eventId = (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId ?: continue
                         bobTimelineRings[eventId] = event.sender
+                        content.declinedBy.forEach { bobSawDeclines[eventId] = it }
                     }
                 }
             })
@@ -375,14 +374,6 @@ class ZZRtcCallsIntegrationTest {
             .put("m.mentions", JSONObject().put("user_ids", JSONArray()).put("room", true))
             .put("m.relates_to", JSONObject().put("rel_type", "m.reference").put("event_id", memberEventId))
         return runBlocking(Dispatchers.IO) { checkNotNull(bobRoom).sendRaw("org.matrix.msc4075.rtc.notification", content.toString()) }
-    }
-
-    private fun subscribeBobToDeclines(ringEventId: String) {
-        bobHandles += checkNotNull(bobRoom).subscribeToCallDeclineEvents(ringEventId, object : CallDeclineListener {
-            override fun call(userId: String) {
-                bobSawDeclines[ringEventId] = userId
-            }
-        })
     }
 
     private fun callNotification(roomId: String): StatusBarNotification? =

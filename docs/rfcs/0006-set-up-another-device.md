@@ -1,6 +1,6 @@
 # RFC 0006: Set up another device from this one
 
-**Status:** Proposed · **Size:** M · **Needs:** a homeserver with QR sign-in
+**Status:** Built: Settings → Devices → Link a device shows a code; scanning the new device's code isn't · **Size:** M · **Needs:** a homeserver with QR sign-in
 
 ## The problem
 Send can sign in by scanning a QR code from another app, but it can't be that
