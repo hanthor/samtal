@@ -3,43 +3,25 @@ package dev.send.matrix
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -49,6 +31,8 @@ import org.json.JSONObject
 data class ChatSettings(
     /** [ChatTheme] name; kept as text so that a theme added by a newer version survives being written back. */
     val theme: String? = null,
+    /** What is behind the messages: a [ChatWallpaper] name or, for a photo on one of the devices, its [PHOTO_WALLPAPER] name. */
+    val wallpaper: String? = null,
     /** No notifications until then ([MUTE_FOREVER]: until it is turned off); null when not muted for a time. */
     val mutedUntilMillis: Long? = null,
     /** Out of the list until a time ([Snooze]); kept a while after it came back, for its place in the list. */
@@ -68,6 +52,7 @@ internal fun parseChatSettings(json: String?, nowMillis: Long = System.currentTi
         val entry = rooms.optJSONObject(id) ?: return@mapNotNull null
         val settings = ChatSettings(
             theme = entry.optString("theme").ifBlank { null },
+            wallpaper = entry.optString("wallpaper").ifBlank { null },
             mutedUntilMillis = when {
                 entry.optBoolean("snoozed") -> MUTE_FOREVER
                 else -> entry.optLong("snoozed_until", 0L).takeIf { it > nowMillis }
@@ -84,6 +69,7 @@ internal fun chatSettingsJson(settings: Map<String, ChatSettings>, nowMillis: Lo
     settings.forEach { (id, chat) ->
         val entry = JSONObject()
         if (chat.theme != null) entry.put("theme", chat.theme)
+        if (chat.wallpaper != null) entry.put("wallpaper", chat.wallpaper)
         if (chat.translate.key != null) entry.put("translate", chat.translate.key)
         when {
             chat.mutedUntilMillis == MUTE_FOREVER -> entry.put("snoozed", true)
@@ -262,68 +248,4 @@ internal fun ChatThemed(theme: ChatTheme, content: @Composable () -> Unit) {
         ),
         content = content,
     )
-}
-
-internal const val CHAT_THEME_SHEET_TAG = "chatThemeSheet"
-
-/** Conversation ⋮ → Chat theme: the themes as swatches; tapping one recolours the conversation behind at once. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChatThemeSheet(selected: ChatTheme, onSelect: (ChatTheme) -> Unit, onDismiss: () -> Unit) {
-    // No dimming: the conversation behind the sheet is the preview.
-    ModalBottomSheet(onDismissRequest = onDismiss, scrimColor = Color.Transparent, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        ChatThemePicker(selected, onSelect)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ChatThemePicker(selected: ChatTheme, onSelect: (ChatTheme) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    // Swatches show each theme over the app's own palette, not over the theme now in use.
-    val base = if (colors.surface.luminance() < 0.5f) GoogleDarkColors else GoogleLightColors
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp).testTag(CHAT_THEME_SHEET_TAG)) {
-        Text("Chat theme", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(
-            "Only you see the colors you pick.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp),
-        )
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            maxItemsInEachRow = 4,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ChatTheme.entries.forEach { theme -> ThemeSwatch(theme.label, theme.over(base), theme == selected) { onSelect(theme) } }
-        }
-    }
-}
-
-/** A theme as a tiny conversation: an incoming and an own bubble on its background. */
-@Composable
-private fun ThemeSwatch(label: String, palette: ColorScheme, selected: Boolean, onClick: () -> Unit) {
-    val ring by animateDpAsState(if (selected) 3.dp else 0.dp, SendMotion.spatialFast(), label = "swatchRing")
-    Column(
-        Modifier.clip(MaterialTheme.shapes.large).selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Surface(
-            modifier = Modifier.size(68.dp).then(if (ring > 0.dp) Modifier.border(ring, palette.primary, CircleShape) else Modifier),
-            shape = CircleShape,
-            color = palette.surface,
-            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                Box(Modifier.size(width = 26.dp, height = 12.dp).background(palette.surfaceContainerHighest, CircleShape))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Box(Modifier.size(width = 28.dp, height = 16.dp).background(palette.primary, CircleShape), contentAlignment = Alignment.Center) {
-                        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = palette.onPrimary, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-        }
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp).widthIn(min = 68.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
 }

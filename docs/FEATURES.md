@@ -20,6 +20,11 @@ The short version is in the [README](../README.md); what is still missing is in 
   by Matrix image packs (yours, the room's, and packs you enabled from other
   rooms); add your own from your photos. Stickers show without a bubble and
   GIFs play in place.
+- GIFs and stickers from your keyboard's own search go straight into a message.
+- Chat themes: colors and a wallpaper for one conversation, drawn or a photo of
+  yours, with a preview before you apply them; only you see them.
+- Your phone's contacts: add someone from their card, find people who have a
+  Matrix address in New chat, and let Do Not Disturb know who is writing.
 - Long-press for reactions and Reply, Forward, Copy, Edit, Delete, Select more
   and Info; swipe a message to reply.
 - Typing dots, "Read" / "Seen by N" receipts, link previews, a full emoji

@@ -25,13 +25,13 @@ class ZZTranslateOfferIntegrationTest {
         val room = "!translate-${System.currentTimeMillis()}:example.org"
         runBlocking {
             try {
-                repository.setChatTheme(room, ChatTheme.Teal)
+                repository.setChatLook(room, ChatLook(ChatTheme.Teal))
                 repository.setTranslateOffer(room, TranslateOffer.Always)
                 assertEquals(ChatSettings(theme = "Teal", translate = TranslateOffer.Always), repository.refreshChatSettings()[room])
                 repository.setTranslateOffer(room, TranslateOffer.Never)
                 assertEquals(TranslateOffer.Never, repository.refreshChatSettings()[room]?.translate)
             } finally {
-                repository.setChatTheme(room, ChatTheme.Default)
+                repository.setChatLook(room, ChatLook(ChatTheme.Default))
                 repository.setTranslateOffer(room, TranslateOffer.OnRequest)
             }
             assertNull(repository.refreshChatSettings()[room])

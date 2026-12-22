@@ -1,5 +1,6 @@
 package dev.send.matrix.notifications
 
+import dev.send.matrix.PhoneContacts
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -84,7 +85,7 @@ internal object MessageNotifier {
     fun showMessage(context: Context, received: ParsedNotification.Message, ownUserId: String?, silent: Boolean = false) {
         val rules = AppLock.rules(context)
         val message = rules.apply(received)
-        val sender = person(message.senderId, message.senderName)
+        val sender = person(context, message.senderId, message.senderName)
         val style = activeNotification(context, tag(message.roomId, message.threadRoot))?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName("You").setKey(ownUserId ?: "self").build())
         style.addMessage(NotificationCompat.MessagingStyle.Message(message.body, message.timestampMillis, sender))
@@ -375,7 +376,7 @@ internal object MessageNotifier {
      * recent conversations show in the system share sheet; [dmUserId] gives a DM its person like a notification does.
      */
     fun publishConversationShortcut(context: Context, roomId: String, roomName: String, dmUserId: String?) {
-        if (AppLock.rules(context).allowsShortcut(roomId)) publishShortcut(context, roomId, roomName, dmUserId?.let { person(it, roomName) })
+        if (AppLock.rules(context).allowsShortcut(roomId)) publishShortcut(context, roomId, roomName, dmUserId?.let { person(context, it, roomName) })
     }
 
     private fun publishShortcut(context: Context, roomId: String, roomName: String, person: Person?) {
@@ -394,9 +395,11 @@ internal object MessageNotifier {
         ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
     }
 
-    private fun person(userId: String, name: String): Person =
+    /** Someone in the phone's contacts is named as that contact, so that Do Not Disturb lets through whom it should. */
+    private fun person(context: Context, userId: String, name: String): Person =
         Person.Builder()
             .setKey(userId)
+            .setUri(PhoneContacts.find(context, userId)?.lookupUri?.toString())
             .setName(name)
             .setIcon(IconCompat.createWithBitmap(avatarBitmap(name, adaptive = false)))
             .build()

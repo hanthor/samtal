@@ -203,6 +203,25 @@ class VoiceRecordingTest {
     }
 
     @Test
+    fun cancelIsThereWhileRecordingAndAfter() {
+        lock()
+        frames(500)
+        shot("voice-recording-cancel")
+        compose.onNodeWithText("Cancel").performClick()
+        frames(700)
+        assertFalse(capture.recording)
+        compose.onNodeWithText("Voice message discarded").assertIsDisplayed()
+        lock()
+        frames(500)
+        compose.onNodeWithContentDescription("Stop recording").performClick()
+        frames(500)
+        compose.onNodeWithText("Cancel").performClick()
+        frames(700)
+        compose.onAllNodesWithText("Attach").assertCountEquals(0)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
     fun phonesThatCantCancelNoiseDontOfferIt() {
         capture.suppressing = null
         lock()

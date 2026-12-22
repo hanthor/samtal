@@ -216,6 +216,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     val pendingNewChat = mutableStateOf(false)
     /** What was typed in New chat before another account was chosen there. */
     internal var pendingNewChatText: String? = null
+    /** The person a link asked to write to. */
+    internal var pendingNewChatWith: String? = null
     /** The message requests were asked for, from a notification. */
     val pendingRequests = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
@@ -229,7 +231,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         else savedInstanceState?.getString(MessageNotifier.EXTRA_ACCOUNT_ID)?.let { shownAccount.value = it }
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptRequests(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptPerson(intent) && !acceptRequests(intent)) acceptShare(intent)
             // The window that asked was closed while the browser was open.
             if (BrowserSignIns.waiting != null) acceptSsoCallback(intent.data)
         } else {
@@ -340,6 +342,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
             LiveLocationSharing.get(it).resume()
         }
         resumes.intValue += 1
+        // Someone may have just been added in the contacts app, or the permission taken back.
+        if (PhoneContacts.allowed(this) || PhoneContacts.people.value != null) lifecycleScope.launch { PhoneContacts.refresh(applicationContext) }
         conversationVisible(NotificationRouter.openRoomId)
     }
 
@@ -381,7 +385,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptRequests(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -398,6 +402,14 @@ open class MainActivity : ComponentActivity(), AccountWindow {
 
     private fun acceptNewChat(intent: android.content.Intent?): Boolean {
         if (intent?.action != ACTION_NEW_CHAT) return false
+        pendingNewChat.value = true
+        return true
+    }
+
+    /** A link to someone (matrix: or matrix.to), as Send puts it into a contact: New chat opens with them filled in. */
+    private fun acceptPerson(intent: android.content.Intent?): Boolean {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return false
+        pendingNewChatWith = matrixIdIn(intent.dataString) ?: return false
         pendingNewChat.value = true
         return true
     }
@@ -1058,7 +1070,8 @@ private fun SendApp(
             },
             createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
             verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
-            setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
+            setTheme = { look -> listAction("The chat theme could not be saved.") { repository.setChatLook(roomId, look) } },
+            wallpaperPhotos = repository.wallpaperPhotos,
             setTranslate = { offer -> listAction("The translation setting could not be saved.") { repository.setTranslateOffer(roomId, offer) } },
             muteUntil = { until ->
                 listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") { repository.setMutedUntil(listOf(roomId), until) }
@@ -1228,6 +1241,7 @@ private fun SendApp(
                 messageRequests = listedRequests,
                 onMessageRequests = { showRequests = true },
                 newChatRequested = newChatRequested,
+                takeNewChatWith = { activity.pendingNewChatWith.also { activity.pendingNewChatWith = null } },
                 onNewChatShown = { activity.pendingNewChat.value = false },
                 mutedRoomIds = unified?.muted ?: mutedRoomIds,
                 blockedUserIds = blockedInLists,
@@ -2125,6 +2139,8 @@ internal fun HomeScreen(
     /** New chat was asked for from outside (launcher shortcut, widget); [onNewChatShown] once it is open. */
     newChatRequested: Boolean = false,
     onNewChatShown: () -> Unit = {},
+    /** Whom the new chat that was asked for is with, if that was said. */
+    takeNewChatWith: () -> String? = { null },
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
     mutedRoomIds: Set<String> = emptySet(),
     /** People this account blocked; their DMs stay out of the list. */
@@ -2158,6 +2174,7 @@ internal fun HomeScreen(
                 matrixUserId = typed
                 fromChosen = true
             }
+            takeNewChatWith()?.let { matrixUserId = it }
             showingNewChat = true
             onNewChatShown()
         }
@@ -2439,6 +2456,7 @@ private fun NewConversationScreen(
     var groupName by rememberSaveable { mutableStateOf("") }
     val typed = value.trim()
     val typedValid = isMatrixUserId(typed)
+    val contacts by PhoneContacts.people.collectAsState()
     val valid = !creating && !askFrom && if (groupMode) members.isNotEmpty() || typedValid else typedValid
     fun addTypedMember() {
         if (typedValid && typed !in members) members = members + typed
@@ -2614,7 +2632,7 @@ private fun NewConversationScreen(
                         Text(text = "End-to-end encrypted", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                 }
-            } else {
+            } else if (contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
                     text = "That doesn't look like a Matrix ID yet — keep typing.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -2625,6 +2643,15 @@ private fun NewConversationScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(text = "Creating encrypted conversation…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
+            PhoneContactPicker(typed, leaveOut = members, enabled = !creating && !askFrom, modifier = Modifier.padding(top = 8.dp), onPick = { contact ->
+                if (groupMode) {
+                    members = members + contact.userId
+                    onValue("")
+                } else {
+                    onValue(contact.userId)
+                    onCreate()
+                }
+            })
         }
     }
 }

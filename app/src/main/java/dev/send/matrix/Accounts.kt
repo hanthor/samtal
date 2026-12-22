@@ -321,6 +321,7 @@ internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) 
         app.filesDir.resolve(MatrixRepository.STORE_DIR).deleteRecursively()
         step("store")
         app.filesDir.resolve("scheduled").deleteRecursively()
+        app.filesDir.resolve(WALLPAPER_DIR).deleteRecursively()
         step("files")
         FIRST_ACCOUNT_PREFERENCES.forEach {
             app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()

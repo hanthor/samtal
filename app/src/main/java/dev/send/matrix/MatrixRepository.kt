@@ -2139,8 +2139,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    internal suspend fun setChatTheme(roomId: String, theme: ChatTheme) =
-        updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(theme = theme.name.takeIf { theme != ChatTheme.Default }) }
+    internal val wallpaperPhotos = WallpaperPhotos(appContext)
+
+    internal suspend fun setChatLook(roomId: String, look: ChatLook) {
+        updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(theme = look.theme.name.takeIf { look.theme != ChatTheme.Default }, wallpaper = look.wallpaper) }
+        _chatSettings.value?.let { all -> wallpaperPhotos.keepOnly(all.values.mapNotNull { it.wallpaper }) }
+    }
 
     internal suspend fun setTranslateOffer(roomId: String, offer: TranslateOffer) = updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(translate = offer) }
 

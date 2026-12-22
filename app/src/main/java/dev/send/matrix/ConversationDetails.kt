@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.outlined.Contacts
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -121,7 +123,9 @@ internal class ConversationDetailsActions(
     val leave: () -> Unit = delete,
     /** Starts a group with a DM's other person and someone else, and opens it. */
     val createGroup: suspend (userIds: List<String>) -> Unit = {},
-    val setTheme: (ChatTheme) -> Unit = {},
+    val setTheme: (ChatLook) -> Unit = {},
+    /** Photos as wallpapers; null where there is nowhere to keep them. */
+    val wallpaperPhotos: WallpaperPhotos? = null,
     val setTranslate: (TranslateOffer) -> Unit = {},
     /** Compares emoji with a DM's other person; null when this device can't. */
     val verify: ((userId: String) -> Unit)? = null,
@@ -323,7 +327,20 @@ internal fun ConversationDetailsScreen(
                 // Messages: one card of what you can change here, blocking last and red.
                 item(key = "settings") {
                     SettingsGroup {
-                        row { SettingsRow("Chat theme", ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
+                        shown.dmUserId?.let { other ->
+                            row {
+                                val context = LocalContext.current
+                                val contact = PhoneContacts.people.collectAsState().value?.get(other)
+                                var missing by remember { mutableStateOf(false) }
+                                SettingsRow(
+                                    if (contact != null) "View contact" else "Add to contacts",
+                                    if (missing) "No contacts app is available." else contact?.name,
+                                    icon = if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd,
+                                    onClick = { missing = !openContact(context, other, shown.name, contact) },
+                                )
+                            }
+                        }
+                        row { SettingsRow("Chat theme", listOfNotNull(ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, ChatWallpaper.of(settings.wallpaper)?.label ?: "Photo".takeIf { settings.wallpaper != null }).joinToString(", ").ifEmpty { null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
                         row {
                             val until = settings.snooze?.untilMillis?.takeIf { it > System.currentTimeMillis() }
                             if (until == null) SettingsRow("Snooze", "Out of the list until later", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
@@ -681,6 +698,10 @@ internal fun PersonPopup(person: RoomPerson, onMessage: () -> Unit, onBlock: () 
 @Composable
 internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val contacts by PhoneContacts.people.collectAsState()
+    val contact = contacts?.get(person.userId)
+    var noContactsApp by remember { mutableStateOf(false) }
     Column(modifier.width(240.dp).testTag(PERSON_SHEET_TAG), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surface) {
             Column {
@@ -692,12 +713,17 @@ internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
+                    val note = if (noContactsApp) "No contacts app is available." else contact?.let { "In your contacts as ${it.name}" }
+                    if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
         Surface(shape = RoundedCornerShape(32.dp), color = colors.surface) {
             Row(Modifier.fillMaxWidth().padding(8.dp)) {
                 PersonAction(Icons.Outlined.ChatBubbleOutline, "Message", onMessage)
+                PersonAction(if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd, if (contact != null) "Contact" else "Add contact") {
+                    noContactsApp = !openContact(context, person.userId, person.name, contact)
+                }
                 PersonAction(Icons.Outlined.Block, "Block", onBlock)
             }
         }

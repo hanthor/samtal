@@ -442,7 +442,7 @@ internal fun ConversationScreen(
         multiSelected = if (message.id in multiSelected) multiSelected - message.id else multiSelected + message.id
     }
     /** Copies a picked item into the cache and adds it to the tray; Send (or Schedule send) then sends it. */
-    fun stage(uri: Uri) {
+    fun stage(uri: Uri, done: () -> Unit = {}) {
         scope.launch {
             staging += 1
             try {
@@ -454,6 +454,7 @@ internal fun ConversationScreen(
             } catch (failure: Exception) {
                 composerHint = failure.message ?: "The selected file could not be read."
             } finally {
+                done()
                 staging -= 1
             }
         }
@@ -1130,7 +1131,7 @@ internal fun ConversationScreen(
                                         unfocusedIndicatorColor = Color.Transparent,
                                     )
                                     val textField = @Composable { fieldModifier: Modifier ->
-                                        BasicTextField(
+                                        KeyboardImages(onImage = if (editing == null) ::stage else null) { BasicTextField(
                                             value = field,
                                             onValueChange = { value ->
                                                 composed = value
@@ -1154,7 +1155,7 @@ internal fun ConversationScreen(
                                                 contentPadding = PaddingValues(vertical = 16.dp),
                                                 container = {},
                                             )
-                                        }
+                                        } }
                                     }
                                     // Messages swaps the keyboard for its emoji panel; the button then switches back.
                                     val emojiOpen = panel != null && panel != ComposerPane.Attachments
@@ -1298,6 +1299,7 @@ internal fun ConversationScreen(
                                 recording = recording,
                                 onStart = { startRecordingIfAllowed() },
                                 onCancel = ::closeRecorder,
+                                onDiscard = ::closeRecorder,
                                 elapsedMillis = recordingElapsed,
                                 levels = liveLevels,
                                 clip = panelClip[0],
@@ -1373,6 +1375,7 @@ internal fun ConversationScreen(
             shape = if (searching && query.isNotBlank()) RectangleShape else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = colors.surface,
         ) {
+            WallpaperBackdrop(chatSettings.wallpaper, details?.wallpaperPhotos, Modifier.fillMaxSize().then(backdrop))
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
                 if (identityNotice != null) Box(backdrop) { identityNotice() }
@@ -1740,8 +1743,13 @@ internal fun ConversationScreen(
         }
     }
     readAloud?.question?.let { asked -> OnlineVoiceDialog(asked.engine, onAnswer = readAloud::answer) }
-    if (choosingTheme && details != null) {
-        ChatThemeSheet(ChatTheme.of(chatSettings.theme), onSelect = details.setTheme, onDismiss = { choosingTheme = false })
+    AnimatedVisibility(visible = choosingTheme && details != null, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        if (details != null) ChatThemeScreen(
+            current = ChatLook.of(chatSettings),
+            photos = details.wallpaperPhotos,
+            onApply = { look -> choosingTheme = false; details.setTheme(look) },
+            onBack = { choosingTheme = false },
+        )
     }
     if (sharingLocation && onSendLocation != null) {
         ShareLocationSheet(

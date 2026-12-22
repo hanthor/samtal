@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -141,6 +142,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
     var adding by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf<PackImage?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(reload) {
         try {
             packs = actions.loadPacks()
@@ -193,6 +195,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
     }
     val loaded = packs
     val shown = loaded?.map { pack -> pack.copy(images = pack.images.filter { if (gifs) it.animated else it.sticker }) }?.filter { it.images.isNotEmpty() }
+    val found = shown?.map { pack -> pack.copy(images = pack.images.filter { matchesSearch(it, pack.name, query) }) }?.filter { it.images.isNotEmpty() }.orEmpty()
     val noun = if (gifs) "GIFs" else "stickers"
     val addLabel = if (gifs) "Add a GIF from your photos" else "Add a sticker from your photos"
     when {
@@ -205,7 +208,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
             Text("No $noun yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (gifs) "Add GIFs from your photos to send them here and in every conversation."
+                if (gifs) "Add GIFs from your photos to send them in every conversation. If your keyboard has a GIF search, what you pick there goes into your message too."
                 else "Add stickers from your photos, or join a room that shares a sticker pack.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
@@ -217,14 +220,17 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                 else Text(if (gifs) "Add GIF" else "Add sticker")
             }
         }
-        else -> LazyVerticalGrid(
+        else -> Column(modifier) {
+            PackSearchField(query, { query = it }, "Search $noun")
+            if (found.isEmpty()) Text("No $noun found", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+            else LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            modifier = modifier,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "add") {
+            if (query.isBlank()) item(key = "add") {
                 Box(
                     Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
                         .combinedClickable(enabled = !adding, onClickLabel = addLabel, onClick = ::pickFromDevice)
@@ -235,7 +241,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                     else Icon(Icons.Filled.Add, contentDescription = null, tint = colors.primary, modifier = Modifier.size(32.dp))
                 }
             }
-            for (pack in shown) {
+            for (pack in found) {
                 item(key = "pack:${pack.id}", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         pack.name,
@@ -283,6 +289,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                 }
             }
         }
+        }
     }
     confirmRemove?.let { image ->
         AlertDialog(
@@ -307,5 +314,37 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
             },
             dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Whether a pack image answers a search: by what it is called, or by its pack's name. */
+internal fun matchesSearch(image: PackImage, packName: String, query: String): Boolean =
+    query.isBlank() || query.trim().split(Regex("\\s+")).all { word ->
+        image.body.contains(word, ignoreCase = true) || image.shortcode.contains(word, ignoreCase = true) || packName.contains(word, ignoreCase = true)
+    }
+
+/** Messages' search pill at the top of a panel tab. */
+@Composable
+private fun PackSearchField(value: String, onValue: (String) -> Unit, label: String) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValue,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+    ) { field ->
+        Row(
+            Modifier.heightIn(min = 40.dp).background(colors.surfaceContainerLowest, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = colors.onSurfaceVariant)
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                field()
+            }
+        }
     }
 }

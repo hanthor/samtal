@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsNotEnabled
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
@@ -89,7 +91,7 @@ class ScreenUiTest {
     private val details = detailsActions()
 
     private fun detailsActions(loaded: RoomDetails? = null) = ConversationDetailsActions(
-        leave = { calls += "leave" }, reportSpam = { calls += "report:$it" }, setTheme = { calls += "theme:$it" }, muteUntil = { calls += "muteUntil:$it" }, snooze = { calls += "snooze:$it" },
+        leave = { calls += "leave" }, reportSpam = { calls += "report:$it" }, setTheme = { calls += "theme:${it.theme}:${it.wallpaper}" }, muteUntil = { calls += "muteUntil:$it" }, snooze = { calls += "snooze:$it" },
         load = {
             loaded ?: RoomDetails(
                 roomId = "!a:example.org", name = "Camping", topic = null, avatarUrl = null, direct = false, encrypted = true,
@@ -188,6 +190,20 @@ class ScreenUiTest {
             id = id, key = id, text = "", own = mine, reactions = emptyList(),
             attachment = MatrixAttachment(AttachmentKind.Voice, "voice.ogg", "audio/ogg", 9_000, 5_000, null, null, "{}$index", null, List(40) { (it % 7) / 7f }),
         )
+    }
+
+    @Test
+    fun aWallpaperIsBehindTheMessages() {
+        showChat(settings = ChatSettings(theme = "Teal", wallpaper = "Ocean"))
+        shot("wallpaper")
+        compose.onNodeWithTag(WALLPAPER_TAG).assertExists()
+        compose.onNodeWithText("I can book it now").assertExists()
+    }
+
+    @Test
+    fun aPhotoFromAnotherDeviceLeavesTheChatPlain() {
+        showChat(settings = ChatSettings(wallpaper = PHOTO_WALLPAPER + "elsewhere"))
+        compose.onNodeWithTag(WALLPAPER_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -359,9 +375,14 @@ class ScreenUiTest {
         showChat(settings = ChatSettings(theme = "Teal"))
         shot("theme-teal")
         menu("Chat theme")
-        compose.onNodeWithTag(CHAT_THEME_SHEET_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Violet").performClick()
-        compose.runOnIdle { assertEquals(listOf("theme:Violet"), calls) }
+        compose.onNodeWithTag(CHAT_THEME_PAGE_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Apply").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Violet").performScrollTo().performClick()
+        compose.onNodeWithText("Night").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("nothing changes before Apply", emptyList<String>(), calls) }
+        compose.onNodeWithText("Apply").performClick()
+        compose.runOnIdle { assertEquals(listOf("theme:Violet:Night"), calls) }
+        compose.onNodeWithTag(CHAT_THEME_PAGE_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -566,10 +587,12 @@ class ScreenUiTest {
 
     @Test
     fun aChatThemeIsPicked() {
-        show { ChatThemePicker(ChatTheme.Rose) { calls += it.name } }
+        show { ChatThemeScreen(ChatLook(ChatTheme.Rose, "Sunset"), photos = null, onApply = { calls += it.toString() }, onBack = {}) }
         shot("theme-picker")
-        compose.onNodeWithText("Default").performClick()
-        assertEquals(listOf("Default"), calls)
+        compose.onNodeWithContentDescription("Preview: Rose, Sunset").assertExists()
+        compose.onNodeWithText("Reset to default").performClick()
+        compose.onNodeWithText("Apply").performClick()
+        assertEquals(listOf(ChatLook().toString()), calls)
     }
 
     @Test

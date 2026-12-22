@@ -1,0 +1,168 @@
+package dev.send.matrix
+
+import android.Manifest
+import android.app.Application
+import android.content.ClipDescription
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.ContactsContract
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputContentInfo
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Contacts with a Matrix address, pictures from the keyboard, searching packs and wallpaper photos. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class)
+class ContactsAndKeyboardTest {
+    @get:Rule val compose = createComposeRule()
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+
+    class Contacts : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor =
+            MatrixCursor(projection).apply {
+                addRow(arrayOf<Any>("https://matrix.to/#/@maya:example.org", "Maya Chen", 7L, "key7"))
+                addRow(arrayOf<Any>("https://example.org/blog", "Sam", 8L, "key8"))
+                addRow(arrayOf<Any>("@noor:example.org", "Noor", 9L, "key9"))
+            }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    }
+
+    @After
+    fun forget() {
+        shadowOf(app).denyPermissions(Manifest.permission.READ_CONTACTS)
+        runBlocking { PhoneContacts.refresh(app) }
+    }
+
+    @Test
+    fun matrixAddressesAreFoundInWhateverFormAContactHasThem() {
+        for (text in listOf("@maya:example.org", " https://matrix.to/#/@maya:example.org", "matrix.to/#/%40maya%3Aexample.org?via=x", "matrix:u/maya:example.org?action=chat")) {
+            assertEquals(text, "@maya:example.org", matrixIdIn(text))
+        }
+        for (text in listOf(null, "", "maya@example.org", "https://example.org/@maya:example.org", "https://matrix.to/#/#room:example.org", "matrix:r/room:example.org")) {
+            assertNull(text, matrixIdIn(text))
+        }
+        assertEquals("@maya:example.org", matrixIdIn(matrixLink("@maya:example.org")))
+    }
+
+    @Test
+    fun contactsAreOnlyReadWithPermission() = runBlocking {
+        Robolectric.setupContentProvider(Contacts::class.java, ContactsContract.AUTHORITY)
+        PhoneContacts.refresh(app)
+        assertNull(PhoneContacts.people.value)
+        assertNull(PhoneContacts.find(app, "@maya:example.org"))
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CONTACTS)
+        PhoneContacts.refresh(app)
+        assertEquals(listOf("Maya Chen", "Noor"), PhoneContacts.people.value!!.values.map { it.name })
+        assertNotNull(PhoneContacts.find(app, "@maya:example.org")!!.lookupUri)
+        shadowOf(app).denyPermissions(Manifest.permission.READ_CONTACTS)
+        PhoneContacts.refresh(app)
+        assertNull("taking the permission back forgets them", PhoneContacts.people.value)
+    }
+
+    @Test
+    fun addingOpensTheContactsAppWithTheAddressFilledIn() {
+        val intent = PhoneContacts.addIntent("@maya:example.org", "Maya")
+        assertEquals(Intent.ACTION_INSERT_OR_EDIT, intent.action)
+        assertEquals("Maya", intent.getStringExtra(ContactsContract.Intents.Insert.NAME))
+        val row = intent.getParcelableArrayListExtra(ContactsContract.Intents.Insert.DATA, ContentValues::class.java)!!.single()
+        assertEquals("@maya:example.org", matrixIdIn(row.getAsString(ContactsContract.CommonDataKinds.Website.URL)))
+    }
+
+    @Test
+    fun newChatFindsContactsByNameAndLeavesOutWhoIsPicked() {
+        val people = listOf(PhoneContact("@maya:example.org", "Maya Chen", null), PhoneContact("@noor:example.org", "Noor", null), PhoneContact("@mo:example.org", "Mo Chen", null))
+        val picked = mutableListOf<String>()
+        compose.setContent { SendTheme { PhoneContactList(people, "chen", leaveOut = listOf("@mo:example.org"), enabled = true, onPick = { picked += it.userId }, onAllow = {}) } }
+        compose.onAllNodesWithText("Noor").assertCountEquals(0)
+        compose.onAllNodesWithText("Mo Chen").assertCountEquals(0)
+        compose.onNodeWithText("Maya Chen").performClick()
+        assertEquals(listOf("@maya:example.org"), picked)
+    }
+
+    @Test
+    fun newChatAsksBeforeLookingAtContacts() {
+        var asked = 0
+        compose.setContent { SendTheme { PhoneContactList(null, "", leaveOut = emptyList(), enabled = true, onPick = {}, onAllow = { asked++ }) } }
+        compose.onNodeWithText("Find people in your contacts").performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun theKeyboardMayPutInPicturesAndNothingElse() {
+        val received = mutableListOf<Uri>()
+        val info = EditorInfo()
+        val plain = BaseInputConnection(View(app), true)
+        val connection = withKeyboardImages(plain, info) { { uri, done -> received += uri; done() } }
+        assertTrue("image/gif" in EditorInfoCompat.getContentMimeTypes(info))
+        fun commit(type: String) = connection.commitContent(InputContentInfo(Uri.parse("content://keyboard/$type"), ClipDescription("", arrayOf(type))), 0, null)
+        assertTrue(commit("image/gif"))
+        assertFalse(commit("application/pdf"))
+        assertEquals(listOf(Uri.parse("content://keyboard/image/gif")), received)
+        val editing = EditorInfo()
+        assertEquals("no pictures while editing a message", plain, withKeyboardImages(plain, editing) { null })
+        assertEquals(0, EditorInfoCompat.getContentMimeTypes(editing).size)
+    }
+
+    @Test
+    fun packsAreSearchedByNameAndPack() {
+        val image = PackImage(shortcode = "party_cat", body = "Dancing cat", url = "mxc://x/y", sourceJson = "", mimetype = "image/gif", width = 1, height = 1, sizeBytes = 1, animated = true, sticker = true)
+        for (query in listOf("", "cat", "PARTY", "office cat")) assertTrue(query, matchesSearch(image, "Office pets", query))
+        assertFalse(matchesSearch(image, "Office pets", "dog"))
+    }
+
+    @Test
+    fun aWallpaperPhotoIsKeptSmallAndGoesWhenUnused() = runBlocking {
+        val source = File(app.cacheDir, "big.png").apply {
+            outputStream().use { Bitmap.createBitmap(3000, 1500, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val photos = WallpaperPhotos(app)
+        val name = photos.keep(Uri.fromFile(source))
+        assertTrue(name.startsWith(PHOTO_WALLPAPER) && photos.file(name)!!.length() > 0)
+        assertNull(photos.file(PHOTO_WALLPAPER + "../big"))
+        assertNull(photos.file("Ocean"))
+        photos.keepOnly(listOf(name, "Ocean"))
+        assertNotNull(photos.file(name))
+        photos.keepOnly(emptyList())
+        assertNull(photos.file(name))
+    }
+
+    @Test
+    fun aWallpaperIsKeptWithTheChatsSettings() {
+        val settings = mapOf("!a:x" to ChatSettings(theme = "Teal", wallpaper = "Night"), "!b:x" to ChatSettings(wallpaper = "photo:1"))
+        assertEquals(settings, parseChatSettings(chatSettingsJson(settings)))
+    }
+}

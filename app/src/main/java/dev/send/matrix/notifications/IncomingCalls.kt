@@ -1,5 +1,6 @@
 package dev.send.matrix.notifications
 
+import dev.send.matrix.PhoneContacts
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -229,6 +230,7 @@ internal object IncomingCalls {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val caller = Person.Builder()
             .setKey(call.callerId)
+            .setUri(PhoneContacts.find(context, call.callerId)?.lookupUri?.toString())
             .setName(call.callerName)
             .setIcon(IconCompat.createWithBitmap(MessageNotifier.avatarBitmap(call.callerName, adaptive = false)))
             .setImportant(true)
@@ -293,6 +295,7 @@ internal object IncomingCalls {
         val kind = if (call.video) "Missed video call" else "Missed voice call"
         val caller = Person.Builder()
             .setKey(call.callerId)
+            .setUri(PhoneContacts.find(context, call.callerId)?.lookupUri?.toString())
             .setName(call.callerName)
             .setIcon(IconCompat.createWithBitmap(MessageNotifier.avatarBitmap(call.callerName, adaptive = false)))
             .build()

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Image as ImageIcon
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -820,7 +821,7 @@ internal fun VoiceRecordButton(
             contentAlignment = Alignment.Center,
         ) {
             // Messages uses a waveform glyph rather than a microphone.
-            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = glyph)
+            Icon(Icons.Outlined.Mic, contentDescription = null, tint = glyph)
         }
     }
 }

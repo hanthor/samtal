@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import androidx.compose.ui.zIndex
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
@@ -41,7 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
@@ -615,6 +616,8 @@ internal fun LockedRecordingPanel(
     /** Whether background noise is taken out; null where the phone can't. */
     noiseCancellation: Boolean? = null,
     onNoiseCancellation: (Boolean) -> Unit = {},
+    /** Drops what is being or was recorded and closes the panel. */
+    onDiscard: () -> Unit = onCancel,
 ) {
     val colors = MaterialTheme.colorScheme
     val state = if (clip != null) RecorderState.Stopped else if (recording) RecorderState.Recording else RecorderState.Ready
@@ -626,6 +629,14 @@ internal fun LockedRecordingPanel(
     }
     Column(modifier.fillMaxWidth().padding(top = 16.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            // Always in the same corner, whatever the panel shows.
+            if (state != RecorderState.Ready) Box(Modifier.zIndex(1f).fillMaxWidth().padding(4.dp), contentAlignment = Alignment.TopEnd) {
+                TextButton(onClick = onDiscard) {
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Cancel")
+                }
+            }
             // One height for all three, so that the panel doesn't jump between them.
             Crossfade(state, Modifier.heightIn(min = 232.dp), animationSpec = SendMotion.effectsDefault(), label = "recorder") { shown ->
                 Column(
@@ -636,7 +647,7 @@ internal fun LockedRecordingPanel(
                     when (shown) {
                         RecorderState.Ready -> {
                             Box(Modifier.size(88.dp).background(colors.tertiaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(44.dp))
+                                Icon(Icons.Outlined.Mic, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(44.dp))
                             }
                             Text("Tap to record your voice", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.padding(top = 20.dp))
                         }

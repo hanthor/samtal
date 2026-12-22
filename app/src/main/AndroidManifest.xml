@@ -17,6 +17,8 @@
          heads-up notification, and Account → Notifications links to the setting. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Calls register with Android's Telecom service, so watches, cars and headsets can handle them. -->
+    <!-- Asked for only from New chat, "Find people in your contacts". -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <!-- Core-Telecom asks for it for Android versions older than Send supports. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
@@ -83,6 +85,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dev.send.matrix" android:host="sso" android:path="/callback" />
+            </intent-filter>
+            <!-- Someone's Matrix address, for one from a contact that Send added. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="matrix" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="matrix.to" />
             </intent-filter>
             <!-- Back from the browser after signing in on an OAuth server (OAUTH_REDIRECT_URI). -->
             <intent-filter>

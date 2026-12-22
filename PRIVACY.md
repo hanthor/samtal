@@ -251,9 +251,24 @@ password, if your homeserver asks for it, goes only to your homeserver.
   the time is up or when you sign out. Matrix needs an end time for every share,
   so "until you turn this off" ends after a year at the latest.
 
-Send does not ask for contacts, storage or phone-state access. To send a
-contact you pick one in your phone's own contacts list, and Send gets that
-one name and number.
+Send does not ask for storage or phone-state access. To send a contact you
+pick one in your phone's own contacts list, and Send gets that one name and
+number.
+
+**Contacts** are only read if you tap "Find people in your contacts" in New chat
+and allow it. Send then looks for contacts that have a Matrix address, to list
+them there, to show in someone's card that you know them, and to tell Android
+which contact a notification is from, so that Do Not Disturb can let them
+through. What it finds stays in memory on your phone: it isn't stored or sent
+to your homeserver or anyone else. "Add to contacts" needs no permission: it
+opens your contacts app with the person's name and address filled in, and you
+save them there.
+
+A photo you choose as a chat's wallpaper is copied into Send on this phone and
+isn't sent anywhere. Which color or drawn wallpaper you chose is kept in your
+account on your homeserver, so that your other devices show it. A GIF or sticker
+from your keyboard's own search comes from your keyboard, under its maker's
+privacy policy, and goes out as a picture like any other.
 
 ## Children
 
