@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.AddReaction
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NoiseAware
 import androidx.compose.material.icons.outlined.NoiseControlOff
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
@@ -223,6 +225,9 @@ internal fun MessageActionsOverlay(
     onReadAloud: (() -> Unit)? = null,
     /** Translates the message on the phone; null hides it. */
     onTranslate: (() -> Unit)? = null,
+    /** Pins the message for everyone here, or unpins it ([pinned]); null hides it. */
+    onPin: (() -> Unit)? = null,
+    pinned: Boolean = false,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -256,7 +261,7 @@ internal fun MessageActionsOverlay(
                     if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
-                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud, onTranslate)
+                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud, onTranslate, onPin, pinned)
                 }
             },
         ) { measurables, constraints ->
@@ -309,6 +314,8 @@ private fun MessageActionMenu(
     reminded: Boolean,
     onReadAloud: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
+    onPin: (() -> Unit)?,
+    pinned: Boolean,
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -322,6 +329,7 @@ private fun MessageActionMenu(
             if (actions.forward) MessageActionItem(Icons.AutoMirrored.Filled.Forward, "Forward", onForward)
             if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
             if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
+            if (onPin != null) MessageActionItem(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) "Unpin" else "Pin", onPin)
             if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
             if (onTranslate != null) MessageActionItem(Icons.Outlined.Translate, "Translate", onTranslate)
             if (onReadAloud != null) MessageActionItem(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onReadAloud)

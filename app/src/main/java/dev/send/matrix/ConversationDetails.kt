@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
@@ -157,6 +158,9 @@ internal fun ConversationDetailsScreen(
     onStarred: (() -> Unit)?,
     /** Starred messages in this conversation (Messages shows the count on the row). */
     starredCount: Int = 0,
+    /** Opens the pinned messages; null when nothing is pinned. */
+    onPinned: (() -> Unit)? = null,
+    pinnedCount: Int = 0,
     onMedia: () -> Unit,
     onOpenMedia: (MatrixMessage) -> Unit,
     onBack: () -> Unit,
@@ -298,6 +302,14 @@ internal fun ConversationDetailsScreen(
                                 icon = Icons.Outlined.StarOutline,
                                 onClick = onStarred,
                                 trailing = { CountAndChevron(starredCount) },
+                            )
+                        }
+                        if (onPinned != null) row {
+                            SettingsRow(
+                                "Pinned messages",
+                                icon = Icons.Outlined.PushPin,
+                                onClick = onPinned,
+                                trailing = { CountAndChevron(pinnedCount) },
                             )
                         }
                     }

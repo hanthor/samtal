@@ -35,6 +35,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   who chose what, and end your own poll.
 - What Send can't show (a call from an older app, an album, a message it can't
   read) leaves a line saying so.
+- Pinned messages: the newest pin shows under the title, tap it to go there and
+  again for the next; pin or unpin from a long press where your role allows it,
+  and find all of them in the conversation's details.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as

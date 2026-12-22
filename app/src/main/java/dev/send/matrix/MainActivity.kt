@@ -526,6 +526,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             repository.setTyping(current, false)
         }
     }
+    val pins = rememberPinActions(repository, room, timeline, onError = { error = it })
     /** Messages picked for forwarding (one from the long-press menu, several from "Select more"). */
     var forwarding by remember { mutableStateOf<List<MatrixMessage>?>(null) }
     val decryptionActionLabel = when {
@@ -1224,6 +1225,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     else store.set(MessageReminder(shownRoomId, message.id, rooms.firstOrNull { it.id == shownRoomId }?.name ?: roomTitle, messagePreviewText(message), at))
                 },
                 loadStarred = { repository.starredMessages(activeRoomId) },
+                pins = pins,
                 avatarUrl = rooms.firstOrNull { it.id == shownRoomId }?.avatarUrl,
                 details = detailsActions,
                 detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId } to (verificationFlow == VerificationFlow.Verified),

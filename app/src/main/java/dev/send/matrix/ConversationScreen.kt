@@ -276,6 +276,8 @@ internal fun ConversationScreen(
     messageLanguage: MessageLanguage? = null,
     /** Translates messages; the phone's own on-device translation when null. */
     translator: MessageTranslator? = null,
+    /** What is pinned here; null while that isn't known. */
+    pins: PinActions? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -323,6 +325,7 @@ internal fun ConversationScreen(
     var multiSelected by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmDeleteMany by remember { mutableStateOf<List<MatrixMessage>?>(null) }
     var showStarred by remember { mutableStateOf(false) }
+    var showPinned by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
     var showMediaGrid by remember { mutableStateOf(false) }
     var showSchedulePicker by remember { mutableStateOf(false) }
@@ -822,6 +825,11 @@ internal fun ConversationScreen(
                 selectedId = null
                 startReading(listOf(selected), nameSpeakers = false)
             }),
+            pinned = pins != null && selected.id in pins.pinned.ids,
+            onPin = if (pins == null || !pins.pinned.canPin || !actionsFor(selected).star) null else ({
+                selectedId = null
+                pins.set(selected.id, selected.id !in pins.pinned.ids)
+            }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText("Message", translations?.shown(selected) ?: selected.text))
@@ -1307,6 +1315,7 @@ internal fun ConversationScreen(
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
                 if (live != null) LiveLocationBanner(live, backdrop) { liveMap = true }
                 ReadAloudBar(readAloud, backdrop, onOpen = ::jumpTo)
+                PinnedMessageBar(pins?.pinned?.messages.orEmpty(), onOpen = ::jumpTo, modifier = backdrop)
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
@@ -1592,6 +1601,8 @@ internal fun ConversationScreen(
                 },
                 onStarred = if (loadStarred != null) ({ showStarred = true }) else null,
                 starredCount = starredIds.size,
+                onPinned = if (pins?.pinned?.messages.isNullOrEmpty()) null else ({ showPinned = true }),
+                pinnedCount = pins?.pinned?.messages.orEmpty().size,
                 onMedia = { showMediaGrid = true },
                 onOpenMedia = { message -> openMedia(message) },
                 onBack = { showDetails = false },
@@ -1609,6 +1620,21 @@ internal fun ConversationScreen(
                 onOpen = { message -> openMedia(message) },
                 onLoadOlder = onOlder,
                 onBack = { showMediaGrid = false },
+            )
+        }
+    }
+    if (pins != null) {
+        AnimatedVisibility(visible = showPinned, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+            PinnedMessagesScreen(
+                title = title,
+                isDirect = isDirect,
+                pins = pins,
+                onOpen = { eventId ->
+                    showPinned = false
+                    showDetails = false
+                    jumpTo(eventId)
+                },
+                onBack = { showPinned = false },
             )
         }
     }

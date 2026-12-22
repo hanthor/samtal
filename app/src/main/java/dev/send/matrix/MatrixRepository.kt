@@ -2149,6 +2149,16 @@ class MatrixRepository(context: Context) {
         room.timeline()
     }
 
+    /** Opens a timeline beside the one [messages] follows, such as the pinned messages; the caller closes it. */
+    internal suspend fun openSideTimeline(room: Room, focus: org.matrix.rustcomponents.sdk.TimelineFocus): SideTimeline = withContext(Dispatchers.IO) {
+        check(room.isEncrypted()) { "This room is not end-to-end encrypted and cannot be opened for messaging." }
+        val timeline = room.timelineWithConfiguration(timelineConfiguration(focus))
+        SideTimeline(timeline) { items ->
+            val ownUserId = ownUserId()
+            items.mapNotNull { item -> item.asEvent()?.let { toMessage(item, it, ownUserId, timeline) } }
+        }.also { it.follow() }
+    }
+
     /** Whether [timeline] is the one [messages] follows (one window re-claims its conversation on resume). */
     fun isObserving(timeline: Timeline): Boolean = observedTimeline === timeline
 
@@ -2325,7 +2335,7 @@ class MatrixRepository(context: Context) {
         )
     }
 
-    private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?): MatrixMessage? {
+    private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?, from: Timeline? = observedTimeline): MatrixMessage? {
         unshownLine(event.content)?.let { line -> return messageFrame(item, event, ownUserId).copy(unshown = line) }
         val content = event.content as? TimelineItemContent.MsgLike ?: return null
         val kind = content.content.kind
@@ -2406,7 +2416,7 @@ class MatrixRepository(context: Context) {
                 status = status,
                 senderName = senderName,
                 senderAvatarUrl = senderAvatarUrl,
-                replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
+                replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId, from) },
                 editable = false,
                 readBy = readBy,
                 key = key,
@@ -2463,7 +2473,7 @@ class MatrixRepository(context: Context) {
             status = status,
             senderName = senderName,
             senderAvatarUrl = senderAvatarUrl,
-            replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId) },
+            replyTo = content.content.inReplyTo?.let { replyQuoteOf(it, (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, ownUserId, from) },
             edited = message.isEdited,
             editable = event.isEditable,
             readBy = readBy,
@@ -2472,7 +2482,7 @@ class MatrixRepository(context: Context) {
     }
 
     /** The quoted message of a reply; asks the SDK to fetch it (once) when it isn't in the local timeline yet. */
-    private fun replyQuoteOf(details: org.matrix.rustcomponents.sdk.InReplyToDetails, replyEventId: String?, ownUserId: String?): ReplyQuote {
+    private fun replyQuoteOf(details: org.matrix.rustcomponents.sdk.InReplyToDetails, replyEventId: String?, ownUserId: String?, timeline: Timeline?): ReplyQuote {
         val quotedId = details.eventId()
         return when (val quoted = details.event()) {
             is EmbeddedEventDetails.Ready -> ReplyQuote(
@@ -2482,7 +2492,6 @@ class MatrixRepository(context: Context) {
                 text = describe(quoted.content, own = false),
             )
             is EmbeddedEventDetails.Unavailable -> {
-                val timeline = observedTimeline
                 if (replyEventId != null && timeline != null && replyDetailsRequested.add(replyEventId)) {
                     repositoryScope.launch {
                         try {
