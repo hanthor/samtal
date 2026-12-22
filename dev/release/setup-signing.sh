@@ -44,6 +44,11 @@ The key and its password are in $folder.
 Back that folder up now, somewhere safe and offline. If it is lost, nobody can update an installed Send again.
 Never commit it or send it to anyone.
 
-The next release is signed with it. To make one now:
-  gh workflow run autorelease.yml --repo $repo
+Every release from now on is signed with it.
 TEXT
+# The first of them, so that Obtainium has something to install.
+if gh workflow run autorelease.yml --repo "$repo"; then
+  echo "The first one is being made now and is out in about 20 minutes: https://github.com/$repo/releases"
+else
+  echo "Start the first one with: gh workflow run autorelease.yml --repo $repo"
+fi
