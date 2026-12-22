@@ -28,6 +28,7 @@ import dev.send.matrix.BubbleActivity
 import dev.send.matrix.MainActivity
 import dev.send.matrix.MessageReminder
 import dev.send.matrix.R
+import dev.send.matrix.SnoozeActivity
 import dev.send.matrix.ShareTarget
 import dev.send.matrix.avatarPalette
 
@@ -48,7 +49,7 @@ internal object MessageNotifier {
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
-    private const val ACCENT = 0xFF495D92.toInt()
+    internal const val ACCENT = 0xFF495D92.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
 
     fun ensureChannel(context: Context) {
@@ -98,15 +99,19 @@ internal object MessageNotifier {
         post(context, roomId, style, lastEventId(active), alert = false, status = status, threadRoot = threadRoot)
     }
 
-    /** The reminder someone set on a message; tapping it opens the conversation at that message. */
-    fun showReminder(context: Context, reminder: MessageReminder) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
+    /** For what was asked to come up at a time: reminders, and snoozed conversations. */
+    internal fun ensureRemindersChannel(context: Context) {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Messages you asked to be reminded of"
+                description = "Messages you asked to be reminded of, and snoozed conversations that come back"
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             },
         )
+    }
+
+    /** The reminder someone set on a message; tapping it opens the conversation at that message. */
+    fun showReminder(context: Context, reminder: MessageReminder) {
+        ensureRemindersChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         fun builder() = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_stat_message)
@@ -236,9 +241,13 @@ internal object MessageNotifier {
             .setWhen(style.messages.lastOrNull()?.timestamp ?: System.currentTimeMillis())
             .setShowWhen(true)
             .addExtras(android.os.Bundle().apply { putString(EXTRA_LAST_EVENT_ID, lastEventId) })
-            // Messages orders the actions "Mark as read", then "Reply".
+            // Messages orders the actions "Mark as read", then "Reply"; Send adds Snooze.
             .addAction(markReadAction(context, roomId, lastEventId, threadRoot))
             .addAction(replyAction(context, roomId, threadRoot))
+            .addAction(
+                R.drawable.ic_action_snooze, "Snooze",
+                PendingIntent.getActivity(context, 0, SnoozeActivity.intent(context, roomId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+            )
             // Messages' bubbles: the conversation can float over other apps (Android asks the user once per app).
             // A bubble is the whole conversation, so a thread doesn't get one.
             .setBubbleMetadata(if (threadRoot == null) bubbleMetadata(context, roomId, style) else null)

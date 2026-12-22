@@ -25,6 +25,8 @@ enum class SwipeAction(val label: String) {
     Delete("Delete"),
     /** Toggles read / unread (Messages' "Mark as read or unread"). */
     MarkRead("Mark as read or unread"),
+    /** Asks until when, and takes the conversation out of the list. */
+    Snooze("Snooze"),
     None("None"),
 }
 

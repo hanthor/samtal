@@ -166,6 +166,10 @@ data class MatrixRoom(
     val hiddenByLabel: Boolean = false,
     /** The network a bridge brings it from; null for a conversation on Matrix itself. */
     val bridge: BridgedNetwork? = null,
+    /** [lastMessage] is this account's own. */
+    val lastMessageOwn: Boolean = false,
+    /** Snoozed: out of the list until then ([withSnoozes]). */
+    val snoozedUntilMillis: Long? = null,
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -528,11 +532,13 @@ class MatrixRepository(context: Context) {
     private val _trashed = MutableStateFlow<Map<String, TrashEntry>>(emptyMap())
     /** Conversations in the Trash (account data [TRASH_EVENT_TYPE]), by room ID. */
     val trashed: StateFlow<Map<String, TrashEntry>> = _trashed.asStateFlow()
-    /** Null until read in this process; a cold push then reads the store's copy ([isSnoozed]). */
+    /** Null until read in this process. */
     private val _chatSettings = MutableStateFlow<Map<String, ChatSettings>?>(null)
-    /** Chat themes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
+    /** Chat themes, timed mutes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
     val chatSettings: StateFlow<Map<String, ChatSettings>?> = _chatSettings.asStateFlow()
     private val chatSettingsLock = Mutex()
+    /** The store's copy when [chatSettings] were last read: once sync brings another, some device changed them. */
+    @Volatile private var chatSettingsStored: String? = null
     private val trashLock = Mutex()
     private val _starredEvents = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Starred messages per room, oldest star first, from the account data event [STARRED_EVENT_TYPE]. */
@@ -1039,7 +1045,7 @@ class MatrixRepository(context: Context) {
             try {
                 refreshChatSettings()
             } catch (error: Exception) {
-                android.util.Log.w(TAG, "Chat themes and snoozes could not be read", error)
+                android.util.Log.w(TAG, "Chat settings could not be read", error)
             }
             try {
                 refreshTrash()
@@ -1455,6 +1461,7 @@ class MatrixRepository(context: Context) {
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
         MessageReminders.get(appContext).clear()
+        SnoozeReturns.clear(appContext)
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)
@@ -1700,6 +1707,7 @@ class MatrixRepository(context: Context) {
             direct = direct,
             lastMessage = snippet,
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
+            lastMessageOwn = latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
             lastTimestampMillis = timestamp,
             unreadCount = unread.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
             callActive = info?.hasRoomCall == true,
@@ -1946,7 +1954,14 @@ class MatrixRepository(context: Context) {
      */
     private suspend fun accountDataJson(type: String): org.json.JSONObject? {
         val client = requireClient()
-        val fromServer = runCatching {
+        val fromServer = serverAccountDataJson(type)
+        if (fromServer.isSuccess) return fromServer.getOrNull()
+        return client.accountData(type)?.let { json -> runCatching { org.json.JSONObject(json) }.getOrNull() }
+    }
+
+    private suspend fun serverAccountDataJson(type: String): Result<org.json.JSONObject?> {
+        val client = requireClient()
+        return runCatching {
             val (code, body) = clientApi("GET", "/_matrix/client/v3/user/${encodePath(client.userId())}/account_data/${encodePath(type)}", null)
             when {
                 code in 200..299 -> org.json.JSONObject(body)
@@ -1954,59 +1969,103 @@ class MatrixRepository(context: Context) {
                 else -> error("HTTP $code")
             }
         }
-        if (fromServer.isSuccess) return fromServer.getOrNull()
-        return client.accountData(type)?.let { json -> runCatching { org.json.JSONObject(json) }.getOrNull() }
     }
 
-    // ---- Chat themes and snoozes (account data dev.send.chats) -----------------------------------------------------
+    // ---- Chat themes, timed mutes and snoozes (account data dev.send.chats) ----------------------------------------
 
-    /** Re-reads [chatSettings] from the server, or from the store's copy while offline. */
+    /** Re-reads [chatSettings] from the server; offline, what this process last knew or the store's copy stands. */
     suspend fun refreshChatSettings(): Map<String, ChatSettings> = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         chatSettingsLock.withLock {
-            val stored = parseChatSettings(accountDataJson(CHAT_SETTINGS_EVENT_TYPE)?.toString())
-            if (client === sdk) _chatSettings.value = stored
-            stored
+            readChatSettings().also { if (client === sdk) showChatSettings(it) }
         }
     }
 
-    /** Changes what is kept for [roomIds]. Starts from the server's copy if this process hasn't read it yet. */
-    private suspend fun updateChatSettings(roomIds: List<String>, change: (ChatSettings) -> ChatSettings) = withContext(Dispatchers.IO) {
+    private suspend fun readChatSettings(): Map<String, ChatSettings> =
+        serverAccountDataJson(CHAT_SETTINGS_EVENT_TYPE).fold(
+            onSuccess = { parseChatSettings(it?.toString()) },
+            onFailure = { _chatSettings.value ?: parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE)) },
+        )
+
+    private fun showChatSettings(settings: Map<String, ChatSettings>) {
+        _chatSettings.value = settings
+        SnoozeReturns.schedule(appContext, settings)
+    }
+
+    /** Changes what is kept for [roomIds], on top of the server's copy: another device may have changed it meanwhile. */
+    private suspend fun updateChatSettings(roomIds: Collection<String>, change: (roomId: String, ChatSettings) -> ChatSettings) = withContext(Dispatchers.IO) {
         val sdk = requireClient()
+        fun changed(from: Map<String, ChatSettings>) =
+            (from + roomIds.associateWith { change(it, from[it] ?: ChatSettings()) }).filterValues { it != ChatSettings() }
         chatSettingsLock.withLock {
-            val current = _chatSettings.value ?: parseChatSettings(accountDataJson(CHAT_SETTINGS_EVENT_TYPE)?.toString())
-            val next = (current + roomIds.associateWith { change(current[it] ?: ChatSettings()) }).filterValues { it != ChatSettings() }
             // Shown at once; taken back if the server refuses it.
-            _chatSettings.value = next
+            val before = _chatSettings.value
+            if (before != null) _chatSettings.value = changed(before)
             try {
+                val next = changed(readChatSettings())
                 sdk.setAccountData(CHAT_SETTINGS_EVENT_TYPE, chatSettingsJson(next))
+                if (client === sdk) showChatSettings(next)
             } catch (failure: Throwable) {
-                if (client === sdk) _chatSettings.value = current
+                if (client === sdk) _chatSettings.value = before
                 throw failure
             }
         }
     }
 
     internal suspend fun setChatTheme(roomId: String, theme: ChatTheme) =
-        updateChatSettings(listOf(roomId)) { it.copy(theme = theme.name.takeIf { theme != ChatTheme.Default }) }
+        updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(theme = theme.name.takeIf { theme != ChatTheme.Default }) }
 
-    internal suspend fun setTranslateOffer(roomId: String, offer: TranslateOffer) = updateChatSettings(listOf(roomId)) { it.copy(translate = offer) }
+    internal suspend fun setTranslateOffer(roomId: String, offer: TranslateOffer) = updateChatSettings(listOf(roomId)) { _, chat -> chat.copy(translate = offer) }
 
-    /** Silences message notifications of [roomIds] until [untilMillis]; null ends the snooze. */
-    internal suspend fun setSnoozed(roomIds: List<String>, untilMillis: Long?) {
-        updateChatSettings(roomIds) { it.copy(snoozedUntilMillis = untilMillis) }
+    /** "Mute for…": silences message notifications of [roomIds] until [untilMillis]; null ends that. */
+    internal suspend fun setMutedUntil(roomIds: List<String>, untilMillis: Long?) {
+        updateChatSettings(roomIds) { _, chat -> chat.copy(mutedUntilMillis = untilMillis) }
         if (untilMillis != null) roomIds.forEach { MessageNotifier.cancel(appContext, it) }
     }
 
-    /** Whether [roomId] is snoozed; a cold push has only the store's copy of the setting to go by. */
-    internal suspend fun isSnoozed(roomId: String): Boolean = withContext(Dispatchers.IO) {
-        val settings = _chatSettings.value ?: try {
-            parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE))
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Snooze state for $roomId unavailable", error)
-            emptyMap()
+    /** Takes [roomIds] out of the list for as long as [choice] says; null brings them back now. */
+    internal suspend fun snooze(roomIds: List<String>, choice: SnoozeFor?) {
+        check(restore()) { "Sign in to a Matrix account first." }
+        val snoozes = if (choice == null) emptyMap() else roomIds.associateWith { snoozeOf(conversation(it), choice) }
+        updateChatSettings(roomIds) { id, chat -> chat.copy(snooze = snoozes[id]) }
+        if (choice != null) roomIds.forEach { MessageNotifier.cancel(appContext, it) }
+    }
+
+    /** Notes for every device what became of snoozes that ran out ([ended], from those they were), unless they were changed since. */
+    internal suspend fun endSnoozes(ended: Map<String, Pair<Snooze, Snooze?>>) =
+        updateChatSettings(ended.keys) { id, chat -> if (chat.snooze == ended.getValue(id).first) chat.copy(snooze = ended.getValue(id).second) else chat }
+
+    /** One conversation as the list shows it, also while there is no list; null when this account isn't in it. */
+    internal suspend fun conversation(roomId: String): MatrixRoom? = withContext(Dispatchers.IO) {
+        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) toMatrixRoom(room) else null }
+    }
+
+    /** Follows what other devices change, while Send is on screen: sync brings it into the store without saying so. */
+    internal suspend fun followChatSettings() {
+        while (true) {
+            catchUpChatSettings()
+            delay(CHAT_SETTINGS_FOLLOW_MS)
         }
-        settings[roomId]?.snoozedAt(System.currentTimeMillis()) == true
+    }
+
+    private suspend fun catchUpChatSettings() = withContext(Dispatchers.IO) {
+        try {
+            val stored = client?.accountData(CHAT_SETTINGS_EVENT_TYPE)
+            if (client == null || _chatSettings.value != null && stored == chatSettingsStored) return@withContext
+            refreshChatSettings()
+            chatSettingsStored = stored
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Chat settings could not be read", error)
+        }
+    }
+
+    /** Whether [roomId]'s messages don't notify for now: muted for a time, or snoozed whatever arrives. */
+    internal suspend fun isHeldBack(roomId: String): Boolean {
+        catchUpChatSettings()
+        val now = System.currentTimeMillis()
+        return _chatSettings.value?.get(roomId)?.let { it.mutedAt(now) || it.snooze?.holdsBackAt(now) == true } == true
     }
 
     // ---- Trash: Messages' Delete moves a conversation to Trash for 30 days (account data dev.send.trash) ----
@@ -3744,8 +3803,10 @@ class MatrixRepository(context: Context) {
         /** Global account data holding this account's starred messages: `{"rooms": {roomId: [eventId, …]}}`. */
         const val STARRED_EVENT_TYPE = "dev.send.starred"
         const val TRASH_EVENT_TYPE = "dev.send.trash"
-        /** `{"rooms": {roomId: {"theme": name, "snoozed_until": ms | "snoozed": true}}}`. */
+        /** `{"rooms": {roomId: {"theme": name, "snoozed_until": ms | "snoozed": true, "hidden_until": ms, …}}}`: "snoozed" is the timed mute, "hidden" the [Snooze]. */
         const val CHAT_SETTINGS_EVENT_TYPE = "dev.send.chats"
+        /** How often the open app looks for changes made on other devices, in the store that sync fills. */
+        private const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val AVATAR_MIMETYPE = "image/jpeg"

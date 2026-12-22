@@ -78,7 +78,13 @@ The short version is in the [README](../README.md); what is still missing is in 
   messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
 - A home screen widget with your newest conversations, and New chat on a long press
   of Send's icon.
-- Snooze a conversation for a few hours, or until you turn it back on.
+- Snooze a conversation until later today, tomorrow, the weekend, next week or
+  a time you pick: it leaves the list, waits under Snoozed in the account menu,
+  and comes back to the top, unread and with a notification. A new message
+  brings it back early unless you choose otherwise. From the selection bar, a
+  swipe, its details or a message notification; your other devices follow.
+- Mute a conversation for a few hours, or until you turn it back on; it stays
+  in the list.
 - Swipe to archive (or delete, mark read/unread — Settings → Swipe actions),
   long-press to select, pin, mark unread, mute, delete, block or report spam
   (Spam & blocked lists who you've blocked). Deleted conversations wait in

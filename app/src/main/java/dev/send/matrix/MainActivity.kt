@@ -82,6 +82,7 @@ import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
@@ -409,8 +410,13 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val ignoredUsers by repository.ignoredUsers.collectAsState()
     val starredEvents by repository.starredEvents.collectAsState()
     val trashed by repository.trashed.collectAsState()
-    val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
-    val snoozedRoomIds = activeSnoozes(chatSettings)
+    val storedChatSettings = repository.chatSettings.collectAsState().value.orEmpty()
+    val chatSettings = remember(storedChatSettings, rooms) { withoutEndedSnoozes(storedChatSettings, rooms) }
+    val chatClock = rememberChatClock(chatSettings)
+    val mutedForNowIds = remember(chatSettings, chatClock) { chatSettings.filterValues { it.mutedAt(chatClock) }.keys }
+    /** What the list shows: snoozed conversations are marked, those that came back are where they belong. */
+    val listedRooms = remember(rooms, chatSettings, chatClock) { withSnoozes(rooms, chatSettings, chatClock) }
+    var showSnoozed by rememberSaveable { mutableStateOf(false) }
     val spaces by repository.spaces.collectAsState()
     val roomMarks by repository.roomMarks.marks.collectAsState()
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -490,6 +496,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val conversationOnScreen = activeRoomId.takeIf {
         it.isNotBlank() && timeline != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     }
+    val onScreen = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(sessionLive, onScreen) { if (sessionLive && onScreen) repository.followChatSettings() }
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
     LaunchedEffect(conversationShown, openThread) { activity.showConversation(conversationShown, openThread) }
     val messages by repository.messages.collectAsState()
@@ -584,7 +592,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
      */
     fun showConversationBesideList() {
         if (twoPane) {
-            showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false
+            showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         }
     }
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
@@ -682,7 +690,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     LaunchedEffect(sessionLive, newChatRequested) {
         if (!sessionLive || !newChatRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
-        showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false
+        showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         if (!twoPane && timeline != null) closeConversation()
     }
     // A message request's notification: the requests open over the conversation list.
@@ -690,7 +698,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     LaunchedEffect(sessionLive, requestsRequested) {
         if (!sessionLive || !requestsRequested) return@LaunchedEffect
         showAccount = false; showSecurity = false
-        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         if (timeline != null) closeConversation()
         showRequests = true
         activity.pendingRequests.value = false
@@ -742,9 +750,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     repository.setRoomsMuted(picked.map { it.id }, muted)
                 }
             },
-            setSnoozed = { picked, until ->
-                listAction(if (until != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
-                    repository.setSnoozed(picked.map { it.id }, until)
+            setMutedUntil = { picked, until ->
+                listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") {
+                    repository.setMutedUntil(picked.map { it.id }, until)
                 }
             },
             labels = LabelActions(
@@ -753,6 +761,12 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 rename = { tag, name -> listAction("The label could not be renamed.") { repository.roomMarks.renameLabel(tag, name) } },
                 delete = { tag -> listAction("The label could not be deleted.") { repository.roomMarks.deleteLabel(tag) } },
             ),
+            snooze = { picked, choice ->
+                listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
+                    repository.snooze(picked.map { it.id }, choice)
+                }
+                if (choice != null && picked.any { it.id == activeRoomId }) closeConversation()
+            },
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
                 listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
@@ -804,8 +818,12 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
             setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
             setTranslate = { offer -> listAction("The translation setting could not be saved.") { repository.setTranslateOffer(roomId, offer) } },
-            snooze = { until ->
-                listAction("Conversation could not be snoozed.") { repository.setSnoozed(listOf(roomId), until) }
+            muteUntil = { until ->
+                listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") { repository.setMutedUntil(listOf(roomId), until) }
+            },
+            snooze = { choice ->
+                listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") { repository.snooze(listOf(roomId), choice) }
+                if (choice != null) closeConversation()
             },
             message = { userId ->
                 scope.launch {
@@ -939,7 +957,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
             else HomeScreen(
-                rooms = remember(rooms, keptDrafts, activeRoomId) { withDrafts(rooms, keptDrafts, openRoomId = activeRoomId) },
+                rooms = remember(listedRooms, keptDrafts, activeRoomId) { withDrafts(listedRooms, keptDrafts, openRoomId = activeRoomId) },
                 messageRequests = messageRequests,
                 onMessageRequests = { showRequests = true },
                 newChatRequested = newChatRequested,
@@ -950,7 +968,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 groups = remember(rooms, spaces, roomMarks) { ListGroups(spaces, listLabels(rooms, roomMarks.labelSettings), listNetworks(rooms)) },
                 listActions = listActions,
                 swipeActions = swipeActions,
-                snoozedRoomIds = snoozedRoomIds,
+                mutedForNowIds = mutedForNowIds,
                 starredRoomIds = starredEvents.filterValues { it.isNotEmpty() }.keys,
                 openMessageSearch = repository::openMessageSearch,
                 onOpenMessage = { found, hit ->
@@ -1504,6 +1522,16 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onBack = { showArchived = false },
                 )
             }
+            // Account menu → Snoozed: conversations out of the list until later.
+            AnimatedVisibility(visible = showSnoozed && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                SnoozedScreen(
+                    rooms = snoozedConversations(listedRooms, ignoredUsers, trashed.keys),
+                    mutedRoomIds = mutedRoomIds,
+                    snooze = { picked, choice -> listActions.snooze(listOf(picked), choice) },
+                    onOpen = openFromList,
+                    onBack = { showSnoozed = false },
+                )
+            }
             // Account menu → Trash: deleted conversations for 30 days, with Restore and Delete forever.
             AnimatedVisibility(visible = showTrash && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 TrashScreen(
@@ -1570,6 +1598,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onSecurity = { showAccount = false; showSecurity = true },
                     onSettings = { showAccount = false; showSettings = true },
                     onArchived = { showAccount = false; showArchived = true },
+                    onSnoozed = { showAccount = false; showSnoozed = true },
                     onBlocked = { showAccount = false; showBlocked = true },
                     onTrash = { showAccount = false; showTrash = true },
                     onMarkAllRead = if (unread.isEmpty()) null else ({
@@ -1772,8 +1801,8 @@ internal fun HomeScreen(
     openRoomId: String? = null,
     /** Settings → Swipe actions. */
     swipeActions: SwipeActions = SwipeActions(),
-    /** Conversations snoozed now; their rows show it. */
-    snoozedRoomIds: Set<String> = emptySet(),
+    /** Conversations muted for a time ("Mute for…"); their rows show it. */
+    mutedForNowIds: Set<String> = emptySet(),
     /** Conversations with starred messages, for the search's Starred filter. */
     starredRoomIds: Set<String> = emptySet(),
     /** Searches the text of all messages as well; without it the search finds conversations by name. */
@@ -1798,7 +1827,7 @@ internal fun HomeScreen(
     val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
     fun matchesFilter(room: MatrixRoom) = filter.matches(room, groups, starredRoomIds)
-    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty)
+    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty)
     val visibleRooms = inboxRooms.filter { room ->
         (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
     }
@@ -1856,7 +1885,7 @@ internal fun HomeScreen(
         containerColor = colors.surfaceContainer,
         snackbarHost = { androidx.compose.material3.SnackbarHost(listState.snackbar) },
         topBar = { if (listActions != null && listState.selecting) {
-            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, snoozedRoomIds = snoozedRoomIds)
+            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, mutedForNowIds = mutedForNowIds)
         } else {
             Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
                 if (search) HomeSearchBar(query, { query = it }, StateFilters + groupFilters(groups, filter), filter, { searchSelection = it }, onClose = ::closeSearch)
@@ -1929,6 +1958,7 @@ internal fun HomeScreen(
                             inboxRooms.isNotEmpty() -> if (openMessageSearch != null) "No results for “$query”." else "No conversations match “$query”."
                             rooms.any { it.encrypted && it.hiddenByLabel && !it.archived } -> "Your labels keep the conversations out of this list. Choose a label above to see them."
                             rooms.any { it.encrypted && it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
+                            rooms.any { it.snoozedUntilMillis != null } -> "No conversations here. Snoozed conversations are under Snoozed in the account menu."
                             rooms.any { !it.encrypted } -> "Unencrypted rooms are hidden. Send only opens end-to-end encrypted conversations."
                             else -> "No conversations are available yet."
                         },
@@ -1939,7 +1969,7 @@ internal fun HomeScreen(
                 }
             } else {
                 if (messagesFound) item(key = "rooms-title") { SearchSectionTitle("Conversations") }
-                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, snoozedRoomIds = snoozedRoomIds)
+                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
             }
             if (messageQuery.isNotEmpty()) messageHitRows(
                 foundMessages, searchableRooms, messageQuery,
@@ -2250,8 +2280,8 @@ internal fun ConversationRow(
     accessibilityActions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
     /** Open beside the list (two panes): tonal row, announced as selected. */
     open: Boolean = false,
-    /** Message notifications are off for a while (Snooze). */
-    snoozed: Boolean = false,
+    /** Message notifications are off for a while ("Mute for…"). */
+    mutedForNow: Boolean = false,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -2337,7 +2367,15 @@ internal fun ConversationRow(
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
                 }
-                if (snoozed) {
+                if (mutedForNow) {
+                    Icon(
+                        imageVector = Icons.Outlined.NotificationsPaused,
+                        contentDescription = "Muted for now",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
+                if (room.snoozedUntilMillis != null) {
                     Icon(
                         imageVector = Icons.Outlined.Snooze,
                         contentDescription = "Snoozed",

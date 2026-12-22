@@ -1,0 +1,177 @@
+package dev.send.matrix
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.text.format.DateUtils
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationActionReceiver
+import dev.send.matrix.notifications.NotificationRouter
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+
+/** What a device does about a conversation whose snooze has run out. */
+internal enum class SnoozeReturn {
+    /** Forgets the snooze: a message ended it early, or the conversation isn't in the list any more. */
+    Drop,
+    /** Marks it unread and notifies. */
+    BringBack,
+    /** Another device marked it unread already; this one only notifies. */
+    Notify,
+    /** Another device brought it back, and it has been read since. */
+    Nothing,
+}
+
+/** [room] is null when this account isn't in it any more; [listed] is false when it is archived, in the Trash or blocked. */
+internal fun snoozeReturn(snooze: Snooze, room: MatrixRoom?, listed: Boolean, nowMillis: Long): SnoozeReturn = when {
+    snooze.returned -> {
+        // The unread mark may still be on its way here just after the time.
+        val age = nowMillis - snooze.untilMillis
+        if (listed && room != null && (age < RETURN_FRESH_MS || age < DateUtils.DAY_IN_MILLIS && room.isUnread)) SnoozeReturn.Notify else SnoozeReturn.Nothing
+    }
+    room == null || !listed || snooze.endedEarly(room.lastTimestampMillis) -> SnoozeReturn.Drop
+    else -> SnoozeReturn.BringBack
+}
+
+private const val RETURN_FRESH_MS = 10 * DateUtils.MINUTE_IN_MILLIS
+
+/**
+ * Brings snoozed conversations back on time. The list does that by itself while Send is open; a WorkManager job for
+ * each time marks them unread and notifies, with Send closed and after a restart of the phone too.
+ */
+internal object SnoozeReturns {
+    private const val TAG = "SnoozeReturns"
+    private const val WORK_TAG = "snooze-return"
+
+    /** Makes sure there is a job for every snooze in [settings]. One that finds nothing to bring back does nothing. */
+    fun schedule(context: Context, settings: Map<String, ChatSettings>, nowMillis: Long = System.currentTimeMillis()) {
+        settings.values.mapNotNull { it.snooze }.filter { !it.returned }.map { it.untilMillis }.distinct().forEach { at ->
+            val request = OneTimeWorkRequestBuilder<SnoozeReturnWorker>()
+                .setInitialDelay((at - nowMillis).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .addTag(WORK_TAG)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("$WORK_TAG-$at", ExistingWorkPolicy.KEEP, request)
+        }
+    }
+
+    /** Sign-out: nothing of the old account comes up later. */
+    fun clear(context: Context) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(WORK_TAG)
+    }
+
+    /** Brings back what is due. Throws while the homeserver can't be told; the notifications are out by then. */
+    suspend fun bringBack(context: Context, repository: MatrixRepository) {
+        val now = System.currentTimeMillis()
+        val due = repository.refreshChatSettings().mapNotNull { (id, chat) -> chat.snooze?.takeIf { it.untilMillis <= now }?.let { id to it } }
+        if (due.isEmpty()) return
+        val trashed = repository.refreshTrash().keys
+        val blocked = repository.refreshIgnoredUsers()
+        val ended = mutableMapOf<String, Pair<Snooze, Snooze?>>()
+        val unread = mutableListOf<String>()
+        for ((id, snooze) in due) {
+            val room = repository.conversation(id)
+            val listed = room != null && !room.archived && id !in trashed && (room.dmUserId == null || room.dmUserId !in blocked)
+            val action = snoozeReturn(snooze, room, listed, now)
+            val onScreen = NotificationRouter.visibleRoomId == id
+            if (action == SnoozeReturn.Drop) ended[id] = snooze to null
+            if (action == SnoozeReturn.BringBack) {
+                ended[id] = snooze to snooze.copy(returned = true)
+                if (!onScreen && room?.isUnread == false) unread += id
+            }
+            // Each device says so once, also when this is tried again.
+            if (room != null && !onScreen && (action == SnoozeReturn.BringBack || action == SnoozeReturn.Notify) &&
+                NotificationRouter.claimSnoozeReturn(context, id, snooze.untilMillis)
+            ) showReturned(context, room)
+        }
+        if (unread.isNotEmpty()) repository.setMarkedUnread(unread, unread = true)
+        if (ended.isNotEmpty()) repository.endSnoozes(ended)
+    }
+
+    /** Takes the place of the conversation's message notification, so opening it clears this one as well. */
+    fun showReturned(context: Context, room: MatrixRoom) {
+        MessageNotifier.ensureRemindersChannel(context)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        fun builder() = NotificationCompat.Builder(context, MessageNotifier.CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setColor(MessageNotifier.ACCENT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        val open = MessageNotifier.conversationIntent(context, room.id)
+        NotificationManagerCompat.from(context).notify(
+            room.id, MessageNotifier.NOTIFICATION_ID,
+            builder()
+                .setContentTitle(room.name)
+                .setContentText(room.lastMessage ?: "Back in your conversations")
+                .setSubText("Snoozed until now")
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(builder().setContentTitle("Send").setContentText("A snoozed conversation is back").build())
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    internal suspend fun run(context: Context): Boolean {
+        val repository = MatrixRepository.get(context)
+        return try {
+            if (repository.restore()) bringBack(context, repository)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Snoozed conversations could not be brought back", error)
+            false
+        }
+    }
+}
+
+class SnoozeReturnWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = when {
+        SnoozeReturns.run(applicationContext) -> Result.success()
+        // The next start of Send schedules it again.
+        runAttemptCount >= MAX_ATTEMPTS -> Result.failure()
+        else -> Result.retry()
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 8
+    }
+}
+
+/** A message notification's Snooze: asks until when, over whatever is on screen. */
+class SnoozeActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return finish()
+        setContent {
+            SendTheme {
+                SnoozeSheet(1, onPick = { choice ->
+                    NotificationActionReceiver.enqueueSnooze(this, roomId, choice)
+                    finish()
+                }, onDismiss = ::finish)
+            }
+        }
+    }
+
+    internal companion object {
+        fun intent(context: Context, roomId: String): Intent = Intent(context, SnoozeActivity::class.java)
+            .setData(MessageNotifier.roomUri(roomId))
+            .putExtra(MessageNotifier.EXTRA_ROOM_ID, roomId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    }
+}

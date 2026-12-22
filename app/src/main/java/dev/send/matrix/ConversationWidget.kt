@@ -57,7 +57,7 @@ class ConversationWidget : AppWidgetProvider() {
             try {
                 val repository = MatrixRepository.get(context)
                 val rows = if (repository.joinedRooms.value.isEmpty()) parseWidget(repository.loadSealed(SNAPSHOT))
-                else widgetConversations(repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value.keys)
+                else widgetConversations(withSnoozes(repository.joinedRooms.value, repository.chatSettings.value.orEmpty()), repository.ignoredUsers.value, repository.trashed.value.keys)
                     .also { repository.saveSealed(SNAPSHOT, widgetJson(it)) }
                 manager.updateAppWidget(appWidgetIds, widgetViews(context, rows))
             } catch (error: Exception) {
@@ -78,8 +78,9 @@ class ConversationWidget : AppWidgetProvider() {
             val repository = MatrixRepository.get(context)
             scope.launch {
                 var signedIn = false
-                combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed) { account, rooms, blocked, trashed ->
-                    if (account == null) null else widgetConversations(rooms, blocked, trashed.keys)
+                combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
+                    // A snooze that ends changes the settings too ([SnoozeReturns]).
+                    if (account == null) null else widgetConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys)
                 }.distinctUntilChanged().debounce(1_000).collect { rows ->
                     try {
                         when {

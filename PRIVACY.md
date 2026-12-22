@@ -138,11 +138,12 @@ MatrixRTC.
   take them, so they are dropped on your device. (Checked against the Element
   Call Android `v0.2.0` and matrix-rust-rtc `v0.6.1` sources.)
 
-### Chat themes, snoozed conversations and translation choices
+### Chat themes, muted and snoozed conversations, translation choices
 
-The color theme you pick for a conversation, until when you snoozed it, and
-whether it offers translations are kept in your account data on your homeserver so your other devices
-follow. Your homeserver's operator can read them; nobody else in the
+The color theme you pick for a conversation, until when you muted it, until
+when you snoozed it (with the time of its newest message then), and whether it
+offers translations are kept in your account data on your homeserver so your
+other devices follow. Your homeserver's operator can read them; nobody else in the
 conversation can.
 
 ### Labels

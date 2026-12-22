@@ -162,7 +162,7 @@ In this order; each step needs the one before it.
 - [x] **Networks**: marks and filters that show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
 
 ### 13. A calmer inbox
-- [ ] **Snooze a conversation** out of the list until later (today snoozing only silences it) ([#140](https://github.com/hanthor/send-android/issues/140))
+- [x] **Snooze a conversation** out of the list until later; only silencing it is now "Mute for…" ([#140](https://github.com/hanthor/send-android/issues/140))
 - [ ] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
 - [x] **Labels**: your own filters, which can also hide or quiet their conversations ([#142](https://github.com/hanthor/send-android/issues/142))
 - [ ] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))

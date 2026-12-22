@@ -102,7 +102,7 @@ internal object NotificationRouter {
             message.timestampMillis < since(context) ||
             isNotified(context, message.eventId) ||
             repository.isRoomMuted(message.roomId) ||
-            repository.isSnoozed(message.roomId) ||
+            repository.isHeldBack(message.roomId) ||
             !repository.roomMarks.current().allowNotification(message.roomId, message.mention) ||
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
@@ -119,6 +119,9 @@ internal object NotificationRouter {
             if (ids.remove(requestKey(roomId))) prefs(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
         }
     }
+
+    /** Whether [roomId]'s return at [untilMillis] is still to be told here; true only once. */
+    fun claimSnoozeReturn(context: Context, roomId: String, untilMillis: Long): Boolean = claim(context, "snooze:$roomId:$untilMillis")
 
     fun onSignedIn(context: Context) {
         synchronized(notifiedLock) {

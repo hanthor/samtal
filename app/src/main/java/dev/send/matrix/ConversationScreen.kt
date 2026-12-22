@@ -245,7 +245,7 @@ internal fun ConversationScreen(
     dmUserId: String? = null,
     /** Sends a message that failed ("Not sent. Check options") again; null offers only deleting it. */
     onResend: ((MatrixMessage) -> Unit)? = null,
-    /** This account's chat theme and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
+    /** This account's chat theme, timed mute and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
     chatSettings: ChatSettings = ChatSettings(),
     ownUserId: String? = null,
     /** Text size pinched to; [onTextZoom] saves a new one, null turns pinching off. */

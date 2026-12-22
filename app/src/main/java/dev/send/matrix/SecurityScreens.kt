@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MarkChatRead
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -134,6 +135,8 @@ internal fun AccountSheet(
     onProfile: (() -> Unit)? = null,
     /** Opens the Archived conversations screen (Messages: account menu → Archived). */
     onArchived: (() -> Unit)? = null,
+    /** Opens the Snoozed conversations. */
+    onSnoozed: (() -> Unit)? = null,
     /** Opens Spam & blocked. */
     onBlocked: (() -> Unit)? = null,
     /** Opens the Trash (Messages: account menu → Trash). */
@@ -181,6 +184,7 @@ internal fun AccountSheet(
                 }
                 if (onArchived != null || onTrash != null || onBlocked != null || onMarkAllRead != null) AccountCard {
                     if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
+                    if (onSnoozed != null) AccountMenuRow(Icons.Outlined.Snooze, "Snoozed", null, onSnoozed)
                     if (onTrash != null) AccountMenuRow(Icons.Outlined.Delete, "Trash", null, onTrash)
                     if (onBlocked != null) AccountMenuRow(Icons.Outlined.Block, "Spam & blocked", null, onBlocked)
                     if (onMarkAllRead != null) AccountMenuRow(Icons.Outlined.MarkChatRead, "Mark all as read", null, onMarkAllRead)

@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.SnoozeFor
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -58,6 +59,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         internal const val KEY_EVENT_ID = "eventId"
         internal const val KEY_TEXT = "text"
         internal const val KEY_THREAD_ROOT = "threadRoot"
+        internal const val ACTION_SNOOZE = "dev.send.matrix.action.SNOOZE"
+        internal const val KEY_UNTIL = "until"
+        internal const val KEY_KEEP = "keep"
 
         internal fun declineIntent(context: Context, roomId: String, eventId: String): Intent =
             Intent(context, NotificationActionReceiver::class.java)
@@ -69,6 +73,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
         internal fun enqueueDecline(context: Context, roomId: String, eventId: String) = enqueue(
             context,
             workDataOf(KEY_ACTION to ACTION_DECLINE_CALL, KEY_ROOM_ID to roomId, KEY_EVENT_ID to eventId),
+        )
+
+        /** The notification's Snooze, once its time is chosen. */
+        internal fun enqueueSnooze(context: Context, roomId: String, choice: SnoozeFor) = enqueue(
+            context,
+            workDataOf(KEY_ACTION to ACTION_SNOOZE, KEY_ROOM_ID to roomId, KEY_UNTIL to choice.untilMillis, KEY_KEEP to choice.keep),
         )
 
         private fun enqueue(context: Context, input: androidx.work.Data) {
@@ -99,6 +109,10 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
                     repository.markRoomRead(roomId, inputData.getString(NotificationActionReceiver.KEY_EVENT_ID), threadRoot)
                     MessageNotifier.cancelThread(applicationContext, roomId, threadRoot)
                 }
+                NotificationActionReceiver.ACTION_SNOOZE -> repository.snooze(
+                    listOf(roomId),
+                    SnoozeFor(inputData.getLong(NotificationActionReceiver.KEY_UNTIL, 0L), inputData.getBoolean(NotificationActionReceiver.KEY_KEEP, false)),
+                )
                 NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> repository.acceptRequest(roomId)
                 NotificationActionReceiver.ACTION_DECLINE_REQUEST -> repository.declineRequest(roomId)
                 NotificationActionReceiver.ACTION_DECLINE_CALL -> {
@@ -119,6 +133,7 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
                     if (action == NotificationActionReceiver.ACTION_REPLY) "Reply not sent" else "Couldn't mark as read",
                     threadRoot,
                 )
+                NotificationActionReceiver.ACTION_SNOOZE -> MessageNotifier.showActionFailed(applicationContext, roomId, "Couldn't snooze")
                 NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't accept")
                 NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't decline")
             }

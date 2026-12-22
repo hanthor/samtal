@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.PushPin
@@ -130,15 +131,17 @@ internal class ConversationDetailsActions(
     val setTranslate: (TranslateOffer) -> Unit = {},
     /** Compares emoji with a DM's other person; null when this device can't. */
     val verify: ((userId: String) -> Unit)? = null,
-    /** Silences message notifications until then; null ends the snooze. */
-    val snooze: (untilMillis: Long?) -> Unit = {},
+    /** Silences message notifications until then ("Mute for…"); null ends that. */
+    val muteUntil: (untilMillis: Long?) -> Unit = {},
+    /** Takes the conversation out of the list until a time, and returns there; null ends the snooze. */
+    val snooze: (SnoozeFor?) -> Unit = {},
 )
 
-private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, Translate, Block, Delete, Leave }
+private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, MuteFor, Translate, Block, Delete, Leave }
 
 /**
  * Messages' conversation Details: large avatar and name, call/search actions, starred messages, media, one card of
- * settings (chat theme, snooze, notifications, archive, trash, block or leave), people and the encryption state.
+ * settings (chat theme, snooze, mute for a time, notifications, archive, trash, block or leave), people and the encryption state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,7 +170,7 @@ internal fun ConversationDetailsScreen(
     onBack: () -> Unit,
     /** Opened from ⋮ → Add people: asks whom to add as soon as the details are loaded, then reports [onAddPeopleShown]. */
     addPeople: Boolean = false,
-    /** What this account chose for the conversation: chat theme and snooze. */
+    /** What this account chose for the conversation: chat theme, timed mute and snooze. */
     settings: ChatSettings = ChatSettings(),
     onChatTheme: () -> Unit = {},
     /** Whether the phone can translate by itself; without it there is nothing to choose. */
@@ -350,9 +353,14 @@ internal fun ConversationDetailsScreen(
                     SettingsGroup {
                         row { SettingsRow("Chat theme", ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
                         row {
-                            val until = snoozeSummary(LocalContext.current, settings.snoozedUntilMillis)
-                            if (until == null) SettingsRow("Snooze chat", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
-                            else SettingsRow("Snoozed", until, icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text("Turn off") } })
+                            val until = settings.snooze?.untilMillis?.takeIf { it > System.currentTimeMillis() }
+                            if (until == null) SettingsRow("Snooze", "Out of the list until later", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
+                            else SettingsRow("Snoozed", "Until ${snoozeTime(LocalContext.current, until)}", icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text("Unsnooze") } })
+                        }
+                        row {
+                            val until = timedMuteSummary(LocalContext.current, settings.mutedUntilMillis)
+                            if (until == null) SettingsRow("Mute for…", icon = Icons.Outlined.NotificationsPaused, onClick = { dialog = DetailsDialog.MuteFor })
+                            else SettingsRow("Muted for now", until, icon = Icons.Outlined.NotificationsPaused, trailing = { TextButton(onClick = { actions.muteUntil(null) }) { Text("Turn off") } })
                         }
                         row {
                             SettingsRow("Notifications", shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
@@ -521,7 +529,8 @@ internal fun ConversationDetailsScreen(
             },
             onDismiss = { dialog = null },
         )
-        DetailsDialog.Snooze -> SnoozeDialog(onPick = { until -> dialog = null; actions.snooze(until) }, onDismiss = { dialog = null })
+        DetailsDialog.MuteFor -> MuteForDialog(onPick = { until -> dialog = null; actions.muteUntil(until) }, onDismiss = { dialog = null })
+        DetailsDialog.Snooze -> SnoozeSheet(1, onPick = { choice -> dialog = null; actions.snooze(choice) }, onDismiss = { dialog = null })
         DetailsDialog.Block -> blockTarget?.let { target ->
             BlockDialog(target.name, target.userId, canReport = direct, onConfirm = { report ->
                 dialog = null
