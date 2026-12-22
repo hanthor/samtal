@@ -41,6 +41,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -201,12 +205,9 @@ internal class LiveLocationSharing private constructor(private val context: Cont
         private const val KEY = "shares"
         private const val STOP_ATTEMPTS = 5
 
-        @SuppressLint("StaticFieldLeak") // The application context.
-        @Volatile private var instance: LiveLocationSharing? = null
+        private val instances = PerAccount(::LiveLocationSharing)
 
-        fun get(context: Context): LiveLocationSharing = instance ?: synchronized(this) {
-            instance ?: LiveLocationSharing(context.applicationContext).also { instance = it }
-        }
+        fun get(context: Context): LiveLocationSharing = instances.get(context)
     }
 }
 
@@ -214,18 +215,23 @@ private fun mayLocate(context: Context): Boolean =
     LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
 /** Sends this device's place to the conversations it is shared in, behind a notification that says so and can stop it. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LiveLocationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val sharing by lazy { LiveLocationSharing.get(this) }
+    /** One service sends for every account; each account's shares go out in its own name. */
+    private val accounts get() = AccountRegistry.get(this).state.value.accounts.map { AccountContext(this, it.id) }
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var running = false
-    private var ownShareUpdates: AutoCloseable? = null
+    private val ownShareUpdates = mutableMapOf<String, AutoCloseable>()
 
-    /** What was last said in each share, and when. */
-    private val sent = mutableMapOf<OwnLiveShare, Pair<SharedLocation, Long>>()
+    /** What was last said in each account's share, and when. */
+    private val sent = mutableMapOf<Pair<String, OwnLiveShare>, Pair<SharedLocation, Long>>()
+
+    private fun allShares(): Map<AccountContext, List<OwnLiveShare>> = accounts.associateWith { LiveLocationSharing.get(it).shares.value }
 
     private val listener = LocationListener { fix: Location ->
-        sharing.latest = SharedLocation(fix.latitude, fix.longitude, fix.accuracy.toDouble().takeIf { fix.hasAccuracy() })
+        val place = SharedLocation(fix.latitude, fix.longitude, fix.accuracy.toDouble().takeIf { fix.hasAccuracy() })
+        accounts.forEach { LiveLocationSharing.get(it).latest = place }
         wake.trySend(Unit)
     }
 
@@ -233,12 +239,12 @@ class LiveLocationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            sharing.shares.value.forEach { sharing.stop(it.roomId) }
+            allShares().forEach { (account, shares) -> shares.forEach { LiveLocationSharing.get(account).stop(it.roomId) } }
             stopSelf()
             return START_NOT_STICKY
         }
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(sharing.shares.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(allShares()), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } catch (refused: RuntimeException) {
             // The permission went away, or Send left the screen in between.
             Log.w(TAG, "Live location can't run now", refused)
@@ -248,18 +254,22 @@ class LiveLocationService : Service() {
         if (!running) {
             running = true
             listen()
-            scope.launch { sharing.shares.collect { onShares(it) } }
+            scope.launch {
+                AccountRegistry.get(this@LiveLocationService).state.map { state -> state.accounts.map { it.id } }.distinctUntilChanged()
+                    .flatMapLatest { ids -> combine(ids.map { LiveLocationSharing.get(AccountContext(this@LiveLocationService, it)).shares }) { } }
+                    .collect { onShares(allShares()) }
+            }
             scope.launch { sendPlaces() }
         }
         return START_NOT_STICKY
     }
 
-    private fun onShares(shares: List<OwnLiveShare>) {
-        if (shares.isEmpty()) {
+    private fun onShares(shares: Map<AccountContext, List<OwnLiveShare>>) {
+        if (shares.values.all { it.isEmpty() }) {
             stopSelf()
             return
         }
-        sent.keys.retainAll(shares.toSet())
+        sent.keys.retainAll(shares.flatMapTo(HashSet()) { (account, list) -> list.map { account.accountId to it } })
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(shares))
         wake.trySend(Unit)
     }
@@ -278,43 +288,50 @@ class LiveLocationService : Service() {
     }
 
     private suspend fun sendPlaces() {
-        val repository = MatrixRepository.get(this)
         while (true) {
             withTimeoutOrNull(FIX_INTERVAL_MS) { wake.receive() }
-            sharing.dropEnded(System.currentTimeMillis())
-            val place = sharing.latest ?: continue
-            for (share in sharing.shares.value) {
-                val now = System.currentTimeMillis()
-                val last = sent[share]
-                if (!worthSending(last?.first, place, now - (last?.second ?: 0))) continue
-                try {
-                    repository.sendLiveLocation(share.roomId, place)
-                    sent[share] = place to now
-                    if (ownShareUpdates == null) {
-                        // Stopped from another device of this account: this one stops too. A share that hasn't sent
-                        // anything is newer than the end being told.
-                        ownShareUpdates = repository.onOwnLiveLocationEnded { roomId ->
-                            scope.launch { if (sent.keys.any { it.roomId == roomId }) sharing.drop(roomId) }
-                        }
+            accounts.forEach { sendPlaces(it) }
+        }
+    }
+
+    private suspend fun sendPlaces(account: AccountContext) {
+        val sharing = LiveLocationSharing.get(account)
+        val repository = MatrixRepository.get(account)
+        val id = account.accountId
+        sharing.dropEnded(System.currentTimeMillis())
+        val place = sharing.latest ?: return
+        for (share in sharing.shares.value) {
+            val now = System.currentTimeMillis()
+            val last = sent[id to share]
+            if (!worthSending(last?.first, place, now - (last?.second ?: 0))) continue
+            try {
+                repository.sendLiveLocation(share.roomId, place)
+                sent[id to share] = place to now
+                if (id !in ownShareUpdates) {
+                    // Stopped from another device of this account: this one stops too. A share that hasn't sent
+                    // anything is newer than the end being told.
+                    ownShareUpdates[id] = repository.onOwnLiveLocationEnded { roomId ->
+                        scope.launch { if (sent.keys.any { it.first == id && it.second.roomId == roomId }) sharing.drop(roomId) }
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    // Offline, or the homeserver's echo of the start isn't here yet: the next round sends the newest place.
-                    Log.w(TAG, "A place could not be sent", failure)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // Offline, or the homeserver's echo of the start isn't here yet: the next round sends the newest place.
+                Log.w(TAG, "A place could not be sent", failure)
             }
         }
     }
 
-    private fun notification(shares: List<OwnLiveShare>): android.app.Notification {
+    private fun notification(byAccount: Map<AccountContext, List<OwnLiveShare>>): android.app.Notification {
+        val shares = byAccount.values.flatten()
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Live location", NotificationManager.IMPORTANCE_LOW).apply { description = "While you share where you are" },
             )
         }
-        val open = shares.singleOrNull()?.let { MessageNotifier.conversationIntent(this, it.roomId) } ?: Intent(this, MainActivity::class.java)
+        val open = byAccount.entries.singleOrNull { it.value.isNotEmpty() }?.let { (account, own) -> own.singleOrNull()?.let { MessageNotifier.conversationIntent(account, it.roomId) } } ?: Intent(this, MainActivity::class.java)
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_location)
@@ -332,7 +349,7 @@ class LiveLocationService : Service() {
 
     override fun onDestroy() {
         getSystemService(LocationManager::class.java)?.removeUpdates(listener)
-        ownShareUpdates?.close()
+        ownShareUpdates.values.forEach { it.close() }
         scope.cancel()
         super.onDestroy()
     }

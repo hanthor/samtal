@@ -2,8 +2,11 @@ package dev.send.matrix.notifications
 
 import android.content.Context
 import android.util.Log
+import dev.send.matrix.AccountContext
+import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.QuietHoursStore
+import dev.send.matrix.accountId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,23 +27,28 @@ internal object NotificationRouter {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notifiedLock = Any()
-    private var notified: LinkedHashSet<String>? = null
+    /** Events handled already, by account. */
+    private val notified = HashMap<String, LinkedHashSet<String>>()
 
     /** Conversation the activity shows (UI state), whether or not the activity is in the foreground. */
     @Volatile var openRoomId: String? = null
     /** The thread it shows over that conversation, if any. */
     @Volatile var openThreadRoot: String? = null
+    /** The account [openRoomId] is open in. */
+    @Volatile var openAccountId: String = FIRST_ACCOUNT
     /** Set from MainActivity's onResume/onPause, so it is current even while Compose isn't drawing. */
     @Volatile var activityResumed = false
 
     /** The conversation the user is looking at: its messages show there, so they don't notify. */
     val visibleRoomId: String? get() = openRoomId.takeIf { activityResumed }
 
+    // Every [Context] below is an account's (AccountContext), or stands for the active one.
+
     /** Called on the SDK's sync thread: copies the event out, then decides off that thread. */
     fun onSyncNotification(context: Context, item: NotificationItem, roomId: String) {
         val parsed = parseNotification(item, roomId) ?: return
-        val appContext = context.applicationContext
-        scope.launch { route(appContext, parsed) }
+        val account = AccountContext.of(context)
+        scope.launch { route(account, parsed) }
     }
 
     /**
@@ -100,7 +108,7 @@ internal object NotificationRouter {
             // Send only opens end-to-end encrypted conversations.
             message.roomEncrypted == false ||
             // Seen there; a conversation behind one of its threads isn't.
-            (message.roomId == visibleRoomId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
+            (message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
             // A new device doesn't replay the history it syncs.
             message.timestampMillis < since(context) ||
             isNotified(context, message.eventId) ||
@@ -130,7 +138,7 @@ internal object NotificationRouter {
         MessageNotifier.cancelRequest(context, roomId)
         synchronized(notifiedLock) {
             val ids = loadNotified(context)
-            if (ids.remove(requestKey(roomId))) prefs(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
+            if (ids.remove(requestKey(roomId))) state(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
         }
     }
 
@@ -139,21 +147,21 @@ internal object NotificationRouter {
 
     fun onSignedIn(context: Context) {
         synchronized(notifiedLock) {
-            prefs(context).edit().putLong(KEY_SINCE, System.currentTimeMillis()).remove(KEY_NOTIFIED).commit()
-            notified = LinkedHashSet()
+            state(context).edit().putLong(KEY_SINCE, System.currentTimeMillis()).remove(KEY_NOTIFIED).commit()
+            notified[context.accountId()] = LinkedHashSet()
         }
     }
 
     fun onSignedOut(context: Context) {
         synchronized(notifiedLock) {
-            prefs(context).edit().remove(KEY_SINCE).remove(KEY_NOTIFIED).commit()
-            notified = null
+            state(context).edit().remove(KEY_SINCE).remove(KEY_NOTIFIED).commit()
+            notified.remove(context.accountId())
         }
-        openRoomId = null
+        if (context.accountId() == openAccountId) openRoomId = null
     }
 
     private fun since(context: Context): Long {
-        val prefs = prefs(context)
+        val prefs = state(context)
         if (!prefs.contains(KEY_SINCE)) prefs.edit().putLong(KEY_SINCE, System.currentTimeMillis()).apply()
         return prefs.getLong(KEY_SINCE, System.currentTimeMillis())
     }
@@ -167,13 +175,16 @@ internal object NotificationRouter {
         val ids = loadNotified(context)
         if (!ids.add(eventId)) return false
         while (ids.size > NOTIFIED_LIMIT) ids.remove(ids.first())
-        prefs(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
+        state(context).edit().putString(KEY_NOTIFIED, ids.joinToString("\n")).apply()
         true
     }
 
-    private fun loadNotified(context: Context): LinkedHashSet<String> = notified ?: LinkedHashSet(
-        prefs(context).getString(KEY_NOTIFIED, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
-    ).also { notified = it }
+    private fun loadNotified(context: Context): LinkedHashSet<String> = notified.getOrPut(context.accountId()) {
+        LinkedHashSet(state(context).getString(KEY_NOTIFIED, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty())
+    }
 
+    private fun state(context: Context) = AccountContext.of(context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Whether Send asked for the notification permission: the app's, not an account's. */
     internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

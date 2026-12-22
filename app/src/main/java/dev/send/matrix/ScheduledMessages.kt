@@ -298,7 +298,7 @@ class ScheduledMessages internal constructor(
 
     private fun enqueue(message: ScheduledMessage, delayMillis: Long) {
         val request = OneTimeWorkRequestBuilder<ScheduledSendWorker>()
-            .setInputData(workDataOf(KEY_ID to message.id))
+            .setInputData(workDataOf(KEY_ID to message.id, WORK_ACCOUNT to context.accountId()))
             .setInitialDelay(delayMillis.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             // Without a connection it waits for one, instead of using up its tries.
@@ -380,10 +380,10 @@ class ScheduledMessages internal constructor(
         internal const val FOREGROUND_TICK_MS = 5_000L
         /** Tests put their own in here. */
         @Volatile internal var instance: ScheduledMessages? = null
+        private val instances = PerAccount { ScheduledMessages(it) }
 
-        fun get(context: Context): ScheduledMessages = instance ?: synchronized(this) {
-            instance ?: ScheduledMessages(context.applicationContext).also { instance = it }
-        }
+        /** The scheduled messages of the account [context] stands for. */
+        fun get(context: Context): ScheduledMessages = instance ?: instances.get(context)
 
         private fun workName(id: String) = "$WORK_TAG-$id"
     }
@@ -395,7 +395,7 @@ class ScheduledMessages internal constructor(
  */
 class ScheduledSendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val store = ScheduledMessages.get(applicationContext)
+        val store = ScheduledMessages.get(applicationContext.forWork(inputData))
         val id = inputData.getString(ScheduledMessages.KEY_ID) ?: return Result.failure()
         // Already sent by the open app (or deleted): nothing to do.
         val message = store.find(id) ?: return Result.success()

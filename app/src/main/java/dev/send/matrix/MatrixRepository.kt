@@ -455,8 +455,11 @@ private val VerificationFlow.inProgress: Boolean
 /** A finished voice recording ready for upload. */
 data class VoiceRecording(val file: File, val durationMillis: Long, val waveform: List<Float>)
 
-class MatrixRepository(context: Context) {
-    private val appContext = context.applicationContext
+/** One account: its session, conversations and everything kept for it. [get] is the account in view. */
+class MatrixRepository(context: Context, internal val accountId: String = FIRST_ACCOUNT) {
+    /** Files and preferences opened with it are this account's own; see [AccountContext]. */
+    internal val accountContext: Context = AccountContext(context, accountId)
+    private val appContext = accountContext
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     @Volatile private var callSession: NativeMatrixCallSession? = null
     @Volatile private var client: Client? = null
@@ -700,6 +703,7 @@ class MatrixRepository(context: Context) {
                 sdk.restoreSession(session)
                 client = sdk
                 attachNotificationHandler(sdk)
+                AccountRegistry.get(appContext).signedIn(accountId, session.userId)
                 true
             } catch (error: Exception) {
                 if (client === sdk) client = null
@@ -808,8 +812,14 @@ class MatrixRepository(context: Context) {
     }
 
     private suspend fun saveAuthenticatedClient(sdk: Client) {
+        val userId = sdk.userId()
+        if (accountRepositories(appContext).any { it !== this && it.savedSession()?.userId == userId }) {
+            runCatching { sdk.logout() }
+            error("$userId is signed in to Send already.")
+        }
         attachNotificationHandler(sdk)
         persistSession(sdk.session())
+        AccountRegistry.get(appContext).signedIn(accountId, userId)
         // Notifications only cover what arrives after this sign-in, not the history a new device syncs.
         NotificationRouter.onSignedIn(appContext)
         replaceAuthenticatedClient(sdk)
@@ -1016,7 +1026,9 @@ class MatrixRepository(context: Context) {
         if (ownProfileHandle == null) {
             ownProfileHandle = sdk.subscribeToOwnProfile(object : ProfileListener {
                 override fun onUpdate(profile: UserProfile) {
-                    if (client === sdk) _ownProfile.value = OwnProfile(profile.displayName, profile.avatarUrl)
+                    if (client !== sdk) return
+                    _ownProfile.value = OwnProfile(profile.displayName, profile.avatarUrl)
+                    AccountRegistry.get(appContext).setProfile(accountId, profile.displayName, profile.avatarUrl)
                 }
             })
         }
@@ -1439,6 +1451,9 @@ class MatrixRepository(context: Context) {
             }
             sdk.logout()
         }
+        val accounts = AccountRegistry.get(appContext)
+        // From here on an interrupted sign-out is finished on the next start.
+        accounts.leaving(accountId)
         try {
             syncService?.stop()
         } catch (error: Exception) {
@@ -1450,9 +1465,11 @@ class MatrixRepository(context: Context) {
         wipeLocalSession()
         PushRegistration.onSignedOut(appContext)
         MessageNotifier.clearAll(appContext)
-        ShareTarget.clearAll(appContext)
+        // A share waiting for a recipient may be meant for another account.
+        if (!accounts.state.value.several) ShareTarget.clearAll(appContext)
         StreetMaps.forget(appContext)
         NotificationRouter.onSignedOut(appContext)
+        accounts.left(accountId)
     }
 
     private fun wipeLocalSession() {
@@ -1466,7 +1483,7 @@ class MatrixRepository(context: Context) {
         NudgeStore.get(appContext).clearDismissed()
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(storeKeyAlias(accountId))
     }
 
     private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -3230,7 +3247,7 @@ class MatrixRepository(context: Context) {
     suspend fun mediaFile(sourceJson: String, filename: String): File =
         mediaFiles.get(sourceJson, filename) { MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) } }
 
-    private val mediaFiles = MediaFiles(appContext.cacheDir.resolve("media"))
+    private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))
 
     /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
     suspend fun markAsRead(timeline: Timeline, roomId: String) = withContext(Dispatchers.IO) {
@@ -3698,10 +3715,10 @@ class MatrixRepository(context: Context) {
     /** AES-GCM key held by Android Keystore; it seals the SDK store key and the saved session. */
     private fun wrappingKey(): javax.crypto.SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return keyStore.getKey(STORE_KEY_ALIAS, null) as? javax.crypto.SecretKey
+        return keyStore.getKey(storeKeyAlias(accountId), null) as? javax.crypto.SecretKey
             ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
                 init(android.security.keystore.KeyGenParameterSpec.Builder(
-                    STORE_KEY_ALIAS,
+                    storeKeyAlias(accountId),
                     android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
                 ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -3772,9 +3789,9 @@ class MatrixRepository(context: Context) {
         internal const val EMOTE_ROOMS_TYPE = "im.ponies.emote_rooms"
         internal const val USER_PACK_ID = "user"
         private const val MAX_STICKER_BYTES = 4_000_000L
-        private const val PREFS = "matrix_session_locator"
+        internal const val PREFS = "matrix_session_locator"
         private const val KEY_STORE_KEY = "sdk_store_key"
-        private const val KEY_SESSION = "sdk_session"
+        internal const val KEY_SESSION = "sdk_session"
         private const val KEY_DRAFTS = "drafts"
         private const val KEY_THREADS = "unread_threads"
         private const val KEY_ROOM_MARKS = "room_marks"
@@ -3790,7 +3807,7 @@ class MatrixRepository(context: Context) {
         private const val STORE_CACHE_DIR = "store-cache"
         internal const val STORE_SEARCH_DIR = "search-index"
         internal const val LEGACY_UNENCRYPTED_STORE_DIR = "crypto-store"
-        private const val STORE_KEY_ALIAS = "send.matrix.store-key"
+        internal const val STORE_KEY_ALIAS = "send.matrix.store-key"
         private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
         private const val REPLY_SEND_TIMEOUT_MS = 30_000L
         /** Extra wait per attachment of a scheduled message (upload and send). */
@@ -3847,11 +3864,18 @@ class MatrixRepository(context: Context) {
             for ((roomId, ids) in starred) rooms.put(roomId, org.json.JSONArray(ids))
             return org.json.JSONObject().put("rooms", rooms).toString()
         }
-        @Volatile private var instance: MatrixRepository? = null
+        private val instances = HashMap<String, MatrixRepository>()
 
-        fun get(context: Context): MatrixRepository = instance ?: synchronized(this) {
-            instance ?: MatrixRepository(context.applicationContext).also { instance = it }
+        /** The account [context] stands for: the active one, unless it is an account's own or a window showing another. */
+        fun get(context: Context): MatrixRepository = forAccount(context, context.accountId())
+
+        internal fun forAccount(context: Context, accountId: String): MatrixRepository = synchronized(instances) {
+            instances.getOrPut(accountId) { MatrixRepository(context, accountId) }
         }
+
+        /** Every account on this device, the one that has been here longest first. */
+        internal fun accountRepositories(context: Context): List<MatrixRepository> =
+            AccountRegistry.get(context).state.value.accounts.map { forAccount(context, it.id) }
     }
 }
 

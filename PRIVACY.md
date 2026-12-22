@@ -200,7 +200,8 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **Sign out** deletes the Matrix database, the media cache, the saved session,
   drafts, reminders, scheduled messages, quiet hours,
   dismissed nudges, what the widget showed,
-  and the Keystore key. Uninstalling Send deletes everything.
+  and the Keystore key. Another account on the same phone has its own of each
+  of these and keeps them. Uninstalling Send deletes everything.
 
 Your recovery key is shown to you once and is never stored by Send.
 

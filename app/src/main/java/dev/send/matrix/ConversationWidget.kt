@@ -16,9 +16,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,29 +75,40 @@ class ConversationWidget : AppWidgetProvider() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         /** Keeps the widgets on the home screen up to date while the process lives. */
-        @OptIn(FlowPreview::class)
         fun follow(context: Context) {
-            val repository = MatrixRepository.get(context)
             scope.launch {
-                var signedIn = false
-                combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
-                    // A snooze that ends changes the settings too ([SnoozeReturns]).
-                    if (account == null) null else widgetConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys)
-                }.distinctUntilChanged().debounce(1_000).collect { rows ->
-                    try {
-                        when {
-                            // Before the session is restored the last rows stay.
-                            rows == null && !signedIn -> Unit
-                            rows == null -> { signedIn = false; publish(context, emptyList()) }
-                            else -> {
-                                signedIn = true
-                                // An empty list may only not be loaded yet.
-                                if (rows.isNotEmpty()) publish(context, rows)
-                            }
+                var shown: String? = null
+                AccountRegistry.get(context).state.map { it.activeId }.distinctUntilChanged().collectLatest { id ->
+                    val account = AccountContext(context, id)
+                    // Another account's conversations go at once, also before this one's are loaded.
+                    if (shown != null) runCatching { publish(account, parseWidget(MatrixRepository.get(account).loadSealed(SNAPSHOT))) }
+                    shown = id
+                    followAccount(account)
+                }
+            }
+        }
+
+        @OptIn(FlowPreview::class)
+        private suspend fun followAccount(context: AccountContext) {
+            val repository = MatrixRepository.get(context)
+            var signedIn = false
+            combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
+                // A snooze that ends changes the settings too ([SnoozeReturns]).
+                if (account == null) null else widgetConversations(withSnoozes(rooms, chats.orEmpty()), blocked, trashed.keys)
+            }.distinctUntilChanged().debounce(1_000).collect { rows ->
+                try {
+                    when {
+                        // Before the session is restored the last rows stay.
+                        rows == null && !signedIn -> Unit
+                        rows == null -> { signedIn = false; publish(context, emptyList()) }
+                        else -> {
+                            signedIn = true
+                            // An empty list may only not be loaded yet.
+                            if (rows.isNotEmpty()) publish(context, rows)
                         }
-                    } catch (error: Exception) {
-                        android.util.Log.w("SendWidget", "The widget could not be updated", error)
                     }
+                } catch (error: Exception) {
+                    android.util.Log.w("SendWidget", "The widget could not be updated", error)
                 }
             }
         }
@@ -153,7 +166,7 @@ internal fun widgetRow(context: Context, conversation: WidgetConversation): Remo
         setViewVisibility(R.id.widget_badge, if (unread) View.VISIBLE else View.GONE)
         setTextViewText(R.id.widget_badge, if (conversation.unread > 99) "99+" else conversation.unread.toString())
         setContentDescription(R.id.widget_badge, "${conversation.unread} unread")
-        setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId))
+        setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId).putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId()))
     }
 }
 

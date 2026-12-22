@@ -155,7 +155,7 @@ Things people send you that Send doesn't show today.
 
 ### 12. Several accounts, one inbox
 In this order; each step needs the one before it.
-- [ ] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
+- [x] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
 - [ ] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
 - [ ] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
 - [ ] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
