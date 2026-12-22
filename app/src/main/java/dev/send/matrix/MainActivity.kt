@@ -768,28 +768,38 @@ private fun SendApp(
     }
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
     var unreadOnOpen by remember { mutableStateOf(0) }
-    /** Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. */
-    suspend fun openConversation(roomId: String, title: String?, direct: Boolean?) {
-        activity.gate.requireOpen(accountKey(repository.accountId, roomId))
-        repository.loadDrafts()
-        val selectedRoom = repository.openEncryptedRoom(roomId)
-        val selectedTimeline = repository.timeline(selectedRoom)
-        repository.observeTimeline(selectedTimeline)
-        repository.observeTyping(selectedRoom)
-        room = selectedRoom
-        timeline = selectedTimeline
-        historyStartReached = false
-        openThread = null
-        threadJump = null
-        // What was being written here, also before Send was last closed or in its bubble.
-        draftOnOpen = repository.drafts.value[roomId].orEmpty()
-        drafts = drafts + (roomId to draftOnOpen)
-        unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
-        activeRoomId = roomId
-        roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
-        activeRoomIsDirect = direct ?: repository.isDirectRoom(selectedRoom)
-        showConversationBesideList()
-    }
+    val opener = remember { ConversationOpener() }
+    /**
+     * Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. What is
+     * returned is that conversation, whichever one shows by then.
+     */
+    suspend fun openConversation(roomId: String, title: String?, direct: Boolean?): Triple<Room, Timeline, Boolean> = opener.open(
+        load = {
+            activity.gate.requireOpen(accountKey(repository.accountId, roomId))
+            repository.loadDrafts()
+            val selectedRoom = repository.openEncryptedRoom(roomId)
+            Triple(selectedRoom, repository.timeline(selectedRoom), direct ?: repository.isDirectRoom(selectedRoom))
+        },
+        follow = { (selectedRoom, selectedTimeline) ->
+            repository.observeTimeline(selectedTimeline)
+            repository.observeTyping(selectedRoom)
+        },
+        show = { (selectedRoom, selectedTimeline, isDirect) ->
+            room = selectedRoom
+            timeline = selectedTimeline
+            historyStartReached = false
+            openThread = null
+            threadJump = null
+            // What was being written here, also before Send was last closed or in its bubble.
+            draftOnOpen = repository.drafts.value[roomId].orEmpty()
+            drafts = drafts + (roomId to draftOnOpen)
+            unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
+            activeRoomId = roomId
+            roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
+            activeRoomIsDirect = isDirect
+            showConversationBesideList()
+        },
+    )
     /** The message to show once its conversation is open, from a search or a reminder: room ID to event ID. */
     var jumpTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Notification tap or conversation shortcut: open that conversation once the session is live.
@@ -806,7 +816,7 @@ private fun SendApp(
                 error = ""
             }
             // A notification about the conversation itself leaves the thread that was open.
-            openThread = activity.pendingThread.value
+            if (activeRoomId == roomId) openThread = activity.pendingThread.value
             activity.pendingThread.value = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1156,23 +1166,31 @@ private fun SendApp(
     LaunchedEffect(repository) {
         // Back from another account: the session is open, and what was being written is with the repository.
         val open = repository.account.value != null
-        val requested = activity.pendingConversation.value != null
         loading = !open
         try {
             signedIn = repository.restore()
             if (signedIn) {
                 repository.startSync()
-                if (requested && open) activeRoomId = ""
-                if (activeRoomId.isNotBlank()) {
-                    if (open) drafts = drafts + (activeRoomId to repository.drafts.value[activeRoomId].orEmpty())
-                    val restoredRoom = repository.openEncryptedRoom(activeRoomId)
-                    val restoredTimeline = repository.timeline(restoredRoom)
-                    repository.observeTimeline(restoredTimeline)
-                    repository.observeTyping(restoredRoom)
-                    room = restoredRoom
-                    timeline = restoredTimeline
-                    historyStartReached = false
-                    activeRoomIsDirect = repository.isDirectRoom(restoredRoom)
+                if (opener.asked > 0 || activity.pendingConversation.value != null) {
+                    // Another conversation was asked for: this one isn't opened again, but that one may show already.
+                    if (timeline == null) activeRoomId = ""
+                } else if (activeRoomId.isNotBlank()) {
+                    val restoredId = activeRoomId
+                    if (open) drafts = drafts + (restoredId to repository.drafts.value[restoredId].orEmpty())
+                    val (restoredRoom) = opener.open(
+                        load = { repository.openEncryptedRoom(restoredId).let { it to repository.timeline(it) } },
+                        follow = { (restored, restoredTimeline) ->
+                            repository.observeTimeline(restoredTimeline)
+                            repository.observeTyping(restored)
+                        },
+                        show = { (restored, restoredTimeline) ->
+                            room = restored
+                            timeline = restoredTimeline
+                            historyStartReached = false
+                        },
+                    )
+                    val direct = repository.isDirectRoom(restoredRoom)
+                    if (activeRoomId == restoredId) activeRoomIsDirect = direct
                 }
             }
         } catch (failure: Exception) {
@@ -1694,8 +1712,8 @@ private fun SendApp(
                             error = ""
                             pendingUploads += 1
                             try {
-                                openConversation(target.id, target.name, target.direct)
-                                repository.sendShared(checkNotNull(timeline), checkNotNull(room), share.text, share.files)
+                                val (targetRoom, targetTimeline) = openConversation(target.id, target.name, target.direct)
+                                repository.sendShared(targetTimeline, targetRoom, share.text, share.files)
                                 MessageNotifier.publishConversationShortcut(repository.accountContext, target.id, target.name, target.dmUserId)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
