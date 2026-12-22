@@ -117,7 +117,7 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Share text, photos and files into Send from other apps.
 
 ## Account and security
-- Sign in with a QR code, SSO or password. Type a bare server
+- Sign in with a QR code, in the browser (OAuth or SSO) or with a password. Type a bare server
   (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
   found via `.well-known`, and password managers can fill the Matrix ID alone.
 - Several accounts (up to five) in one Send, each with its own data and keys:

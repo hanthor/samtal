@@ -728,29 +728,19 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     suspend fun qrLogin(homeserver: String, qrPayload: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
-        val sdk = createClient(resolveHomeserverUrl(homeserver))
+        val url = resolveHomeserverUrl(homeserver)
+        val sdk = createClient(url)
         try {
-            check(sdk.isLoginWithQrCodeSupported()) { "This homeserver does not support Matrix QR sign-in." }
-            val oauthConfiguration = org.matrix.rustcomponents.sdk.OAuthConfiguration(
-                clientName = "Send Android",
-                redirectUri = "dev.send.matrix://sso/callback",
-                clientUri = "https://github.com/hanthor/send-android",
-                logoUri = null,
-                tosUri = null,
-                policyUri = null,
-                staticRegistrations = emptyMap(),
-            )
-            val handler = sdk.newLoginWithQrCodeHandler(oauthConfiguration)
-            // scan is a suspending SDK operation; it returns only after the QR login
-            // exchange completes (or throws), so session restoration must follow it.
+            check(reaching(url) { sdk.isLoginWithQrCodeSupported() }) { "This homeserver does not support Matrix QR sign-in." }
+            val handler = sdk.newLoginWithQrCodeHandler(oauthConfiguration())
+            // Returns only once the exchange is through and this client is signed in, or throws.
             handler.scan(
                 QrCodeData.fromBytes(qrPayload.toByteArray(Charsets.UTF_8)),
                 object : org.matrix.rustcomponents.sdk.QrLoginProgressListener {
                     override fun onUpdate(state: org.matrix.rustcomponents.sdk.QrLoginProgress) = Unit
                 },
             )
-            val session = sdk.session()
-            sdk.restoreSession(session)
+            // Signed in already: restoring the session on this client as well would crash the SDK.
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
             sdk.close()
@@ -759,17 +749,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     @Volatile private var ssoClient: Client? = null
+    /** Null while signing in on an OAuth server, where the client itself takes the callback. */
     @Volatile private var ssoHandler: SsoHandler? = null
 
+    /** Starts signing in through the browser, by OAuth or by SSO, whichever the server has; returns the page to open. */
     suspend fun beginSsoLogin(homeserver: String): String = withContext(Dispatchers.IO) {
         cancelSsoLogin()
         discardUnrestorableStore()
-        val sdk = createClient(resolveHomeserverUrl(homeserver))
+        val url = resolveHomeserverUrl(homeserver)
+        val sdk = createClient(url)
         try {
-            val handler = sdk.startSsoLogin("dev.send.matrix://sso/callback", null)
-            ssoClient = sdk
-            ssoHandler = handler
-            handler.url()
+            reaching(url) {
+                val way = sdk.homeserverLoginDetails().use { browserSignIn(oauth = it.supportsOauthLogin(), sso = it.supportsSsoLogin()) }
+                val handler = if (way == BrowserSignIn.Sso) sdk.startSsoLogin(SSO_REDIRECT_URI, null) else null
+                val page = handler?.url() ?: sdk.urlForOauth(oauthConfiguration(), null, null, null, null).use { it.loginUrl() }
+                ssoClient = sdk
+                ssoHandler = handler
+                page
+            }
         } catch (error: Exception) {
             sdk.close()
             throw error
@@ -778,11 +775,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     suspend fun finishSsoLogin(callback: String) = withContext(Dispatchers.IO) {
         val sdk = ssoClient ?: error("This SSO sign-in has expired. Start again.")
-        val handler = ssoHandler ?: error("This SSO sign-in has expired. Start again.")
+        val handler = ssoHandler
         try {
-            handler.finish(callback)
-            val session = sdk.session()
-            sdk.restoreSession(session)
+            if (handler != null) handler.finish(callback) else sdk.loginWithOauthCallback(callback)
+            // Signed in already: restoring the session on this client as well would crash the SDK.
             saveAuthenticatedClient(sdk)
             ssoClient = null
             ssoHandler = null
@@ -801,9 +797,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
-        val sdk = createClient(resolveHomeserverUrl(effectiveServerInput(homeserver, user)))
+        val url = resolveHomeserverUrl(effectiveServerInput(homeserver, user))
+        val sdk = createClient(url)
         try {
-            sdk.login(user, password, "Send Android", null)
+            reaching(url) { sdk.login(user, password, "Send Android", null) }
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
             sdk.close()
@@ -3355,8 +3352,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             .threadsEnabled(enabled = true, threadSubscriptions = false)
             // Searching messages: their decrypted words are indexed on this device, encrypted like the other stores.
             .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(storeKey()))
+        return reaching(homeserver) { builder.build() }
+    }
+
+    /** Runs [action], which asks [homeserver] something; a server that can't be reached is explained. */
+    private suspend fun <T> reaching(homeserver: String, action: suspend () -> T): T {
         return try {
-            builder.build()
+            action()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

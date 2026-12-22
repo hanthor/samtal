@@ -119,7 +119,10 @@ their shortcut exists (after a message notification, or after sending there).
   (`send-tablet-list-detail-device.png`), fold/unfold with a draft open (`send-fold-unfolded-device.png`,
   `send-fold-folded-device.png`) and a landscape phone; it runs in `LargeScreenFixtureActivity` (src/debug and
   src/minified only, never in release), which like `MainActivity` keeps running through size changes.
-- CI cannot resolve `matrix.reilly.asia`; production SSO is not tested.
+- The local Synapse is plain HTTP. `HttpsTest` therefore asks a public server how it signs people in, so that a build
+  whose SDK can't check certificates fails; it needs the internet and signs in nowhere.
+- `ZZZZBrowserSignInIntegrationTest` signs in with a token from Synapse in place of the browser. Signing in on an OAuth
+  server (Matrix Authentication Service) isn't tested end to end.
 - `docs/accessibility.md` holds the TalkBack/touch-target conventions and the
   WCAG contrast table for both themes; `AccessibilityUiTest` checks 200% font
   scale, 48dp targets and labels, and captures the `dark-*` screens. Recompute

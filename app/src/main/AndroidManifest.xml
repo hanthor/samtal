@@ -80,6 +80,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dev.send.matrix" android:host="sso" android:path="/callback" />
             </intent-filter>
+            <!-- Back from the browser after signing in on an OAuth server (OAUTH_REDIRECT_URI). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.github.hanthor.send" />
+            </intent-filter>
             <!-- Direct share: the share-target declaration matched by the conversation shortcuts' share category. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
