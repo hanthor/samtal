@@ -102,7 +102,7 @@ class ZZMessageRequestsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; requests=${repository.messageRequests.value} ignored=${repository.ignoredUsers.value}", timeout)
+            throw AssertionError("Timed out waiting for $what; requests=${repository.messageRequests.value} ignored=${repository.ignoredUsers.value} sync=${repository.roomListServiceState.value}", timeout)
         }
     }
 

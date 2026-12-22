@@ -142,7 +142,14 @@ class ZZZSessionRestoreIntegrationTest {
             files.any { it.parentFile?.name == MatrixRepository.STORE_DATA_DIR && it.name.endsWith(".sqlite3") },
         )
         val found = files.flatMap { file ->
-            val bytes = file.readBytes()
+            // The search index still writes for a moment after closing: its scratch files (.tmp…) are renamed to the files
+            // they become, which are read here as well. Any other file that can't be read fails the test.
+            val bytes = try {
+                file.readBytes()
+            } catch (gone: java.io.FileNotFoundException) {
+                if (file.name.startsWith(".tmp") && !file.exists()) return@flatMap emptyList<String>()
+                throw gone
+            }
             needles.mapNotNull { needle ->
                 val at = bytes.indexOf(needle.toByteArray())
                 if (at < 0) return@mapNotNull null

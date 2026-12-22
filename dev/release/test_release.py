@@ -49,7 +49,7 @@ class SigningTest(unittest.TestCase):
         stub = self.folder / "bin/gh"
         stub.parent.mkdir()
         # Keeps what each secret was set to; no secret is there yet.
-        stub.write_text('#!/bin/sh\n[ "$1 $2" = "secret set" ] && cat > "$SECRETS/$3"\nexit 0\n')
+        stub.write_text('#!/bin/sh\necho "$*" >> "$SECRETS/../calls"\n[ "$1 $2" = "secret set" ] && cat > "$SECRETS/$3"\nexit 0\n')
         stub.chmod(0o755)
         (self.folder / "secrets").mkdir()
         self.env = {**os.environ, "PATH": f"{stub.parent}:{os.environ['PATH']}", "SECRETS": str(self.folder / "secrets")}
@@ -66,6 +66,8 @@ class SigningTest(unittest.TestCase):
         copy.write_bytes(base64.b64decode(secret["SEND_KEYSTORE_BASE64"]))
         listed = subprocess.run(["keytool", "-list", "-keystore", copy, "-storepass", secret["SEND_KEYSTORE_PASSWORD"], "-alias", secret["SEND_KEY_ALIAS"]], capture_output=True, text=True)
         self.assertIn("PrivateKeyEntry", listed.stdout)
+        # The first signed release starts once every secret is there.
+        self.assertTrue((self.folder / "calls").read_text().splitlines()[-1].startswith("workflow run autorelease.yml"))
         self.assertEqual(0o700, (self.folder / "key").stat().st_mode & 0o777)
 
     def test_an_existing_key_is_never_replaced(self):
@@ -73,6 +75,47 @@ class SigningTest(unittest.TestCase):
         before = (self.folder / "key/send-release.jks").read_bytes()
         self.assertNotEqual(0, self.run_setup().returncode)
         self.assertEqual(before, (self.folder / "key/send-release.jks").read_bytes())
+
+
+class FollowRunTest(unittest.TestCase):
+    """dev/release/follow-run.sh against a gh that tells the run's states one after the other."""
+
+    def follow(self, *states, tries=10):
+        folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "states").write_text("".join(f"{state}\n" for state in states))
+        gh = folder / "gh"
+        gh.write_text(
+            '#!/bin/sh\ncd "$(dirname "$0")"\n'
+            'if [ "$2" = rerun ]; then echo "$*" >> reruns; exit 0; fi\n'
+            "head -n1 states\n[ \"$(wc -l < states)\" -gt 1 ] && sed -i 1d states\nexit 0\n"
+        )
+        gh.chmod(0o755)
+        env = {**os.environ, "PATH": f"{folder}:{os.environ['PATH']}", "FOLLOW_SECONDS": "0", "FOLLOW_TRIES": str(tries)}
+        done = subprocess.run([ROOT / "dev/release/follow-run.sh", "7"], env=env, capture_output=True, text=True)
+        reruns = folder / "reruns"
+        return done.returncode, reruns.read_text().splitlines() if reruns.exists() else []
+
+    def test_a_run_that_passes_is_left_alone(self):
+        self.assertEqual((0, []), self.follow("in_progress  1", "completed success 1"))
+
+    def test_a_failure_gets_one_more_try(self):
+        # Right after asking for the second try GitHub may still tell the first one's end.
+        states = "completed failure 1", "completed failure 1", "queued  2", "completed success 2"
+        self.assertEqual((0, ["run rerun 7 --failed"]), self.follow(*states))
+
+    def test_a_second_failure_is_final(self):
+        code, reruns = self.follow("completed failure 1", "completed failure 2")
+        self.assertNotEqual(0, code)
+        self.assertEqual(1, len(reruns))
+
+    def test_a_run_someone_already_retried_or_cancelled_isnt_tried_again(self):
+        for state in ("completed failure 2", "completed cancelled 1"):
+            code, reruns = self.follow(state)
+            self.assertNotEqual(0, code)
+            self.assertEqual([], reruns)
+
+    def test_a_run_that_never_ends_fails(self):
+        self.assertNotEqual(0, self.follow("in_progress  1", tries=3)[0])
 
 
 if __name__ == "__main__":

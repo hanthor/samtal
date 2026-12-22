@@ -93,7 +93,7 @@ class ZZConversationActionsIntegrationTest {
         bobHandles.forEach { it.close() }
         bobTimelines.values.forEach { it.close() }
         bobRooms.values.forEach { it.close() }
-        bobSync?.close()
+        bobSync?.stopAndClose()
         bobClient?.close()
     }
 
