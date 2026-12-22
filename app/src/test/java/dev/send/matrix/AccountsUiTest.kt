@@ -43,6 +43,7 @@ class AccountsUiTest {
     private val calls = mutableListOf<String>()
     private var current by mutableStateOf(FIRST_ACCOUNT)
     private var typed: String? = null
+    private var all by mutableStateOf(false)
 
     private fun show(entries: List<AccountEntry> = listOf(alice, work, club), dark: Boolean = false, content: @Composable () -> Unit) = compose.setContent {
         val choice = AccountChoice(
@@ -51,6 +52,9 @@ class AccountsUiTest {
             onAdd = { calls += "add" },
             onNewChatFrom = { id, text -> calls += "from $id"; typed = text; current = id },
             takeTyped = { typed.also { typed = null } },
+            unified = all,
+            onAll = { calls += "all"; all = true },
+            onOnly = { calls += "pick $it"; all = false; current = it },
         )
         SendTheme(if (dark) ThemeChoice.Dark else ThemeChoice.Light) { CompositionLocalProvider(LocalAccountChoice provides choice, content = content) }
     }
@@ -103,6 +107,15 @@ class AccountsUiTest {
     }
 
     @Test
+    fun oneAccountShowsItsOwnPictureToo() {
+        show(listOf(alice)) { List() }
+        shot("accounts-list-one")
+        // The letter that stands in for the picture.
+        compose.onNodeWithContentDescription("Account").performClick()
+        assertEquals(listOf("account"), calls)
+    }
+
+    @Test
     fun swipingThePictureSwitches() {
         show { List() }
         shot("accounts-list")
@@ -112,6 +125,9 @@ class AccountsUiTest {
         assertEquals(work.id, current)
         picture.performTouchInput { swipeDown() }
         compose.waitForIdle()
+        picture.performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        assertEquals("before the first come all of them", "All accounts", picture.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
         picture.performTouchInput { swipeDown() }
         compose.waitForIdle()
         assertEquals("round past the first", club.id, current)

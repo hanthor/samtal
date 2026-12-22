@@ -8,8 +8,8 @@ import org.json.JSONObject
  */
 data class VerificationHelpers(val userId: String, val asked: List<String>, val notAsked: List<String>)
 
-/** Reads them from a `/keys/query` response. Only for telling the user: nothing is trusted for it. */
-internal fun parseVerificationHelpers(response: JSONObject, userId: String, ownDeviceId: String): VerificationHelpers {
+/** Reads them from a `/keys/query` response, with [names] by device ID where that has none. Only for telling the user: nothing is trusted for it. */
+internal fun parseVerificationHelpers(response: JSONObject, userId: String, ownDeviceId: String, names: Map<String, String> = emptyMap()): VerificationHelpers {
     val signer = response.optJSONObject("self_signing_keys")?.optJSONObject(userId)?.optJSONObject("keys")?.keys()?.asSequence()?.firstOrNull()
     val devices = response.optJSONObject("device_keys")?.optJSONObject(userId)
     val asked = mutableListOf<String>()
@@ -18,7 +18,7 @@ internal fun parseVerificationHelpers(response: JSONObject, userId: String, ownD
         val device = devices?.optJSONObject(id) ?: continue
         // A dehydrated device only collects keys while the account is signed out; no one can answer there.
         if (id == ownDeviceId || device.optBoolean("dehydrated")) continue
-        val name = device.optJSONObject("unsigned")?.optString("device_display_name")?.trim().orEmpty().ifEmpty { id }
+        val name = device.optJSONObject("unsigned")?.optString("device_display_name")?.trim().orEmpty().ifEmpty { names[id] ?: "Unnamed device" }
         val signed = signer != null && device.optJSONObject("signatures")?.optJSONObject(userId)?.has(signer) == true
         (if (signed) asked else notAsked) += name
     }

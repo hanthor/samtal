@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher icon foreground: a speech bubble carrying a "send" arrow (original artwork, docs/brand/send-icon.svg). -->
+<!-- Launcher icon foreground: a speech bubble carrying a folded paper plane (original artwork, docs/brand/send-icon.svg). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,11 +7,11 @@
     android:viewportHeight="108">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M42,30H66A14,14 0,0 1,80 44V58A14,14 0,0 1,66 72H46L34,80L33,68.7A14,14 0,0 1,28 58V44A14,14 0,0 1,42 30Z" />
+        android:pathData="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z" />
     <path
-        android:pathData="M41,51H65M55,41L65,51L55,61"
-        android:strokeWidth="7"
-        android:strokeColor="#FF415F91"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="#FF2F5FC4"
+        android:pathData="M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z" />
+    <path
+        android:fillColor="#FF86A9F5"
+        android:pathData="M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z" />
 </vector>

@@ -11,10 +11,9 @@
   <rect width="1024" height="500" fill="url(#field)"/>
   <!-- send-icon.svg foreground at 4x, centred on (250,250). -->
   <g transform="translate(34,30) scale(4)">
-    <path fill="#FFFFFF"
-        d="M42,30H66A14,14 0 0 1 80,44V58A14,14 0 0 1 66,72H46L34,80L33,68.7A14,14 0 0 1 28,58V44A14,14 0 0 1 42,30Z"/>
-    <path fill="none" stroke="#415F91" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"
-        d="M41,51H65M55,41L65,51L55,61"/>
+    <path fill="#FFFFFF" d="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z"/>
+    <path fill="#2F5FC4" d="M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z"/>
+    <path fill="#86A9F5" d="M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z"/>
   </g>
   <text x="470" y="245" fill="#FFFFFF" font-family="Cantarell, DejaVu Sans, sans-serif" font-weight="bold" font-size="120">Send</text>
   <text x="474" y="312" fill="#D6E3FF" font-family="Cantarell, DejaVu Sans, sans-serif" font-size="38">Messages that stay yours</text>

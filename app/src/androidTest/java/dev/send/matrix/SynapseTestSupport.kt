@@ -76,10 +76,17 @@ internal suspend fun Client.joinWhenSynced(roomId: String): Room {
         while (getRoom(roomId)?.use { true } != true) delay(100)
     }
     val room = joinRoomById(roomId)
-    withTimeout(60_000) {
-        while (room.membership() != Membership.JOINED) delay(100)
-    }
+    room.awaitJoined()
     return room
+}
+
+/** Waits until the client sees itself joined and goes on doing so: a late response may still say "invited". */
+internal suspend fun Room.awaitJoined() = withTimeout(60_000) {
+    var steady = 0
+    while (steady < 10) {
+        if (membership() == Membership.JOINED) steady++ else steady = 0
+        delay(100)
+    }
 }
 
 /** Ends a test client's sync. Closing the service alone leaves it syncing for the rest of the test run. */

@@ -48,6 +48,9 @@ internal sealed interface Unlock {
 
 internal fun interface Authenticator {
     suspend fun ask(activity: Activity, title: String): Unlock
+
+    /** For what hands the account over: a fingerprint (or a face that Android rates as safe) wherever one is set up. */
+    suspend fun askStrictly(activity: Activity, title: String): Unlock = ask(activity, title)
 }
 
 /** The screen lock is always among the choices, so the lock works without a fingerprint reader too. */
@@ -55,7 +58,18 @@ internal const val UNLOCK_WITH = BiometricManager.Authenticators.BIOMETRIC_WEAK 
 
 /** Android's own prompt: fingerprint or face, or the screen lock's PIN, pattern or password. */
 internal object SystemAuthenticator : Authenticator {
-    override suspend fun ask(activity: Activity, title: String): Unlock {
+    override suspend fun ask(activity: Activity, title: String): Unlock = ask(activity, title, UNLOCK_WITH)
+
+    override suspend fun askStrictly(activity: Activity, title: String): Unlock = ask(activity, title, strictly(activity))
+
+    /** The screen lock's PIN only stands in on phones without a fingerprint set up. */
+    internal fun strictly(context: Context): Int {
+        val strong = BiometricManager.Authenticators.BIOMETRIC_STRONG
+        return if (context.getSystemService(BiometricManager::class.java)?.canAuthenticate(strong) == BiometricManager.BIOMETRIC_SUCCESS) strong
+        else BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    }
+
+    private suspend fun ask(activity: Activity, title: String, with: Int): Unlock {
         if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) return Unlock.NoScreenLock
         return suspendCancellableCoroutine { waiting ->
             val cancel = CancellationSignal()
@@ -63,7 +77,11 @@ internal object SystemAuthenticator : Authenticator {
             fun end(result: Unlock) { if (waiting.isActive) waiting.resume(result) }
             BiometricPrompt.Builder(activity)
                 .setTitle(title)
-                .setAllowedAuthenticators(UNLOCK_WITH)
+                .setAllowedAuthenticators(with)
+                .apply {
+                    // Android wants a way out where the screen lock isn't one.
+                    if (with and BiometricManager.Authenticators.DEVICE_CREDENTIAL == 0) setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> end(Unlock.Cancelled) }
+                }
                 .setConfirmationRequired(false)
                 .build()
                 .authenticate(cancel, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {

@@ -11,7 +11,7 @@ isn't known yet.
 | [0003](0003-disappearing-messages.md) | Messages that don't stay | L | Proposed |
 | [0004](0004-status.md) | A status by your name | S | Proposed |
 | [0005](0005-car-conversations.md) | Conversations on the car's screen | L | Proposed, waiting for Google Play |
-| [0006](0006-set-up-another-device.md) | Set up another device from this one | M | Proposed |
+| [0006](0006-set-up-another-device.md) | Set up another device from this one | M | Built (showing a code) |
 
 Sizes: S is days, M a week or two, L more than that.
 

@@ -24,6 +24,7 @@ import dev.send.matrix.notifications.MessageNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,6 +41,9 @@ class ZZAccountsIntegrationTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val registry get() = AccountRegistry.get(context)
     private var bobId: String? = null
+
+    @Before
+    fun oneAtATime() = registry.setUnified(false)
 
     @After
     fun cleanUp() {

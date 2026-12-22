@@ -145,10 +145,30 @@ class RecoveryTest {
     @Test
     fun onlyDevicesOfTheAccountsPresentIdentityAreAsked() {
         assertEquals(
-            VerificationHelpers("@alice:example.org", asked = listOf("Element Web"), notAsked = listOf("BARE", "Element X")),
+            VerificationHelpers("@alice:example.org", asked = listOf("Element Web"), notAsked = listOf("Element X", "Unnamed device")),
             parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS"),
         )
         assertEquals(VerificationHelpers("@alice:example.org", emptyList(), emptyList()), parseVerificationHelpers(JSONObject(), "@alice:example.org", "THIS"))
+    }
+
+    @Test
+    fun aNameTheKeysLackComesFromTheDeviceList() {
+        val named = parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS", mapOf("BARE" to "Send on Pixel", "WEB" to "Other"))
+        assertEquals(listOf("Element Web"), named.asked)
+        assertEquals(listOf("Element X", "Send on Pixel"), named.notAsked)
+    }
+
+    @Test
+    fun aRequestNobodyAnsweredCanBeSentAgain() {
+        var again = 0
+        compose.setContent {
+            SendTheme { VerificationScreen(VerificationFlow.Requesting, {}, {}, {}, {}, loadHelpers = { VerificationHelpers("@a:x", listOf("Phone"), emptyList()) }, onAskAgain = { again++ }) }
+        }
+        compose.onNodeWithText("Ask again").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(21_000)
+        compose.onNodeWithText("Ask again").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, again) }
+        compose.onNodeWithText("Ask again").assertDoesNotExist()
     }
 
     private fun waiting(load: suspend () -> VerificationHelpers) = compose.setContent {
@@ -159,7 +179,7 @@ class RecoveryTest {
     fun theWaitingScreenNamesWhoWasAskedAndLaterWhatToCheck() {
         waiting { parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS") }
         compose.onNodeWithText("Asked: Element Web.").assertExists()
-        compose.onNodeWithText("Can't help, because this account hasn't verified them: BARE, Element X.").assertExists()
+        compose.onNodeWithText("Can't help, because this account hasn't verified them: Element X, Unnamed device.").assertExists()
         compose.onAllNodesWithText("Nothing there?", substring = true).assertCountEquals(0)
         compose.mainClock.advanceTimeBy(21_000)
         compose.onNodeWithText("signed in as @alice:example.org", substring = true).assertExists()

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -599,6 +600,8 @@ internal fun DevicesScreen(
     onBack: () -> Unit,
     /** The account's own page about its sessions, on servers that have one. */
     accountPage: suspend () -> String? = { null },
+    /** Signs another device in from this one. */
+    onLink: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -646,6 +649,9 @@ internal fun DevicesScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
         )
+        if (onLink != null) SettingsGroup {
+            row { SettingsRow(title = "Link a device", summary = "Sign in elsewhere with a QR code", icon = Icons.Outlined.QrCode2, onClick = onLink) }
+        }
         val list = devices
         when {
             list == null && loadError.isBlank() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

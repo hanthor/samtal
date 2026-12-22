@@ -15,6 +15,7 @@ import javax.crypto.spec.GCMParameterSpec
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,7 +83,12 @@ import org.matrix.rustcomponents.sdk.IgnoredUsersListener
 import org.matrix.rustcomponents.sdk.Membership
 import org.matrix.rustcomponents.sdk.MessageLikeEventContent
 import org.matrix.rustcomponents.sdk.TimelineEventContent
+import org.matrix.rustcomponents.sdk.GrantGeneratedQrLoginProgress
+import org.matrix.rustcomponents.sdk.GrantGeneratedQrLoginProgressListener
 import org.matrix.rustcomponents.sdk.QrCodeData
+import org.matrix.rustcomponents.sdk.QrLoginProgress
+import uniffi.matrix_sdk.QrCodeLoginSupport
+import uniffi.matrix_sdk_crypto.QrCodeIntent
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind
 import org.matrix.rustcomponents.sdk.RoomListEntriesUpdate
@@ -612,13 +618,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     @Volatile private var draftsLoaded = false
     private var draftsWrite: Job? = null
 
+    /** The next cancel the SDK reports is of a request that a newer one takes the place of. */
+    private val replacing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private suspend fun cancelQuietly(controller: SessionVerificationController) {
+        replacing.set(true)
+        try {
+            controller.cancelVerification()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            replacing.set(false)
+            android.util.Log.w(TAG, "The earlier request could not be cancelled", error)
+        }
+    }
+
     // Called on SDK threads; it only publishes state and hands follow-up SDK calls to the repository scope.
     private val verificationDelegate = object : SessionVerificationControllerDelegate {
         override fun didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
-            if (_verificationFlow.value.inProgress) return
+            val before = _verificationFlow.value
+            if (before.inProgress && before !is VerificationFlow.Incoming) return
             repositoryScope.launch {
                 try {
                     val controller = verificationController ?: return@launch
+                    // Asked again: the request still waiting for an answer here is the old one.
+                    if (_verificationFlow.value is VerificationFlow.Incoming) cancelQuietly(controller)
                     controller.acknowledgeVerificationRequest(details.senderProfile.userId, details.flowId)
                     outgoingVerification = false
                     _verificationPeer.value = details.senderProfile.userId.takeIf { it != ownUserId() }
@@ -668,6 +692,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
 
         override fun didCancel() {
+            if (replacing.getAndSet(false)) return
             // A cancel this device initiated already returned the flow to Idle.
             if (_verificationFlow.value == VerificationFlow.Idle) return
             val controller = verificationController
@@ -738,25 +763,81 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
 
-    suspend fun qrLogin(homeserver: String, qrPayload: String) = withContext(Dispatchers.IO) {
-        discardUnrestorableStore()
-        val url = resolveHomeserverUrl(homeserver)
-        val sdk = createClient(url)
-        try {
-            check(reaching(url) { sdk.isLoginWithQrCodeSupported() }) { "This homeserver does not support Matrix QR sign-in." }
-            val handler = sdk.newLoginWithQrCodeHandler(oauthConfiguration())
-            // Returns only once the exchange is through and this client is signed in, or throws.
-            handler.scan(
-                QrCodeData.fromBytes(qrPayload.toByteArray(Charsets.UTF_8)),
-                object : org.matrix.rustcomponents.sdk.QrLoginProgressListener {
-                    override fun onUpdate(state: org.matrix.rustcomponents.sdk.QrLoginProgress) = Unit
-                },
-            )
-            // Signed in already: restoring the session on this client as well would crash the SDK.
-            saveAuthenticatedClient(sdk)
+    /** Signs in with the code that another device shows, scanned as [scanned]; the code names the server. */
+    internal suspend fun qrLogin(scanned: ByteArray, onStep: (QrSignInStep) -> Unit) = withContext(Dispatchers.IO) {
+        val code = try {
+            QrCodeData.fromBytes(scanned)
         } catch (error: Exception) {
-            sdk.close()
-            throw error
+            throw IllegalStateException("That isn't a code for signing in to Matrix.", error)
+        }
+        code.use { data ->
+            if (data.intent() == QrCodeIntent.LOGIN) error("That device isn't signed in. Show the code on one that is.")
+            val server: String = data.baseUrl() ?: data.serverName() ?: error("That code doesn't say which server it is for.")
+            discardUnrestorableStore()
+            val url = resolveHomeserverUrl(server)
+            val sdk = createClient(url)
+            try {
+                check(reaching(url) { sdk.isLoginWithQrCodeSupported() }) { "This homeserver does not support Matrix QR sign-in." }
+                sdk.newLoginWithQrCodeHandler(oauthConfiguration()).use { handler ->
+                    val task = handler.scan(
+                        data,
+                        object : org.matrix.rustcomponents.sdk.QrLoginProgressListener {
+                            override fun onUpdate(state: QrLoginProgress) {
+                                when (state) {
+                                    is QrLoginProgress.EstablishingSecureChannel -> onStep(QrSignInStep.Digits(state.checkCodeString))
+                                    is QrLoginProgress.WaitingForToken -> onStep(QrSignInStep.Compare(state.userCode))
+                                    is QrLoginProgress.SyncingSecrets -> onStep(QrSignInStep.Finishing)
+                                    else -> Unit
+                                }
+                            }
+                        },
+                    )
+                    // The exchange runs on its own: signed in only once it is through.
+                    task.use {
+                        try {
+                            it.wait()
+                        } catch (cancelled: CancellationException) {
+                            it.cancel()
+                            throw cancelled
+                        }
+                    }
+                }
+                // Signed in already: restoring the session on this client as well would crash the SDK.
+                saveAuthenticatedClient(sdk)
+            } catch (error: Exception) {
+                sdk.close()
+                throw error
+            }
+        }
+    }
+
+    /** Whether the server lets this device show a code that signs another one in. */
+    internal suspend fun canLinkDevices(): Boolean = withContext(Dispatchers.IO) {
+        requireClient().checkQrGrantLoginSupport() == QrCodeLoginSupport.SCAN_AND_GENERATE
+    }
+
+    /** Shows a code that signs another device in to this account, and hands it the account's keys. */
+    internal suspend fun linkDevice(onStep: (LinkStep) -> Unit) = withContext(Dispatchers.IO) {
+        requireClient().newGrantLoginWithQrCodeHandler().use { handler ->
+            val task = handler.generate(object : GrantGeneratedQrLoginProgressListener {
+                override fun onUpdate(state: GrantGeneratedQrLoginProgress) {
+                    when (state) {
+                        is GrantGeneratedQrLoginProgress.QrReady -> onStep(LinkStep.Code(state.qrCode.toBytes()))
+                        is GrantGeneratedQrLoginProgress.QrScanned -> onStep(LinkStep.EnterCode { state.checkCodeSender.send(it.toUByte()) })
+                        is GrantGeneratedQrLoginProgress.WaitingForAuth -> onStep(LinkStep.Approve(state.verificationUri) { state.continuationSender.confirm() })
+                        is GrantGeneratedQrLoginProgress.SyncingSecrets -> onStep(LinkStep.Sharing)
+                        else -> Unit
+                    }
+                }
+            })
+            task.use {
+                try {
+                    it.wait()
+                } catch (cancelled: CancellationException) {
+                    it.cancel()
+                    throw cancelled
+                }
+            }
         }
     }
 
@@ -1046,6 +1127,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             try {
                 startRoomList(service)
                 watchSync(service)
+                // A request to verify that waits on the server comes with the first sync, and is lost if nothing listens yet.
+                try {
+                    ensureVerificationController()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Right after signing in, the account's identity isn't known yet; startSecurity tries again.
+                    android.util.Log.i(TAG, "Verification is set up after the first sync", error)
+                }
                 service.start()
                 syncStarted = true
                 watchSendQueues(sdk)
@@ -1477,6 +1567,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Asks this account's other sessions to verify this device with emoji (SAS). */
     suspend fun requestDeviceVerification(): Unit = requestVerification(null)
 
+    /** The same again, for a device that wasn't open the first time. */
+    suspend fun repeatDeviceVerification(): Unit = withContext(Dispatchers.IO) {
+        if (_verificationFlow.value != VerificationFlow.Requesting) return@withContext
+        verificationController?.let { cancelQuietly(it) }
+        requestVerification(null)
+    }
+
     /** Asks [userId] to compare emoji, which proves that their devices, and no one else's, are at the other end. */
     suspend fun requestUserVerification(userId: String): Unit = requestVerification(userId)
 
@@ -1507,7 +1604,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
         val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
         check(code in 200..299) { apiError(text) ?: "Your devices couldn't be loaded." }
-        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId())
+        // Not every server says a device's name along with its keys.
+        val names = try {
+            loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Device names unavailable", error)
+            emptyMap()
+        }
+        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId(), names)
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */

@@ -256,11 +256,11 @@ class UnifiedInboxTest {
     @Test
     fun theChoiceOfOneListIsKept() {
         val app = RuntimeEnvironment.getApplication()
+        assertTrue("one list until an account is picked", AccountRegistry(app).unified.value)
+        AccountRegistry(app).setUnified(false)
         assertFalse(AccountRegistry(app).unified.value)
         AccountRegistry(app).setUnified(true)
         assertTrue(AccountRegistry(app).unified.value)
-        AccountRegistry(app).setUnified(false)
-        assertFalse(AccountRegistry(app).unified.value)
     }
 
     // --- How it shows

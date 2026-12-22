@@ -116,11 +116,12 @@ internal class AccountChoice(
     val current: AccountEntry? get() = entries.firstOrNull { it.id == currentId }
     val several: Boolean get() = entries.size > 1
 
-    /** The account [step] places on from the current one, round and round. */
-    fun neighbour(step: Int): AccountEntry? = when {
-        !several -> null
-        unified -> if (step > 0) entries.first() else entries.last()
-        else -> entries[(entries.indexOfFirst { it.id == currentId } + step).mod(entries.size)]
+    /** Goes [step] places on: all accounts, then each of them alone, round and round. */
+    fun move(step: Int) {
+        if (!several) return
+        val now = if (unified) 0 else entries.indexOfFirst { it.id == currentId } + 1
+        val next = (now + step).mod(entries.size + 1)
+        if (next == 0) onAll() else onOnly(entries[next - 1].id)
     }
 
     /** What tells [id] from the others: its name, or its Matrix ID where two share a name. */
@@ -215,8 +216,8 @@ internal fun AccountAvatar(entry: AccountEntry, size: androidx.compose.ui.unit.D
 private val SWITCH_DISTANCE = 20.dp
 
 /**
- * The way to the account page, at the top of the list. With several accounts it shows whose list this is, and swiping
- * it up or down goes to the next or previous one, as in Google's apps.
+ * The way to the account page, at the top of the list: the account's own picture. With several accounts it shows whose
+ * list this is, and swiping it up or down goes to the next or previous one, as in Google's apps.
  */
 @Composable
 internal fun AccountButton(onClick: () -> Unit) {
@@ -224,7 +225,8 @@ internal fun AccountButton(onClick: () -> Unit) {
     val current = choice?.current
     if (choice == null || current == null || !choice.several) {
         IconButton(onClick = onClick) {
-            Icon(imageVector = Icons.Filled.AccountCircle, contentDescription = "Account", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+            if (current != null) Box(Modifier.semantics { contentDescription = "Account" }) { Box(Modifier.clearAndSetSemantics { }) { AccountAvatar(current, 32.dp) } }
+            else Icon(imageVector = Icons.Filled.AccountCircle, contentDescription = "Account", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
         }
         return
     }
@@ -249,7 +251,7 @@ internal fun AccountButton(onClick: () -> Unit) {
                     onDragEnd = {
                         val step = if (dragged <= -far) 1 else if (dragged >= far) -1 else 0
                         release()
-                        if (step != 0) latest.neighbour(step)?.let { latest.onOnly(it.id) }
+                        if (step != 0) latest.move(step)
                     },
                     onDragCancel = { release() },
                 ) { change, amount ->
@@ -266,7 +268,9 @@ internal fun AccountButton(onClick: () -> Unit) {
             },
     ) {
         Box(Modifier.offset { IntOffset(0, (dragged.coerceIn(-SWITCH_DISTANCE.toPx(), SWITCH_DISTANCE.toPx()) + settle.value).roundToInt() / 2) }.clearAndSetSemantics { }) {
-            if (choice.unified) AllAccountsPicture(32.dp) else AccountAvatar(current, 32.dp)
+            AccountAvatar(current, 32.dp)
+            // The list holds the other accounts too.
+            if (choice.unified) Box(Modifier.align(Alignment.BottomEnd).offset(1.dp, 1.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape).padding(2.dp)) { AllAccountsPicture(16.dp) }
         }
     }
 }
