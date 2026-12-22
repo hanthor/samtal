@@ -112,9 +112,24 @@ class RecoveryTest {
     @Test
     fun passwordManagersKnowTheRecoveryKeysField() {
         security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
-        compose.onNodeWithText("Enter recovery key").performScrollTo().performClick()
+        compose.onNodeWithText("Verify with recovery key").performScrollTo().performClick()
         val hints = compose.onNodeWithTag(RECOVERY_KEY_INPUT_TAG).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentType]
         assertSame(RecoveryKeyContentType, hints)
+    }
+
+    @Test
+    fun theRecoveryKeyIsAskedForInOnePlace() {
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        compose.onNodeWithText("Verify with recovery key").assertExists()
+        gone("Enter recovery key")
+    }
+
+    @Test
+    fun aVerifiedDeviceCanStillUnlockRecovery() {
+        security(VerificationState.VERIFIED, RecoveryState.INCOMPLETE)
+        gone("Verify with recovery key")
+        compose.onNodeWithText("Enter recovery key").performScrollTo().performClick()
+        compose.onNodeWithText("Enter your recovery key").assertExists()
     }
 
     private val deviceKeys = JSONObject(

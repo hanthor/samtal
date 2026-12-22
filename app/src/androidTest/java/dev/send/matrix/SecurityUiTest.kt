@@ -140,7 +140,7 @@ class SecurityUiTest {
 
         composeRule.onNodeWithText("Not verified").assertIsDisplayed()
         composeRule.onNodeWithText("Needs your recovery key").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Enter recovery key").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Enter recovery key").assertDoesNotExist()
         composeRule.auditShot("security")
         composeRule.onNodeWithText("Verify this device").performScrollTo().performClick()
         composeRule.onNodeWithText("Verify with recovery key").performScrollTo().performClick()

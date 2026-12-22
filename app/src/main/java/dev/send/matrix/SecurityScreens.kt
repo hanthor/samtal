@@ -591,7 +591,9 @@ private fun SecurityOverview(
                 } else {
                     Text("Verify this device first to set up recovery.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-            RecoveryState.INCOMPLETE -> Button(onClick = onEnterKey) { Text("Enter recovery key") }
+            RecoveryState.INCOMPLETE ->
+                // An unverified device has this button above, with the other way to verify it.
+                if (verification != VerificationState.UNVERIFIED) Button(onClick = onEnterKey) { Text("Enter recovery key") }
             RecoveryState.ENABLED ->
                 // Only a verified device has the secrets that the new key has to lock.
                 if (onChangeKey != null && verification == VerificationState.VERIFIED) OutlinedButton(onClick = onChangeKey) { Text("Change recovery key") }
