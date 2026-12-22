@@ -1799,6 +1799,7 @@ private fun SendApp(
                     onAbout = { showAbout = true },
                     conversations = ownRooms,
                     accountId = account?.userId,
+                    status = repository::status,
                     onBack = { showSettings = false },
                 )
             }

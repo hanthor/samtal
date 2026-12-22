@@ -272,6 +272,8 @@ internal fun SettingsScreen(
     conversations: List<MatrixRoom> = emptyList(),
     /** Whose quiet hours these are; null leaves the row out. */
     accountId: String? = null,
+    /** What Developer options says about this account; null leaves the row out. */
+    status: (suspend () -> List<StatusLine>)? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +293,11 @@ internal fun SettingsScreen(
     var showingNudges by rememberSaveable { mutableStateOf(false) }
     if (showingNudges) {
         NudgesPage(onBack = { showingNudges = false })
+        return
+    }
+    var showingDeveloper by rememberSaveable { mutableStateOf(false) }
+    if (showingDeveloper && status != null) {
+        DeveloperOptionsPage(status, onBack = { showingDeveloper = false })
         return
     }
     if (choosingPreviews) {
@@ -354,7 +361,11 @@ internal fun SettingsScreen(
             row { SettingsRow("Trash", "Deleted conversations, kept for 30 days", onClick = onTrash) }
         }
         SettingsGroup {
-            row { SettingsRow("About & licenses", "Send · AGPL-3.0", onClick = onAbout) }
+            row {
+                val context = LocalContext.current
+                SettingsRow("About & licenses", "Send ${remember { appVersion(context) }} · AGPL-3.0", onClick = onAbout)
+            }
+            if (status != null) row { SettingsRow("Developer options", "Sync status and debug log", onClick = { showingDeveloper = true }) }
         }
     }
     if (choosingQuality) {

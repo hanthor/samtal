@@ -66,6 +66,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   "Draft: …".
 - Long-press a message → Remind me, for a notification about it later.
 - Turn off read receipts or typing indicators in Settings.
+- Settings → Developer options shows the version and how sync is doing (counts
+  only), and shares a debug log with IDs, servers and tokens replaced.
 - Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
 - Send your location once, or share it in real time for an hour, the rest of the
   day, a time you set or until you turn it off, on a live OpenStreetMap map; or send a contact,

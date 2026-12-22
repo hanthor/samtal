@@ -911,6 +911,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private fun closeRoomListResources() {
         roomListStateHandle?.close()
         roomListStateHandle = null
+        roomsLoadingHandle?.close()
+        roomsLoadingHandle = null
         roomEntriesHandle?.close()
         roomEntriesHandle = null
         roomEntriesController?.close()
@@ -927,6 +929,44 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomList = null
         roomListService?.close()
         roomListService = null
+        roomsOnServer = null
+    }
+
+    /** How many conversations the homeserver says there are, spaces included; null until it has. */
+    @Volatile private var roomsOnServer: Int? = null
+    private var roomsLoadingHandle: TaskHandle? = null
+
+    /** What Developer options says about this account: counts and states, nothing about anybody. */
+    internal suspend fun status(): List<StatusLine> = withContext(Dispatchers.IO) {
+        val sdk = client ?: return@withContext listOf(StatusLine("Sync", "Signed out"))
+        var joined = 0
+        var spaces = 0
+        var unencrypted = 0
+        var unknown = 0
+        for (room in sdk.rooms()) room.use {
+            if (it.membership() != Membership.JOINED) return@use
+            if (it.isSpace()) { spaces++; return@use }
+            joined++
+            when (it.encryptionState()) {
+                uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED -> unencrypted++
+                uniffi.matrix_sdk_base.EncryptionState.UNKNOWN -> unknown++
+                else -> Unit
+            }
+        }
+        val listed = _joinedRooms.value
+        val inbox = inboxConversations(listed, _ignoredUsers.value, trashed.value.keys)
+        val push = dev.send.matrix.notifications.PushRegistration.also { it.refreshStatus(accountContext) }.status.value
+        listOf(
+            StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') else "not started"),
+            StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
+            StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
+            StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
+            StatusLine("Loaded into the list", "${listed.size}"),
+            StatusLine("Shown in the list", "${inbox.size}"),
+            StatusLine("Kept out of the list", "${listed.count { it.archived }} archived, ${trashed.value.size} in the trash, ${listed.count { it.hiddenByLabel }} by labels"),
+            StatusLine("Message requests", "${_messageRequests.value.size}"),
+            StatusLine("Push", push.distributor?.let { if (push.endpoint != null) "UnifiedPush" else "UnifiedPush, not registered yet" } ?: "None: checked in the background"),
+        )
     }
 
     /**
@@ -1665,6 +1705,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomEntriesController = controller
         controller.setFilter(RoomListEntriesDynamicFilterKind.All(listOf(RoomListEntriesDynamicFilterKind.Joined, RoomListEntriesDynamicFilterKind.NonSpace, RoomListEntriesDynamicFilterKind.DeduplicateVersions)))
         roomEntriesHandle = result.entriesStream()
+        // More pages are only handed out once the server has said how many conversations there are, however long that takes.
+        val loading = list.loadingState(object : org.matrix.rustcomponents.sdk.RoomListLoadingStateListener {
+            override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListLoadingState) = onRoomsLoading(state, generation)
+        })
+        roomsLoadingHandle = loading.stateStream
+        onRoomsLoading(loading.state, generation)
         startMessageRequests(list, generation)
     }
 
@@ -1682,6 +1728,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         moreRooms = repositoryScope.launch {
             delay(MORE_ROOMS_MS)
             runCatching { roomEntriesController?.addOnePage() }
+        }
+    }
+
+    private fun onRoomsLoading(state: org.matrix.rustcomponents.sdk.RoomListLoadingState, generation: Int) {
+        val count = (state as? org.matrix.rustcomponents.sdk.RoomListLoadingState.Loaded)?.maximumNumberOfRooms?.toInt() ?: return
+        repositoryScope.launch {
+            if (synchronized(roomEntries) { generation != roomListGeneration }) return@launch
+            roomsOnServer = count
+            askForMoreRooms()
         }
     }
 
@@ -1829,7 +1884,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val matrixRoom = MatrixRoom(
             id = room.id(),
             name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
-            encrypted = room.isEncrypted(),
+            // Asking the server, as isEncrypted() does, for one conversation after another would hold up the whole list.
+            encrypted = when (info?.encryptionState) {
+                uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
+                uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED -> false
+                else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
+            },
             direct = direct,
             lastMessage = snippet,
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
@@ -3941,6 +4001,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
+        private const val ENCRYPTION_STATE_MS = 1_500L
         private const val MORE_ROOMS_MS = 2_000L
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"

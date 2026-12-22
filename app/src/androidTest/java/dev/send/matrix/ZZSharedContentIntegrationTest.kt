@@ -68,6 +68,11 @@ class ZZSharedContentIntegrationTest {
             } finally {
                 content.close()
             }
+            // Developer options count what is there.
+            val status = repository.status().associate { it.label to it.value }
+            assertEquals("running", status["Sync"])
+            assertEquals(repository.joinedRooms.value.size.toString(), status["Loaded into the list"])
+            assertEquals(true, status.getValue("Conversations and spaces on the server").toInt() >= 1)
             // Nor does what the SDK keeps on this device bring them back.
             repository.openSharedContent(roomId).use { again ->
                 withTimeout(60_000) { while (!again.state.value.complete) again.more(SharedKind.Files) }

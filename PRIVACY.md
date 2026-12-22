@@ -11,7 +11,12 @@ homeserver's own privacy policy too.
 
 Send contains no analytics, no crash reporting, no advertising and no tracking
 SDKs. The Matrix SDK is started with Sentry turned off and logs only to the
-device log (logcat); nothing is uploaded.
+device log (logcat); nothing is uploaded. If you turn on detailed logs under
+Settings → Developer options, Send also keeps a detailed log in its own storage
+for about a day; turning them off deletes it. A log only leaves your device when
+you share it from there, to where you choose. Send first replaces Matrix IDs,
+server names, addresses and sign-in tokens in it, but names of people or files
+can remain.
 
 ## What leaves your device, and where it goes
 
