@@ -1,0 +1,134 @@
+package dev.send.matrix.calls
+
+import dev.send.matrix.MatrixRoom
+import dev.send.matrix.OutgoingRing
+import dev.send.matrix.PendingCall
+import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallSnapshot
+import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcTile
+import io.element.android.call.api.rtc.MatrixRtcTileId
+import io.element.android.call.api.rtc.MatrixRtcTileKind
+
+/** One picture on the call screen: a person, or the screen a person shares. */
+internal data class CallTile(
+    val id: MatrixRtcTileId,
+    val name: String,
+    val avatarUrl: String? = null,
+    val hasVideo: Boolean = false,
+    val muted: Boolean = false,
+    val speaking: Boolean = false,
+    val reachable: Boolean = true,
+    val handRaised: Boolean = false,
+    val local: Boolean = false,
+) {
+    val screenShare: Boolean get() = id.kind == MatrixRtcTileKind.SCREEN_SHARE
+}
+
+internal enum class CallPhase { Calling, Connecting, Connected, Reconnecting, Ended, Failed }
+
+/** Everything the call screen draws. */
+internal data class CallScreenState(
+    val title: String,
+    val avatarUrl: String? = null,
+    /** A 1:1 conversation: one other person, whose name is the call's title. */
+    val direct: Boolean = true,
+    /** Placed or answered as a video call. */
+    val video: Boolean = false,
+    val phase: CallPhase = CallPhase.Connecting,
+    /** Why the call failed, or how it ended when not by hanging up ("Call declined"). */
+    val failure: String? = null,
+    /** `SystemClock.elapsedRealtime` when media connected. */
+    val connectedAt: Long? = null,
+    val others: List<CallTile> = emptyList(),
+    val self: CallTile? = null,
+    val muted: Boolean = false,
+    val cameraOn: Boolean = false,
+    val frontCamera: Boolean = true,
+    val canSwitchCamera: Boolean = false,
+    val canShareScreen: Boolean = false,
+    val sharingScreen: Boolean = false,
+    val audioDevices: List<CallAudioDevice> = emptyList(),
+    val audioDevice: CallAudioDevice? = null,
+    val microphoneAllowed: Boolean = true,
+) {
+    /** Somebody's picture is on screen, so the picture gets the whole screen and the controls step aside. */
+    val showsVideo: Boolean get() = cameraOn || others.any { it.hasVideo }
+    val ended: Boolean get() = phase == CallPhase.Ended || phase == CallPhase.Failed
+}
+
+/** What a call is before Element Call has anything to say about it. */
+internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScreenState(
+    title = room?.name.orEmpty().ifBlank { "Send call" },
+    avatarUrl = room?.avatarUrl,
+    direct = room?.direct ?: true,
+    video = call.video,
+    phase = if (call.outgoing && room?.direct != false) CallPhase.Calling else CallPhase.Connecting,
+)
+
+/** Element Call's snapshot as Send's call screen shows it. */
+internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, ring: OutgoingRing?): CallScreenState {
+    val direct = room?.direct ?: call.isDm
+    fun tile(tile: MatrixRtcTile, local: Boolean): CallTile {
+        val member = call.roomMembers[tile.userId]
+        return CallTile(
+            id = tile.id,
+            name = member?.displayName?.takeIf { it.isNotBlank() } ?: tile.userId.value.removePrefix("@").substringBefore(':'),
+            avatarUrl = member?.avatarUrl,
+            hasVideo = if (local && tile.id.kind == MatrixRtcTileKind.PERSON) call.isCameraEnabled else tile.hasVideo,
+            muted = if (local) call.isMicrophoneMuted else tile.isMicrophoneMuted,
+            speaking = tile.isSpeaking,
+            reachable = tile.isReachable,
+            handRaised = tile.handRaisedAtMs != null,
+            local = local,
+        )
+    }
+    val connection = call.connection
+    val others = call.roster.ranked.map { tile(it, local = false) }
+        // The shared screen is what everyone is there to see.
+        .sortedByDescending { it.screenShare }
+    return CallScreenState(
+        title = (room?.name ?: call.roomName).orEmpty().ifBlank { "Send call" },
+        avatarUrl = room?.avatarUrl,
+        direct = direct,
+        video = !call.callData.isAudioCall,
+        phase = when {
+            connection is ElementCallConnection.Failed -> CallPhase.Failed
+            connection == ElementCallConnection.Ended -> CallPhase.Ended
+            connection == ElementCallConnection.Degraded -> CallPhase.Reconnecting
+            // Ringing somebody goes on after this device has connected, until they answer.
+            ring != null && others.isEmpty() -> CallPhase.Calling
+            connection == ElementCallConnection.Connected -> CallPhase.Connected
+            else -> CallPhase.Connecting
+        },
+        failure = (connection as? ElementCallConnection.Failed)?.message,
+        connectedAt = call.connectedAtElapsedMs,
+        others = others,
+        self = call.ownTile?.let { tile(it, local = true) },
+        muted = call.isMicrophoneMuted,
+        cameraOn = call.isCameraEnabled && call.isCameraPermissionGranted,
+        frontCamera = call.isFrontCamera,
+        canSwitchCamera = call.isCameraSwitchAvailable,
+        canShareScreen = call.isScreenShareAvailable,
+        sharingScreen = call.isScreenSharing,
+        audioDevices = call.audioDevices,
+        audioDevice = call.selectedAudioDevice,
+        microphoneAllowed = call.isMicrophonePermissionGranted,
+    )
+}
+
+/** "0:07", "12:31", "1:02:31": how long the call has been on. */
+internal fun callTimer(elapsedMs: Long): String {
+    val seconds = (elapsedMs / 1000).coerceAtLeast(0)
+    val hours = seconds / 3600
+    return if (hours > 0) "%d:%02d:%02d".format(hours, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/** Columns of a grid for [count] pictures on a screen that is taller than wide, or the reverse. */
+internal fun callGridColumns(count: Int, portrait: Boolean): Int = when {
+    count <= 1 -> 1
+    portrait -> if (count == 2) 1 else 2
+    count <= 4 -> 2
+    count <= 9 -> 3
+    else -> 4
+}

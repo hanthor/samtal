@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -20,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
+import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.NotificationRouter
 import java.util.concurrent.ConcurrentHashMap
@@ -149,11 +151,14 @@ class ZZRtcCallsIntegrationTest {
         assertEquals(BOB, caller.key)
         assertTrue("caller ${caller.name}", caller.name.toString().contains("Bob", ignoreCase = true))
         assertEquals(firstRing, IncomingCalls.ringing.value[roomId]?.eventId)
+        // The ring is a call to Android as well, for watches, cars and headsets, until it is declined.
+        assertTrue("the ring isn't registered with Telecom", TelecomCalls.get(context).contains(roomId))
         subscribeBobToDeclines(firstRing)
         intentExtra(ringing, Notification.EXTRA_DECLINE_INTENT).send()
         waitFor("Bob to see Alice decline", 60_000, { "declines=$bobSawDeclines" }) { bobSawDeclines[firstRing] == ALICE }
         assertNull(callNotification(roomId))
         assertTrue(roomId !in IncomingCalls.ringing.value)
+        waitFor("Telecom to let go of the declined ring", 10_000, ::callState) { !TelecomCalls.get(context).contains(roomId) }
         bobLeavesCall()
 
         // 1b. Bob rings and gives up before Alice picks up: the ring stops and Messages' "Missed call" notification
@@ -199,6 +204,11 @@ class ZZRtcCallsIntegrationTest {
         waitFor("Alice's list to show the call", 60_000, ::roomsState) {
             repository.joinedRooms.value.firstOrNull { it.id == roomId }?.let { it.callActive && ALICE in it.callParticipants } == true
         }
+        // Send's own call screen is up, and Telecom runs the call and offers its audio devices.
+        waitForUi("the call screen", 30_000, ::callState) {
+            composeRule.onAllNodes(hasContentDescription("End call")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(TelecomCalls.get(context).audio(roomId)?.endpoints?.value.orEmpty().isNotEmpty())
         // Media is best effort here (Bob publishes nothing); the log records how far the call got.
         runCatching {
             waitForUi("media", 30_000, ::callState) {
@@ -210,6 +220,7 @@ class ZZRtcCallsIntegrationTest {
         waitForUi("Alice to leave the call", 60_000, ::callState) {
             repository.activeCallRoomId() == null && ALICE !in checkNotNull(bobRoom).activeRoomCallParticipants()
         }
+        assertTrue("the call is still registered with Telecom", !TelecomCalls.get(context).contains(roomId))
         bobLeavesCall()
         waitFor("the call to end for Bob", 60_000, ::callState) { !checkNotNull(bobRoom).hasActiveRoomCall() }
 
@@ -233,7 +244,7 @@ class ZZRtcCallsIntegrationTest {
         val aliceRing = bobRung.entries.first { it.value.startsWith("$ALICE RING") }.key
         assertTrue(bobRung.getValue(aliceRing), bobRung.getValue(aliceRing).endsWith("AUDIO"))
         waitForUi("Calling…", 30_000, ::callState) {
-            composeRule.onAllNodes(hasText("Calling", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodes(hasContentDescription("Calling")).fetchSemanticsNodes().isNotEmpty()
         }
         Log.i(TAG, "Alice's ring $aliceRing reached Bob ${System.currentTimeMillis() - placedAt} ms after the tap")
         runBlocking(Dispatchers.IO) { checkNotNull(bobRoom).declineCall(aliceRing) }

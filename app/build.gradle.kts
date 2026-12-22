@@ -134,6 +134,7 @@ dependencies {
     implementation(libs.zxing.embedded)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.work)
     implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.unifiedpush.connector)

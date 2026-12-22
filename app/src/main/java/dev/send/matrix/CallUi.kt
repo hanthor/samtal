@@ -1,22 +1,30 @@
 package dev.send.matrix
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -39,18 +47,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.send.matrix.calls.CallActivity
+import dev.send.matrix.calls.callTimer
 import dev.send.matrix.notifications.IncomingCalls
+import io.element.android.call.api.ElementCallSnapshot
 import kotlinx.coroutines.delay
 
 private val AnswerGreen = Color(0xFF1E8E3E)
+/** Dark enough for white text. */
+private val ReturnGreen = Color(0xFF146C2E)
 private val DeclineRed = Color(0xFFD93025)
 
 /**
@@ -81,7 +100,11 @@ class IncomingCallActivity : ComponentActivity() {
                     roomName = call.roomName.takeIf { it != call.callerName },
                     video = call.video,
                     onAnswer = {
-                        startActivity(IncomingCalls.answerIntent(this, call))
+                        // Over the lock screen the call opens by itself; otherwise with its conversation behind it.
+                        val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                        startActivity(
+                            if (locked) CallActivity.answerIntent(this, call.roomId, call.video) else IncomingCalls.answerIntent(this, call),
+                        )
                         finish()
                     },
                     onDecline = {
@@ -233,15 +256,49 @@ internal fun RoomCallBannerRow(banner: RoomCallBanner, onJoin: () -> Unit) {
     }
 }
 
-/** "Calling Bob…" over the call screen while this device's ring is unanswered. */
+/**
+ * [content] with the green "return to call" bar on top while a call runs on this device, as the phone app shows over
+ * other apps: whose call it is, how long it has been on, and the way back.
+ */
 @Composable
-internal fun CallingIndicator(name: String, modifier: Modifier = Modifier) {
-    Box(modifier.statusBarsPadding().padding(top = 72.dp)) {
+internal fun ReturnToCallHost(call: ElementCallSnapshot?, onReturn: () -> Unit, content: @Composable (Modifier) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        var last by remember { mutableStateOf<ElementCallSnapshot?>(null) }
+        LaunchedEffect(call) { if (call != null) last = call }
+        val shown = call ?: last
+        AnimatedVisibility(visible = call != null, enter = expandVertically(SendMotion.spatialDefault()), exit = shrinkVertically(SendMotion.spatialDefault())) {
+            if (shown != null) ReturnToCallBar(shown.roomName.orEmpty().ifBlank { "Call" }, shown.callData.isAudioCall, shown.connectedAtElapsedMs, onReturn)
+        }
+        // The bar has taken the status bar's place.
+        content(Modifier.weight(1f).then(if (call != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier))
+    }
+}
+
+@Composable
+internal fun ReturnToCallBar(name: String, voice: Boolean, connectedAt: Long?, onReturn: () -> Unit) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(connectedAt) {
+        while (connectedAt != null) {
+            now = SystemClock.elapsedRealtime()
+            delay(1_000 - (now - connectedAt).mod(1_000L))
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(ReturnGreen)
+            .clickable(onClickLabel = "Return to call", role = Role.Button, onClick = onReturn)
+            .statusBarsPadding()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (voice) Icons.Filled.Call else Icons.Filled.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
-            text = "Calling $name…",
-            style = MaterialTheme.typography.titleMedium,
+            if (connectedAt != null) callTimer(now - connectedAt) else "Connecting…",
+            style = MaterialTheme.typography.labelLarge,
             color = Color.White,
-            modifier = Modifier.background(Color(0x99000000), CircleShape).padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }
 }

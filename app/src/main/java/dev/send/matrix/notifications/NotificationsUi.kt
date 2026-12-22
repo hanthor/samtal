@@ -66,24 +66,6 @@ internal fun markNotificationPermissionPrompted(context: Context) {
     NotificationRouter.prefs(context).edit().putBoolean(PERMISSION_PROMPTED, true).apply()
 }
 
-/** Shown once after the first sign-in, before the system permission dialog, saying what notifications contain. */
-@Composable
-internal fun NotificationPermissionDialog(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onNotNow,
-        icon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
-        title = { Text("Get notified about new messages") },
-        text = {
-            Text(
-                "Send can show new messages from your encrypted conversations, with Reply and Mark as read. " +
-                    "Messages are decrypted on this device, and their text stays hidden on the lock screen.",
-            )
-        },
-        confirmButton = { TextButton(onClick = onTurnOn) { Text("Turn on") } },
-        dismissButton = { TextButton(onClick = onNotNow) { Text("Not now") } },
-    )
-}
-
 /**
  * Notifications status from the account card: whether Android lets Send notify, how messages arrive (UnifiedPush
  * distributor or background sync), and the choice between installed distributors.

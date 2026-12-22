@@ -68,15 +68,8 @@ class ZLocalSynapseIntegrationTest {
 
     @Test
     fun signsInCreatesRoomAndVerifiesEncryptedDeliveryAndReactionOnBob() {
-        composeRule.onNodeWithText("Get started").performScrollTo().performClick()
-        composeRule.onNodeWithText("Use username and password").performScrollTo().performTouchInput { click() }
-        composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(3)
-        composeRule.onAllNodes(hasSetTextAction()).get(0).performTextClearance()
-        composeRule.onAllNodes(hasSetTextAction()).get(0).performTextInput("http://10.0.2.2:8008")
-        composeRule.onAllNodes(hasSetTextAction()).get(1).performScrollTo().performTextInput("@alice:send.test")
-        composeRule.onAllNodes(hasSetTextAction()).get(2).performScrollTo().performTextInput("local-dev-password")
-        composeRule.onNodeWithText("Sign in with password").performScrollTo().performClick()
+        composeRule.enterPasswordSignIn("http://10.0.2.2:8008", "@alice:send.test", "local-dev-password")
+        composeRule.onNode(signInButton).performClick()
 
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()

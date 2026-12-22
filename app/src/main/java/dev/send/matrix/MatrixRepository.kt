@@ -2537,13 +2537,16 @@ class MatrixRepository(context: Context) {
      * Paginates back until [eventId] is in the open timeline (a reply's original, a search hit), at most
      * [maxPages] pages; false when the start of the room was reached without finding it.
      */
-    suspend fun paginateUntil(timeline: Timeline, eventId: String, maxPages: Int = 10): Boolean = withContext(Dispatchers.IO) {
+    suspend fun paginateUntil(timeline: Timeline, eventId: String, maxPages: Int = 40): Boolean = withContext(Dispatchers.IO) {
         repeat(maxPages) {
             if (_messages.value.any { it.id == eventId }) return@withContext true
             if (timeline.paginateBackwards(50u.toUShort())) return@withContext _messages.value.any { it.id == eventId }
         }
         _messages.value.any { it.id == eventId }
     }
+
+    /** Searches the text of every conversation's messages; the caller closes it. */
+    internal suspend fun openMessageSearch(): MessageSearch = withContext(Dispatchers.IO) { SdkMessageSearch.open(requireClient()) }
 
     private val linkPreviews = android.util.LruCache<String, java.util.Optional<LinkPreview>>(64)
 
@@ -2817,6 +2820,8 @@ class MatrixRepository(context: Context) {
             // (secret storage) and session verification build on.
             .autoEnableCrossSigning(true)
             .setSessionDelegate(sessionDelegate)
+            // Searching messages: their decrypted words are indexed on this device, encrypted like the other stores.
+            .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(storeKey()))
         return try {
             builder.build()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -2874,6 +2879,9 @@ class MatrixRepository(context: Context) {
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         ).also { callSession = it }
     }
+
+    /** The call session if one was needed yet; never creates one. */
+    internal fun runningCallSession(): NativeMatrixCallSession? = callSession
 
     /** Room of the call running on this device, if any. */
     internal fun activeCallRoomId(): String? = callSession?.activeRoomId
@@ -3221,6 +3229,7 @@ class MatrixRepository(context: Context) {
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"
         private const val STORE_CACHE_DIR = "store-cache"
+        internal const val STORE_SEARCH_DIR = "search-index"
         internal const val LEGACY_UNENCRYPTED_STORE_DIR = "crypto-store"
         private const val STORE_KEY_ALIAS = "send.matrix.store-key"
         private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
@@ -3243,6 +3252,12 @@ class MatrixRepository(context: Context) {
         private const val AUTH_PASSWORD = "m.login.password"
         private const val STARRED_ECHO_MS = 60_000L
         private const val PENDING_ROOM_FLAGS_MS = 60_000L
+
+        /** The search index's password, derived from the store key so that neither reveals the other's use. */
+        internal fun searchIndexPassword(storeKey: ByteArray): String {
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(javax.crypto.spec.SecretKeySpec(storeKey, "HmacSHA256")) }
+            return mac.doFinal("send.matrix.search-index".toByteArray()).joinToString("") { "%02x".format(it) }
+        }
 
         private fun now(): Long = android.os.SystemClock.elapsedRealtime()
 

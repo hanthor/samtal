@@ -8,7 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.send.matrix.notifications.NotificationPermissionDialog
 import dev.send.matrix.notifications.NotificationsDialog
 import dev.send.matrix.notifications.PushRegistration
 import dev.send.matrix.notifications.parsePushPayload
@@ -80,7 +79,7 @@ class NotificationsUiTest {
     fun permissionExplanationComesBeforeTheSystemPrompt() {
         var choice = ""
         composeRule.setContent {
-            SendTheme { NotificationPermissionDialog(onTurnOn = { choice = "on" }, onNotNow = { choice = "later" }) }
+            SendTheme { NotificationSetupPage(onTurnOn = { choice = "on" }, onNotNow = { choice = "later" }) }
         }
 
         composeRule.onNodeWithText("Get notified about new messages").assertIsDisplayed()

@@ -191,6 +191,9 @@ internal fun ConversationScreen(
     onForward: (List<MatrixMessage>) -> Unit = {},
     /** Loads older history until the event is in [messages] (the original of a quoted reply). */
     onLoadUntil: (eventId: String) -> Unit = {},
+    /** A message to scroll to and flash (picked from a search); [onJumped] once it was taken. */
+    jumpToEventId: String? = null,
+    onJumped: () -> Unit = {},
     /** Other people typing here right now. */
     typingUsers: List<String> = emptyList(),
     /** Homeserver URL preview for a link in a message; null disables previews. */
@@ -483,22 +486,31 @@ internal fun ConversationScreen(
         val index = reversed.indexOfFirst { it.id == id }
         return if (index < 0) null else index + if (typingShown) 1 else 0
     }
+    /** Brings a message to around the middle of the conversation and flashes it. */
+    fun show(eventId: String, index: Int) {
+        scope.launch { listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3) }
+        flashId = eventId
+    }
     fun jumpTo(eventId: String) {
         val index = listIndexOf(eventId)
         if (index != null) {
-            scope.launch { listState.animateScrollToItem(index) }
-            flashId = eventId
+            show(eventId, index)
         } else {
             pendingJump = eventId
             onLoadUntil(eventId)
+        }
+    }
+    LaunchedEffect(jumpToEventId) {
+        jumpToEventId?.let {
+            jumpTo(it)
+            onJumped()
         }
     }
     LaunchedEffect(pendingJump, messages) {
         val id = pendingJump ?: return@LaunchedEffect
         val index = listIndexOf(id) ?: return@LaunchedEffect
         pendingJump = null
-        listState.animateScrollToItem(index)
-        flashId = id
+        show(id, index)
     }
     LaunchedEffect(flashId) {
         if (flashId != null) {
