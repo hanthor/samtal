@@ -109,7 +109,8 @@ internal object IncomingCalls {
     fun canRingFullScreen(context: Context): Boolean =
         context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
-    fun onIncomingCall(context: Context, call: ParsedNotification.IncomingCall) {
+    /** [silent]: the call shows, but nothing rings (quiet hours). */
+    fun onIncomingCall(context: Context, call: ParsedNotification.IncomingCall, silent: Boolean = false) {
         val remaining = call.expiresAtMillis - System.currentTimeMillis()
         val repository = MatrixRepository.get(context)
         when {
@@ -119,9 +120,10 @@ internal object IncomingCalls {
             repository.activeCallRoomId() == call.roomId -> Log.i(TAG, "Already in the call ringing in ${call.roomId}")
             else -> {
                 _ringing.update { it + (call.roomId to call) }
-                show(context, call, remaining)
-                TelecomCalls.get(context).ring(SystemCall(call.roomId, call.callerName, call.callerId, call.video, incoming = true))
-                watch(context, call, remaining)
+                show(context, call, remaining, silent)
+                // Telecom would ring on a watch or in a car.
+                if (!silent) TelecomCalls.get(context).ring(SystemCall(call.roomId, call.callerName, call.callerId, call.video, incoming = true))
+                watch(context, call, remaining, silent)
             }
         }
     }
@@ -195,7 +197,7 @@ internal object IncomingCalls {
         )
     }
 
-    private fun show(context: Context, call: ParsedNotification.IncomingCall, remaining: Long) {
+    internal fun show(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean) {
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -231,7 +233,9 @@ internal object IncomingCalls {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(fullScreen)
+            // A call notification has to have one; Android leaves it alone for a silent one.
             .setFullScreenIntent(fullScreen, true)
+            .setSilent(silent)
             .setOngoing(true)
             .setAutoCancel(false)
             .setTimeoutAfter(remaining)
@@ -239,7 +243,7 @@ internal object IncomingCalls {
             .setShowWhen(true)
             .build()
         // Rings until answered, declined or timed out rather than playing the ringtone once.
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        if (!silent) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         NotificationManagerCompat.from(context).notify(call.roomId, NOTIFICATION_ID, notification)
     }
 
@@ -248,7 +252,7 @@ internal object IncomingCalls {
      * user's devices: tap opens the conversation (its call row says "Missed voice call"), Call back places a call
      * of the same kind, Message opens the conversation to reply. One per room; a newer missed call replaces it.
      */
-    private fun showMissed(context: Context, call: ParsedNotification.IncomingCall) {
+    private fun showMissed(context: Context, call: ParsedNotification.IncomingCall, silent: Boolean) {
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -268,6 +272,7 @@ internal object IncomingCalls {
             .setLargeIcon(MessageNotifier.avatarBitmap(call.callerName, adaptive = false))
             .addPerson(caller)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+            .setSilent(silent)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(open)
@@ -285,7 +290,7 @@ internal object IncomingCalls {
      * the user, `subscribeToCallDeclineEvents`), joined on any device (the user in `activeRoomCallParticipants`),
      * the caller gone from the call, or the ring's lifetime over. The last two leave a missed-call notification.
      */
-    private fun watch(context: Context, call: ParsedNotification.IncomingCall, remaining: Long) {
+    private fun watch(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean) {
         val appContext = context.applicationContext
         watchers.remove(call.roomId)?.cancel()
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -330,7 +335,7 @@ internal object IncomingCalls {
                 stop(appContext, call.roomId, if (missed) SystemCallEnd.Missed else SystemCallEnd.Remote)
                 // Answered or declined here cancels this watcher first, so reaching this with the ring still up
                 // means nobody picked up on any device.
-                if (missed) showMissed(appContext, call)
+                if (missed) showMissed(appContext, call, silent)
             }
         }
         watchers[call.roomId] = job

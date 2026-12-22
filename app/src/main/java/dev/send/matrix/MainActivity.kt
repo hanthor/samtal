@@ -1483,6 +1483,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onArchived = { showArchived = true },
                     onTrash = { showTrash = true },
                     onAbout = { showAbout = true },
+                    conversations = rooms,
+                    accountId = account?.userId,
                     onBack = { showSettings = false },
                 )
             }

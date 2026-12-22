@@ -101,6 +101,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   UnifiedPush or periodic background sync; per-conversation mute; bubbles
   (let a conversation float over other apps, from the notification's bubble
   settings).
+- Quiet hours on the days you choose: messages arrive and show without a sound,
+  vibration or pop-up. People and groups you pick still alert you, and calls
+  have a switch of their own.
 - Share text, photos and files into Send from other apps.
 
 ## Account and security

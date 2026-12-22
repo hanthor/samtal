@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -271,6 +272,10 @@ internal fun SettingsScreen(
     onArchived: () -> Unit,
     onTrash: () -> Unit = {},
     onAbout: () -> Unit,
+    /** Whom quiet hours can let through. */
+    conversations: List<MatrixRoom> = emptyList(),
+    /** Whose quiet hours these are; null leaves the row out. */
+    accountId: String? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -279,6 +284,11 @@ internal fun SettingsScreen(
     var choosingSwipes by rememberSaveable { mutableStateOf(false) }
     if (choosingSwipes) {
         SwipeActionsPage(swipeActions, onSwipeActions, onBack = { choosingSwipes = false })
+        return
+    }
+    var showingQuietHours by rememberSaveable { mutableStateOf(false) }
+    if (showingQuietHours && accountId != null) {
+        QuietHoursPage(accountId, conversations, onBack = { showingQuietHours = false })
         return
     }
     if (choosingPreviews) {
@@ -308,6 +318,11 @@ internal fun SettingsScreen(
     SettingsPage("Settings", onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsRow("Notifications", notificationSummary, onClick = onNotifications) }
+            if (accountId != null) row {
+                val context = LocalContext.current
+                val schedules by remember { QuietHoursStore.get(context) }.schedules.collectAsState()
+                SettingsRow("Quiet hours", quietHoursSummary(context, schedules[accountId] ?: QuietHours()), onClick = { showingQuietHours = true })
+            }
             if (onBubbles != null) row { SettingsRow("Bubbles", onClick = onBubbles) }
             row { SettingsSwitchRow("Hear outgoing and incoming message sounds", sounds, onSounds) }
             row { SettingsSwitchRow("Pinch to zoom conversation text", pinchToZoom, onPinchToZoom) }

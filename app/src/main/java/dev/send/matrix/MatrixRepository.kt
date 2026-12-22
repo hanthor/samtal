@@ -1462,6 +1462,7 @@ class MatrixRepository(context: Context) {
         ScheduledMessages.get(appContext).clear()
         MessageReminders.get(appContext).clear()
         SnoozeReturns.clear(appContext)
+        QuietHoursStore.get(appContext).clear()
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(STORE_KEY_ALIAS)

@@ -73,7 +73,8 @@ internal object MessageNotifier {
             .putExtra(EXTRA_THREAD_ROOT, threadRoot)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    fun showMessage(context: Context, message: ParsedNotification.Message, ownUserId: String?) {
+    /** [silent]: no sound, vibration or pop-up (quiet hours). */
+    fun showMessage(context: Context, message: ParsedNotification.Message, ownUserId: String?, silent: Boolean = false) {
         val sender = person(message.senderId, message.senderName)
         val style = activeNotification(context, tag(message.roomId, message.threadRoot))?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName("You").setKey(ownUserId ?: "self").build())
@@ -81,7 +82,7 @@ internal object MessageNotifier {
         style.setConversationTitle(if (message.isGroup) message.roomName else null)
         style.setGroupConversation(message.isGroup)
         publishShortcut(context, message.roomId, message.roomName, if (message.isGroup) null else sender)
-        post(context, message.roomId, style, lastEventId = message.eventId, alert = true, status = null, threadRoot = message.threadRoot)
+        post(context, message.roomId, style, lastEventId = message.eventId, alert = true, status = null, threadRoot = message.threadRoot, silent = silent)
     }
 
     /** Adds the user's sent inline reply to the conversation and stops the reply spinner, silently. */
@@ -136,7 +137,7 @@ internal object MessageNotifier {
     }
 
     /** An invitation: tapping it opens the message requests, where whoever invites can also be blocked. */
-    internal fun showRequest(context: Context, request: ParsedNotification.Request) {
+    internal fun showRequest(context: Context, request: ParsedNotification.Request, silent: Boolean = false) {
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val text = if (request.direct) "Wants to chat with you" else "Invites you to “${request.roomName}”"
@@ -154,6 +155,7 @@ internal object MessageNotifier {
                 // Anyone can take any name.
                 .setSubText(request.inviterId)
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+                .setSilent(silent)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(builder().setContentTitle("Send").setContentText("Message request").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -209,6 +211,7 @@ internal object MessageNotifier {
         alert: Boolean,
         status: String?,
         threadRoot: String?,
+        silent: Boolean = false,
     ) {
         ensureChannel(context)
         val messageCount = style.messages.count { it.person != null && it.person?.key != style.user.key }
@@ -236,6 +239,7 @@ internal object MessageNotifier {
             )
             .setAutoCancel(true)
             .setOnlyAlertOnce(!alert)
+            .setSilent(silent)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setWhen(style.messages.lastOrNull()?.timestamp ?: System.currentTimeMillis())

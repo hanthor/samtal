@@ -3,6 +3,7 @@ package dev.send.matrix.notifications
 import android.content.Context
 import android.util.Log
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.QuietHoursStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,10 +79,12 @@ internal object NotificationRouter {
                 }
                 is ParsedNotification.Message -> notifyMessage(context, repository, parsed)
                 is ParsedNotification.Request ->
-                    if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) MessageNotifier.showRequest(context, parsed)
+                    if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) {
+                        MessageNotifier.showRequest(context, parsed, silent = isQuiet(context, repository, parsed.roomId, parsed.inviterId))
+                    }
                 is ParsedNotification.IncomingCall ->
                     if (parsed.callerId != repository.ownUserId() && claim(context, parsed.eventId)) {
-                        IncomingCalls.onIncomingCall(context, parsed)
+                        IncomingCalls.onIncomingCall(context, parsed, silent = isQuiet(context, repository, parsed.roomId, parsed.callerId, call = true))
                     }
             }
         } catch (cancelled: CancellationException) {
@@ -107,9 +110,13 @@ internal object NotificationRouter {
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip || !claim(context, message.eventId)) return
-        MessageNotifier.showMessage(context, message, ownUserId)
+        MessageNotifier.showMessage(context, message, ownUserId, silent = isQuiet(context, repository, message.roomId, message.senderId))
         message.threadRoot?.let { repository.noteThreadReply(message.roomId, it, message.timestampMillis) }
     }
+
+    /** Whether this account's quiet hours keep it silent now. */
+    private fun isQuiet(context: Context, repository: MatrixRepository, roomId: String, senderId: String, call: Boolean = false): Boolean =
+        QuietHoursStore.get(context).of(repository.ownUserId()).silences(roomId, senderId, call)
 
     /** An invitation was answered or withdrawn: its notification goes, and a new one to the same place notifies again. */
     fun onRequestGone(context: Context, roomId: String) {

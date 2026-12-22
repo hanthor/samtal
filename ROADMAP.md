@@ -165,7 +165,7 @@ In this order; each step needs the one before it.
 - [x] **Snooze a conversation** out of the list until later; only silencing it is now "Mute for…" ([#140](https://github.com/hanthor/send-android/issues/140))
 - [ ] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
 - [x] **Labels**: your own filters, which can also hide or quiet their conversations ([#142](https://github.com/hanthor/send-android/issues/142))
-- [ ] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
+- [x] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
 - [ ] **Undo send** ([#143](https://github.com/hanthor/send-android/issues/143))
 
 ### 14. Richer conversations
