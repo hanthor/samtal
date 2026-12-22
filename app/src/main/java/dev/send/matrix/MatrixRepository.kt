@@ -690,7 +690,7 @@ class MatrixRepository(context: Context) {
             check(sdk.isLoginWithQrCodeSupported()) { "This homeserver does not support Matrix QR sign-in." }
             val oauthConfiguration = org.matrix.rustcomponents.sdk.OAuthConfiguration(
                 clientName = "Send Android",
-                redirectUri = "dev.send.matrix://sso/callback",
+                redirectUri = LOGIN_REDIRECT_URI,
                 clientUri = "https://github.com/hanthor/send-android",
                 logoUri = null,
                 tosUri = null,
@@ -717,49 +717,95 @@ class MatrixRepository(context: Context) {
 
     @Volatile private var ssoClient: Client? = null
     @Volatile private var ssoHandler: SsoHandler? = null
+    @Volatile private var oauthData: uniffi.matrix_sdk.OAuthAuthorizationData? = null
 
+    /**
+     * Starts the browser sign-in the server supports and returns the URL to open: OAuth for servers with
+     * next-gen auth (MAS), else the legacy SSO redirect. Fails with a readable message for password-only servers.
+     */
     suspend fun beginSsoLogin(homeserver: String): String = withContext(Dispatchers.IO) {
         cancelSsoLogin()
         discardUnrestorableStore()
         val sdk = createClient(resolveHomeserverUrl(homeserver))
         try {
-            val handler = sdk.startSsoLogin("dev.send.matrix://sso/callback", null)
-            ssoClient = sdk
-            ssoHandler = handler
-            handler.url()
+            val methods = loginMethods(sdk)
+            when (chooseBrowserLogin(methods)) {
+                BrowserLogin.OAuth -> {
+                    val configuration = org.matrix.rustcomponents.sdk.OAuthConfiguration(
+                        clientName = "Send Android",
+                        redirectUri = LOGIN_REDIRECT_URI,
+                        clientUri = "https://github.com/hanthor/send-android",
+                        logoUri = null,
+                        tosUri = null,
+                        policyUri = null,
+                        staticRegistrations = emptyMap(),
+                    )
+                    val data = sdk.urlForOauth(configuration, null, null, null, null)
+                    ssoClient = sdk
+                    oauthData = data
+                    data.loginUrl()
+                }
+                BrowserLogin.Sso -> {
+                    val handler = sdk.startSsoLogin(LOGIN_REDIRECT_URI, null)
+                    ssoClient = sdk
+                    ssoHandler = handler
+                    handler.url()
+                }
+                null -> error(NO_BROWSER_LOGIN_MESSAGE)
+            }
         } catch (error: Exception) {
             sdk.close()
+            ssoClient = null
+            oauthData = null
+            ssoHandler = null
             throw error
         }
     }
 
+    private suspend fun loginMethods(sdk: Client): LoginMethods = sdk.homeserverLoginDetails().use {
+        LoginMethods(it.supportsOauthLogin(), it.supportsSsoLogin(), it.supportsPasswordLogin())
+    }
+
     suspend fun finishSsoLogin(callback: String) = withContext(Dispatchers.IO) {
-        val sdk = ssoClient ?: error("This SSO sign-in has expired. Start again.")
-        val handler = ssoHandler ?: error("This SSO sign-in has expired. Start again.")
+        val sdk = ssoClient ?: error("This sign-in has expired. Start again.")
         try {
-            handler.finish(callback)
+            val handler = ssoHandler
+            if (handler != null) handler.finish(callback) else {
+                checkNotNull(oauthData) { "This sign-in has expired. Start again." }
+                sdk.loginWithOauthCallback(callback)
+            }
             val session = sdk.session()
             sdk.restoreSession(session)
             saveAuthenticatedClient(sdk)
             ssoClient = null
             ssoHandler = null
+            oauthData = null
         } catch (error: Exception) {
             sdk.close()
             ssoClient = null
             ssoHandler = null
+            oauthData = null
             throw error
         }
     }
 
     fun cancelSsoLogin() {
-        ssoClient?.close()
+        val sdk = ssoClient
+        val data = oauthData
+        if (sdk != null && data != null) {
+            repositoryScope.launch { runCatching { sdk.abortOauthAuth(data) }; sdk.close() }
+        } else sdk?.close()
         ssoClient = null
         ssoHandler = null
+        oauthData = null
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
         val sdk = createClient(resolveHomeserverUrl(effectiveServerInput(homeserver, user)))
         try {
+            // If the server can't be asked, the login attempt itself reports why.
+            val methods = runCatching { loginMethods(sdk) }.getOrNull()
+            check(methods == null || passwordLoginAllowed(methods)) { NO_PASSWORD_LOGIN_MESSAGE }
             sdk.login(user, password, "Send Android", null)
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
@@ -3062,11 +3108,8 @@ class MatrixRepository(context: Context) {
                 connection.instanceFollowRedirects = true
                 connection.setRequestProperty("Accept", "application/json")
                 if (connection.responseCode != java.net.HttpURLConnection.HTTP_OK) return null
-                val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
-                if (body.isEmpty() || body.length > 65536) return null
-                val baseUrl = org.json.JSONObject(body).optJSONObject("m.homeserver")?.optString("base_url")?.trim().orEmpty()
-                if (baseUrl.isBlank()) return null
-                runCatching { normalizeHomeserverUrl(baseUrl) }.getOrNull()
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                parseWellKnownBaseUrl(body)?.let { runCatching { normalizeHomeserverUrl(it) }.getOrNull() }
             } finally {
                 connection.disconnect()
             }
@@ -3146,21 +3189,7 @@ class MatrixRepository(context: Context) {
                 connection.disconnect()
             }
         }
-        val cause = probe.exceptionOrNull()
-        val detail = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "HTTP ${probe.getOrNull()}"
-        val explanation = when {
-            cause is javax.net.ssl.SSLHandshakeException || cause is javax.net.ssl.SSLPeerUnverifiedException ||
-                cause?.message?.contains("certif", ignoreCase = true) == true || cause?.message?.contains("Trust anchor") == true ->
-                "Android doesn't trust $host's certificate. Browsers often hide this: the server may not be sending its intermediate certificate, or the certificate may be for a different name or from a private CA (Android ignores AIA fetching, so the full chain must be served)."
-            cause is java.net.UnknownHostException -> "The name $host couldn't be looked up on this device."
-            cause is java.net.ConnectException || cause is java.net.SocketTimeoutException || cause is java.net.NoRouteToHostException ->
-                "This device couldn't connect to $host (a firewall, or an IPv6 address that doesn't route from here)."
-            cause == null && probe.getOrNull() in 200..399 ->
-                "Android reaches $host, but the Matrix engine's TLS client (rustls) couldn't: the server may offer only TLS 1.0/1.1 or RSA-only key exchange, or cut off non-browser clients."
-            cause == null -> "$host answers /_matrix/client/versions with HTTP ${probe.getOrNull()}, so it may not be a Matrix homeserver at that address."
-            else -> "$host couldn't be reached from this device."
-        }
-        return "$explanation\n\nDetails: $detail\nMatrix engine: $sdkMessage"
+        return explainConnectionFailure(host, probe.exceptionOrNull(), probe.getOrNull(), sdkMessage)
     }
 
     private fun requireClient(): Client = client ?: error("Sign in to a Matrix account first.")
