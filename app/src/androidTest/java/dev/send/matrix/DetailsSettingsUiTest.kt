@@ -134,6 +134,9 @@ class DetailsSettingsUiTest {
             delete = { calls += "delete" },
             block = { userId -> calls += "block:$userId" },
             message = { userId -> calls += "message:$userId" },
+            reportSpam = { userId -> calls += "report:$userId" },
+            leave = { calls += "leave" },
+            createGroup = { userIds -> calls += "group:${userIds.joinToString(",")}" },
         )
     }
 
@@ -199,9 +202,7 @@ class DetailsSettingsUiTest {
         waitForText("@alice:example.org")
         // The address sits under the name and again on the "1 other person" card's row (Messages' layout).
         composeRule.onAllNodesWithText("@alice:example.org")[0].assertIsDisplayed()
-        composeRule.onNodeWithText("1 other person").assertExists()
         composeRule.onNodeWithText("Search").assertIsDisplayed()
-        composeRule.onNodeWithText("Mute").assertIsDisplayed()
         composeRule.auditShot("details-dm")
         scrollDetailsTo("You verified Alice's identity")
         composeRule.onNodeWithText("You verified Alice's identity").assertIsDisplayed()
@@ -216,15 +217,26 @@ class DetailsSettingsUiTest {
         // The page reloads from the (fake) server: the row now reads Mentions only.
         waitForText("Mentions only")
 
-        scrollDetailsTo("Delete conversation")
-        composeRule.onNodeWithText("Block").performClick()
+        scrollDetailsTo("1 other person")
+        composeRule.onNodeWithText("Create group").performClick()
+        composeRule.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).performTextInput("@carol:example.org")
+        composeRule.auditShot("create-group-from-dm")
+        composeRule.onNodeWithText("Create").performClick()
+        composeRule.waitUntil(10_000) { "group:@alice:example.org,@carol:example.org" in fake.calls }
+
+        scrollDetailsTo("Trash")
+        composeRule.onNodeWithText("Trash").performClick()
+        composeRule.onNodeWithText("Move chat to trash?").assertIsDisplayed()
+        composeRule.onNodeWithText("Move to trash").performClick()
+        composeRule.runOnIdle { assertTrue(fake.calls.toString(), "delete" in fake.calls) }
+        // Reporting comes ticked; without it the person is only blocked.
+        scrollDetailsTo("Block & report spam")
+        composeRule.onNodeWithText("Block & report spam").performClick()
         composeRule.onNodeWithText("Block Alice?").assertIsDisplayed()
+        composeRule.auditShot("block-and-report")
+        composeRule.onNodeWithText("Report as spam").performClick()
         composeRule.onNodeWithText("Yes").performClick()
         composeRule.runOnIdle { assertTrue(fake.calls.toString(), "block:@alice:example.org" in fake.calls) }
-        composeRule.onNodeWithText("Delete conversation").performClick()
-        composeRule.onNodeWithText("Delete this conversation?").assertIsDisplayed()
-        composeRule.onNodeWithText("Delete").performClick()
-        composeRule.runOnIdle { assertTrue(fake.calls.toString(), "delete" in fake.calls) }
     }
 
     @Test
@@ -262,7 +274,8 @@ class DetailsSettingsUiTest {
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Invited").fetchSemanticsNodes().size >= 2 }
 
         // A member's profile sheet: Message opens their DM.
-        scrollDetailsTo("Sam")
+        // Past Sam, so that the "Invited" message at the bottom of a small screen doesn't cover the row.
+        scrollDetailsTo("End-to-end encrypted")
         composeRule.onNodeWithText("Sam").performClick()
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(PERSON_SHEET_TAG).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasText("Block") and hasAnyAncestor(hasTestTag(PERSON_SHEET_TAG))).assertIsDisplayed()
@@ -274,7 +287,20 @@ class DetailsSettingsUiTest {
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(PERSON_SHEET_TAG).fetchSemanticsNodes().isEmpty() }
         tapUntilShown("Leave group", "Leave this group?")
         composeRule.onNodeWithText("Leave").performClick()
-        composeRule.runOnIdle { assertTrue(fake.calls.toString(), "delete" in fake.calls) }
+        composeRule.runOnIdle { assertTrue(fake.calls.toString(), "leave" in fake.calls) }
+    }
+
+    @Test
+    fun addPeopleInTheConversationMenuAsksWhomToInvite() {
+        val fake = FakeDetails(groupDetails)
+        showConversation(fake)
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.auditShot("conversation-menu-group")
+        composeRule.onNodeWithText("Add people").performClick()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(ADD_PEOPLE_INPUT_TAG).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).performTextInput("@carol:example.org")
+        composeRule.onNodeWithText("Invite").performClick()
+        composeRule.waitUntil(10_000) { "invite:@carol:example.org" in fake.calls }
     }
 
     @Test
@@ -416,9 +442,9 @@ class DetailsSettingsUiTest {
         composeRule.setContent { SendTheme { surface = MaterialTheme.colorScheme.surface } }
         try {
             settings.setTheme(ThemeChoice.Dark)
-            composeRule.waitUntil(5_000) { surface == Color(0xFF111318) }
+            composeRule.waitUntil(5_000) { surface == Color(0xFF121318) }
             settings.setTheme(ThemeChoice.Light)
-            composeRule.waitUntil(5_000) { surface == Color(0xFFF9F9FF) }
+            composeRule.waitUntil(5_000) { surface == Color(0xFFFAF8FF) }
             assertEquals("Light", context.getSharedPreferences("send_settings", Context.MODE_PRIVATE).getString("theme", null))
         } finally {
             settings.setTheme(ThemeChoice.System)

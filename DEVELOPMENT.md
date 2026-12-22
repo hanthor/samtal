@@ -27,6 +27,16 @@ repository root, the steps CI runs before the emulator tests are:
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
+The unit tests include `ScreenUiTest`, which runs Send's own screens on the JVM with
+Robolectric, so most design work needs no emulator. To look at what it draws:
+
+```sh
+./gradlew :app:testDebugUnitTest --tests '*ScreenUiTest' -PsendScreenshots=/tmp/send-screens
+```
+
+Menus and dialogs are separate windows and aren't in those pictures, and screens that
+load native libraries (the Matrix SDK, some Material animations) only run on the emulator.
+
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The instrumentation
 suite (`./gradlew :app:connectedDebugAndroidTest`) needs a running emulator or
 device (CI uses an API 35 x86_64 emulator) and the local Synapse backend from the

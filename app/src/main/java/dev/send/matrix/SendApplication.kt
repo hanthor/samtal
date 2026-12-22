@@ -28,5 +28,6 @@ class SendApplication : Application() {
         // Registered up front so the "Messages" and "Calls" channels are in system settings before the first use.
         dev.send.matrix.notifications.MessageNotifier.ensureChannel(this)
         dev.send.matrix.notifications.IncomingCalls.ensureChannel(this)
+        ConversationWidget.follow(this)
     }
 }

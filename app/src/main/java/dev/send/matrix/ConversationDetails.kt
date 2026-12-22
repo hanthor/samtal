@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -24,26 +26,31 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -69,13 +76,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -104,13 +117,24 @@ internal class ConversationDetailsActions(
     val block: (userId: String) -> Unit,
     /** Opens (or starts) the encrypted DM with someone. */
     val message: (userId: String) -> Unit,
+    /** Reports a DM as spam to the homeserver and blocks the other person. */
+    val reportSpam: (userId: String) -> Unit = block,
+    /** Leaves (and forgets) a group. Returns to the list. */
+    val leave: () -> Unit = delete,
+    /** Starts a group with a DM's other person and someone else, and opens it. */
+    val createGroup: suspend (userIds: List<String>) -> Unit = {},
+    val setTheme: (ChatTheme) -> Unit = {},
+    /** Compares emoji with a DM's other person; null when this device can't. */
+    val verify: ((userId: String) -> Unit)? = null,
+    /** Silences message notifications until then; null ends the snooze. */
+    val snooze: (untilMillis: Long?) -> Unit = {},
 )
 
-private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, Block, Delete }
+private enum class DetailsDialog { Notifications, Rename, Topic, AddPeople, CreateGroup, Snooze, Block, Delete, Leave }
 
 /**
- * Messages' conversation Details: large avatar and name, call/search/mute actions, notifications, people (groups),
- * media, starred messages, encryption state, and archive / block / delete or leave.
+ * Messages' conversation Details: large avatar and name, call/search actions, starred messages, media, one card of
+ * settings (chat theme, snooze, notifications, archive, trash, block or leave), people and the encryption state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,7 +147,6 @@ internal fun ConversationDetailsScreen(
     /** Changes whenever the room changes on the server (its list entry); details reload then. */
     refreshKey: Any?,
     muted: Boolean,
-    onToggleMute: (() -> Unit)?,
     /** Messages with attachments in the loaded timeline, newest first. */
     media: List<MatrixMessage>,
     loadMedia: MediaLoader,
@@ -135,6 +158,12 @@ internal fun ConversationDetailsScreen(
     onMedia: () -> Unit,
     onOpenMedia: (MatrixMessage) -> Unit,
     onBack: () -> Unit,
+    /** Opened from ⋮ → Add people: asks whom to add as soon as the details are loaded, then reports [onAddPeopleShown]. */
+    addPeople: Boolean = false,
+    /** What this account chose for the conversation: chat theme and snooze. */
+    settings: ChatSettings = ChatSettings(),
+    onChatTheme: () -> Unit = {},
+    onAddPeopleShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -176,8 +205,20 @@ internal fun ConversationDetailsScreen(
                 busy = false
             }
             // The snackbar outlives the change; the page is usable again meanwhile.
-            if (message != null) snackbar.showSnackbar(message)
+            if (message != null) {
+                // What was said before gives way instead of holding this back.
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(message)
+            }
         }
+    }
+    LaunchedEffect(addPeople, details) {
+        val loaded = details ?: return@LaunchedEffect
+        if (!addPeople) return@LaunchedEffect
+        onAddPeopleShown()
+        if (loaded.direct) dialog = DetailsDialog.CreateGroup
+        else if (loaded.canInvite) dialog = DetailsDialog.AddPeople
+        else scope.launch { snackbar.showSnackbar("Only this group's admins can add people.") }
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) change("The group photo couldn't be changed.", "Group photo updated") { actions.setAvatar(uri) }
@@ -194,12 +235,12 @@ internal fun ConversationDetailsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         androidx.compose.foundation.lazy.LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).testTag(DETAILS_LIST_TAG),
-            contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).testTag(DETAILS_LIST_TAG),
+            contentPadding = sheetContentPadding(padding, top = 0.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "header") {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
                         Avatar(name = name, size = 96.dp, url = shown?.avatarUrl ?: avatarUrl)
                         if (shown?.canSetAvatar == true && !direct) {
@@ -211,7 +252,7 @@ internal fun ConversationDetailsScreen(
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text(name, style = MaterialTheme.typography.headlineMedium, color = colors.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                    Text(name, style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
                     val subtitle = when {
                         shown == null -> null
                         direct -> shown.dmUserId
@@ -229,15 +270,12 @@ internal fun ConversationDetailsScreen(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 24.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
                         DetailsAction(Icons.Outlined.Videocam, "Video call") { onCall(true) }
                         DetailsAction(Icons.Outlined.Search, "Search", onSearch)
-                        if (onToggleMute != null) {
-                            DetailsAction(if (muted) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff, if (muted) "Unmute" else "Mute", onToggleMute)
-                        }
                     }
                 }
             }
@@ -248,42 +286,15 @@ internal fun ConversationDetailsScreen(
                     }
                 }
             } else {
-                item(key = "settings") {
+                if (onStarred != null) item(key = "starred") {
                     SettingsGroup {
                         row {
-                            SettingsRow("Notifications", shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
-                        }
-                        if (!direct && shown.canRename) {
-                            row { SettingsRow("Group name", shown.name, icon = Icons.Outlined.Edit, onClick = { dialogError = ""; dialog = DetailsDialog.Rename }) }
-                        }
-                        if (!direct && shown.canSetTopic) {
-                            row {
-                                SettingsRow("Description", shown.topic ?: "Add a description", icon = Icons.Outlined.ChatBubbleOutline, onClick = { dialogError = ""; dialog = DetailsDialog.Topic })
-                            }
-                        }
-                    }
-                }
-                // Messages: a people card — headed "1 other person" in a DM (the count already sits under a group's name).
-                val others = shown.people.filterNot { it.isMe }
-                val listed = if (direct) others else shown.people
-                if (listed.isNotEmpty() || (!direct && shown.canInvite)) {
-                    item(key = "people-label") {
-                        DetailsSectionLabel(
-                            when {
-                                !direct -> "People"
-                                others.size == 1 -> "1 other person"
-                                else -> "${others.size} other people"
-                            },
-                        )
-                    }
-                    item(key = "people") {
-                        SettingsGroup {
-                            listed.forEach { member ->
-                                row { PersonRow(member, onClick = if (member.isMe) null else ({ person = member })) }
-                            }
-                            if (!direct && shown.canInvite) {
-                                row { SettingsRow("Add people", icon = Icons.Outlined.PersonAdd, onClick = { dialogError = ""; dialog = DetailsDialog.AddPeople }) }
-                            }
+                            SettingsRow(
+                                "Starred",
+                                icon = Icons.Outlined.StarOutline,
+                                onClick = onStarred,
+                                trailing = { CountAndChevron(starredCount) },
+                            )
                         }
                     }
                 }
@@ -314,16 +325,73 @@ internal fun ConversationDetailsScreen(
                                 }
                             }
                         }
-                        if (onStarred != null) {
+                    }
+                }
+                // Messages: one card of what you can change here, blocking last and red.
+                item(key = "settings") {
+                    SettingsGroup {
+                        row { SettingsRow("Chat theme", ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
+                        row {
+                            val until = snoozeSummary(LocalContext.current, settings.snoozedUntilMillis)
+                            if (until == null) SettingsRow("Snooze chat", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
+                            else SettingsRow("Snoozed", until, icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text("Turn off") } })
+                        }
+                        row {
+                            SettingsRow("Notifications", shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
+                        }
+                        if (!direct && shown.canRename) {
+                            row { SettingsRow("Group name", shown.name, icon = Icons.Outlined.Edit, onClick = { dialogError = ""; dialog = DetailsDialog.Rename }) }
+                        }
+                        if (!direct && shown.canSetTopic) {
                             row {
-                                SettingsRow(
-                                    "Starred messages",
-                                    when (starredCount) { 0 -> null; 1 -> "1 message"; else -> "$starredCount messages" },
-                                    icon = Icons.Outlined.StarOutline,
-                                    onClick = onStarred,
-                                    trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant) },
-                                )
+                                SettingsRow("Description", shown.topic ?: "Add a description", icon = Icons.Outlined.ChatBubbleOutline, onClick = { dialogError = ""; dialog = DetailsDialog.Topic })
                             }
+                        }
+                        row { SettingsRow("Archive", icon = Icons.Outlined.Archive, onClick = actions.archive) }
+                        row { SettingsRow("Trash", icon = Icons.Outlined.Delete, onClick = { dialog = DetailsDialog.Delete }) }
+                        if (!direct) row {
+                            SettingsRow("Leave group", icon = Icons.AutoMirrored.Outlined.Logout, titleColor = colors.error, onClick = { dialog = DetailsDialog.Leave })
+                        }
+                        val other = shown.dmUserId
+                        if (direct && other != null) {
+                            row {
+                                SettingsRow("Block & report spam", icon = Icons.Outlined.Block, titleColor = colors.error, onClick = {
+                                    blockTarget = shown.people.firstOrNull { it.userId == other } ?: RoomPerson(other, name, null)
+                                    dialog = DetailsDialog.Block
+                                })
+                            }
+                        }
+                    }
+                }
+                // Messages: a people card headed by who is here, with what adds more beside it.
+                val others = shown.people.filterNot { it.isMe }
+                val listed = if (direct) others else shown.people
+                if (listed.isNotEmpty() || (!direct && shown.canInvite)) item(key = "people") {
+                    Surface(shape = RoundedCornerShape(20.dp), color = colors.surface, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    when {
+                                        !direct -> "People"
+                                        others.size == 1 -> "1 other person"
+                                        else -> "${others.size} other people"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val add = when {
+                                    direct -> "Create group" to DetailsDialog.CreateGroup
+                                    shown.canInvite -> "Add people" to DetailsDialog.AddPeople
+                                    else -> null
+                                }
+                                if (add != null) TextButton(onClick = { dialogError = ""; dialog = add.second }) {
+                                    Icon(if (direct) Icons.Outlined.GroupAdd else Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(add.first)
+                                }
+                            }
+                            listed.forEach { member -> PersonRow(member, onClick = if (member.isMe) null else ({ person = member })) }
                         }
                     }
                 }
@@ -334,28 +402,7 @@ internal fun ConversationDetailsScreen(
                                 "End-to-end encrypted",
                                 encryptionSummary(shown, name),
                                 icon = Icons.Outlined.Lock,
-                            )
-                        }
-                    }
-                }
-                item(key = "actions") {
-                    SettingsGroup {
-                        row { SettingsRow("Archive", icon = Icons.Outlined.Archive, onClick = actions.archive) }
-                        val other = shown.dmUserId
-                        if (direct && other != null) {
-                            row {
-                                SettingsRow("Block", icon = Icons.Outlined.Block, titleColor = colors.error, onClick = {
-                                    blockTarget = shown.people.firstOrNull { it.userId == other } ?: RoomPerson(other, name, null)
-                                    dialog = DetailsDialog.Block
-                                })
-                            }
-                        }
-                        row {
-                            SettingsRow(
-                                if (direct) "Delete conversation" else "Leave group",
-                                icon = if (direct) Icons.Outlined.Delete else Icons.AutoMirrored.Outlined.Logout,
-                                titleColor = colors.error,
-                                onClick = { dialog = DetailsDialog.Delete },
+                                onClick = verifiable(shown, actions),
                             )
                         }
                     }
@@ -416,70 +463,142 @@ internal fun ConversationDetailsScreen(
             onConfirm = { value -> change("They couldn't be invited.", "Invited ${value.trim()}") { actions.invite(value.trim()) } },
             onDismiss = { dialog = null },
         )
-        DetailsDialog.Block -> blockTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { dialog = null },
-                title = { Text("Block ${target.name}?") },
-                text = {
-                    Text(
-                        "You won't receive calls or messages from ${target.userId} on any of your devices, and your conversations " +
-                            "with them leave your list. Unblock them any time from Spam & blocked.",
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        dialog = null
-                        person = null
-                        actions.block(target.userId)
-                    }) { Text("Yes") }
-                },
-                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
-            )
-        }
-        DetailsDialog.Delete -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text(if (direct) "Delete this conversation?" else "Leave this group?") },
-            text = {
-                Text(
-                    if (direct) "You'll leave this conversation and it will be removed from your list on all your devices."
-                    else "You'll stop getting its messages, and it will be removed from your list on all your devices.",
-                )
+        DetailsDialog.CreateGroup -> TextEntryDialog(
+            title = "Create group",
+            initial = "",
+            label = "Matrix ID",
+            placeholder = "@name:example.org",
+            confirm = "Create",
+            busy = busy,
+            error = dialogError,
+            supporting = "Starts a new encrypted group with $name and whoever you add. This conversation stays as it is.",
+            keyboardType = KeyboardType.Email,
+            inputTag = ADD_PEOPLE_INPUT_TAG,
+            validate = {
+                when {
+                    !isMatrixUserId(it.trim()) -> "Enter a Matrix ID such as @alice:example.org."
+                    it.trim() == current?.dmUserId -> "Add someone other than $name."
+                    else -> null
+                }
             },
-            confirmButton = {
-                TextButton(onClick = { dialog = null; actions.delete() }) { Text(if (direct) "Delete" else "Leave") }
+            onConfirm = { value ->
+                change("The group couldn't be created.") { actions.createGroup(listOfNotNull(current?.dmUserId, value.trim())) }
             },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
+            onDismiss = { dialog = null },
         )
+        DetailsDialog.Snooze -> SnoozeDialog(onPick = { until -> dialog = null; actions.snooze(until) }, onDismiss = { dialog = null })
+        DetailsDialog.Block -> blockTarget?.let { target ->
+            BlockDialog(target.name, target.userId, canReport = direct, onConfirm = { report ->
+                dialog = null
+                person = null
+                if (report) actions.reportSpam(target.userId) else actions.block(target.userId)
+            }, onDismiss = { dialog = null })
+        }
+        DetailsDialog.Delete -> TrashDialog(onConfirm = { dialog = null; actions.delete() }, onDismiss = { dialog = null })
+        DetailsDialog.Leave -> LeaveGroupDialog(onConfirm = { dialog = null; actions.leave() }, onDismiss = { dialog = null })
         null -> Unit
     }
 
     person?.let { member ->
-        ModalBottomSheet(onDismissRequest = { person = null }) {
-            PersonSheetContent(
-                person = member,
-                onMessage = {
-                    person = null
-                    actions.message(member.userId)
-                },
-                onBlock = {
-                    blockTarget = member
-                    dialog = DetailsDialog.Block
-                },
-            )
-        }
+        PersonPopup(
+            person = member,
+            onMessage = {
+                person = null
+                actions.message(member.userId)
+            },
+            onBlock = {
+                blockTarget = member
+                dialog = DetailsDialog.Block
+            },
+            onDismiss = { person = null },
+        )
     }
 }
 
-/** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 /** Media & files grid: Messages' four columns with 2dp gaps, edge to edge. */
 internal const val MEDIA_COLUMNS = 4
 internal val MEDIA_GAP = 2.dp
 
+/** Confirms blocking someone; for a DM it also offers (ticked, as in Messages) to report the conversation as spam. */
+@Composable
+internal fun BlockDialog(name: String, userId: String, canReport: Boolean, onConfirm: (reportSpam: Boolean) -> Unit, onDismiss: () -> Unit) {
+    var report by remember { mutableStateOf(canReport) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Block $name?") },
+        text = {
+            Column {
+                Text(
+                    "You won't receive calls or messages from $userId on any of your devices, and your conversations " +
+                        "with them leave your list. Unblock them any time from Spam & blocked.",
+                )
+                if (canReport) Row(
+                    Modifier.fillMaxWidth().padding(top = 16.dp).toggleable(value = report, role = Role.Checkbox, onValueChange = { report = it }),
+                ) {
+                    Checkbox(checked = report, onCheckedChange = null)
+                    Column(Modifier.padding(start = 16.dp)) {
+                        Text("Report as spam", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Your homeserver is told that this conversation is spam. Messages aren't shared.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(report) }) { Text("Yes") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Confirms moving [count] conversations to the Trash. */
+@Composable
+internal fun TrashDialog(count: Int = 1, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (count == 1) "Move chat to trash?" else "Move $count chats to trash?") },
+        text = {
+            Text(
+                if (count == 1) "You can restore it from the Trash for 30 days. After that it's deleted for good on all your devices."
+                else "You can restore them from the Trash for 30 days. After that they're deleted for good on all your devices.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Move to trash") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+internal fun LeaveGroupDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Leave this group?") },
+        text = { Text("You'll stop getting its messages, and it will be removed from your list on all your devices. Coming back takes a new invitation.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Leave") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** How many there are and the arrow that opens them. */
+@Composable
+private fun CountAndChevron(count: Int) {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (count > 0) Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant)
+    }
+}
+
+/** Verifies a DM's other person, when there is an identity to verify and it isn't already. */
+private fun verifiable(details: RoomDetails, actions: ConversationDetailsActions): (() -> Unit)? {
+    val userId = details.dmUserId ?: return null
+    val verify = actions.verify ?: return null
+    return if (details.dmIdentity == IdentityState.NotVerified || details.dmIdentity == IdentityState.Changed) ({ verify(userId) }) else null
+}
+
+/** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 private fun encryptionSummary(details: RoomDetails, name: String): String = when {
     !details.direct -> "Messages and calls are encrypted for the people in this group"
     details.dmIdentity == IdentityState.Verified -> "You verified $name's identity"
-    details.dmIdentity == IdentityState.Changed -> "$name's identity changed since you verified it"
-    details.dmIdentity == IdentityState.NotVerified -> "$name's identity isn't verified"
+    details.dmIdentity == IdentityState.Changed -> "$name's identity changed since you verified it. Tap to verify again."
+    details.dmIdentity == IdentityState.NotVerified -> "$name's identity isn't verified. Tap to compare emoji."
     else -> "Messages and calls are encrypted"
 }
 
@@ -498,16 +617,6 @@ private fun androidx.compose.foundation.layout.RowScope.DetailsAction(icon: Imag
         }
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp), maxLines = 1)
     }
-}
-
-@Composable
-private fun DetailsSectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 28.dp, end = 28.dp),
-    )
 }
 
 private fun roleLabel(person: RoomPerson): String? = when {
@@ -539,33 +648,50 @@ private fun PersonRow(person: RoomPerson, onClick: (() -> Unit)?) {
     }
 }
 
-/** A group member's card (Details → People → someone): avatar, name, Matrix ID, Message and Block. */
+/** Someone picked from the people card: Messages' large picture growing in over the dimmed page, with a row of actions under it. */
 @Composable
-internal fun PersonSheetContent(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp).testTag(PERSON_SHEET_TAG),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Avatar(name = person.name, size = 80.dp, url = person.avatarUrl)
-        Text(person.name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-        Text(
-            listOfNotNull(person.userId, roleLabel(person)).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = onMessage) {
-                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Message")
-            }
-            OutlinedButton(onClick = onBlock) {
-                Icon(Icons.Outlined.Block, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Block")
+internal fun PersonPopup(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val grow = remember { Animatable(0.8f) }
+        LaunchedEffect(Unit) { grow.animateTo(1f, SendMotion.spatialDefault()) }
+        PersonCard(person, onMessage, onBlock, Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value })
+    }
+}
+
+@Composable
+internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.width(240.dp).testTag(PERSON_SHEET_TAG), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = RoundedCornerShape(28.dp), color = colors.surface) {
+            Column {
+                Avatar(name = person.name, size = 240.dp, url = person.avatarUrl, shape = RoundedCornerShape(28.dp))
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(person.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(
+                        listOfNotNull(person.userId, roleLabel(person)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
+        Surface(shape = RoundedCornerShape(32.dp), color = colors.surface) {
+            Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                PersonAction(Icons.Outlined.ChatBubbleOutline, "Message", onMessage)
+                PersonAction(Icons.Outlined.Block, "Block", onBlock)
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.PersonAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

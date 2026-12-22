@@ -1,6 +1,6 @@
 # Release R8 rules for Send (AGP full mode, on top of proguard-android-optimize.txt).
 #
-# Libraries add their own consumer rules on top of these: element-call and element-call-matrix (JNA, the SDK and RTC
+# Libraries add their own consumer rules on top of these: element-call (JNA, the SDK and RTC
 # bindings, libwebrtc, kotlinx.serialization), matrix-rtc-android (JNA, org.matrix.rtc, libwebrtc), WorkManager,
 # AndroidX and kotlinx. sdk-android and jna ship none. Send repeats the rules its own code depends on so that
 # dropping or upgrading one of those libraries can't silently break the Matrix SDK. Every rule says why it exists;
@@ -25,10 +25,10 @@
 # --- matrix-rust-sdk bindings (org.matrix.rustcomponents:sdk-android: org.matrix.rustcomponents.sdk and uniffi.*)
 # Native.register() binds the `native` methods of UniffiLib and IntegrityCheckingUniffiLib to the exported C symbols
 # by method name and parameter types, and the generated code checks the uniffi contract against those symbols.
-# Keep the names; R8 may still drop code Send never reaches. Same rule as Element X (app/proguard/common).
-# (element-call-matrix's consumer rules currently keep these packages in full.)
--keep,allowoptimization,allowshrinking class org.matrix.rustcomponents.sdk.** { *; }
--keep,allowoptimization,allowshrinking class uniffi.** { *; }
+# JNA reads the fields of its structures by reflection and Rust calls the callback interfaces by name, neither of which
+# R8 sees, so both packages stay whole.
+-keep class org.matrix.rustcomponents.sdk.** { *; }
+-keep class uniffi.** { *; }
 
 # --- Element Call (io.element.android:element-call*, io.element.android:matrix-rtc-android)
 # The RTC core's uniffi records, enums and callback interfaces are resolved by name from Rust (mirrors the rules

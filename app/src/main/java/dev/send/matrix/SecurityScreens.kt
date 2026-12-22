@@ -50,9 +50,9 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GppMaybe
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MarkChatRead
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -92,8 +92,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.matrix.rustcomponents.sdk.BackupState
@@ -140,30 +138,34 @@ internal fun AccountSheet(
     onBlocked: (() -> Unit)? = null,
     /** Opens the Trash (Messages: account menu → Trash). */
     onTrash: (() -> Unit)? = null,
+    /** Marks every conversation read; null while none is unread, which leaves the row out. */
+    onMarkAllRead: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerHigh,
+    BackHandler(onBack = onDismiss)
+    // Messages shows this as a page of its own: grouped white cards on the app's background.
+    Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxSize()) {
+        Column(
+            Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.padding(8.dp)) {
-                Box(Modifier.fillMaxWidth().height(48.dp)) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterStart)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close")
-                    }
-                    Text("Send", style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.Center))
+            Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp)) {
+                Text("Send", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center))
+                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close")
                 }
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.surface,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .then(if (onProfile != null) Modifier.clickable(onClickLabel = "Profile", onClick = onProfile) else Modifier),
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val name = profile?.displayName?.takeIf { it.isNotBlank() }
-                        Avatar(name = name ?: userId.removePrefix("@").substringBefore(':'), size = 40.dp, url = profile?.avatarUrl)
+            }
+            Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val name = profile?.displayName?.takeIf { it.isNotBlank() }
+                AccountCard {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(colors.surfaceContainerLowest)
+                            .then(if (onProfile != null) Modifier.clickable(onClickLabel = "Profile", onClick = onProfile) else Modifier)
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(name = name ?: userId.removePrefix("@").substringBefore(':'), size = 48.dp, url = profile?.avatarUrl)
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text(name ?: userId, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -177,31 +179,41 @@ internal fun AccountSheet(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
-                if (onBlocked != null) AccountMenuRow(Icons.Outlined.Block, "Spam & blocked", null, onBlocked)
-                if (onTrash != null) AccountMenuRow(Icons.Outlined.Delete, "Trash", null, onTrash)
-                AccountMenuRow(Icons.Outlined.Security, "Security", securitySummary, onSecurity)
-                AccountMenuRow(Icons.Outlined.Settings, "Settings", null, onSettings)
-                AccountMenuRow(Icons.AutoMirrored.Outlined.Logout, "Sign out", null, onSignOut)
+                if (onArchived != null || onTrash != null || onBlocked != null || onMarkAllRead != null) AccountCard {
+                    if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
+                    if (onTrash != null) AccountMenuRow(Icons.Outlined.Delete, "Trash", null, onTrash)
+                    if (onBlocked != null) AccountMenuRow(Icons.Outlined.Block, "Spam & blocked", null, onBlocked)
+                    if (onMarkAllRead != null) AccountMenuRow(Icons.Outlined.MarkChatRead, "Mark all as read", null, onMarkAllRead)
+                }
+                AccountCard {
+                    AccountMenuRow(Icons.Outlined.Security, "Security", securitySummary, onSecurity)
+                    AccountMenuRow(Icons.Outlined.Settings, "Settings", null, onSettings)
+                }
+                AccountCard { AccountMenuRow(Icons.AutoMirrored.Outlined.Logout, "Sign out", null, onSignOut) }
             }
         }
     }
 }
 
+/** One group of rows on the account page: a rounded card whose rows are separated by the background showing through. */
+@Composable
+private fun AccountCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+}
+
 @Composable
 private fun AccountMenuRow(icon: ImageVector, label: String, subtitle: String?, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.width(8.dp))
         Column {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.labelLarge)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -306,7 +318,7 @@ internal fun UndecryptableBubble(
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLastInGroup) 4.dp else 1.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
         contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Surface(
@@ -316,7 +328,7 @@ internal fun UndecryptableBubble(
             border = BorderStroke(1.dp, colors.surfaceContainerHighest),
             modifier = Modifier.widthIn(max = 280.dp),
         ) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = if (actionLabel != null) 2.dp else 10.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (actionLabel != null) 2.dp else 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -454,11 +466,7 @@ internal fun SecurityScreen(
             }
         },
     ) { innerPadding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
+        ContentSheet(innerPadding) {
             AnimatedContent(
                 targetState = page,
                 transitionSpec = { if (targetState.ordinal > initialState.ordinal) SendMotion.open else SendMotion.close },
@@ -725,15 +733,16 @@ private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (Strin
 
 /** Prompt for a verification request another session of this account sent to this device. */
 @Composable
-internal fun VerificationRequestDialog(request: VerificationFlow.Incoming, onAccept: () -> Unit, onDecline: () -> Unit) {
+internal fun VerificationRequestDialog(request: VerificationFlow.Incoming, onAccept: () -> Unit, onDecline: () -> Unit, peer: String? = null) {
     AlertDialog(
         onDismissRequest = onDecline,
-        properties = DialogProperties(dismissOnClickOutside = false),
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
         icon = { Icon(Icons.Outlined.Devices, contentDescription = null) },
         title = { Text("Verification request") },
         text = {
             Text(
-                "${request.deviceName ?: "Another session"} (${request.deviceId}) wants to verify with this device. " +
+                if (peer != null) "$peer wants to verify that you are really talking to each other. Accept when you are together or on a call, so that you can compare emoji."
+                else "${request.deviceName ?: "Another session"} (${request.deviceId}) wants to verify with this device. " +
                     "Accept only if you just started verification there.",
             )
         },
@@ -751,8 +760,11 @@ internal fun VerificationScreen(
     onMismatch: () -> Unit,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    /** Whom this verifies: someone's name, or null for another device of this account. */
+    peer: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val there = if (peer == null) "your other device" else "$peer's device"
     val finished = flow is VerificationFlow.Verified || flow is VerificationFlow.Cancelled || flow is VerificationFlow.Failed
     BackHandler { if (finished) onDone() else onCancel() }
     Scaffold(
@@ -766,16 +778,12 @@ internal fun VerificationScreen(
                     IconButton(onClick = if (finished) onDone else onCancel) {
                         Icon(Icons.Filled.Close, contentDescription = if (finished) "Close" else "Cancel verification")
                     }
-                    Text("Verify device", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(if (peer == null) "Verify device" else "Verify $peer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 }
             }
         },
     ) { innerPadding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
+        ContentSheet(innerPadding) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -784,20 +792,21 @@ internal fun VerificationScreen(
                 when (flow) {
                     VerificationFlow.Requesting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Accept on your other device",
-                        body = "Open Send or another Matrix app where you're signed in, and accept the request to verify this device.",
+                        title = if (peer == null) "Accept on your other device" else "Waiting for $peer to accept…",
+                        body = if (peer == null) "Open Send or another Matrix app where you're signed in, and accept the request to verify this device."
+                        else "Do this together or on a call: next, you both compare the emoji you see.",
                         waiting = true,
                     )
                     VerificationFlow.Accepted, VerificationFlow.Starting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Waiting for your other device…",
-                        body = "Keep both devices nearby. The emoji will appear here in a moment.",
+                        title = "Waiting for $there…",
+                        body = (if (peer == null) "Keep both devices nearby. " else "") + "The emoji will appear here in a moment.",
                         waiting = true,
                     )
                     is VerificationFlow.Emojis -> {
                         Text("Compare emoji", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Make sure the emoji below appear in the same order on your other device.",
+                            "Make sure the emoji below appear in the same order on $there.",
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
@@ -824,7 +833,7 @@ internal fun VerificationScreen(
                     is VerificationFlow.Decimals -> {
                         Text("Compare numbers", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Make sure these numbers appear in the same order on your other device.",
+                            "Make sure these numbers appear in the same order on $there.",
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
@@ -833,15 +842,15 @@ internal fun VerificationScreen(
                     }
                     VerificationFlow.Confirming -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Waiting for your other device to confirm…",
-                        body = "Confirm that the emoji match on your other device too.",
+                        title = "Waiting for $there to confirm…",
+                        body = "The emoji must be confirmed on $there too.",
                         waiting = true,
                     )
                     VerificationFlow.Verified -> {
                         VerificationStatus(
                             icon = Icons.Outlined.CheckCircle,
-                            title = "Device verified",
-                            body = "Your devices now trust each other and can share the keys to your encrypted messages.",
+                            title = if (peer == null) "Device verified" else "$peer verified",
+                            body = if (peer != null) "You'll be told if $peer's identity ever changes." else "Your devices now trust each other and can share the keys to your encrypted messages.",
                             waiting = false,
                         )
                         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
@@ -859,7 +868,7 @@ internal fun VerificationScreen(
                         VerificationStatus(
                             icon = Icons.Outlined.ErrorOutline,
                             title = "Verification failed",
-                            body = flow.reason ?: "Something went wrong. Try again from Security.",
+                            body = flow.reason ?: "Something went wrong. Try again.",
                             waiting = false,
                         )
                         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Close") }

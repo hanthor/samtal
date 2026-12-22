@@ -1,6 +1,6 @@
 # Send privacy policy
 
-Last updated: 2026-10-16. Applies to Send for Android (`dev.send.matrix`).
+Last updated: 2026-12-22. Applies to Send for Android (`dev.send.matrix`).
 
 Send is a Matrix client. It has no servers of its own and no account system of
 its own: you sign in to a Matrix homeserver that you choose, and almost all of
@@ -26,6 +26,11 @@ device log (logcat); nothing is uploaded.
   receipts, typing notifications, profile changes, room settings, and the
   end-to-end encryption keys and key backup the protocol needs. Messages in
   encrypted rooms are encrypted on your device before they are sent.
+- **Read receipts and typing.** With "Send read receipts" off (Settings), how
+  far you have read still goes to your homeserver, so that your other devices
+  show it, but it isn't passed on to the people you write with. With "Show
+  typing indicators" off, no typing notice is sent.
+- **Mentions.** Whom you mention with @ is part of the encrypted message.
 - **Media.** Photos, videos, files and voice messages you send are uploaded to
   your homeserver (encrypted first in encrypted rooms). Media you see is
   downloaded from your homeserver.
@@ -64,6 +69,19 @@ UnifiedPush distributor app (for example ntfy) and choose it in Send.
   distributor's push server, never message content or sender names. Send then
   fetches the message from your homeserver itself.
 
+### Searching messages
+
+Search looks through the text of your messages on the device itself: Send keeps
+an index of them beside the message store, encrypted with a key derived from the
+store's, and fills it from your homeserver's history while you search. What you
+search for isn't sent anywhere. Signing out deletes the index.
+
+### Suggested replies
+
+The short answers offered over the text field come from a fixed list of phrases
+in the app. Nothing about your messages leaves the device for them, and nothing
+is learned from what you pick. Settings → Suggest replies turns them off.
+
 ### Calls (Element Call)
 
 Voice and video calls use the native Element Call Android library and
@@ -79,9 +97,17 @@ MatrixRTC.
   participants. Whoever runs that server sees who is in a call, when, and
   network metadata such as your IP address.
 - The library is native code, not a web page: it does not load a web app,
-  remote configuration or remote assets, and it contains no analytics or crash
-  reporting. (Checked against the Element Call Android `v0.1.0-rc.7` and
-  matrix-rust-rtc `v0.5.0-rc.2` sources.)
+  remote configuration or remote assets, and it sends no analytics or crash
+  reports. It can hand call statistics to the app that uses it; Send doesn't
+  take them, so they are dropped on your device. (Checked against the Element
+  Call Android `v0.2.0` and matrix-rust-rtc `v0.6.1` sources.)
+
+### Chat themes and snoozed conversations
+
+The color theme you pick for a conversation, and until when you snoozed it,
+are kept in your account data on your homeserver so your other devices
+follow. Your homeserver's operator can read them; nobody else in the
+conversation can.
 
 ### Links and files you open
 
@@ -98,13 +124,21 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **Your session.** Your access token, user ID, device ID and homeserver are
   saved encrypted with the same Keystore key, so Send can reopen your account
   after a restart.
+- **Drafts and the widget.** Text you haven't sent, and the conversations last
+  shown on Send's home screen widget (names and newest messages), are saved
+  encrypted the same way. Anyone who sees your home screen can read the widget;
+  Send shows nothing there unless you add it.
+- **Reminders and scheduled messages.** A reminder keeps a copy of its message,
+  and a scheduled message its text, in Send's private app storage until the
+  time comes. Neither is sent to a server early.
 - **Media cache.** Media you open is cached, decrypted, in Send's private cache
   folder so it can be shown and handed to viewer apps.
 - **Preferences.** Theme, sounds, link previews, recent emoji, the push
   endpoint and gateway, and which notifications were already shown.
 - **No backups.** Send sets `android:allowBackup="false"`, so Android does not
   copy any of this into cloud or device-transfer backups.
-- **Sign out** deletes the Matrix database, the media cache, the saved session
+- **Sign out** deletes the Matrix database, the media cache, the saved session,
+  drafts, reminders, scheduled messages, what the widget showed,
   and the Keystore key. Uninstalling Send deletes everything.
 
 Your recovery key is shown to you once and is never stored by Send.
@@ -118,7 +152,20 @@ Your recovery key is shown to you once and is never stored by Send.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
 
-Send does not ask for contacts, location, storage or phone-state access.
+- **Location** (asked when needed): only when you choose Location among the
+  attachments. Send asks Android for your position once, shows it to you, and
+  sends it, encrypted like any message, only after you tap Send. "Approximate"
+  works too. Send draws its own sketch rather than loading a map, so no map
+  service learns the place; opening a shared place hands it to your maps app.
+  If you pick a time to share your live location for, Send keeps sending where
+  you are until then, also while it is closed, behind a notification that can
+  stop it. The places are encrypted; that you share, since when and for how
+  long is not, so your homeserver sees it. Sharing ends when you stop it, when
+  the time is up or when you sign out.
+
+Send does not ask for contacts, storage or phone-state access. To send a
+contact you pick one in your phone's own contacts list, and Send gets that
+one name and number.
 
 ## Children
 

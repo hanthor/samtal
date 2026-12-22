@@ -149,7 +149,5 @@ class CallUiTest {
         )
         assertEquals(CallMemberChange(7, "_@b:x_D_m.call", "@b:x", joined = false), member)
         assertNull(callMemberChange("""{"type":"m.room.message","content":{}}"""))
-        val json = JSONObject(rtcTransportsJson(listOf(RtcTransport.LiveKit("https://jwt.example.org"))))
-        assertEquals("https://jwt.example.org", json.getJSONArray("rtc_transports").getJSONObject(0).getString("livekit_service_url"))
     }
 }

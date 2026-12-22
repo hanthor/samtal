@@ -12,18 +12,19 @@ app/src/main/assets/licenses/); the GNU AGPL is assets/LICENSE.txt.
 
 Element Call Android
 Copyright (c) 2026 Element Creations Ltd.
-Source: https://github.com/element-hq/element-call-android/tree/v0.1.0-rc.7
+Source: https://github.com/element-hq/element-call-android/tree/v0.2.0
 Artifacts: io.element.android:element-call-api, io.element.android:element-call,
-           io.element.android:element-call-matrix, io.element.android:element-call-ui,
-           io.element.android:element-call-bom (v0.1.0-rc.7)
+           io.element.android:element-call-ui,
+           io.element.android:element-call-bom (v0.2.0)
+app/src/main/java/dev/send/matrix/calls/backend is adapted from its sample app.
 License: AGPL-3.0-only (upstream: AGPL-3.0-only OR LicenseRef-Element-Commercial)
 Send is distributed under the AGPL-3.0-only option. Refer to the
 upstream LICENSE and LICENSE-COMMERCIAL files for the complete terms.
 
 Matrix Rust RTC Android core
 Copyright (c) 2026 Element Creations Ltd.
-Source: https://github.com/element-hq/matrix-rust-rtc/tree/v0.5.0-rc.2
-Artifact: io.element.android:matrix-rtc-android:0.5.0-rc.2 (Kotlin bindings, libwebrtc.jar
+Source: https://github.com/element-hq/matrix-rust-rtc/tree/v0.6.1
+Artifact: io.element.android:matrix-rtc-android:0.6.1 (Kotlin bindings, libwebrtc.jar
           and the native library libmatrix_rtc_ffi.so)
 The core version is selected by the published Element Call module metadata.
 License: AGPL-3.0-or-later (upstream: AGPL-3.0-or-later OR LicenseRef-Element-Commercial)
@@ -74,7 +75,7 @@ copyright notices are packaged as assets/licenses/libwebrtc-LICENSE.md:
 Matrix Rust SDK (Kotlin/Android binding)
 Copyright and license notices: https://github.com/matrix-org/matrix-rust-sdk
 Source: https://github.com/matrix-org/matrix-rust-components-kotlin
-Artifact: org.matrix.rustcomponents:sdk-android:26.09.28 (Kotlin bindings and the
+Artifact: org.matrix.rustcomponents:sdk-android:26.12.17 (Kotlin bindings and the
           native library libmatrix_sdk_ffi.so)
 License: Apache-2.0
 libmatrix_sdk_ffi.so is built from the matrix-rust-sdk crates (Apache License 2.0)
@@ -212,3 +213,9 @@ Copyright 2004-present by the Checker Framework developers.
 Source: https://github.com/typetools/checker-framework
 Artifact: org.checkerframework:checker-qual
 License: MIT
+
+Google Sans Flex (typeface: app/src/main/res/font/google_sans_flex_*.ttf)
+Copyright 2025 The Google Sans Flex Project Authors
+Source: https://github.com/googlefonts/googlesans-flex
+Static regular, medium and bold instances, unmodified, as served by Google Fonts.
+License: OFL-1.1

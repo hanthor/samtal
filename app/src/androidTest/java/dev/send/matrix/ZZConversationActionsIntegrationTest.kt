@@ -19,6 +19,10 @@ import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.send.matrix.notifications.NotificationRouter
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.Dispatchers
@@ -268,6 +272,55 @@ class ZZConversationActionsIntegrationTest {
 
     private fun bobState(): String = "bob=${bobEvents.values.map { "${it.body}:${it.inReplyTo}:${it.edited}:${it.redacted}" }}"
 
+    /** Live location in a DM and in a group made here (where members need the power to share), then message search. */
+    @Test
+    fun liveLocationReachesBobAndHisMessageIsFound() {
+        composeRule.signInAsAliceIfNeeded()
+        waitFor("Alice's session", 60_000, { "account=${repository.account.value}" }) { repository.account.value != null }
+        val stamp = System.currentTimeMillis()
+        val dm = runBlocking { repository.createEncryptedDirectRoom(BOB) }
+        val group = runBlocking { repository.createEncryptedGroup("Live location $stamp", listOf(BOB)) }
+        startBob(dm, group)
+        // Bob has just joined: the room's rules reach him with his next sync.
+        waitFor("Bob to be allowed to share in a group made by Send", 60_000, ::bobState) {
+            runCatching { runBlocking { repository.canShareLiveLocation(checkNotNull(bobRooms[group])) } }.getOrDefault(false)
+        }
+        val start = SharedLocation(52.52, 13.405, 12.0)
+        val moved = SharedLocation(52.53, 13.41, 9.0)
+        for (roomId in listOf(dm, group)) {
+            val seen = AtomicReference<List<LiveShare>>(emptyList())
+            val following = CoroutineScope(Dispatchers.IO).launch { repository.liveShares(checkNotNull(bobRooms[roomId])).collect { seen.set(it) } }
+            try {
+                runBlocking { repository.startLiveLocation(roomId, 15.minutes) }
+                for (place in listOf(start, moved)) {
+                    // As the service does: the SDK takes places once its own sync has brought the start back.
+                    waitFor("a place to be taken", 60_000, { "seen=${seen.get()}" }) {
+                        runCatching { runBlocking { repository.sendLiveLocation(roomId, place) } }.isSuccess
+                    }
+                    waitFor("Bob to see Alice at $place", 60_000, { "seen=${seen.get()}" }) {
+                        seen.get().singleOrNull()?.location?.let { metersBetween(it, place) < 1 } == true
+                    }
+                }
+                assertTrue("It ends by itself: ${seen.get()}", seen.get().single().endsMillis in stamp + 14 * 60_000..System.currentTimeMillis() + 16 * 60_000)
+                runBlocking { repository.stopLiveLocation(roomId) }
+                waitFor("Bob to see it end", 60_000, { "seen=${seen.get()}" }) { seen.get().isEmpty() }
+            } finally {
+                following.cancel()
+            }
+        }
+
+        val word = "marmalade$stamp"
+        val eventId = bobSends(group, "The $word is in the cupboard")
+        runBlocking { repository.openMessageSearch() }.use { search ->
+            waitFor("the search to find Bob's message", 90_000, { "search=${search.state.value}" }) {
+                // Asked again, as when typing on: the message may join the index after the first look.
+                runBlocking { search.query(word) }
+                Thread.sleep(1_000)
+                search.state.value.hits.any { it.eventId == eventId && it.roomId == group }
+            }
+        }
+    }
+
     private fun roomsState(): String = "rooms=${repository.joinedRooms.value.map { "${it.id}:${it.name}:${it.encrypted}" }}"
 
     private fun conversationState(): String =
@@ -297,7 +350,7 @@ class ZZConversationActionsIntegrationTest {
         val client = runBlocking(Dispatchers.IO) {
             ClientBuilder()
                 .homeserverUrl(SYNAPSE_URL)
-                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.NATIVE)
+                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
                 .sqliteStore(SqliteStoreBuilder(root.resolve("store.db").absolutePath, "").key(ByteArray(32)))
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()

@@ -34,40 +34,42 @@ Screenshots land in the `Send-UI-Screenshots` CI artifact as `send-<name>-device
 
 Everything interactive is at least 48dp. Deliberate exceptions: none on Send's own screens. Message bubbles shorter
 than 48dp (one-line text) rely on Compose's automatic touch-target expansion; growing them would break the
-Messages bubble rhythm. Element Call's WebView UI is outside Send's control.
+Messages bubble rhythm.
 
 ## Contrast (WCAG 2.x ratios)
 
 Measured with the WCAG relative-luminance formula against the colour actually drawn (alpha blended on its
 background). Body text needs 4.5:1, large text and icons/component boundaries 3:1. Tokens refer to
-`GoogleLightColors`/`GoogleDarkColors` in `MainActivity.kt`.
+`GoogleLightColors`/`GoogleDarkColors` in `Theme.kt`;
+`ThemeContrastTest` fails the unit tests when a pair it covers drops below AA in either palette.
 
 | Pair | Tokens | Light | Dark | Needs |
 |---|---|---|---|---|
-| Body text | `onSurface` on `surface` | 16.30 | 14.41 | 4.5 |
-| Secondary text (snippets, times, summaries) | `onSurfaceVariant` on `surface` | 8.87 | 10.91 | 4.5 |
-| Secondary text on headers | `onSurfaceVariant` on `surfaceContainer` | 7.98 | 9.60 | 4.5 |
-| Header title | `onSurface` on `surfaceContainer` | 14.67 | 12.68 | 4.5 |
-| Primary icons/accents | `primary` on `surface` | 6.12 | 10.90 | 3 |
-| Own bubble text and links (links are bubble text, underlined) | `onPrimaryContainer` on `primaryContainer` | 13.28 | 7.22 | 4.5 |
-| Incoming bubble text and links | `onSurface` on `surfaceContainerHigh` | 13.59 | 11.14 | 4.5 |
-| Reply quote snippet, own (85% on 8% tint) | `onPrimaryContainer` | 8.03 | 4.83 | 4.5 |
-| Reply quote snippet, incoming (85% on 8% tint) | `onSurface` | 8.05 | 7.01 | 4.5 |
-| File size in bubble (75%) | `onSurface` on `surfaceContainerHigh` | 6.61 | 6.95 | 4.5 |
-| Reply/edit strip title | `primary` on `surfaceContainerHigh` | 5.11 | 8.43 | 4.5 |
-| Unread badge | `onPrimary` on `primary` | 6.42 | 7.70 | 4.5 |
-| Error text | `error` on `surface` | 6.16 | 10.94 | 4.5 |
+| Body text | `onSurface` on `surface` | 16.31 | 14.39 | 4.5 |
+| Secondary text (snippets, times, summaries) | `onSurfaceVariant` on `surface` | 8.89 | 10.92 | 4.5 |
+| Secondary text on headers | `onSurfaceVariant` on `surfaceContainer` | 8.05 | 9.67 | 4.5 |
+| Header title | `onSurface` on `surfaceContainer` | 14.77 | 12.75 | 4.5 |
+| Primary icons/accents | `primary` on `surface` | 6.11 | 10.89 | 3 |
+| Own bubble text and links (links are bubble text, underlined) | `onPrimaryContainer` on `primaryContainer` | 13.26 | 7.25 | 4.5 |
+| Incoming bubble text and links | `onSurface` on `surfaceContainer` | 14.77 | 12.75 | 4.5 |
+| Reply quote snippet, own (85% on 8% tint) | `onPrimaryContainer` | 8.08 | 4.85 | 4.5 |
+| Reply quote snippet, incoming (85% on 8% tint) | `onSurface` | 8.59 | 7.98 | 4.5 |
+| File size in bubble (75%) | `onSurface` on `surfaceContainer` | 6.95 | 7.72 | 4.5 |
+| Reply/edit strip title | `primary` on `surfaceContainer` | 5.53 | 9.64 | 4.5 |
+| Unread badge | `onPrimary` on `primary` | 6.43 | 7.71 | 4.5 |
+| Error text | `error` on `surface` | 6.13 | 10.93 | 4.5 |
 | Recording button glyph | `onError` on `error` | 6.46 | 7.72 | 3 |
-| Composer icons | `onSurfaceVariant` on `surfaceContainerHigh` | 7.40 | 8.43 | 3 |
-| Selected tab/chip | `onSecondaryContainer` on `secondaryContainer` | 13.21 | 7.21 | 4.5 |
-| Voice button glyph | `onTertiaryContainer` on `tertiaryContainer` | 13.35 | 6.97 | 3 |
-| Search match | `onSurface` on `tertiaryContainer` | 13.27 | 6.97 | 4.5 |
-| Reaction pill | `onSurface` on `surfaceContainerLow` | 15.48 | 13.26 | 4.5 |
-| Outline (field/boundary) | `outline` on `surface` | 4.27 | 5.84 | 3 |
-| Disabled text (38%) | `onSurface` on `surface` | 2.34 | 3.04 | exempt |
+| Composer icons | `onSurfaceVariant` on `surfaceContainer` | 8.05 | 9.67 | 3 |
+| Chosen composer panel tab | `onSecondary` on `secondary` | 6.45 | 7.73 | 4.5 |
+| Voice button glyph | `onTertiaryContainer` on `tertiaryContainer` | 13.23 | 7.22 | 3 |
+| Search match | bubble text on yellow (`FDE68A` / `6B5300`) | 13.71 | 5.69 | 4.5 |
+| Chat themes (7, each light and dark) | every pair above | ≥ AA, checked by `ThemeContrastTest` | same | as above |
+| Reaction pill | `onSurface` on `surfaceContainerLow` | 15.58 | 13.32 | 4.5 |
+| Outline (field/boundary) | `outline` on `surface` | 4.28 | 5.85 | 3 |
+| Disabled text (38%) | `onSurface` on `surface` | 2.35 | 3.04 | exempt |
 | Avatar initial (white on fill, all 8 fills) | white on `AvatarColors` | 4.65–5.42 | same | 4.5 |
 
-Changed in phase 8:
+Changed in phase 8 (ratios of the palette of that time):
 
 | Pair | Before | After |
 |---|---|---|
@@ -83,5 +85,4 @@ over thumbnails and the call screen's answer/decline buttons (white on `#1E8E3E`
 
 ## Only verifiable on a device with TalkBack
 
-Reading order and focus traversal, how TalkBack announces custom actions and the hold-to-record flow, Switch Access,
-and the Element Call WebView.
+Reading order and focus traversal, how TalkBack announces custom actions and the hold-to-record flow and Switch Access.

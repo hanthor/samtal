@@ -260,7 +260,7 @@ class ZZAccountSecurityIntegrationTest {
         val client = runBlocking(Dispatchers.IO) {
             ClientBuilder()
                 .homeserverUrl(SYNAPSE_URL)
-                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.NATIVE)
+                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
                 .sqliteStore(SqliteStoreBuilder(root.resolve("store.db").absolutePath, "").key(ByteArray(32)))
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()

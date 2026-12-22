@@ -1,8 +1,9 @@
 package dev.send.matrix
 
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -10,9 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -54,17 +53,27 @@ internal fun ComposeTestRule.signInAsAliceIfNeeded() {
     if (onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isEmpty()) signInAsAlice()
 }
 
-/** Signs Alice in from the sign-in hero with the password form and waits for the conversation list. */
+/** Walks through setup from the welcome page to a filled-in password page. */
+internal fun ComposeTestRule.enterPasswordSignIn(server: String, user: String, password: String) {
+    onNodeWithText("Get started").performClick()
+    onNodeWithText("Another server").performScrollTo().performClick()
+    waitForIdle()
+    onNode(hasSetTextAction()).performScrollTo().performTextInput(server)
+    onNodeWithText("Next").performClick()
+    onNodeWithText("Use username and password").performScrollTo().performClick()
+    waitForIdle()
+    onAllNodes(hasSetTextAction()).assertCountEquals(2)
+    onAllNodes(hasSetTextAction()).get(0).performScrollTo().performTextInput(user)
+    onAllNodes(hasSetTextAction()).get(1).performScrollTo().performTextInput(password)
+}
+
+/** The password page's button (the page before it has the same words as its title). */
+internal val signInButton = hasText("Sign in") and hasClickAction()
+
+/** Signs Alice in through setup's password page and waits for the conversation list. */
 internal fun ComposeTestRule.signInAsAlice() {
-    onNodeWithText("Get started").performScrollTo().performClick()
-    onNodeWithText("Use username and password").performScrollTo().performTouchInput { click() }
-    mainClock.advanceTimeBy(600)
-    onAllNodes(hasSetTextAction()).assertCountEquals(3)
-    onAllNodes(hasSetTextAction()).get(0).performTextClearance()
-    onAllNodes(hasSetTextAction()).get(0).performTextInput(SYNAPSE_URL)
-    onAllNodes(hasSetTextAction()).get(1).performScrollTo().performTextInput(ALICE)
-    onAllNodes(hasSetTextAction()).get(2).performScrollTo().performTextInput(DEMO_PASSWORD)
-    onNodeWithText("Sign in with password").performScrollTo().performClick()
+    enterPasswordSignIn(SYNAPSE_URL, ALICE, DEMO_PASSWORD)
+    onNode(signInButton).performClick()
     waitUntil(timeoutMillis = 60_000) {
         onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
     }

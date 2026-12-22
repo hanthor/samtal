@@ -1,62 +1,23 @@
 package dev.send.matrix
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.Canvas
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -71,19 +33,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AddReaction
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,17 +69,49 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Messages' quick reactions, shown above a long-pressed message. */
 internal val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "😡", "👎")
@@ -115,7 +121,7 @@ internal val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "
 internal fun ReactionRow(onReact: (String) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shadowElevation = 3.dp,
         modifier = modifier,
     ) {
@@ -197,6 +203,9 @@ internal fun MessageActionsOverlay(
     onStar: () -> Unit = {},
     /** Starts multi-select with this message; null hides "Select more". */
     onSelectMore: (() -> Unit)? = null,
+    /** Sets a reminder, or takes away the one that is set ([reminded]); null hides it. */
+    onRemind: (() -> Unit)? = null,
+    reminded: Boolean = false,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -230,7 +239,7 @@ internal fun MessageActionsOverlay(
                     if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
-                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore)
+                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded)
                 }
             },
         ) { measurables, constraints ->
@@ -279,18 +288,22 @@ private fun MessageActionMenu(
     starred: Boolean,
     onStar: () -> Unit,
     onSelectMore: (() -> Unit)?,
+    onRemind: (() -> Unit)?,
+    reminded: Boolean,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shadowElevation = 3.dp,
-        modifier = Modifier.width(IntrinsicSize.Max).widthIn(min = 200.dp),
+        modifier = Modifier.width(IntrinsicSize.Max).widthIn(min = 208.dp),
     ) {
-        Column(Modifier.padding(vertical = 8.dp)) {
+        // Scrolls where it is taller than the screen, as in landscape.
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             if (actions.reply) MessageActionItem(Icons.AutoMirrored.Filled.Reply, "Reply", onReply)
             if (actions.forward) MessageActionItem(Icons.AutoMirrored.Filled.Forward, "Forward", onForward)
             if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
             if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
+            if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
             if (actions.edit) MessageActionItem(Icons.Outlined.Edit, "Edit", onEdit)
             if (actions.delete) MessageActionItem(Icons.Outlined.Delete, "Delete", onDelete)
             if (onSelectMore != null) MessageActionItem(Icons.Outlined.CheckCircle, "Select more", onSelectMore)
@@ -307,7 +320,7 @@ private fun MessageActionItem(icon: ImageVector, label: String, onClick: () -> U
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
     }
 }
 
@@ -428,6 +441,7 @@ internal fun ComposerContextBar(title: String, text: String, cancelDescription: 
 /** Short description of a message for reply/edit strips and the forward picker. */
 internal fun messagePreviewText(message: MatrixMessage): String = when {
     message.deleted -> "Message deleted"
+    message.location != null -> "Location"
     message.text.isNotBlank() -> message.text
     message.attachment?.kind == AttachmentKind.Sticker -> "Sticker"
     message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else "Photo"
@@ -438,7 +452,7 @@ internal fun messagePreviewText(message: MatrixMessage): String = when {
     else -> "Message"
 }
 
-/** Top bar of in-conversation search: query field, "n of m", older/newer match and close. */
+/** Top bar of in-conversation search: query field, and under it "1/3 results found" with older/newer match. */
 @Composable
 internal fun ConversationSearchBar(
     query: String,
@@ -451,7 +465,8 @@ internal fun ConversationSearchBar(
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.statusBarsPadding()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fadeInOnce().statusBarsPadding()) {
+        Column {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -470,15 +485,25 @@ internal fun ConversationSearchBar(
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
             )
-            if (query.isNotBlank()) {
-                Text(
-                    if (count == 0) "No results" else "${position + 1} of $count",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        }
+        if (query.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface) {
+            Column {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when (count) {
+                            0 -> "No results"
+                            1 -> "1/1 result found"
+                            else -> "${position + 1}/$count results found"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onOlder) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Older match") }
+                    IconButton(onClick = onNewer, enabled = count > 0 && position > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Newer match") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            IconButton(onClick = onOlder, enabled = query.isNotBlank()) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Older match") }
-            IconButton(onClick = onNewer, enabled = count > 0 && position > 0) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Newer match") }
+        }
         }
     }
 }
@@ -511,12 +536,8 @@ internal fun ForwardScreen(
             }
         },
     ) { padding ->
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+        ContentSheet(padding) {
+            LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 if (rooms.isEmpty()) {
                     item {
                         Text(

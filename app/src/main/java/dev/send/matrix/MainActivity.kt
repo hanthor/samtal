@@ -4,28 +4,17 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -33,75 +22,74 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SentimentSatisfied
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.InputChip
+import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -111,49 +99,53 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextAlign
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import dev.send.matrix.calls.CallActivity
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
-import dev.send.matrix.notifications.NotificationPermissionDialog
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.NotificationsDialog
 import dev.send.matrix.notifications.PushRegistration
@@ -161,22 +153,20 @@ import dev.send.matrix.notifications.markNotificationPermissionPrompted
 import dev.send.matrix.notifications.notificationPermissionPrompted
 import dev.send.matrix.notifications.notificationSummary
 import dev.send.matrix.notifications.notificationsAllowed
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.RecoveryState
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.Timeline
 import org.matrix.rustcomponents.sdk.VerificationState
-import io.element.android.call.ui.ElementCallOverlay
-import io.element.android.call.impl.ElementCallPictureInPicture
-import io.element.android.call.api.ElementCallController
 
 /** A typing notice lapses after this long without changes to the draft. */
 private const val TYPING_IDLE_MILLIS = 5_000L
@@ -187,102 +177,6 @@ private val AvatarColors = listOf(
     Color(0xFF1967D2), Color(0xFF188038), Color(0xFFB06000), Color(0xFFD93025),
     Color(0xFF9334E6), Color(0xFF007B83), Color(0xFFB55400), Color(0xFFD01884),
 )
-
-// Static palette measured from Google Messages on the comparison emulator (cool
-// neutral surfaces, tonal-blue accents, pink voice button). Messages does not
-// follow the wallpaper there, so neither does Send. Tokens Messages doesn't show (secondary, tertiary, outline,
-// error, background, inverse) come from the same tonal-blue scheme instead of M3's purple baseline, so dark and
-// light stay one family; docs/accessibility.md lists the contrast of every text pair.
-private val GoogleLightColors = lightColorScheme(
-    primary = Color(0xFF415F91),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD6E3FF),
-    onPrimaryContainer = Color(0xFF001B3E),
-    secondaryContainer = Color(0xFFDAE2F9),
-    onSecondaryContainer = Color(0xFF131C2B),
-    tertiaryContainer = Color(0xFFFAD8FD),
-    onTertiaryContainer = Color(0xFF2E0D33),
-    surface = Color(0xFFF9F9FF),
-    onSurface = Color(0xFF191C20),
-    onSurfaceVariant = Color(0xFF44474E),
-    surfaceContainerLow = Color(0xFFF3F3FA),
-    surfaceContainer = Color(0xFFEDEDF4),
-    surfaceContainerHigh = Color(0xFFE3E5ED),
-    surfaceContainerHighest = Color(0xFFDDDFE7),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceDim = Color(0xFFD9D9E0),
-    surfaceBright = Color(0xFFF9F9FF),
-    surfaceVariant = Color(0xFFE0E2EC),
-    background = Color(0xFFF9F9FF),
-    onBackground = Color(0xFF191C20),
-    secondary = Color(0xFF565F71),
-    onSecondary = Color(0xFFFFFFFF),
-    tertiary = Color(0xFF705575),
-    onTertiary = Color(0xFFFFFFFF),
-    outline = Color(0xFF74777F),
-    outlineVariant = Color(0xFFC4C6D0),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF93000A),
-    inverseSurface = Color(0xFF2E3036),
-    inverseOnSurface = Color(0xFFF0F0F7),
-    inversePrimary = Color(0xFFAAC7FF),
-)
-private val GoogleDarkColors = darkColorScheme(
-    primary = Color(0xFFAAC7FF),
-    onPrimary = Color(0xFF0A305F),
-    primaryContainer = Color(0xFF284777),
-    onPrimaryContainer = Color(0xFFD6E3FF),
-    secondaryContainer = Color(0xFF3E4759),
-    onSecondaryContainer = Color(0xFFDAE2F9),
-    tertiaryContainer = Color(0xFF5C3F61),
-    onTertiaryContainer = Color(0xFFFAD8FD),
-    surface = Color(0xFF111318),
-    onSurface = Color(0xFFE2E2E9),
-    onSurfaceVariant = Color(0xFFC4C6D0),
-    surfaceContainerLow = Color(0xFF191C20),
-    surfaceContainer = Color(0xFF1D2024),
-    surfaceContainerHigh = Color(0xFF282A2F),
-    surfaceContainerHighest = Color(0xFF33353A),
-    surfaceContainerLowest = Color(0xFF0C0E13),
-    surfaceDim = Color(0xFF111318),
-    surfaceBright = Color(0xFF37393E),
-    surfaceVariant = Color(0xFF44474E),
-    background = Color(0xFF111318),
-    onBackground = Color(0xFFE2E2E9),
-    secondary = Color(0xFFBDC7DC),
-    onSecondary = Color(0xFF273141),
-    tertiary = Color(0xFFDDBCE0),
-    onTertiary = Color(0xFF3F2844),
-    outline = Color(0xFF8E9099),
-    outlineVariant = Color(0xFF44474E),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE2E2E9),
-    inverseOnSurface = Color(0xFF2E3036),
-    inversePrimary = Color(0xFF415F91),
-)
-
-/** Whether Send draws dark: Settings → Choose theme, or the system's night mode for "System default". */
-@Composable
-internal fun sendDarkTheme(theme: ThemeChoice? = null): Boolean {
-    val context = LocalContext.current
-    val saved by remember(context) { SendSettings.get(context) }.theme.collectAsState()
-    return when (theme ?: saved) {
-        ThemeChoice.Light -> false
-        ThemeChoice.Dark -> true
-        ThemeChoice.System -> isSystemInDarkTheme()
-    }
-}
-
-/** Send's colour scheme; [theme] overrides the saved choice (fixtures), null follows Settings. */
-@Composable
-internal fun SendTheme(theme: ThemeChoice? = null, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (sendDarkTheme(theme)) GoogleDarkColors else GoogleLightColors, content = content)
-}
 
 internal fun avatarPalette(name: String): Pair<Color, Color> {
     val index = (name.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }) % AvatarColors.size
@@ -298,17 +192,20 @@ open class MainActivity : ComponentActivity() {
     val ssoCallback = mutableStateOf<Uri?>(null)
     /** Conversation to open from a notification tap or conversation shortcut, consumed by SendApp. */
     val pendingConversation = mutableStateOf<String?>(null)
+    /** The message to show in [pendingConversation], from a reminder. */
+    val pendingMessage = mutableStateOf<String?>(null)
+    /** "New chat" from the launcher shortcut or the widget, consumed by SendApp. */
+    val pendingNewChat = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
     val pendingCall = mutableStateOf<PendingCall?>(null)
     /** Content shared from another app (via [ShareActivity]), waiting for a recipient; consumed by SendApp. */
     internal val pendingShare = mutableStateOf<SharePayload?>(null)
-    private var pipController: ElementCallController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent)) acceptShare(intent)
         } else {
             savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { pendingShare.value = ShareTarget.load(this, it) }
         }
@@ -329,23 +226,12 @@ open class MainActivity : ComponentActivity() {
         pendingShare.value?.let { outState.putString(ShareTarget.EXTRA_SHARE_ID, it.id) }
     }
 
-    internal fun attachCallController(controller: ElementCallController) {
-        if (pipController !== controller) {
-            pipController = controller
-            ElementCallPictureInPicture.attach(this, controller)
-        }
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        pipController?.let { ElementCallPictureInPicture.onUserLeaveHint(this, it) }
-    }
-
     override fun onResume() {
         super.onResume()
         NotificationRouter.activityResumed = true
         // Scheduled messages that come due while Send is on screen go out from here, on the minute.
         ScheduledMessages.get(this).onForeground(true)
+        LiveLocationSharing.get(this).resume()
         resumes.intValue += 1
         conversationVisible(NotificationRouter.openRoomId)
     }
@@ -361,6 +247,9 @@ open class MainActivity : ComponentActivity() {
         NotificationRouter.openRoomId = null
         super.onDestroy()
     }
+
+    /** Opens the call screen for the call just started, answered or already running. */
+    internal fun showCall() = startActivity(CallActivity.intent(this))
 
     /** SendApp reports the conversation it shows (null for the list); see [NotificationRouter.visibleRoomId]. */
     internal fun showConversation(roomId: String?) {
@@ -380,7 +269,7 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -388,7 +277,14 @@ open class MainActivity : ComponentActivity() {
     /** Queues the conversation a notification tap or shortcut asks for; false for any other intent. */
     private fun acceptConversation(intent: android.content.Intent?): Boolean {
         if (intent?.action != MessageNotifier.ACTION_OPEN_CONVERSATION) return false
+        pendingMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID)
         pendingConversation.value = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
+        return true
+    }
+
+    private fun acceptNewChat(intent: android.content.Intent?): Boolean {
+        if (intent?.action != ACTION_NEW_CHAT) return false
+        pendingNewChat.value = true
         return true
     }
 
@@ -410,7 +306,8 @@ open class MainActivity : ComponentActivity() {
         val callBack = intent.action == IncomingCalls.ACTION_CALL_BACK
         if (intent.action != IncomingCalls.ACTION_ANSWER && !callBack) return false
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return true
-        if (callBack) IncomingCalls.cancelMissed(this, roomId) else IncomingCalls.stop(this, roomId)
+        // For Android's call system the answered call goes on: it is the one that is joined next.
+        if (callBack) IncomingCalls.cancelMissed(this, roomId) else IncomingCalls.stop(this, roomId, end = null)
         pendingCall.value = PendingCall(roomId, video = intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false), outgoing = callBack)
         pendingConversation.value = roomId
         // Answered on the lock screen: the call (and the rest of Send) shows once the user unlocks.
@@ -423,6 +320,11 @@ open class MainActivity : ComponentActivity() {
             ssoCallback.value = uri
         }
     }
+
+    internal companion object {
+        /** Opens New chat; also in res/xml/shortcuts.xml. */
+        const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
+    }
 }
 
 /**
@@ -433,6 +335,14 @@ open class MainActivity : ComponentActivity() {
 class BubbleActivity : MainActivity() {
     override val bubble: Boolean get() = true
 }
+
+/** The list with "Draft: …" in place of a conversation's newest message where something unsent waits, as in Messages. */
+internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, openRoomId: String): List<MatrixRoom> =
+    if (drafts.isEmpty()) rooms else rooms.map { room ->
+        val draft = drafts[room.id]
+        if (draft.isNullOrBlank() || room.id == openRoomId) room
+        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageFailed = false)
+    }
 
 @Composable
 private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
@@ -464,6 +374,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val verificationState by repository.verificationState.collectAsState()
     val hasDevicesToVerifyAgainst by repository.hasDevicesToVerifyAgainst.collectAsState()
     val verificationFlow by repository.verificationFlow.collectAsState()
+    val verificationPeer by repository.verificationPeer.collectAsState()
+    val keptDrafts by repository.drafts.collectAsState()
+    val reminders by remember(activity) { MessageReminders.get(activity) }.reminders.collectAsState()
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showSecurity by rememberSaveable { mutableStateOf(false) }
@@ -476,6 +389,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val ignoredUsers by repository.ignoredUsers.collectAsState()
     val starredEvents by repository.starredEvents.collectAsState()
     val trashed by repository.trashed.collectAsState()
+    val chatSettings = repository.chatSettings.collectAsState().value.orEmpty()
+    val snoozedRoomIds = activeSnoozes(chatSettings)
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showBlocked by rememberSaveable { mutableStateOf(false) }
@@ -487,6 +402,12 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val sounds by settings.sounds.collectAsState()
     val linkPreviews by settings.linkPreviews.collectAsState()
     val swipeActions by settings.swipeActions.collectAsState()
+    val pinchToZoom by settings.pinchToZoom.collectAsState()
+    val textZoom by settings.textZoom.collectAsState()
+    val expressive by settings.expressiveAnimations.collectAsState()
+    val suggestReplies by settings.smartReplies.collectAsState()
+    val readReceipts by settings.readReceipts.collectAsState()
+    val typingIndicators by settings.typingIndicators.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -500,8 +421,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val sessionLive = account != null
     LaunchedEffect(sessionLive) {
         if (sessionLive) {
+            repository.loadDrafts()
             callSession = repository.callSession()
-            callSession?.let { activity.attachCallController(it.controller) }
         } else callSession = null
     }
     // Answer from the call notification or the incoming-call screen: join once the session is live.
@@ -510,9 +431,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         val call = answeredCall ?: return@LaunchedEffect
         val session = callSession ?: return@LaunchedEffect
         if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
+        activity.showCall()
         activity.pendingCall.value = null
     }
-    val outgoingRing = callSession?.outgoingRing?.collectAsState()?.value
     val runningCall = callSession?.controller?.state?.collectAsState()?.value
     val callNotices = remember { androidx.compose.material3.SnackbarHostState() }
     LaunchedEffect(callSession) {
@@ -532,6 +453,33 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
     LaunchedEffect(conversationShown) { activity.showConversation(conversationShown) }
     val messages by repository.messages.collectAsState()
+    var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
+    var canShareLive by remember { mutableStateOf(false) }
+    LaunchedEffect(room) {
+        liveShares = emptyList()
+        canShareLive = false
+        val current = room ?: return@LaunchedEffect
+        // The rules of a room joined a moment ago may still be on their way.
+        launch {
+            for (attempt in 0 until 5) {
+                try {
+                    canShareLive = repository.canShareLiveLocation(current)
+                    break
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (unknown: Exception) {
+                    delay(2_000L shl attempt)
+                }
+            }
+        }
+        try {
+            repository.liveShares(current).collect { liveShares = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("SendApp", "Live locations are unavailable", failure)
+        }
+    }
     // Opening a conversation (and every new arrival while it is open) sends a read receipt so unread badges clear.
     val latestMessageId = messages.lastOrNull()?.id
     LaunchedEffect(conversationOnScreen, latestMessageId) {
@@ -553,9 +501,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     // (sent or cleared) or after a few idle seconds. The SDK only sends a notice when the state changes or
     // the previous one is about to expire.
     val activeDraft = drafts[activeRoomId].orEmpty()
+    /** The draft a conversation opened with: text waiting there isn't being typed. */
+    var draftOnOpen by remember { mutableStateOf("") }
     LaunchedEffect(room, conversationOnScreen, activeDraft) {
         val current = room ?: return@LaunchedEffect
-        val typing = conversationOnScreen != null && activeDraft.isNotBlank()
+        val typing = conversationOnScreen != null && activeDraft.isNotBlank() && activeDraft != draftOnOpen
         repository.setTyping(current, typing)
         if (typing) {
             delay(TYPING_IDLE_MILLIS)
@@ -592,8 +542,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
         }
     }
+    /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
+    var unreadOnOpen by remember { mutableStateOf(0) }
     /** Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. */
     suspend fun openConversation(roomId: String, title: String?, direct: Boolean?) {
+        repository.loadDrafts()
         val selectedRoom = repository.openEncryptedRoom(roomId)
         val selectedTimeline = repository.timeline(selectedRoom)
         repository.observeTimeline(selectedTimeline)
@@ -601,16 +554,24 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         room = selectedRoom
         timeline = selectedTimeline
         historyStartReached = false
+        // What was being written here, also before Send was last closed or in its bubble.
+        draftOnOpen = repository.drafts.value[roomId].orEmpty()
+        drafts = drafts + (roomId to draftOnOpen)
+        unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
         activeRoomId = roomId
         roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
         activeRoomIsDirect = direct ?: repository.isDirectRoom(selectedRoom)
         showConversationBesideList()
     }
+    /** The message to show once its conversation is open, from a search or a reminder: room ID to event ID. */
+    var jumpTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Notification tap or conversation shortcut: open that conversation once the session is live.
     val requestedConversation = activity.pendingConversation.value
     LaunchedEffect(sessionLive, requestedConversation) {
         val roomId = requestedConversation ?: return@LaunchedEffect
         if (!sessionLive) return@LaunchedEffect
+        activity.pendingMessage.value?.let { jumpTarget = roomId to it }
+        activity.pendingMessage.value = null
         try {
             if (roomId != activeRoomId || timeline == null) {
                 val known = rooms.firstOrNull { it.id == roomId }
@@ -639,6 +600,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         }
     }
     val openFromList: (MatrixRoom) -> Unit = open@{ selected ->
+        if (jumpTarget?.first != selected.id) jumpTarget = null
         // Beside the list the open conversation's row (in the list or Archived) just shows it as it is.
         if (selected.id == activeRoomId && timeline != null) {
             showConversationBesideList()
@@ -663,6 +625,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             return
         }
         room = null; timeline = null; activeRoomId = ""; roomTitle = ""; activeRoomIsDirect = false; error = ""
+    }
+    // New chat asked for outside the app: it opens over the conversation list.
+    val newChatRequested = activity.pendingNewChat.value
+    LaunchedEffect(sessionLive, newChatRequested) {
+        if (!sessionLive || !newChatRequested) return@LaunchedEffect
+        showAccount = false; showSecurity = false
+        showSettings = false; showDevices = false; showProfile = false; showArchived = false; showBlocked = false; showTrash = false
+        if (!twoPane && timeline != null) closeConversation()
     }
     // Archive, pin, unread and delete are tags/flags/membership on each room; block is the account's ignore list.
     // Beside the list, archiving, deleting or blocking the open conversation there closes it, as from its details.
@@ -689,6 +659,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     repository.setRoomsMuted(picked.map { it.id }, muted)
                 }
             },
+            setSnoozed = { picked, until ->
+                listAction(if (until != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
+                    repository.setSnoozed(picked.map { it.id }, until)
+                }
+            },
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
                 listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
@@ -706,7 +681,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         )
     }
     // Conversation details act on the open room; archive, delete and blocking the DM's person return to the list.
-    val detailsActions = remember(activeRoomId) {
+    val canVerifyPeople = verificationState == VerificationState.VERIFIED
+    val detailsActions = remember(activeRoomId, canVerifyPeople) {
         val roomId = activeRoomId
         if (roomId.isBlank()) null else ConversationDetailsActions(
             load = { repository.roomDetails(roomId) },
@@ -726,6 +702,20 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             block = { userId ->
                 listAction("$userId could not be blocked.") { repository.blockUser(userId) }
                 if (rooms.firstOrNull { it.id == roomId }?.dmUserId == userId) closeConversation()
+            },
+            reportSpam = { userId ->
+                listAction("The conversation could not be reported.") { repository.reportSpam(roomId, userId) }
+                if (rooms.firstOrNull { it.id == roomId }?.dmUserId == userId) closeConversation()
+            },
+            leave = {
+                listAction("The group could not be left.") { repository.deleteForever(listOf(roomId)) }
+                closeConversation()
+            },
+            createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
+            verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
+            setTheme = { theme -> listAction("The chat theme could not be saved.") { repository.setChatTheme(roomId, theme) } },
+            snooze = { until ->
+                listAction("Conversation could not be snoozed.") { repository.setSnoozed(listOf(roomId), until) }
             },
             message = { userId ->
                 scope.launch {
@@ -838,14 +828,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         } finally { loading = false }
     }
 
-    val sendCallStyle = rememberSendCallStyle()
     val avatarLoader: AvatarLoader? = remember(sessionLive) { if (sessionLive) repository::avatarBitmap else null }
     androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader) {
     Box(Modifier.fillMaxSize()) {
-    ElementCallOverlay(
-        controller = callSession?.controller,
-        style = sendCallStyle,
-    ) { overlayModifier ->
+    ReturnToCallHost(call = runningCall, onReturn = activity::showCall) { overlayModifier ->
     Surface(Modifier.fillMaxSize().then(overlayModifier), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
         // Messages' fragment-style open/close transitions between top-level screens; the conversation's avatar and
         // name travel between its list row and its header.
@@ -863,12 +849,21 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
             else HomeScreen(
-                rooms = rooms,
+                rooms = remember(rooms, keptDrafts, activeRoomId) { withDrafts(rooms, keptDrafts, openRoomId = activeRoomId) },
+                newChatRequested = newChatRequested,
+                onNewChatShown = { activity.pendingNewChat.value = false },
                 mutedRoomIds = mutedRoomIds,
                 blockedUserIds = ignoredUsers,
                 trashedRoomIds = trashed.keys,
                 listActions = listActions,
                 swipeActions = swipeActions,
+                snoozedRoomIds = snoozedRoomIds,
+                starredRoomIds = starredEvents.filterValues { it.isNotEmpty() }.keys,
+                openMessageSearch = repository::openMessageSearch,
+                onOpenMessage = { found, hit ->
+                    jumpTarget = found.id to hit.eventId
+                    openFromList(found)
+                },
                 onOpen = openFromList,
                 error = error,
                 notice = notice,
@@ -963,15 +958,25 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 }
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
-            else -> androidx.compose.runtime.key(shownRoomId) { ConversationScreen(
+            else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
+                unreadCount = unreadOnOpen,
+                jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
+                onJumped = { jumpTarget = null },
+                dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                onResend = { message ->
+                    val currentRoom = room
+                    if (currentRoom != null) listAction("Message could not be sent.") { repository.resend(currentRoom, message.id) }
+                },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },
+                onKeepDraft = { value -> if (shownRoomId == activeRoomId) repository.setDraft(shownRoomId, value) },
                 messages = messages,
                 onBack = { closeConversation() },
-                onSend = { replyTo ->
+                onSend = {},
+                onSendMentioning = { replyTo, mentions ->
                     val currentRoom = room
                     val currentTimeline = timeline
                     val roomId = activeRoomId
@@ -980,8 +985,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         scope.launch {
                             error = ""
                             try {
-                                repository.sendText(currentTimeline, currentRoom, sentText, replyTo?.id)
-                                if (drafts[roomId] == sentText) drafts = drafts - roomId
+                                repository.sendText(currentTimeline, currentRoom, sentText, replyTo?.id, mentions)
+                                if (drafts[roomId] == sentText) drafts = drafts + (roomId to "")
+                                // Also when the conversation was left meanwhile.
+                                if (repository.drafts.value[roomId] == sentText) repository.setDraft(roomId, "")
                                 // Recently messaged conversations are offered in the system share sheet.
                                 rooms.firstOrNull { it.id == roomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
                             } catch (cancelled: CancellationException) {
@@ -1074,13 +1081,17 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         remove = { shortcode -> repository.removeFromUserPack(shortcode) },
                     )
                 },
-                onCall = { video -> callSession?.startCall(activeRoomId, video) },
+                onCall = { video ->
+                    callSession?.startCall(activeRoomId, video)
+                    activity.showCall()
+                },
                 callBanner = rooms.firstOrNull { it.id == activeRoomId }
                     ?.takeIf { it.callActive && it.callParticipants.none { member -> member == account?.userId } && runningCall?.callData?.roomId?.value != activeRoomId }
                     ?.let { RoomCallBanner(participantCount = it.callParticipants.size, video = it.callVideo) },
                 onJoinCall = {
                     val video = rooms.firstOrNull { it.id == activeRoomId }?.callVideo == true
                     callSession?.answer(activeRoomId, video)
+                    activity.showCall()
                 },
                 onSendAttachment = { staged ->
                     val currentRoom = room
@@ -1132,13 +1143,47 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         repository.setStarred(roomId, eventId, star)
                     }
                 },
+                remindedIds = reminders.mapTo(HashSet()) { it.eventId },
+                onRemind = { message, at ->
+                    val store = MessageReminders.get(activity)
+                    if (at == null) store.remove(message.id)
+                    else store.set(MessageReminder(shownRoomId, message.id, rooms.firstOrNull { it.id == shownRoomId }?.name ?: roomTitle, messagePreviewText(message), at))
+                },
                 loadStarred = { repository.starredMessages(activeRoomId) },
                 avatarUrl = rooms.firstOrNull { it.id == shownRoomId }?.avatarUrl,
                 details = detailsActions,
-                detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId },
+                detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId } to (verificationFlow == VerificationFlow.Verified),
                 sounds = sounds,
                 sharedKey = shownRoomId,
-            ) }
+                chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
+                ownUserId = account?.userId,
+                textZoom = if (pinchToZoom) textZoom else 1f,
+                onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
+                expressive = expressive,
+                suggestReplies = suggestReplies,
+                live = LiveLocationActions(
+                    shares = liveShares,
+                    onShare = if (!canShareLive) null else ({ place, duration ->
+                        scope.launch {
+                            error = ""
+                            try { LiveLocationSharing.get(activity).start(shownRoomId, roomTitle, place, duration) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = failure.message ?: "Your live location could not be shared." }
+                        }
+                    }),
+                    onStop = { LiveLocationSharing.get(activity).stop(shownRoomId) },
+                ),
+                onSendLocation = { place ->
+                    val currentRoom = room
+                    val currentTimeline = timeline
+                    if (currentRoom != null && currentTimeline != null) scope.launch {
+                        error = ""
+                        try { repository.sendLocation(currentTimeline, currentRoom, place) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "Your location could not be sent." }
+                    }
+                },
+            ) } }
         }
         }
         if (signedIn) {
@@ -1218,6 +1263,17 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onLinkPreviews = settings::setLinkPreviews,
                     swipeActions = swipeActions,
                     onSwipeActions = settings::setSwipeActions,
+                    pinchToZoom = pinchToZoom,
+                    onPinchToZoom = settings::setPinchToZoom,
+                    expressive = expressive,
+                    onExpressive = settings::setExpressiveAnimations,
+                    smartReplies = suggestReplies,
+                    onSmartReplies = settings::setSmartReplies,
+                    readReceipts = readReceipts,
+                    onReadReceipts = settings::setReadReceipts,
+                    typingIndicators = typingIndicators,
+                    onTypingIndicators = settings::setTypingIndicators,
+                    onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },
                     onDevices = { showDevices = true },
@@ -1288,12 +1344,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 )
             }
             val flow = verificationFlow
+            val verificationName = verificationPeer?.let { userId -> rooms.firstOrNull { it.dmUserId == userId }?.name ?: userId }
             AnimatedVisibility(
                 visible = flow != VerificationFlow.Idle && flow !is VerificationFlow.Incoming,
                 enter = SendMotion.openEnter,
                 exit = SendMotion.closeExit,
             ) {
                 VerificationScreen(
+                    peer = verificationName,
                     flow = flow,
                     onMatch = { scope.launch { repository.confirmVerification(matches = true) } },
                     onMismatch = { scope.launch { repository.confirmVerification(matches = false) } },
@@ -1303,12 +1361,14 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             }
             if (flow is VerificationFlow.Incoming) {
                 VerificationRequestDialog(
+                    peer = verificationName,
                     request = flow,
                     onAccept = { scope.launch { repository.acceptVerificationRequest() } },
                     onDecline = { scope.launch { repository.cancelVerification() } },
                 )
             }
-            if (showAccount) {
+            AnimatedVisibility(visible = showAccount, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+                val unread = rooms.filter { it.unreadCount > 0 || it.markedUnread }.map { it.id }
                 AccountSheet(
                     userId = account?.userId.orEmpty(),
                     profile = ownProfile,
@@ -1319,6 +1379,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onArchived = { showAccount = false; showArchived = true },
                     onBlocked = { showAccount = false; showBlocked = true },
                     onTrash = { showAccount = false; showTrash = true },
+                    onMarkAllRead = if (unread.isEmpty()) null else ({
+                        showAccount = false
+                        listAction("Conversations could not be marked as read.") { repository.setMarkedUnread(unread, unread = false) }
+                    }),
                     onSignOut = { showAccount = false; signOutError = ""; showSignOut = true },
                     onDismiss = { showAccount = false },
                 )
@@ -1326,7 +1390,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             if (showAbout) LegalNoticesDialog(onDismiss = { showAbout = false })
             if (showNotifications) NotificationsDialog(onDismiss = { showNotifications = false })
             if (showNotificationPrompt) {
-                NotificationPermissionDialog(
+                NotificationSetupPage(
                     onTurnOn = {
                         markNotificationPermissionPrompted(activity)
                         showNotificationPrompt = false
@@ -1352,346 +1416,11 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         }
     }
     }
-    if (outgoingRing != null && runningCall?.isMaximized == true) {
-        CallingIndicator(name = outgoingRing.name, modifier = Modifier.align(Alignment.TopCenter))
-    }
     androidx.compose.material3.SnackbarHost(
         hostState = callNotices,
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp),
     )
     }
-    }
-}
-
-@Composable
-internal fun SignInScreen(
-    homeserver: String,
-    onHomeserver: (String) -> Unit,
-    user: String,
-    onUser: (String) -> Unit,
-    password: String,
-    onPassword: (String) -> Unit,
-    busy: Boolean,
-    error: String,
-    onCancel: () -> Unit,
-    ssoPending: Boolean,
-    onCancelSso: () -> Unit,
-    onQrLogin: () -> Unit,
-    onSsoLogin: () -> Unit,
-    onLogin: () -> Unit,
-) {
-    // Step 0 = Pixel welcome hero; Step 1 = homeserver & auth setup.
-    var step by rememberSaveable { mutableStateOf(if (homeserver.isNotBlank() || error.isNotBlank() || busy || ssoPending) 1 else 0) }
-    var showPasswordLogin by rememberSaveable { mutableStateOf(false) }
-    var showLegal by rememberSaveable { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-
-    androidx.activity.compose.BackHandler(enabled = step == 1 && !busy) { step = 0 }
-
-    Box(
-        modifier = Modifier.fillMaxSize().background(colors.surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = colors.primaryContainer.copy(alpha = 0.35f),
-                radius = size.minDimension * 0.65f,
-                center = Offset(size.width * 0.85f, size.height * 0.1f),
-            )
-            drawCircle(
-                color = colors.secondaryContainer.copy(alpha = 0.25f),
-                radius = size.minDimension * 0.55f,
-                center = Offset(size.width * 0.15f, size.height * 0.35f),
-            )
-        }
-        AnimatedContent(
-            targetState = step,
-            transitionSpec = {
-                (if (targetState > initialState) SendMotion.open else SendMotion.close).using(SizeTransform(clip = false))
-            },
-            label = "OnboardingStepTransition",
-        ) { currentStep ->
-            if (currentStep == 0) {
-                OnboardingHeroStep(onHomeserver = onHomeserver, homeserverBlank = homeserver.isBlank(), onNext = { step = 1 }, onLegal = { showLegal = true })
-            } else {
-                OnboardingSetupStep(
-                    homeserver = homeserver,
-                    onHomeserver = onHomeserver,
-                    user = user,
-                    onUser = onUser,
-                    password = password,
-                    onPassword = onPassword,
-                    busy = busy,
-                    error = error,
-                    onCancel = onCancel,
-                    ssoPending = ssoPending,
-                    onCancelSso = onCancelSso,
-                    onQrLogin = onQrLogin,
-                    onSsoLogin = onSsoLogin,
-                    onLogin = onLogin,
-                    onBack = { step = 0 },
-                    onLegal = { showLegal = true },
-                )
-            }
-        }
-    }
-    if (showLegal) {
-        LegalNoticesDialog(onDismiss = { showLegal = false })
-    }
-}
-
-@Composable
-private fun OnboardingHeroStep(onHomeserver: (String) -> Unit, homeserverBlank: Boolean, onNext: () -> Unit, onLegal: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = colors.surfaceContainerHigh.copy(alpha = 0.85f),
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = Icons.Filled.Lock, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(text = "Send · Matrix E2EE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        // Fixed height: never collapses on narrow viewports, scrolls instead.
-        Box(modifier = Modifier.height(240.dp).fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-            PixelOnboardingHero(modifier = Modifier.size(230.dp))
-        }
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "Messages that stay yours",
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                color = colors.onSurface,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Fast, expressive, end-to-end encrypted messaging powered by your own Matrix homeserver.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FeatureChip("End-to-End Encrypted")
-                FeatureChip("Open Matrix Standard")
-            }
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = {
-                    if (homeserverBlank) onHomeserver("matrix.org")
-                    onNext()
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(28.dp),
-            ) {
-                Text(text = "Get started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onLegal) {
-                Text(text = "About & open-source licenses", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnboardingSetupStep(
-    homeserver: String,
-    onHomeserver: (String) -> Unit,
-    user: String,
-    onUser: (String) -> Unit,
-    password: String,
-    onPassword: (String) -> Unit,
-    busy: Boolean,
-    error: String,
-    onCancel: () -> Unit,
-    ssoPending: Boolean,
-    onCancelSso: () -> Unit,
-    onQrLogin: () -> Unit,
-    onSsoLogin: () -> Unit,
-    onLogin: () -> Unit,
-    onBack: () -> Unit,
-    onLegal: () -> Unit,
-) {
-    var showPasswordLogin by rememberSaveable { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    // Password-manager path: a full Matrix ID in the username field supplies the server.
-    val serverReady = effectiveServerInput(homeserver, user).isNotBlank()
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onBack,
-                enabled = !busy,
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(colors.surfaceContainerHigh),
-            ) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onSurface)
-            }
-            Spacer(Modifier.width(12.dp))
-            SendBrandLogo(size = 36.dp)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(text = "Send", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(text = "Matrix Account Setup", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(28.dp))
-        Text(text = "Connect your homeserver", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            text = "Choose where your encrypted conversations live, then sign in with a QR code, SSO, or password.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp, bottom = 20.dp),
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, colors.surfaceContainerHighest),
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(text = "Server", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.primary)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                    listOf("matrix.org" to "https://matrix.org", "element.io" to "https://matrix-client.matrix.org").forEach { (label, url) ->
-                        val host = url.removePrefix("https://").removePrefix("http://").trimEnd('/')
-                        val typed = homeserver.trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
-                        val selected = typed.equals(url, ignoreCase = true) || typed.equals(host, ignoreCase = true)
-                        Surface(
-                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = !busy) { onHomeserver(url) },
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = homeserver,
-                    onValueChange = onHomeserver,
-                    label = { Text("Server address") },
-                    placeholder = { Text("reilly.asia or @you:reilly.asia") },
-                    supportingText = { Text("Bare server names work — connection details are looked up automatically.") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                    shape = RoundedCornerShape(18.dp),
-                )
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = onQrLogin,
-                    enabled = !busy && serverReady,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(27.dp),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = colors.onPrimary)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Connecting…", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    } else {
-                        Text("Scan QR code", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                OutlinedButton(
-                    onClick = onSsoLogin,
-                    enabled = !busy && serverReady,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
-                    shape = RoundedCornerShape(26.dp),
-                ) {
-                    Text("Continue with SSO", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, colors.surfaceContainerHighest),
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { showPasswordLogin = !showPasswordLogin }.padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "Use username and password", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(text = if (showPasswordLogin) "−" else "+", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
-                }
-                AnimatedVisibility(
-                    visible = showPasswordLogin,
-                    // Messages: size changes on a no-bounce StiffnessMedium spring, fades on the M3 effects spring.
-                    enter = fadeIn(SendMotion.effectsDefault()) + expandVertically(SendMotion.sizeChange(), expandFrom = Alignment.Top),
-                    exit = fadeOut(SendMotion.effectsFast()) + shrinkVertically(SendMotion.sizeChange(), shrinkTowards = Alignment.Top),
-                ) {
-                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
-                        OutlinedTextField(
-                            value = user,
-                            onValueChange = onUser,
-                            label = { Text("Username") },
-                            placeholder = { Text("you or @you:reilly.asia") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !busy,
-                            shape = RoundedCornerShape(18.dp),
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = onPassword,
-                            label = { Text("Password") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                            enabled = !busy,
-                            shape = RoundedCornerShape(18.dp),
-                        )
-                        Button(
-                            onClick = onLogin,
-                            enabled = !busy && serverReady && user.isNotBlank() && password.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(52.dp),
-                            shape = RoundedCornerShape(26.dp),
-                        ) {
-                            Text("Sign in with password")
-                        }
-                    }
-                }
-            }
-        }
-        if (error.isNotBlank()) {
-            Surface(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), shape = RoundedCornerShape(16.dp), color = colors.errorContainer) {
-                Text(error, color = colors.onErrorContainer, modifier = Modifier.padding(16.dp))
-            }
-        }
-        if (busy) {
-            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancel sign-in") }
-        }
-        if (ssoPending) {
-            TextButton(onClick = onCancelSso, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancel SSO sign-in") }
-        }
-        TextButton(onClick = onLegal, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("About & licenses") }
-    }
-}
-
-@Composable
-private fun FeatureChip(label: String) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(50), color = colors.surfaceContainerHigh) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }
 
@@ -1776,6 +1505,24 @@ internal fun PixelOnboardingHero(modifier: Modifier = Modifier) {
                 drawPath(path = scallop, color = colors.secondaryContainer.copy(alpha = 0.35f))
             }
         }
+        // Behind the bubbles, so it never covers their words.
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val orbitR = with(LocalDensity.current) { 96.dp.toPx() }
+            Surface(
+                shape = CircleShape,
+                color = colors.primary,
+                contentColor = colors.onPrimary,
+                tonalElevation = 4.dp,
+                modifier = Modifier.graphicsLayer {
+                    translationX = cos(orbit) * orbitR
+                    translationY = sin(orbit) * orbitR
+                }.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(imageVector = Icons.Filled.Lock, contentDescription = "End-to-end encrypted", modifier = Modifier.size(20.dp))
+                }
+            }
+        }
         val bubbleOffsetA = (bobA * 10f).dp
         val bubbleOffsetB = (bobB * 12f).dp
         Surface(
@@ -1795,23 +1542,6 @@ internal fun PixelOnboardingHero(modifier: Modifier = Modifier) {
         ) {
             Text(text = "Absolutely 🙌", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
         }
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val orbitR = with(LocalDensity.current) { 96.dp.toPx() }
-            Surface(
-                shape = CircleShape,
-                color = colors.primary,
-                contentColor = colors.onPrimary,
-                tonalElevation = 4.dp,
-                modifier = Modifier.graphicsLayer {
-                    translationX = cos(orbit) * orbitR
-                    translationY = sin(orbit) * orbitR
-                }.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(imageVector = Icons.Filled.Lock, contentDescription = "End-to-end encrypted", modifier = Modifier.size(20.dp))
-                }
-            }
-        }
         SendBrandLogo(size = 64.dp, modifier = Modifier.align(Alignment.Center))
     }
 }
@@ -1829,6 +1559,9 @@ internal fun HomeScreen(
     onAccount: () -> Unit,
     /** Non-null while this session is unverified and another session could verify it; shows the banner. */
     onVerifyDevice: (() -> Unit)?,
+    /** New chat was asked for from outside (launcher shortcut, widget); [onNewChatShown] once it is open. */
+    newChatRequested: Boolean = false,
+    onNewChatShown: () -> Unit = {},
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
     mutedRoomIds: Set<String> = emptySet(),
     /** People this account blocked; their DMs stay out of the list. */
@@ -1841,50 +1574,100 @@ internal fun HomeScreen(
     openRoomId: String? = null,
     /** Settings → Swipe actions. */
     swipeActions: SwipeActions = SwipeActions(),
+    /** Conversations snoozed now; their rows show it. */
+    snoozedRoomIds: Set<String> = emptySet(),
+    /** Conversations with starred messages, for the search's Starred filter. */
+    starredRoomIds: Set<String> = emptySet(),
+    /** Searches the text of all messages as well; without it the search finds conversations by name. */
+    openMessageSearch: (suspend () -> MessageSearch)? = null,
+    onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { room, _ -> onOpen(room) },
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(newChatRequested) {
+        if (newChatRequested) {
+            showingNewChat = true
+            onNewChatShown()
+        }
+    }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
     var verifyBannerDismissed by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf<HomeFilter?>(null) }
+    val searchScope = rememberCoroutineScope()
+    fun matchesFilter(room: MatrixRoom) = when (filter) {
+        null -> true
+        HomeFilter.Unread -> room.unreadCount > 0 || room.markedUnread
+        HomeFilter.Starred -> room.id in starredRoomIds
+        HomeFilter.Groups -> !room.direct
+    }
     val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds)
-    val visibleRooms = if (query.isBlank()) inboxRooms else inboxRooms.filter { it.name.contains(query, ignoreCase = true) }
+    val visibleRooms = inboxRooms.filter { room ->
+        (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
+    }
     val colors = MaterialTheme.colorScheme
     val listState = rememberConversationListState()
     val rows = rememberTopAnchoredListState(visibleRooms.firstOrNull()?.id)
     val fabExpanded = rememberFabExpanded(rows)
     PruneSelection(listState, visibleRooms)
     val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
-    BackHandler(enabled = searching && !listState.selecting) { searching = false; query = "" }
+    fun closeSearch() {
+        searching = false
+        query = ""
+        filter = null
+    }
+    BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
+    // The index opens with the search page and follows the typing.
+    var messageSearch by remember { mutableStateOf<MessageSearch?>(null) }
+    if (searching && openMessageSearch != null) DisposableEffect(Unit) {
+        val opening = searchScope.launch {
+            try {
+                messageSearch = openMessageSearch()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("Send", "Messages can't be searched", failure)
+            }
+        }
+        onDispose {
+            opening.cancel()
+            messageSearch?.close()
+            messageSearch = null
+        }
+    }
+    val messageQuery = query.trim().takeIf { it.length >= MIN_MESSAGE_QUERY && searching }.orEmpty()
+    LaunchedEffect(messageSearch, messageQuery) {
+        val search = messageSearch ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(200)
+        try {
+            search.query(messageQuery)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "Message search failed", failure)
+        }
+    }
+    val foundMessages = if (messageQuery.isEmpty()) MessageSearchState() else messageSearch?.state?.collectAsState()?.value ?: MessageSearchState()
+    // Archived conversations are found too, as in Messages; blocked, trashed and unencrypted ones aren't.
+    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds) {
+        rooms.filter { room ->
+            room.encrypted && room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
+        }.associateBy { it.id }
+    }
+    val messagesFound = foundMessages.hits.any { it.roomId in searchableRooms }
     Scaffold(
         containerColor = colors.surfaceContainer,
         snackbarHost = { androidx.compose.material3.SnackbarHost(listState.snackbar) },
         topBar = { if (listActions != null && listState.selecting) {
-            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false)
+            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, snoozedRoomIds = snoozedRoomIds)
         } else {
-            // Messages: plain top bar — wordmark left, search + account right; no pill.
-            Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (searching) {
-                    IconButton(onClick = { searching = false; query = "" }) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
-                    }
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Search conversations") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    )
-                } else {
+            Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
+                if (search) HomeSearchBar(query, { query = it }, filter, { filter = it }, onClose = ::closeSearch)
+                // Messages: plain top bar — wordmark left, search + account right; no pill.
+                else Row(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     SendBrandLogo(size = 28.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -1904,6 +1687,7 @@ internal fun HomeScreen(
             }
         } },
         floatingActionButton = {
+            if (!searching)
             // Messages: "Start chat" collapses to its icon while scrolling down and expands scrolling up or at the top.
             CollapsingExtendedFab(
                 expanded = fabExpanded,
@@ -1911,21 +1695,17 @@ internal fun HomeScreen(
                 containerColor = colors.primaryContainer,
                 contentColor = colors.onPrimaryContainer,
                 shape = RoundedCornerShape(16.dp),
-                icon = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) },
+                icon = { Icon(StartChatGlyph, contentDescription = null) },
                 text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
             )
         },
     ) { innerPadding ->
         // List sits on a rounded-top sheet below the header, as in Messages.
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.surface,
-        ) {
+        ContentSheet(innerPadding) {
         LazyColumn(
             state = rows,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 96.dp),
+            contentPadding = sheetContentPadding(innerPadding, bottom = 96.dp),
         ) {
             if (onVerifyDevice != null && !verifyBannerDismissed) {
                 item(key = "verify-banner") {
@@ -1935,10 +1715,11 @@ internal fun HomeScreen(
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (notice.isNotBlank()) item { Text(notice, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (visibleRooms.isEmpty()) {
-                item {
+                if (!messagesFound && !foundMessages.loading) item {
                     Text(
                         when {
-                            inboxRooms.isNotEmpty() -> "No conversations match “$query”."
+                            inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
+                            inboxRooms.isNotEmpty() -> if (openMessageSearch != null) "No results for “$query”." else "No conversations match “$query”."
                             rooms.any { it.encrypted && it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
                             rooms.any { !it.encrypted } -> "Unencrypted rooms are hidden. Send only opens end-to-end encrypted conversations."
                             else -> "No conversations are available yet."
@@ -1949,8 +1730,14 @@ internal fun HomeScreen(
                     )
                 }
             } else {
-                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions)
+                if (messagesFound) item(key = "rooms-title") { SearchSectionTitle("Conversations") }
+                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, snoozedRoomIds = snoozedRoomIds)
             }
+            if (messageQuery.isNotEmpty()) messageHitRows(
+                foundMessages, searchableRooms, messageQuery,
+                onMore = { searchScope.launch { runCatching { messageSearch?.more() } } },
+                onOpen = onOpenMessage,
+            )
         }
         }
     }
@@ -1973,6 +1760,43 @@ internal fun HomeScreen(
                 showingNewChat = false
             },
         )
+    }
+}
+
+/** What the list's search can be narrowed to, as chips under its field. */
+private enum class HomeFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }
+
+/** The list's search: a field in a pill with the filters under it, ready to type in. */
+@Composable
+private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filter: HomeFilter?, onFilter: (HomeFilter?) -> Unit, onClose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search") }
+                TextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    placeholder = { Text("Search messages") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                )
+                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFilter.entries.forEach { option ->
+                FilterChip(selected = option == filter, onClick = { onFilter(option.takeIf { it != filter }) }, label = { Text(option.label) }, shape = CircleShape)
+            }
+        }
     }
 }
 
@@ -2205,15 +2029,18 @@ internal fun ConversationRow(
     accessibilityActions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
     /** Open beside the list (two panes): tonal row, announced as selected. */
     open: Boolean = false,
+    /** Message notifications are off for a while (Snooze). */
+    snoozed: Boolean = false,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val unread = room.isUnread
-    // Messages: unread conversations get a bold name, bold snippet and timestamp, and a count badge.
-    val emphasis = if (unread) FontWeight.Bold else FontWeight.Normal
+    // Messages: unread conversations get a medium-weight name, snippet and timestamp, and a count badge.
+    val emphasis = if (unread) FontWeight.Medium else FontWeight.Normal
     Row(
         // Messages: pressed (and selected) rows show a rounded pill highlight inset from the screen edges.
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(28.dp))
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (lifted) 0.dp else 8.dp)
+            .clip(RoundedCornerShape(if (lifted) 8.dp else 28.dp))
             .background(
                 when {
                     selected -> colors.surfaceContainer
@@ -2233,7 +2060,8 @@ internal fun ConversationRow(
                 this.selected = selected || open
                 if (accessibilityActions.isNotEmpty()) customActions = accessibilityActions
             }
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            // 80dp rows; the text ends 24dp from the screen edge (16dp while the row is lifted off its inset).
+            .padding(start = if (lifted) 16.dp else 8.dp, end = if (lifted) 24.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.animation.Crossfade(targetState = selected, animationSpec = SendMotion.effectsFast(), label = "rowSelection") { checked ->
@@ -2264,8 +2092,8 @@ internal fun ConversationRow(
                 Box(Modifier.weight(1f)) {
                     Text(
                         text = room.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                        fontWeight = if (unread) FontWeight.Bold else null,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = emphasis,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -2288,6 +2116,14 @@ internal fun ConversationRow(
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
                 }
+                if (snoozed) {
+                    Icon(
+                        imageVector = Icons.Outlined.Snooze,
+                        contentDescription = "Snoozed",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
                 if (room.callActive) {
                     // A MatrixRTC call is running in this conversation (activeRoomCallParticipants).
                     Icon(
@@ -2303,9 +2139,13 @@ internal fun ConversationRow(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Messages: a red mark before a message that couldn't be sent.
+                if (room.lastMessageFailed) {
+                    Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                }
                 Text(
                     text = room.lastMessage ?: "End-to-end encrypted",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = emphasis,
                     color = if (unread) colors.onSurface else colors.onSurfaceVariant,
                     maxLines = 1,
@@ -2316,13 +2156,13 @@ internal fun ConversationRow(
                 if (room.unreadCount > 0) {
                     val label = if (room.unreadCount > 99) "99+" else room.unreadCount.toString()
                     Box(
-                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 22.dp).widthIn(min = 22.dp)
+                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
                             .background(colors.primary, CircleShape)
                             .clearAndSetSemantics { contentDescription = "${room.unreadCount} unread" }
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.onPrimary)
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onPrimary)
                     }
                 } else if (room.markedUnread) {
                     // Marked unread without new messages: Messages' plain dot instead of a count.
@@ -2336,10 +2176,11 @@ internal fun ConversationRow(
     }
 }
 
-/** Messages-style list timestamp: "Now", time today, weekday this week, otherwise the date. */
+/** Messages-style list timestamp: "Now", "5 min" within the hour, time today, weekday this week, otherwise the date. */
 internal fun conversationTimestamp(context: android.content.Context, timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
     val age = nowMillis - timestampMillis
     if (age in -DateUtils.MINUTE_IN_MILLIS until DateUtils.MINUTE_IN_MILLIS) return "Now"
+    if (age in 0 until DateUtils.HOUR_IN_MILLIS) return "${age / DateUtils.MINUTE_IN_MILLIS} min"
     if (DateUtils.isToday(timestampMillis)) return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_TIME)
     if (age in 0 until 6 * DateUtils.DAY_IN_MILLIS) {
         return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
@@ -2363,7 +2204,7 @@ internal val LocalAvatarLoader = androidx.compose.runtime.staticCompositionLocal
 private val AvatarBitmaps = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(96)
 
 @Composable
-internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String? = null) {
+internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String? = null, shape: androidx.compose.ui.graphics.Shape = CircleShape) {
     val loader = LocalAvatarLoader.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val key = url?.let { "$it@$sizePx" }
@@ -2384,14 +2225,15 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String
             bitmap = bitmap,
             contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(shape),
         )
         return
     }
     // Messages: saturated solid circle, white initial (person glyph when there is no name).
     val (bg, fg) = avatarPalette(name)
-    Box(modifier = Modifier.size(size).background(bg, CircleShape), contentAlignment = Alignment.Center) {
-        val initial = name.firstOrNull { it.isLetterOrDigit() }?.uppercase()
+    Box(modifier = Modifier.size(size).background(bg, shape), contentAlignment = Alignment.Center) {
+        // A number or symbols are no name: those get the person glyph, as in Messages.
+        val initial = name.firstOrNull { it.isLetter() }?.uppercase()
         if (initial != null) {
             // Large avatars (details, profile) scale the initial with the circle.
             val style = if (size > 64.dp) MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.42f).sp) else MaterialTheme.typography.titleLarge

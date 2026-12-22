@@ -170,9 +170,9 @@ class ZZListManagementIntegrationTest {
         // dev.send.trash on the homeserver records it; Restore from the Trash brings it back; Delete forever from
         // the Trash makes Alice leave (Bob sees one member left) and forget the room.
         longPressRow(deleteName)
-        composeRule.onNodeWithContentDescription("Delete").performClick()
-        waitForUi("the delete confirmation", 10_000, ::roomsState) { hasNodeWithText("Delete 1 conversation?") && hasNodeWithText("Trash", substring = true) }
-        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithContentDescription("Trash").performClick()
+        waitForUi("the delete confirmation", 10_000, ::roomsState) { hasNodeWithText("Move chat to trash?") }
+        composeRule.onNodeWithText("Move to trash").performClick()
         waitFor("dev.send.trash on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.TRASH_EVENT_TYPE)}" }) {
             serverAccountData(MatrixRepository.TRASH_EVENT_TYPE)?.optJSONObject("rooms")?.has(deleteRoom) == true
         }
@@ -192,9 +192,9 @@ class ZZListManagementIntegrationTest {
             rowListed(deleteName) && deleteRoom !in repository.trashed.value && deleteRoom !in repository.mutedRoomIds.value
         }
         longPressRow(deleteName)
-        composeRule.onNodeWithContentDescription("Delete").performClick()
-        waitForUi("the delete confirmation again", 10_000, ::roomsState) { hasNodeWithText("Delete 1 conversation?") }
-        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithContentDescription("Trash").performClick()
+        waitForUi("the delete confirmation again", 10_000, ::roomsState) { hasNodeWithText("Move chat to trash?") }
+        composeRule.onNodeWithText("Move to trash").performClick()
         waitForUi("the row in the Trash again", 30_000, ::roomsState) { !hasNodeWithText(deleteName) && deleteRoom in repository.trashed.value }
         openAccountItem("Trash")
         waitForUi("the conversation in the Trash again", 30_000, ::roomsState) { hasNodeWithText(deleteName) }
@@ -211,6 +211,18 @@ class ZZListManagementIntegrationTest {
         waitForUi("the deleted row gone from the Trash", 30_000, ::roomsState) { !hasNodeWithText(deleteName) && deleteRoom !in repository.trashed.value }
         composeRule.onNodeWithContentDescription("Back").performClick()
         waitForUi("the list again", 30_000, ::roomsState) { rowListed(pinName) }
+
+        // Snooze from the selection bar: dev.send.chats on the homeserver holds it, the row shows it, Unsnooze clears it.
+        fun snoozedOnServer() = parseChatSettings(serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)?.toString())[pinRoom]
+            ?.snoozedAt(System.currentTimeMillis()) == true
+        longPressRow(pinName)
+        composeRule.onNodeWithContentDescription("Snooze").performClick()
+        composeRule.onNodeWithText("8 hours").performClick()
+        waitFor("the snooze on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { snoozedOnServer() }
+        waitForUi("the snoozed row", 30_000, ::roomsState) { composeRule.onAllNodesWithContentDescription("Snoozed").fetchSemanticsNodes().isNotEmpty() }
+        longPressRow(pinName)
+        composeRule.onNodeWithContentDescription("Unsnooze").performClick()
+        waitFor("the snooze gone on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { !snoozedOnServer() }
 
         // 5. Star Bob's message: dev.send.starred account data round-trips through sync, the bubble shows the star,
         // and ⋮ → Starred lists it and jumps back to it.
@@ -468,7 +480,7 @@ class ZZListManagementIntegrationTest {
         val client = runBlocking(Dispatchers.IO) {
             ClientBuilder()
                 .homeserverUrl(SYNAPSE_URL)
-                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.NATIVE)
+                .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
                 .sqliteStore(SqliteStoreBuilder(root.resolve("store.db").absolutePath, "").key(ByteArray(32)))
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()

@@ -87,6 +87,16 @@ android {
             isUniversalApk = true
         }
     }
+    // ScreenUiTest renders Send's screens on the JVM (Robolectric) with the app's own fonts and strings.
+    // -PsendScreenshots=<folder> also saves what they draw, as PNGs.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            test.maxHeapSize = "2g"
+            providers.gradleProperty("sendScreenshots").orNull?.let { test.systemProperty("send.screenshots", it) }
+        }
+    }
     testBuildType = providers.gradleProperty("sendTestBuildType").getOrElse("debug")
     buildFeatures { compose = true }
     compileOptions {
@@ -124,16 +134,23 @@ dependencies {
     implementation(libs.zxing.embedded)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.work)
     implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.unifiedpush.connector)
     implementation(platform(libs.element.call.bom))
     implementation(libs.element.call.api)
     implementation(libs.element.call.impl)
-    implementation(libs.element.call.matrix)
     implementation(libs.element.call.ui)
+    // Used by calls/backend, Element Call's reference bridge to the Matrix SDK.
+    implementation(libs.timber)
+    implementation(libs.serialization.json)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)

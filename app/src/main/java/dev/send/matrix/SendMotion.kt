@@ -3,9 +3,10 @@ package dev.send.matrix
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.IntOffset
 
 /**
@@ -42,17 +42,19 @@ internal object SendMotion {
     /** Swipe gestures (reply, archive) settle back or off-screen on the same spring. */
     fun <T> swipeSettle(): FiniteAnimationSpec<T> = spatialDefault()
 
+    // The path (0,0) C(.05,0 .1333,.06 .1667,.4) C(.2083,.82 .25,1 1,1), as one curve on each side of its knee.
+    private const val EMPHASIZED_KNEE = 1f / 6f
+    private val emphasizedStart = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    private val emphasizedRest = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
     /**
      * M3 emphasized easing (`motionEasingEmphasizedInterpolator`, "fast out extra slow in"), used by Messages'
      * screen transitions and MDC's extended FAB change-size specs.
      */
-    private val emphasized = PathEasing(
-        Path().apply {
-            moveTo(0f, 0f)
-            cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
-            cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
-        },
-    )
+    private val emphasized = Easing { fraction ->
+        if (fraction < EMPHASIZED_KNEE) 0.4f * emphasizedStart.transform(fraction / EMPHASIZED_KNEE)
+        else 0.4f + 0.6f * emphasizedRest.transform((fraction - EMPHASIZED_KNEE) / (1f - EMPHASIZED_KNEE))
+    }
     private const val SCREEN_MS = 300
 
     private fun <T> screen() = tween<T>(SCREEN_MS, easing = emphasized)

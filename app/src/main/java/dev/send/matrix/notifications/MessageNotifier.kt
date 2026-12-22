@@ -26,6 +26,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.send.matrix.BubbleActivity
 import dev.send.matrix.MainActivity
+import dev.send.matrix.MessageReminder
 import dev.send.matrix.R
 import dev.send.matrix.ShareTarget
 import dev.send.matrix.avatarPalette
@@ -38,12 +39,14 @@ import dev.send.matrix.avatarPalette
 internal object MessageNotifier {
     const val CHANNEL_MESSAGES = "messages"
     const val NOTIFICATION_ID = 1
+    const val CHANNEL_REMINDERS = "reminders"
+    const val REMINDER_ID = 20
     const val EXTRA_ROOM_ID = "dev.send.matrix.extra.ROOM_ID"
     const val EXTRA_EVENT_ID = "dev.send.matrix.extra.EVENT_ID"
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
-    private const val ACCENT = 0xFF415F91.toInt()
+    private const val ACCENT = 0xFF495D92.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
 
     fun ensureChannel(context: Context) {
@@ -92,6 +95,38 @@ internal object MessageNotifier {
         post(context, roomId, style, lastEventId(active), alert = false, status = status)
     }
 
+    /** The reminder someone set on a message; tapping it opens the conversation at that message. */
+    fun showReminder(context: Context, reminder: MessageReminder) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Messages you asked to be reminded of"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            },
+        )
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        fun builder() = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setColor(ACCENT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        val open = conversationIntent(context, reminder.roomId)
+            // Its own data, or it would share (and change) the conversation's own intent.
+            .setData(roomUri(reminder.roomId).buildUpon().appendPath(reminder.eventId).build())
+            .putExtra(EXTRA_EVENT_ID, reminder.eventId)
+        NotificationManagerCompat.from(context).notify(
+            reminder.eventId, REMINDER_ID,
+            builder()
+                .setContentTitle("Reminder: ${reminder.conversation}")
+                .setContentText(reminder.text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.text))
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(builder().setContentTitle("Send").setContentText("Reminder").build())
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     fun cancel(context: Context, roomId: String) {
         NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
     }
@@ -99,7 +134,7 @@ internal object MessageNotifier {
     /** Sign-out: removes every conversation notification and shortcut of the old session. */
     fun clearAll(context: Context) {
         val manager = NotificationManagerCompat.from(context)
-        manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
+        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID) && it.tag != null }.forEach { manager.cancel(it.tag, it.id) }
         val ids = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
@@ -271,5 +306,5 @@ internal object MessageNotifier {
 
     private fun lastEventId(active: StatusBarNotification): String? = active.notification.extras.getString(EXTRA_LAST_EVENT_ID)
 
-    private fun roomUri(roomId: String): Uri = Uri.Builder().scheme("dev.send.matrix").authority("conversation").appendPath(roomId).build()
+    internal fun roomUri(roomId: String): Uri = Uri.Builder().scheme("dev.send.matrix").authority("conversation").appendPath(roomId).build()
 }

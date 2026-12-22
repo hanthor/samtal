@@ -21,6 +21,9 @@ import dev.send.matrix.IncomingCallActivity
 import dev.send.matrix.MainActivity
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.R
+import dev.send.matrix.calls.SystemCall
+import dev.send.matrix.calls.SystemCallEnd
+import dev.send.matrix.calls.TelecomCalls
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -48,8 +51,8 @@ import org.matrix.rustcomponents.sdk.TaskHandle
  * answered on another of the user's devices, the caller leaves, or the ring expires.
  *
  * Answer opens [MainActivity], which joins the room's MatrixRTC session through Element Call; Decline sends
- * `m.rtc.decline` with `Room.declineCall`. The ring is a notification only: Element Call owns call audio
- * (its own audio-device controller and microphone foreground service), so Android's Core-Telecom isn't used.
+ * `m.rtc.decline` with `Room.declineCall`. The ring is also a call to Android itself ([TelecomCalls]), so a
+ * watch, a car or a headset can answer or decline it.
  */
 internal object IncomingCalls {
     const val CHANNEL_CALLS = "calls"
@@ -63,7 +66,7 @@ internal object IncomingCalls {
     private const val EXTRA_CALLER_NAME = "dev.send.matrix.extra.CALLER_NAME"
     private const val EXTRA_ROOM_NAME = "dev.send.matrix.extra.ROOM_NAME"
     private const val EXTRA_EXPIRES_AT = "dev.send.matrix.extra.EXPIRES_AT"
-    private const val ACCENT = 0xFF415F91.toInt()
+    private const val ACCENT = 0xFF495D92.toInt()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val watchers = ConcurrentHashMap<String, Job>()
@@ -117,16 +120,21 @@ internal object IncomingCalls {
             else -> {
                 _ringing.update { it + (call.roomId to call) }
                 show(context, call, remaining)
+                TelecomCalls.get(context).ring(SystemCall(call.roomId, call.callerName, call.callerId, call.video, incoming = true))
                 watch(context, call, remaining)
             }
         }
     }
 
-    /** Ends the ring for [roomId], if any: notification, full-screen screen and watcher. */
-    fun stop(context: Context, roomId: String) {
+    /**
+     * Ends the ring for [roomId], if any: notification, full-screen screen and watcher. [end] is what Telecom hears;
+     * null when the call goes on, answered on this device.
+     */
+    fun stop(context: Context, roomId: String, end: SystemCallEnd? = SystemCallEnd.Remote) {
         val call = _ringing.value[roomId]
         _ringing.update { it - roomId }
         if (call != null) _ended.update { it + call.eventId }
+        if (call != null && end != null) TelecomCalls.get(context).end(roomId, end)
         watchers.remove(roomId)?.cancel()
         NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
     }
@@ -147,7 +155,7 @@ internal object IncomingCalls {
 
     /** Decline from the notification or the incoming-call screen: stops ringing now, then sends `m.rtc.decline`. */
     fun decline(context: Context, roomId: String, eventId: String) {
-        stop(context, roomId)
+        stop(context, roomId, SystemCallEnd.Rejected)
         NotificationActionReceiver.enqueueDecline(context, roomId, eventId)
     }
 
@@ -319,7 +327,7 @@ internal object IncomingCalls {
                 room?.close()
             }
             if (watchers[call.roomId] === coroutineContext[Job]) {
-                stop(appContext, call.roomId)
+                stop(appContext, call.roomId, if (missed) SystemCallEnd.Missed else SystemCallEnd.Remote)
                 // Answered or declined here cancels this watcher first, so reaching this with the ring still up
                 // means nobody picked up on any device.
                 if (missed) showMissed(appContext, call)

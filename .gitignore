@@ -8,3 +8,4 @@ local.properties
 *.iml
 .kotlin/
 .DS_Store
+__pycache__/

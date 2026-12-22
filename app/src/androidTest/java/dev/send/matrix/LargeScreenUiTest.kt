@@ -13,12 +13,14 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -149,8 +151,10 @@ class LargeScreenUiTest {
         composeRule.onNode(hasText("Message number 39 from Maya")).assertIsDisplayed()
         composeRule.onNode(composer).performTextInput("Draft before unfolding")
         settle()
-        // Scroll back into history so the position has something to keep.
+        // Scroll back into history so the position has something to keep: message 12 at the list's lower edge, where a
+        // conversation is anchored. (One further up may rightly leave a shorter window.)
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Message number 12 from Maya"))
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(chat.lastIndex - 12)
         composeRule.onNode(hasText("Message number 12 from Maya")).assertIsDisplayed()
 
         // Unfold: the same conversation, selected in the list beside it, with its draft and scroll position.

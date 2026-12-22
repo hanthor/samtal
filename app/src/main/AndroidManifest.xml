@@ -1,13 +1,32 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Asked for only when someone shares where they are from the attachment panel. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Incoming MatrixRTC rings take over the screen. Special app access on Android 14+: without it a ring is a
          heads-up notification, and Account → Notifications links to the setting. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Calls register with Android's Telecom service, so watches, cars and headsets can handle them. -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <!-- Core-Telecom asks for it for Android versions older than Send supports. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+    <!-- The screen goes dark at the ear during a voice call. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Sharing the screen in a call, each time after Android's own prompt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- A running call; the same as Element Call declares for its service, whose types are listed below. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Sharing a live location goes on while Send is closed, behind a notification that can stop it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <application android:name=".SendApplication" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Send" android:networkSecurityConfig="@xml/network_security_config" android:enableOnBackInvokedCallback="true">
         <!-- Ringing screen opened by the "Calls" notification's full-screen intent, also over the lock screen. -->
         <activity
@@ -18,7 +37,27 @@
             android:taskAffinity="dev.send.matrix.call"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:supportsPictureInPicture="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+        <!-- The running call, in its own task: over the lock screen, and picture-in-picture beside Send itself. -->
+        <activity
+            android:name=".calls.CallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.send.matrix.ongoing"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+        <receiver android:name=".calls.CallActionReceiver" android:exported="false" />
+        <!-- Element Call's service for a running call; Send adds the type that sharing the screen needs. -->
+        <service
+            android:name="io.element.android.call.impl.services.ElementCallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera|mediaProjection"
+            tools:replace="android:foregroundServiceType" />
+        <service android:name=".LiveLocationService" android:exported="false" android:foregroundServiceType="location" />
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -64,6 +103,15 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- Android Auto: conversations are read out and answered through their notifications. -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- Home screen widget: the newest conversations. -->
+        <receiver android:name=".ConversationWidget" android:exported="false" android:label="Conversations">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/conversation_widget" />
+        </receiver>
         <!-- UnifiedPush: the connector binds this service to deliver endpoints and push messages. -->
         <service android:name=".notifications.SendPushService" android:exported="false">
             <intent-filter>

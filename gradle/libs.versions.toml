@@ -5,23 +5,27 @@ compose-bom = "2026.09.00"
 activity-compose = "1.13.0"
 lifecycle = "2.10.0"
 navigation-compose = "2.9.7"
-matrix = "26.09.28" # v0.1.0-rc.7 requires >= 26.09.26 (upstream README)
+matrix = "26.12.17" # Element Call 0.2.0 is written against 26.11.29
 zxing-embedded = "4.3.0"
-element-call = "0.1.0-rc.7"
+element-call = "0.2.0"
 browser = "1.9.0"
 androidx-test-junit = "1.2.1"
 androidx-test-runner = "1.6.2"
 androidx-core = "1.19.1"
+core-telecom = "1.1.0"
 work = "2.12.0"
 unifiedpush-connector = "3.3.5"
 androidx-test-rules = "1.6.1"
 emoji2 = "1.7.0"
+robolectric = "4.18.1"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 
 [libraries]
+timber = { module = "com.jakewharton.timber:timber", version = "5.0.1" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.11.0" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-animation = { module = "androidx.compose.animation:animation" }
 compose-ui = { module = "androidx.compose.ui:ui" }
@@ -38,10 +42,11 @@ androidx-browser = { module = "androidx.browser:browser", version.ref = "browser
 element-call-bom = { module = "io.element.android:element-call-bom", version.ref = "element-call" }
 element-call-api = { module = "io.element.android:element-call-api" }
 element-call-impl = { module = "io.element.android:element-call" }
-element-call-matrix = { module = "io.element.android:element-call-matrix" }
 element-call-ui = { module = "io.element.android:element-call-ui" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
+androidx-core-telecom = { module = "androidx.core:core-telecom", version.ref = "core-telecom" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 androidx-work = { module = "androidx.work:work-runtime", version.ref = "work" }
 unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush-connector" }
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }
@@ -50,6 +55,7 @@ androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "andro
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version = "2.3.0" }
 junit = { module = "junit:junit", version = "4.13.2" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 # android.jar only stubs org.json, so JVM unit tests need the real implementation.
 org-json = { module = "org.json:json", version = "20240303" }
 androidx-emoji2-emojipicker = { module = "androidx.emoji2:emoji2-emojipicker", version.ref = "emoji2" }

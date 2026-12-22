@@ -10,9 +10,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -22,15 +33,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -38,49 +47,39 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SentimentSatisfied
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.testTag
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -91,44 +90,59 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.draw.blur
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.delay
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -180,6 +194,9 @@ internal fun ConversationScreen(
     onForward: (List<MatrixMessage>) -> Unit = {},
     /** Loads older history until the event is in [messages] (the original of a quoted reply). */
     onLoadUntil: (eventId: String) -> Unit = {},
+    /** A message to scroll to and flash (picked from a search); [onJumped] once it was taken. */
+    jumpToEventId: String? = null,
+    onJumped: () -> Unit = {},
     /** Other people typing here right now. */
     typingUsers: List<String> = emptyList(),
     /** Homeserver URL preview for a link in a message; null disables previews. */
@@ -216,6 +233,33 @@ internal fun ConversationScreen(
     hasOlder: Boolean = false,
     /** GIF and sticker tabs for the composer panel (image packs); null leaves the emoji picker alone. */
     stickers: StickerActions? = null,
+    /** Unread messages when the conversation was opened: an "Unread" line marks the first of them. */
+    unreadCount: Int = 0,
+    /** The other person of a DM, whom ⋮ → Block blocks. */
+    dmUserId: String? = null,
+    /** Sends a message that failed ("Not sent. Check options") again; null offers only deleting it. */
+    onResend: ((MatrixMessage) -> Unit)? = null,
+    /** This account's chat theme and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
+    chatSettings: ChatSettings = ChatSettings(),
+    ownUserId: String? = null,
+    /** Text size pinched to; [onTextZoom] saves a new one, null turns pinching off. */
+    textZoom: Float = 1f,
+    onTextZoom: ((Float) -> Unit)? = null,
+    /** Full-screen effects for festive messages (Settings). */
+    expressive: Boolean = false,
+    /** Suggested answers to the newest message (Settings). */
+    suggestReplies: Boolean = false,
+    /** Sends this device's place; null leaves Location out of the attachments. */
+    onSendLocation: ((SharedLocation) -> Unit)? = null,
+    /** Live locations here; null leaves them out. */
+    live: LiveLocationActions? = null,
+    /** In place of [onSend]: also says whom the text mentions. */
+    onSendMentioning: ((replyTo: MatrixMessage?, mentions: List<RoomPerson>) -> Unit)? = null,
+    /** Gets the text to keep for next time; not a text that is there only to be edited. */
+    onKeepDraft: ((String) -> Unit)? = null,
+    /** Messages with a reminder set, and [onRemind] to set one, or with null to remove it. */
+    remindedIds: Set<String> = emptySet(),
+    onRemind: ((message: MatrixMessage, atMillis: Long?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -233,7 +277,21 @@ internal fun ConversationScreen(
     var infoFor by remember { mutableStateOf<MatrixMessage?>(null) }
     var viewing by remember { mutableStateOf<MatrixMessage?>(null) }
     var reactionPickerFor by remember { mutableStateOf<String?>(null) }
-    var showEmojiPanel by remember { mutableStateOf(false) }
+    /** What is open under the composer in place of the keyboard. */
+    var panel by remember { mutableStateOf<ComposerPane?>(null) }
+    var notSent by remember { mutableStateOf<MatrixMessage?>(null) }
+    var menuDialog by remember { mutableStateOf<ConversationMenuDialog?>(null) }
+    var addPeople by remember { mutableStateOf(false) }
+    var choosingTheme by remember { mutableStateOf(false) }
+    var sharingLocation by remember { mutableStateOf(false) }
+    /** The message whose reactions are listed. */
+    var reactionsFor by remember { mutableStateOf<String?>(null) }
+    /** The text size while pinching; saved when the fingers lift. */
+    var zoom by remember { mutableFloatStateOf(textZoom) }
+    LaunchedEffect(textZoom) { zoom = textZoom }
+    /** The first message that was unread on opening; stays put while the conversation is open. */
+    var firstUnread by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(messages) { if (firstUnread == null) firstUnread = firstUnreadId(messages, unreadCount) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var matchPosition by remember { mutableIntStateOf(0) }
@@ -250,6 +308,36 @@ internal fun ConversationScreen(
     /** A scheduled message whose text is back in the composer (Update message); Send re-schedules it. */
     var updatingScheduled by remember { mutableStateOf<ScheduledMessage?>(null) }
     var draftBeforeUpdate by remember { mutableStateOf("") }
+    if (onKeepDraft != null) LaunchedEffect(draft, editing, updatingScheduled) {
+        if (editing == null && updatingScheduled == null) onKeepDraft(draft)
+    }
+    /** The composer's text with its cursor; text put there from outside ends with the cursor behind it. */
+    var composed by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+    val field = if (composed.text == draft) composed else TextFieldValue(draft, TextRange(draft.length))
+    SideEffect { if (composed != field) composed = field }
+    /** People picked from the @ list for this text. */
+    var mentioned by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    val mentioning = if (isDirect || details == null || !field.selection.collapsed) null else mentionQuery(field.text, field.selection.end)
+    var people by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    LaunchedEffect(mentioning != null) {
+        if (mentioning == null) return@LaunchedEffect
+        try {
+            people = checkNotNull(details).load().people
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "The people here could not be loaded", failure)
+        }
+    }
+    fun mention(person: RoomPerson) {
+        val query = mentioning ?: return
+        val label = mentionLabel(person) + " "
+        val text = field.text.replaceRange(query.start, field.selection.end, label)
+        composed = TextFieldValue(text, TextRange(query.start + label.length))
+        mentioned = mentioned + person
+        onDraft(text)
+    }
+    var remindOf by remember { mutableStateOf<MatrixMessage?>(null) }
     /** Photos, videos and files picked for the next message (Messages' composer tray), staged in the cache. */
     val attachments = remember { mutableStateListOf<SharedFile>() }
     var staging by remember { mutableIntStateOf(0) }
@@ -323,6 +411,68 @@ internal fun ConversationScreen(
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) stage(uri)
     }
+    // The camera app writes into a file of ours; its path survives this process being killed meanwhile.
+    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val file = cameraPath?.let(::File) ?: return@rememberLauncherForActivityResult
+        cameraPath = null
+        if (taken && file.length() > 0) attachments += SharedFile(file, file.name, "image/jpeg")
+        else {
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+    fun takePhoto() {
+        try {
+            val file = newCameraFile(context)
+            cameraPath = file.absolutePath
+            camera.launch(cameraUri(context, file))
+        } catch (failure: android.content.ActivityNotFoundException) {
+            composerHint = "No camera app is available."
+        }
+    }
+    // Send declares CAMERA (for calls and QR sign-in), so Android wants it granted before opening the camera app.
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) takePhoto() else composerHint = "Camera access is needed to take photos."
+    }
+    val contactPicker = rememberLauncherForActivityResult(PickPhoneNumber()) { picked ->
+        if (picked != null) scope.launch {
+            try {
+                attachments += withContext(Dispatchers.IO) { contactCard(context, picked) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                composerHint = failure.message ?: "This contact couldn't be read."
+            }
+        }
+    }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        // "Approximate" is enough.
+        if (granted.values.any { it }) sharingLocation = true else composerHint = "Location access is needed to send where you are."
+    }
+    fun pickShortcut(shortcut: AttachmentShortcut) {
+        when (shortcut) {
+            AttachmentShortcut.Gallery -> mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            AttachmentShortcut.Camera ->
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePhoto()
+                else cameraPermission.launch(Manifest.permission.CAMERA)
+            AttachmentShortcut.Files -> documentPicker.launch(arrayOf("*/*"))
+            AttachmentShortcut.Gifs -> panel = ComposerPane.Gifs
+            AttachmentShortcut.Stickers -> panel = ComposerPane.Stickers
+            AttachmentShortcut.Location ->
+                if (LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) sharingLocation = true
+                else locationPermission.launch(LOCATION_PERMISSIONS)
+            AttachmentShortcut.Contacts -> try {
+                contactPicker.launch(Unit)
+            } catch (_: android.content.ActivityNotFoundException) {
+                composerHint = "No contacts app is available."
+            }
+            AttachmentShortcut.Schedule ->
+                if (draft.isBlank() && attachments.isEmpty()) composerHint = "Write a message first, then schedule it."
+                else showSchedulePicker = true
+        }
+        if (shortcut != AttachmentShortcut.Gifs && shortcut != AttachmentShortcut.Stickers) panel = null
+    }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         composerHint = if (granted) "Hold to record, release to send" else "Microphone access is needed to record voice messages."
     }
@@ -380,22 +530,31 @@ internal fun ConversationScreen(
         val index = reversed.indexOfFirst { it.id == id }
         return if (index < 0) null else index + if (typingShown) 1 else 0
     }
+    /** Brings a message to around the middle of the conversation and flashes it. */
+    fun show(eventId: String, index: Int) {
+        scope.launch { listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3) }
+        flashId = eventId
+    }
     fun jumpTo(eventId: String) {
         val index = listIndexOf(eventId)
         if (index != null) {
-            scope.launch { listState.animateScrollToItem(index) }
-            flashId = eventId
+            show(eventId, index)
         } else {
             pendingJump = eventId
             onLoadUntil(eventId)
+        }
+    }
+    LaunchedEffect(jumpToEventId) {
+        jumpToEventId?.let {
+            jumpTo(it)
+            onJumped()
         }
     }
     LaunchedEffect(pendingJump, messages) {
         val id = pendingJump ?: return@LaunchedEffect
         val index = listIndexOf(id) ?: return@LaunchedEffect
         pendingJump = null
-        listState.animateScrollToItem(index)
-        flashId = id
+        show(id, index)
     }
     LaunchedEffect(flashId) {
         if (flashId != null) {
@@ -485,7 +644,8 @@ internal fun ConversationScreen(
             // Messages: the tray's photos go first, the text under them.
             attachments.toList().forEach(onSendAttachment)
             attachments.clear()
-            if (draft.isNotBlank()) onSend(replyingTo)
+            if (draft.isNotBlank()) onSendMentioning?.invoke(replyingTo, mentionsIn(draft, mentioned)) ?: onSend(replyingTo)
+            mentioned = emptyList()
             replyingTo = null
         }
     }
@@ -536,13 +696,13 @@ internal fun ConversationScreen(
     }
 
     // Composer, selection and search states close first; with none left back leaves with predictive back.
-    val nestedBack = selectedId != null || multiSelected.isNotEmpty() || showEmojiPanel || searching || recordingLocked ||
+    val nestedBack = selectedId != null || multiSelected.isNotEmpty() || panel != null || searching || recordingLocked ||
         editing != null || replyingTo != null || updatingScheduled != null
     BackHandler(enabled = nestedBack) {
         when {
             selectedId != null -> selectedId = null
             multiSelected.isNotEmpty() -> multiSelected = emptyList()
-            showEmojiPanel -> showEmojiPanel = false
+            panel != null -> panel = null
             searching -> closeSearch()
             recordingLocked -> discardRecording("Voice message discarded")
             editing != null -> cancelEdit()
@@ -582,6 +742,14 @@ internal fun ConversationScreen(
                 selectedId = null
                 multiSelected = listOf(selected.id)
             },
+            reminded = selected.id in remindedIds,
+            onRemind = if (onRemind == null || !actionsFor(selected).star) null else ({
+                selectedId = null
+                if (selected.id in remindedIds) {
+                    onRemind(selected, null)
+                    composerHint = "Reminder removed"
+                } else remindOf = selected
+            }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText("Message", selected.text))
@@ -650,21 +818,22 @@ internal fun ConversationScreen(
                         Row(
                             modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
                                 .clickable(enabled = details != null, onClickLabel = "Details") {
-                                    showEmojiPanel = false
+                                    panel = null
                                     showDetails = true
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Spacer(Modifier.width(8.dp))
                             // At large font sizes the avatar gives its room to the name, which may also take two lines.
                             val largeText = LocalDensity.current.fontScale >= 1.5f
                             if (!largeText) {
                                 val avatarModifier = if (sharedKey != null) Modifier.sendSharedElement(sharedAvatarKey(sharedKey)) else Modifier
                                 Box(avatarModifier) { Avatar(name = title, size = 40.dp, url = avatarUrl) }
-                                Spacer(modifier = Modifier.width(14.dp))
-                            } else Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
+                            }
                             Text(
                                 title,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
                                 color = colors.onSurface,
                                 maxLines = if (largeText) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -682,54 +851,23 @@ internal fun ConversationScreen(
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(imageVector = Icons.Filled.MoreVert, contentDescription = "More options")
                             }
-                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Text("End-to-end encrypted", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                            SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                fun choose(action: () -> Unit): () -> Unit = {
+                                    showMenu = false
+                                    panel = null
+                                    action()
                                 }
+                                if (details != null) SendMenuItem("Add people", choose { addPeople = true; showDetails = true })
+                                if (details != null) SendMenuItem("Details", choose { showDetails = true })
+                                if (loadStarred != null) SendMenuItem("Starred", choose { showStarred = true })
+                                SendMenuItem("Search", choose { searching = true })
+                                if (details != null) SendMenuItem("Chat theme", choose { choosingTheme = true })
+                                if (onToggleMute != null) SendMenuItem(if (muted) "Unmute" else "Mute", choose(onToggleMute))
                                 if (details != null) {
-                                    DropdownMenuItem(
-                                        text = { Text("Details") },
-                                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                                        onClick = {
-                                            showMenu = false
-                                            showEmojiPanel = false
-                                            showDetails = true
-                                        },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text("Search") },
-                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                    onClick = {
-                                        showMenu = false
-                                        showEmojiPanel = false
-                                        searching = true
-                                    },
-                                )
-                                if (loadStarred != null) {
-                                    DropdownMenuItem(
-                                        text = { Text("Starred") },
-                                        leadingIcon = { Icon(Icons.Outlined.StarOutline, contentDescription = null) },
-                                        onClick = {
-                                            showMenu = false
-                                            showEmojiPanel = false
-                                            showStarred = true
-                                        },
-                                    )
-                                }
-                                if (onToggleMute != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (muted) "Unmute" else "Mute") },
-                                        leadingIcon = {
-                                            Icon(if (muted) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff, contentDescription = null)
-                                        },
-                                        onClick = { showMenu = false; onToggleMute() },
-                                    )
+                                    SendMenuItem("Archive", choose(details.archive))
+                                    SendMenuItem("Trash", choose { menuDialog = ConversationMenuDialog.Delete })
+                                    if (!isDirect) SendMenuItem("Leave group", choose { menuDialog = ConversationMenuDialog.Leave })
+                                    if (isDirect && dmUserId != null) SendMenuItem("Block & report spam", choose { menuDialog = ConversationMenuDialog.Block })
                                 }
                             }
                         }
@@ -738,279 +876,356 @@ internal fun ConversationScreen(
             }
         } },
         bottomBar = {
-            Surface(color = colors.surface, modifier = backdrop.navigationBarsPadding().imePadding()) {
-                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)) {
-                    if (error.isNotBlank()) {
-                        Text(error, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp))
-                    }
-                    val status = if (uploading) "Sending attachment…" else if (staging > 0) "Adding attachment…" else composerHint
-                    if (status.isNotBlank()) {
-                        Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
-                    }
-                    val editTarget = editing
-                    val replyTarget = replyingTo
-                    val updateTarget = updatingScheduled
-                    if (editTarget != null) {
-                        ComposerContextBar("Editing message", messagePreviewText(editTarget), "Cancel edit", ::cancelEdit)
-                    } else if (updateTarget != null) {
-                        ComposerContextBar(
-                            "Updating scheduled message",
-                            "Scheduled for ${scheduleLabel(context, updateTarget.sendAtMillis)} · hold Send to change",
-                            "Cancel update",
-                            ::cancelUpdateScheduled,
-                        )
-                    } else if (replyTarget != null) {
-                        val name = when {
-                            replyTarget.own -> "yourself"
-                            replyTarget.senderName != null -> replyTarget.senderName
-                            isDirect -> title
-                            else -> replyTarget.sender
+            val barsShare by animateFloatAsState(if (panel == null) 1f else 0f, SendMotion.snappy(), label = "composerBottom")
+            Surface(color = colors.surface, modifier = backdrop.imePadding()) {
+                Column {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 8.dp).padding(top = 6.dp, bottom = 8.dp)
+                            // The panel reaches the screen's bottom edge itself; the composer settles as the panel comes and goes.
+                            .windowInsetsPadding(WindowInsets.navigationBars.scaledBottom { barsShare }),
+                    ) {
+                        if (error.isNotBlank()) {
+                            Text(error, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp))
                         }
-                        ComposerContextBar("Replying to $name", messagePreviewText(replyTarget), "Cancel reply") { replyingTo = null }
-                    }
-                    if (attachments.isNotEmpty() && editing == null) {
-                        ComposerAttachmentTray(attachments, onRemove = ::unstage, modifier = Modifier.padding(bottom = 8.dp))
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        // Messages composer: 56dp pill with attach, field, emoji and gallery actions.
-                        Surface(
-                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                            shape = RoundedCornerShape(28.dp),
-                            color = colors.surfaceContainerHigh,
-                        ) {
-                            val clip = recordedClip
-                            if (recordingLocked && recordingAttached && clip != null) {
-                                AttachedRecordingBar(
-                                    clip = clip,
-                                    playing = playback.activeId == RECORDED_CLIP_ID,
-                                    onDelete = { discardRecording("Voice message discarded") },
-                                    onTogglePlay = ::togglePlayRecording,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            } else if (recording && !recordingLocked) {
-                                RecordingIndicator(
-                                    elapsedMillis = recordingElapsed,
-                                    cancelling = cancellingRecording,
-                                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                                )
-                            } else {
-                                val attachButton = @Composable {
-                                    IconButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) {
-                                        Icon(imageVector = Icons.Outlined.AddCircleOutline, contentDescription = "Attach file", tint = colors.onSurfaceVariant)
-                                    }
-                                }
-                                // Same decoration as TextField but with Messages' tight inner padding so the
-                                // placeholder stays on one line next to three inline actions.
-                                val composerInteraction = remember { MutableInteractionSource() }
-                                LaunchedEffect(composerInteraction) {
-                                    // Tapping the field brings the keyboard back in place of the emoji panel.
-                                    composerInteraction.interactions.collect { if (it is PressInteraction.Press) showEmojiPanel = false }
-                                }
-                                val composerColors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                )
-                                val field = @Composable { fieldModifier: Modifier ->
-                                    BasicTextField(
-                                        value = draft,
-                                        onValueChange = onDraft,
-                                        modifier = fieldModifier.focusRequester(composerFocus),
-                                        maxLines = 4,
-                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                                        cursorBrush = SolidColor(colors.primary),
-                                        interactionSource = composerInteraction,
-                                    ) { innerTextField ->
-                                        TextFieldDefaults.DecorationBox(
-                                            value = draft,
-                                            innerTextField = innerTextField,
-                                            enabled = true,
-                                            singleLine = false,
-                                            visualTransformation = VisualTransformation.None,
-                                            interactionSource = composerInteraction,
-                                            placeholder = { Text("Message", maxLines = 1, softWrap = false) },
-                                            colors = composerColors,
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 16.dp),
-                                            container = {},
-                                        )
-                                    }
-                                }
-                                // Messages swaps the keyboard for its emoji panel; the button then switches back.
-                                val emojiButton = @Composable {
-                                    IconButton(
-                                        onClick = {
-                                            if (showEmojiPanel) {
-                                                showEmojiPanel = false
-                                                runCatching { composerFocus.requestFocus() }
-                                                keyboard?.show()
-                                            } else {
-                                                keyboard?.hide()
-                                                showEmojiPanel = true
-                                            }
-                                        },
-                                    ) {
-                                        if (showEmojiPanel) {
-                                            Icon(Icons.Outlined.Keyboard, contentDescription = "Keyboard", tint = colors.onSurfaceVariant)
-                                        } else {
-                                            Icon(Icons.Filled.SentimentSatisfied, contentDescription = "Emoji", tint = colors.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                                val galleryButton = @Composable {
-                                    IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
-                                        Icon(imageVector = Icons.Outlined.Image, contentDescription = "Gallery", tint = colors.onSurfaceVariant)
-                                    }
-                                }
-                                if (LocalDensity.current.fontScale >= 1.5f) {
-                                    // Large font sizes: the field gets the pill's full width, the actions go under it.
-                                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                                        field(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            attachButton()
-                                            Spacer(Modifier.weight(1f))
-                                            emojiButton()
-                                            galleryButton()
-                                        }
-                                    }
-                                } else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    attachButton()
-                                    field(Modifier.weight(1f))
-                                    emojiButton()
-                                    galleryButton()
-                                }
-                            }
+                        val status = if (uploading) "Sending attachment…" else if (staging > 0) "Adding attachment…" else composerHint
+                        if (status.isNotBlank()) {
+                            Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        // Messages' 56dp circular action: Send with a draft (or an attached recording), hold-to-record otherwise;
-                        // while the locked recorder is open it closes it, discarding the take.
-                        val sendColors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
-                        if (recordingLocked && recordingAttached) {
-                            FilledIconButton(
-                                onClick = {
-                                    val clip = recordedClip
-                                    playback.stop()
-                                    recordedClip = null
-                                    recordingLocked = false
-                                    recordingAttached = false
-                                    if (clip != null) onSendVoice(clip) else composerHint = "Voice message too short"
-                                },
-                                modifier = Modifier.size(56.dp),
-                                colors = sendColors,
-                            ) {
-                                Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "Send voice message")
+                        val editTarget = editing
+                        val replyTarget = replyingTo
+                        val updateTarget = updatingScheduled
+                        if (editTarget != null) {
+                            ComposerContextBar("Editing message", messagePreviewText(editTarget), "Cancel edit", ::cancelEdit)
+                        } else if (updateTarget != null) {
+                            ComposerContextBar(
+                                "Updating scheduled message",
+                                "Scheduled for ${scheduleLabel(context, updateTarget.sendAtMillis)} · hold Send to change",
+                                "Cancel update",
+                                ::cancelUpdateScheduled,
+                            )
+                        } else if (replyTarget != null) {
+                            val name = when {
+                                replyTarget.own -> "yourself"
+                                replyTarget.senderName != null -> replyTarget.senderName
+                                isDirect -> title
+                                else -> replyTarget.sender
                             }
-                        } else if (recordingLocked) {
-                            FilledIconButton(
-                                onClick = { discardRecording("Voice message discarded") },
-                                modifier = Modifier.size(56.dp),
-                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer),
+                            ComposerContextBar("Replying to $name", messagePreviewText(replyTarget), "Cancel reply") { replyingTo = null }
+                        }
+                        val newest = messages.lastOrNull()
+                        val suggested = remember(newest, suggestReplies) {
+                            if (suggestReplies) smartReplies(newest, System.currentTimeMillis()) else emptyList()
+                        }
+                        val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
+                            replyingTo == null && !recording && !recordingLocked && !searching
+                        MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
+                        SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft)
+                        if (attachments.isNotEmpty() && editing == null) {
+                            ComposerAttachmentTray(attachments, onRemove = ::unstage, modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            // Messages composer: 56dp pill with attach, field, emoji and gallery actions.
+                            Surface(
+                                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(28.dp),
+                                color = colors.surfaceContainer,
                             ) {
-                                Icon(imageVector = Icons.Filled.GraphicEq, contentDescription = "Hide voice recorder")
-                            }
-                        } else if (draft.isNotBlank() || (attachments.isNotEmpty() && editing == null) || (updatingScheduled?.attachments?.isNotEmpty() == true)) {
-                            // Messages: tap sends, hold opens "Schedule send" (while updating a scheduled message
-                            // the button shows a clock and re-schedules).
-                            val canSchedule = onSchedule != null && editing == null
-                            Box(
-                                modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary)
-                                    .combinedClickable(
-                                        onClickLabel = "Send",
-                                        onClick = ::sendDraft,
-                                        onLongClickLabel = if (canSchedule) "Schedule send" else null,
-                                        onLongClick = if (canSchedule) ({ showSchedulePicker = true }) else null,
+                                val clip = recordedClip
+                                if (recordingLocked && recordingAttached && clip != null) {
+                                    AttachedRecordingBar(
+                                        clip = clip,
+                                        playing = playback.activeId == RECORDED_CLIP_ID,
+                                        onDelete = { discardRecording("Voice message discarded") },
+                                        onTogglePlay = ::togglePlayRecording,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    .semantics { contentDescription = if (updatingScheduled != null) "Schedule" else "Send" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = if (updatingScheduled != null) Icons.Outlined.Schedule else Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = null,
-                                    tint = colors.onPrimary,
+                                } else if (recording && !recordingLocked) {
+                                    RecordingIndicator(
+                                        elapsedMillis = recordingElapsed,
+                                        cancelling = cancellingRecording,
+                                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    )
+                                } else {
+                                    val attachButton = @Composable {
+                                        val open = panel == ComposerPane.Attachments
+                                        IconButton(
+                                            onClick = {
+                                                if (open) panel = null else {
+                                                    keyboard?.hide()
+                                                    panel = ComposerPane.Attachments
+                                                }
+                                            },
+                                        ) {
+                                            // Messages turns the + into a filled × as the panel opens.
+                                            val turn by animateFloatAsState(if (open) 45f else 0f, SendMotion.spatialFast(), label = "attachTurn")
+                                            Icon(
+                                                imageVector = if (open) Icons.Filled.AddCircle else Icons.Outlined.AddCircleOutline,
+                                                contentDescription = if (open) "Close attachments" else "Attach file",
+                                                tint = colors.onSurfaceVariant,
+                                                modifier = Modifier.graphicsLayer { rotationZ = turn },
+                                            )
+                                        }
+                                    }
+                                    // Same decoration as TextField but with Messages' tight inner padding so the
+                                    // placeholder stays on one line next to three inline actions.
+                                    val composerInteraction = remember { MutableInteractionSource() }
+                                    LaunchedEffect(composerInteraction) {
+                                        // Tapping the field brings the keyboard back in place of the emoji panel.
+                                        composerInteraction.interactions.collect { if (it is PressInteraction.Press) panel = null }
+                                    }
+                                    val composerColors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                    )
+                                    val textField = @Composable { fieldModifier: Modifier ->
+                                        BasicTextField(
+                                            value = field,
+                                            onValueChange = { value ->
+                                                composed = value
+                                                if (value.text != draft) onDraft(value.text)
+                                            },
+                                            modifier = fieldModifier.focusRequester(composerFocus),
+                                            maxLines = 4,
+                                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                                            cursorBrush = SolidColor(colors.primary),
+                                            interactionSource = composerInteraction,
+                                        ) { innerTextField ->
+                                            TextFieldDefaults.DecorationBox(
+                                                value = draft,
+                                                innerTextField = innerTextField,
+                                                enabled = true,
+                                                singleLine = false,
+                                                visualTransformation = VisualTransformation.None,
+                                                interactionSource = composerInteraction,
+                                                placeholder = { Text("Message", maxLines = 1, softWrap = false) },
+                                                colors = composerColors,
+                                                contentPadding = PaddingValues(vertical = 16.dp),
+                                                container = {},
+                                            )
+                                        }
+                                    }
+                                    // Messages swaps the keyboard for its emoji panel; the button then switches back.
+                                    val emojiOpen = panel != null && panel != ComposerPane.Attachments
+                                    val emojiButton = @Composable {
+                                        IconButton(
+                                            onClick = {
+                                                if (emojiOpen) {
+                                                    panel = null
+                                                    runCatching { composerFocus.requestFocus() }
+                                                    keyboard?.show()
+                                                } else {
+                                                    keyboard?.hide()
+                                                    panel = ComposerPane.Emoji
+                                                }
+                                            },
+                                        ) {
+                                            // Messages fills the glyph while its panel is open; tapping it again brings the keyboard back.
+                                            Icon(
+                                                if (emojiOpen) Icons.Filled.EmojiEmotions else Icons.Outlined.EmojiEmotions,
+                                                contentDescription = if (emojiOpen) "Keyboard" else "Emoji",
+                                                tint = colors.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    val galleryButton = @Composable {
+                                        IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
+                                            Icon(imageVector = Icons.Outlined.Image, contentDescription = "Gallery", tint = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                    if (LocalDensity.current.fontScale >= 1.5f) {
+                                        // Large font sizes: the field gets the pill's full width, the actions go under it.
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                                            textField(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                attachButton()
+                                                Spacer(Modifier.weight(1f))
+                                                emojiButton()
+                                                galleryButton()
+                                            }
+                                        }
+                                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        attachButton()
+                                        textField(Modifier.weight(1f))
+                                        emojiButton()
+                                        galleryButton()
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            // Send, record and close swap with a small pop.
+                            val action = when {
+                                recordingLocked -> if (recordingAttached) 1 else 2
+                                draft.isNotBlank() || (attachments.isNotEmpty() && editing == null) || updatingScheduled?.attachments?.isNotEmpty() == true -> 3
+                                else -> 0
+                            }
+                            Box(Modifier.popOnChange(action)) {
+                            // Messages' 56dp circular action: Send with a draft (or an attached recording), hold-to-record otherwise;
+                            // while the locked recorder is open it closes it, discarding the take.
+                            val sendColors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                            if (recordingLocked && recordingAttached) {
+                                FilledIconButton(
+                                    onClick = {
+                                        val clip = recordedClip
+                                        playback.stop()
+                                        recordedClip = null
+                                        recordingLocked = false
+                                        recordingAttached = false
+                                        if (clip != null) onSendVoice(clip) else composerHint = "Voice message too short"
+                                    },
+                                    modifier = Modifier.size(56.dp),
+                                    colors = sendColors,
+                                ) {
+                                    Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "Send voice message")
+                                }
+                            } else if (recordingLocked) {
+                                FilledIconButton(
+                                    onClick = { discardRecording("Voice message discarded") },
+                                    modifier = Modifier.size(56.dp),
+                                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer),
+                                ) {
+                                    Icon(imageVector = Icons.Filled.GraphicEq, contentDescription = "Hide voice recorder")
+                                }
+                            } else if (draft.isNotBlank() || (attachments.isNotEmpty() && editing == null) || (updatingScheduled?.attachments?.isNotEmpty() == true)) {
+                                // Messages: tap sends, hold opens "Schedule send" (while updating a scheduled message
+                                // the button shows a clock and re-schedules).
+                                val canSchedule = onSchedule != null && editing == null
+                                Box(
+                                    modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary)
+                                        .combinedClickable(
+                                            onClickLabel = "Send",
+                                            onClick = ::sendDraft,
+                                            onLongClickLabel = if (canSchedule) "Schedule send" else null,
+                                            onLongClick = if (canSchedule) ({ showSchedulePicker = true }) else null,
+                                        )
+                                        .semantics { contentDescription = if (updatingScheduled != null) "Schedule" else "Send" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (updatingScheduled != null) Icons.Outlined.Schedule else Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = null,
+                                        tint = colors.onPrimary,
+                                    )
+                                }
+                            } else {
+                                VoiceRecordButton(
+                                    recording = recording,
+                                    onStart = {
+                                        if (voiceCapture == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                            false
+                                        } else startRecording()
+                                    },
+                                    onSlideOutside = { cancellingRecording = it },
+                                    onFinish = { send ->
+                                        recording = false
+                                        cancellingRecording = false
+                                        if (send) {
+                                            val clip = recorder.stop()
+                                            if (clip != null) onSendVoice(clip) else composerHint = "Hold to record, release to send"
+                                        } else {
+                                            recorder.cancel()
+                                            composerHint = "Voice message discarded"
+                                        }
+                                    },
+                                    onTap = { composerHint = "Hold to record, release to send" },
+                                    onLock = {
+                                        recordingLocked = true
+                                        cancellingRecording = false
+                                        composerHint = ""
+                                    },
                                 )
                             }
-                        } else {
-                            VoiceRecordButton(
-                                recording = recording,
-                                onStart = {
-                                    if (voiceCapture == null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                        false
-                                    } else startRecording()
-                                },
-                                onSlideOutside = { cancellingRecording = it },
-                                onFinish = { send ->
+                            }
+                        }
+                        if (recordingLocked && !recordingAttached) {
+                            LockedRecordingPanel(
+                                elapsedMillis = recordingElapsed,
+                                levels = liveLevels,
+                                clip = recordedClip,
+                                playback = playback,
+                                playing = playback.activeId == RECORDED_CLIP_ID,
+                                onRestart = {
+                                    playback.stop()
+                                    recorder.cancel()
+                                    recordedClip?.file?.delete()
+                                    recordedClip = null
                                     recording = false
-                                    cancellingRecording = false
-                                    if (send) {
-                                        val clip = recorder.stop()
-                                        if (clip != null) onSendVoice(clip) else composerHint = "Hold to record, release to send"
-                                    } else {
-                                        recorder.cancel()
-                                        composerHint = "Voice message discarded"
+                                    if (!startRecording()) {
+                                        recordingLocked = false
                                     }
                                 },
-                                onTap = { composerHint = "Hold to record, release to send" },
-                                onLock = {
-                                    recordingLocked = true
-                                    cancellingRecording = false
-                                    composerHint = ""
+                                onStop = { stopLockedRecording() },
+                                onTogglePlay = ::togglePlayRecording,
+                                onAttach = {
+                                    if (recordedClip != null || stopLockedRecording()) {
+                                        playback.stop()
+                                        recordingAttached = true
+                                    }
                                 },
                             )
                         }
                     }
-                    if (recordingLocked && !recordingAttached) {
-                        LockedRecordingPanel(
-                            elapsedMillis = recordingElapsed,
-                            levels = liveLevels,
-                            clip = recordedClip,
-                            playback = playback,
-                            playing = playback.activeId == RECORDED_CLIP_ID,
-                            onRestart = {
-                                playback.stop()
-                                recorder.cancel()
-                                recordedClip?.file?.delete()
-                                recordedClip = null
-                                recording = false
-                                if (!startRecording()) {
-                                    recordingLocked = false
-                                }
-                            },
-                            onStop = { stopLockedRecording() },
-                            onTogglePlay = ::togglePlayRecording,
-                            onAttach = {
-                                if (recordedClip != null || stopLockedRecording()) {
-                                    playback.stop()
-                                    recordingAttached = true
-                                }
-                            },
-                        )
-                    }
-                    if (showEmojiPanel) {
-                        ComposerPanel(
-                            onEmoji = { emoji -> onDraft(draft + emoji) },
-                            stickers = stickers,
-                            loadMedia = loadMedia,
-                            onError = { composerHint = it },
-                            modifier = Modifier.fillMaxWidth().height(320.dp).padding(top = 8.dp),
-                        )
-                    }
+                    // The panels take the keyboard's place: full width, down to the bottom edge of the screen.
+                    AnimatedContent(
+                        targetState = panel,
+                        transitionSpec = {
+                            (fadeIn(SendMotion.effectsDefault()) togetherWith fadeOut(SendMotion.effectsFast()))
+                                .using(SizeTransform(clip = true) { _, _ -> SendMotion.snappy() })
+                        },
+                        contentAlignment = Alignment.TopCenter,
+                        label = "composerPanel",
+                    ) { open -> when (open) {
+                        null -> Spacer(Modifier.fillMaxWidth())
+                        ComposerPane.Attachments -> ComposerPanelSurface {
+                            AttachmentPanel(
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null),
+                                onPick = ::pickShortcut,
+                                modifier = Modifier.heightIn(max = 320.dp),
+                            )
+                        }
+                        else -> ComposerPanelSurface {
+                            // Keyed by how it was opened: the GIFs and Stickers shortcuts land on their own tab.
+                            androidx.compose.runtime.key(open) {
+                                ComposerPanel(
+                                    onEmoji = { emoji -> onDraft(draft + emoji) },
+                                    stickers = stickers,
+                                    loadMedia = loadMedia,
+                                    onError = { composerHint = it },
+                                    modifier = Modifier.fillMaxWidth().height(320.dp),
+                                    initialTab = open.tab,
+                                    onBackspace = { onDraft(dropLastGrapheme(draft)) },
+                                )
+                            }
+                        }
+                    } }
                 }
             }
         },
     ) { innerPadding ->
+        // The composer below has the sheet's colour, so the sheet ends where the composer starts.
         Surface(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            // Under the search results bar the sheet has no corners of its own.
+            shape = if (searching && query.isNotBlank()) RectangleShape else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = colors.surface,
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
+                if (live != null) LiveLocationBanner(live, backdrop)
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(
+                val density = LocalDensity.current
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().pinchTextZoom(
+                        enabled = onTextZoom != null,
+                        onZoom = { factor -> zoom = (zoom * factor).coerceIn(TEXT_ZOOM_RANGE) },
+                        onEnd = { onTextZoom?.invoke(zoom) },
+                    ),
+                ) {
+                CompositionLocalProvider(LocalDensity provides if (zoom == 1f) density else ZoomedTextDensity(density, zoom)) { LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(TIMELINE_TAG),
                     reverseLayout = true,
@@ -1023,15 +1238,13 @@ internal fun ConversationScreen(
                         // Grouping is computed in chronological order: neighbours are the adjacent
                         // items in the non-reversed list, i.e. reversed neighbours flipped.
                         val chronoIndex = messages.lastIndex - index
-                        // Call rows stand alone: they neither join nor split a sender's bubble group.
-                        fun sameGroup(other: MatrixMessage?) = other != null && other.call == null && message.call == null && other.own == message.own
-                        val isFirstInGroup = !sameGroup(messages.getOrNull(chronoIndex - 1))
-                        val isLastInGroup = !sameGroup(messages.getOrNull(chronoIndex + 1))
+                        val older = messages.getOrNull(chronoIndex - 1)
+                        val isFirstInGroup = !sameCluster(older, message, firstUnread)
+                        val isLastInGroup = !sameCluster(message, messages.getOrNull(chronoIndex + 1), firstUnread)
                         // Centered section header whenever the calendar day changes.
-                        val dayKey = android.text.format.DateFormat.format("yyyyMMdd", message.timestampMillis).toString()
-                        val prevDayKey = messages.getOrNull(chronoIndex - 1)?.let {
-                            android.text.format.DateFormat.format("yyyyMMdd", it.timestampMillis).toString()
-                        }
+                        val newDay = older == null || messageDay(older.timestampMillis) != messageDay(message.timestampMillis)
+                        // Groups name each cluster's sender and put their picture beside its last bubble.
+                        val fromMember = !isDirect && !message.own && message.call == null
                         // New bubbles enter themselves (bubbleEntry); older ones slide up to make room.
                         Column(
                             modifier = sendItemPlacement(fadeIn = false).fillMaxWidth().bubbleEntry(bubbleEntries, message)
@@ -1049,13 +1262,24 @@ internal fun ConversationScreen(
                                     )
                                 }
                             }
-                            if (prevDayKey != dayKey) {
+                            if (newDay) {
                                 Text(
                                     text = dayHeaderLabel(context, message.timestampMillis),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                )
+                            }
+                            if (message.id == firstUnread) UnreadDivider()
+                            if (fromMember && isFirstInGroup) {
+                                Text(
+                                    senderLabel(message),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = GROUP_AVATAR_INDENT + 24.dp, end = 24.dp, top = 4.dp, bottom = 4.dp),
                                 )
                             }
                             val call = message.call
@@ -1067,67 +1291,88 @@ internal fun ConversationScreen(
                                     onCallBack = if (isDirect) ({ onCall(call.video) }) else null,
                                 )
                             } else {
-                                MessageItem(
-                                    message = message,
-                                    isFirstInGroup = isFirstInGroup,
-                                    isLastInGroup = isLastInGroup,
-                                    selected = selectedId == message.id,
-                                    highlighted = flashId == message.id || currentMatch == message.id || message.id in multiSelected,
-                                    swipeEnabled = selectedId == null && multiSelected.isEmpty() && editing == null && !recordingLocked,
-                                    query = if (searching) query else "",
-                                    loadMedia = loadMedia,
-                                    playback = playback,
-                                    loadLinkPreview = loadLinkPreview,
-                                    decryptionActionLabel = decryptionActionLabel,
-                                    onDecryptionAction = onDecryptionAction,
-                                    onTap = {
-                                        when {
-                                            multiSelected.isNotEmpty() -> toggleMulti(message)
-                                            selectedId != null -> selectedId = null
-                                            else -> expandedTimeId = if (expandedTimeId == message.id) null else message.id
+                                val selecting = multiSelected.isNotEmpty()
+                                var bubbleWidth by remember(message.key) { mutableStateOf(0.dp) }
+                                val picked = message.id in multiSelected
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (selecting) SelectionCheck(picked, onToggle = { toggleMulti(message) })
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                                        if (fromMember) Box(Modifier.width(GROUP_AVATAR_INDENT).padding(start = 8.dp, bottom = 1.dp)) {
+                                            if (isLastInGroup) Avatar(name = senderLabel(message), size = 32.dp, url = message.senderAvatarUrl)
                                         }
-                                    },
-                                    onLongPress = {
-                                        if (multiSelected.isNotEmpty()) {
-                                            toggleMulti(message)
-                                        } else {
-                                            keyboard?.hide()
-                                            showEmojiPanel = false
-                                            selectedId = message.id
-                                        }
-                                    },
-                                    onReply = { startReply(message) },
-                                    onQuote = { eventId -> if (multiSelected.isEmpty()) jumpTo(eventId) else toggleMulti(message) },
-                                    onOpenVisual = {
-                                        when {
-                                            multiSelected.isNotEmpty() -> toggleMulti(message)
-                                            selectedId != null -> selectedId = null
-                                            else -> viewing = message
-                                        }
-                                    },
-                                    reportBounds = if (selectedId == message.id) ({ selectedBubbles = it }) else null,
-                                )
-                                if (message.reactions.isNotEmpty()) {
-                                    // Overlapping rounded reaction pill at the bubble's bottom corner.
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = colors.surfaceContainerLow,
-                                        tonalElevation = 1.dp,
-                                        modifier = Modifier.padding(horizontal = 20.dp).offset(y = (-8).dp)
-                                            .semantics(mergeDescendants = true) { contentDescription = "Reactions" },
-                                    ) {
-                                        Text(
-                                            message.reactions.joinToString(" "),
-                                            fontSize = 12.sp,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
+                                        Box(Modifier.weight(1f)) { MessageItem(
+                                            message = message,
+                                            isFirstInGroup = isFirstInGroup,
+                                            isLastInGroup = isLastInGroup,
+                                            selected = selectedId == message.id,
+                                            highlighted = flashId == message.id || currentMatch == message.id,
+                                            swipeEnabled = selectedId == null && multiSelected.isEmpty() && editing == null && !recordingLocked,
+                                            query = if (searching) query else "",
+                                            loadMedia = loadMedia,
+                                            playback = playback,
+                                            loadLinkPreview = loadLinkPreview,
+                                            decryptionActionLabel = decryptionActionLabel,
+                                            onDecryptionAction = onDecryptionAction,
+                                            onTap = {
+                                                when {
+                                                    multiSelected.isNotEmpty() -> toggleMulti(message)
+                                                    selectedId != null -> selectedId = null
+                                                    else -> expandedTimeId = if (expandedTimeId == message.id) null else message.id
+                                                }
+                                            },
+                                            onLongPress = {
+                                                if (multiSelected.isNotEmpty()) {
+                                                    toggleMulti(message)
+                                                } else {
+                                                    keyboard?.hide()
+                                                    panel = null
+                                                    selectedId = message.id
+                                                }
+                                            },
+                                            onReply = { startReply(message) },
+                                            onQuote = { eventId -> if (multiSelected.isEmpty()) jumpTo(eventId) else toggleMulti(message) },
+                                            onStopLive = live?.onStop,
+                                            onOpenVisual = {
+                                                when {
+                                                    multiSelected.isNotEmpty() -> toggleMulti(message)
+                                                    selectedId != null -> selectedId = null
+                                                    else -> viewing = message
+                                                }
+                                            },
+                                            reportBounds = if (selectedId == message.id) ({ selectedBubbles = it }) else null,
+                                            onBubbleWidth = { bubbleWidth = it },
+                                        ) }
                                     }
                                 }
-                                // Messages: time under every cluster (or a tapped message), delivery/read state for own
-                                // messages, "Edited" on replaced ones and a star on starred ones.
+                                // Incoming bubbles move over for the senders' pictures and the check circles; what sits under them follows.
+                                val indent = (if (fromMember) GROUP_AVATAR_INDENT else 0.dp) + (if (selecting && !message.own) SELECTION_WIDTH else 0.dp)
                                 val starred = message.id in starredIds
-                                val showTime = isLastInGroup || expandedTimeId == message.id || message.status == DeliveryStatus.Failed
-                                if (showTime || message.edited || starred) {
+                                if (message.reactions.isNotEmpty() || starred) Row(
+                                    Modifier.padding(start = 20.dp + indent, end = 20.dp).offset(
+                                        // Without reactions the star sits at the bubble's inner corner, like Messages.
+                                        x = if (message.reactions.isEmpty()) (bubbleWidth - 48.dp).coerceAtLeast(0.dp) * (if (message.own) -1 else 1) else 0.dp,
+                                        y = (-8).dp,
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    // Overlapping rounded reaction pill at the bubble's bottom corner.
+                                    if (message.reactions.isNotEmpty()) {
+                                        ReactionPill(message, onClick = { if (selecting) toggleMulti(message) else reactionsFor = message.id })
+                                    }
+                                    // Messages: a star in a filled circle on the bubble's edge.
+                                    if (starred) Box(
+                                        Modifier.size(24.dp).background(colors.primary, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(Icons.Filled.Star, contentDescription = "Starred", tint = colors.onPrimary, modifier = Modifier.size(16.dp)) }
+                                }
+                                // Messages: time under every cluster (or a tapped message), delivery/read state for own
+                                // messages and "Edited" on replaced ones; a failed message offers what to do about it.
+                                val labelPadding = Modifier.padding(start = 24.dp + indent, end = 24.dp, top = 4.dp, bottom = 12.dp)
+                                val showTime = isLastInGroup || expandedTimeId == message.id
+                                if (message.own && message.status == DeliveryStatus.Failed) {
+                                    NotSentLabel(onClick = { if (selecting) toggleMulti(message) else notSent = message }, modifier = labelPadding)
+                                } else if (showTime || message.edited) {
                                     val time = DateUtils.formatDateTime(context, message.timestampMillis, DateUtils.FORMAT_SHOW_TIME)
                                     val label = if (message.own && message.status == DeliveryStatus.Sending) {
                                         "Sending…"
@@ -1139,31 +1384,14 @@ internal fun ConversationScreen(
                                             deliveryLabel(message, readers, isDirect).takeIf { message.own && showTime && !message.deleted },
                                         ).joinToString(" · ")
                                     }
-                                    Row(
-                                        modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 2.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (starred) {
-                                            Icon(
-                                                Icons.Filled.Star,
-                                                contentDescription = "Starred",
-                                                tint = colors.primary,
-                                                modifier = Modifier.padding(end = 4.dp).size(14.dp),
-                                            )
-                                        }
-                                        if (label.isNotEmpty()) {
-                                            Text(
-                                                label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (message.status == DeliveryStatus.Failed) colors.error else colors.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = labelPadding)
                                 }
                             }
                         }
                     }
                 }
+                }
+                ScreenEffects(messages, enabled = expressive)
                 // Messages: a small round button at the bottom end once the newest message is off screen; a count
                 // of messages that arrived meanwhile sits on it. Tapping returns to the newest message.
                 JumpToNewestButton(
@@ -1192,6 +1420,24 @@ internal fun ConversationScreen(
             },
             onDismiss = { confirmDelete = null },
         )
+    }
+    notSent?.let { failed ->
+        NotSentDialog(
+            onResend = onResend?.let { resend -> { notSent = null; resend(failed) } },
+            onDelete = { notSent = null; onDelete(failed) },
+            onDismiss = { notSent = null },
+        )
+    }
+    if (details != null) when (menuDialog) {
+        ConversationMenuDialog.Leave -> LeaveGroupDialog(onConfirm = { menuDialog = null; details.leave() }, onDismiss = { menuDialog = null })
+        ConversationMenuDialog.Delete -> TrashDialog(onConfirm = { menuDialog = null; details.delete() }, onDismiss = { menuDialog = null })
+        ConversationMenuDialog.Block -> if (dmUserId != null) {
+            BlockDialog(title, dmUserId, canReport = true, onConfirm = { report ->
+                menuDialog = null
+                if (report) details.reportSpam(dmUserId) else details.block(dmUserId)
+            }, onDismiss = { menuDialog = null })
+        }
+        null -> Unit
     }
     confirmDeleteMany?.let { picked ->
         DeleteMessageDialog(
@@ -1231,7 +1477,6 @@ internal fun ConversationScreen(
                 actions = details,
                 refreshKey = detailsRefreshKey,
                 muted = muted,
-                onToggleMute = onToggleMute,
                 media = media,
                 loadMedia = loadMedia,
                 onCall = { video -> showDetails = false; onCall(video) },
@@ -1244,6 +1489,10 @@ internal fun ConversationScreen(
                 onMedia = { showMediaGrid = true },
                 onOpenMedia = { message -> openMedia(message) },
                 onBack = { showDetails = false },
+                addPeople = addPeople,
+                onAddPeopleShown = { addPeople = false },
+                settings = chatSettings,
+                onChatTheme = { choosingTheme = true },
             )
         }
         AnimatedVisibility(visible = showMediaGrid, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
@@ -1273,6 +1522,30 @@ internal fun ConversationScreen(
             )
         }
     }
+    if (choosingTheme && details != null) {
+        ChatThemeSheet(ChatTheme.of(chatSettings.theme), onSelect = details.setTheme, onDismiss = { choosingTheme = false })
+    }
+    if (sharingLocation && onSendLocation != null) {
+        ShareLocationSheet(
+            find = { currentLocation(context) },
+            onSend = { place -> sharingLocation = false; onSendLocation(place) },
+            onDismiss = { sharingLocation = false },
+            onShareLive = live?.onShare?.let { share -> { place, duration -> sharingLocation = false; share(place, duration) } },
+        )
+    }
+    reactionsFor?.let { id ->
+        val reacted = messages.firstOrNull { it.id == id }
+        if (reacted == null) reactionsFor = null else {
+            val names = remember(messages) { messages.filter { it.senderName != null }.associate { it.sender to senderLabel(it) } }
+            ReactionsSheet(
+                message = reacted,
+                ownUserId = ownUserId,
+                nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
+                onRemove = { emoji -> onReact(id, emoji) },
+                onDismiss = { reactionsFor = null },
+            )
+        }
+    }
     infoFor?.let { message ->
         val index = messages.indexOfFirst { it.id == message.id }
         MessageInfoDialog(
@@ -1293,6 +1566,18 @@ internal fun ConversationScreen(
                 onDismiss = { viewing = null },
             )
         }
+    }
+    remindOf?.let { message ->
+        ScheduleSendSheet(
+            title = "Remind me",
+            confirm = "Set",
+            onPick = { at ->
+                remindOf = null
+                onRemind?.invoke(message, at)
+                composerHint = "Reminder set for ${scheduleLabel(context, at)}"
+            },
+            onDismiss = { remindOf = null },
+        )
     }
     if (showSchedulePicker) {
         ScheduleSendSheet(onPick = ::scheduleDraft, onDismiss = { showSchedulePicker = false })
@@ -1322,6 +1607,42 @@ internal fun ConversationScreen(
     }
 }
 
+/** Width taken by the sender's picture beside bubbles in a group. */
+private val GROUP_AVATAR_INDENT = 40.dp
+
+/** Width taken by the check circles while several messages are being picked. */
+private val SELECTION_WIDTH = 52.dp
+
+/** Under the composer in place of the keyboard: the attachment shortcuts, or the emoji panel on one of its tabs. */
+private enum class ComposerPane(val tab: ComposerTab = ComposerTab.Emoji) { Attachments, Emoji, Gifs(ComposerTab.Gifs), Stickers(ComposerTab.Stickers) }
+
+private enum class ConversationMenuDialog { Delete, Leave, Block }
+
+/** [text] without its last character as the user sees it: an emoji sequence goes as a whole. */
+internal fun dropLastGrapheme(text: String): String {
+    val breaks = android.icu.text.BreakIterator.getCharacterInstance().apply { setText(text) }
+    breaks.last()
+    val previous = breaks.previous()
+    return if (previous == android.icu.text.BreakIterator.DONE) "" else text.substring(0, previous)
+}
+
+/** Messages' circle beside every message while several are being picked. */
+@Composable
+private fun SelectionCheck(picked: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.padding(start = 4.dp).size(48.dp)
+            .toggleable(value = picked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { contentDescription = "Select message" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (picked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
  * One message in the timeline: swipe-to-reply wrapper, selection highlight, the bubble for its kind (deleted,
  * undecryptable, media, text with quote/links/preview).
@@ -1344,9 +1665,12 @@ private fun MessageItem(
     onLongPress: () -> Unit,
     onReply: () -> Unit,
     onQuote: (String) -> Unit,
+    onStopLive: (() -> Unit)?,
     onOpenVisual: () -> Unit,
     /** Non-null while selected: receives the on-screen bounds of the bubble's pieces. */
     reportBounds: ((List<Rect>) -> Unit)?,
+    /** The width of the (lowest) bubble, for the star on its corner. */
+    onBubbleWidth: (androidx.compose.ui.unit.Dp) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -1387,10 +1711,10 @@ private fun MessageItem(
                     else -> {
                         if (attachment != null) {
                             Box(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLastInGroup && message.text.isBlank()) 4.dp else 1.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
                                 contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
                             ) {
-                                Box(Modifier.part(1)) { AttachmentBubble(
+                                Box(Modifier.part(1).onSizeChanged { if (message.text.isBlank()) onBubbleWidth(with(density) { it.width.toDp() }) }) { AttachmentBubble(
                                     messageId = message.id,
                                     attachment = attachment,
                                     isFromMe = message.own,
@@ -1403,7 +1727,20 @@ private fun MessageItem(
                                 ) }
                             }
                         }
-                        if (attachment == null || message.text.isNotBlank()) {
+                        val location = message.location
+                        if (location != null || message.live != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+                                contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart,
+                            ) {
+                                LocationBubble(
+                                    location, message.own, shape, onLongPress,
+                                    Modifier.part(1).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
+                                    live = message.live,
+                                    onStop = onStopLive.takeIf { message.own },
+                                )
+                            }
+                        } else if (attachment == null || message.text.isNotBlank()) {
                             MessageBubble(
                                 text = message.text,
                                 isFromMe = message.own,
@@ -1415,7 +1752,9 @@ private fun MessageItem(
                                 onQuoteClick = onQuote,
                                 query = query,
                                 loadLinkPreview = loadLinkPreview,
-                                bubbleModifier = Modifier.part(2).then(a11yActions),
+                                faded = message.status == DeliveryStatus.Failed,
+                                mentions = message.mentions,
+                                bubbleModifier = Modifier.part(2).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
                             )
                         }
                     }
@@ -1456,31 +1795,55 @@ fun MessageBubble(
     /** In-conversation search query to highlight. */
     query: String = "",
     loadLinkPreview: (suspend (String) -> LinkPreview?)? = null,
+    /** Not sent: Messages greys the text of a failed message. */
+    faded: Boolean = false,
+    /** Names in [text] that mention someone, in bold. */
+    mentions: List<String> = emptyList(),
     /** Applied to the bubble surface itself (not the full-width row). */
     bubbleModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
+    val content = (if (isFromMe) colors.onPrimaryContainer else colors.onSurface).let { if (faded) it.copy(alpha = 0.7f) else it }
     val links = remember(text) { findLinks(text) }
-    val annotated = remember(text, links, query, content) {
-        messageText(text, links, query, linkColor = content, highlight = colors.tertiaryContainer)
+    // Messages marks matches in yellow, whatever the chat's colours.
+    val highlight = if (colors.surface.luminance() < 0.5f) Color(0xFF6B5300) else Color(0xFFFDE68A)
+    val annotated = remember(text, links, query, content, highlight, mentions) {
+        messageText(text, links, query, linkColor = content, highlight = highlight, mentions = mentions)
+    }
+    val jumbo = remember(text) { jumboEmoji(text) }
+    if (jumbo > 0 && replyTo == null) {
+        // Messages: one to three emoji on their own are drawn large, without a bubble.
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+            contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Text(
+                text.trim(),
+                fontSize = if (jumbo == 1) 56.sp else 44.sp,
+                lineHeight = if (jumbo == 1) 68.sp else 54.sp,
+                modifier = bubbleModifier.graphicsLayer { alpha = if (faded) 0.6f else 1f }.clip(RoundedCornerShape(20.dp))
+                    .combinedClickable(onClickLabel = "Show time", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongPress)
+                    .padding(horizontal = 8.dp),
+            )
+        }
+        return
     }
     val previewUrl = links.firstOrNull { it.url.startsWith("http://") || it.url.startsWith("https://") }?.url
     val preview by produceState<LinkPreview?>(null, previewUrl, loadLinkPreview) {
         value = if (previewUrl != null && loadLinkPreview != null) runCatching { loadLinkPreview(previewUrl) }.getOrNull() else null
     }
     Box(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (isLastInGroup) 4.dp else 1.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
         contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Surface(
             shape = bubbleShape(isFromMe, isFirstInGroup, isLastInGroup),
             // Messages uses tonal blue for sent bubbles, not a saturated primary fill.
-            color = if (isFromMe) colors.primaryContainer else colors.surfaceContainerHigh,
+            color = if (isFromMe) colors.primaryContainer else colors.surfaceContainer,
             contentColor = content,
-            border = if (query.isNotBlank() && annotated.spanStyles.isNotEmpty()) BorderStroke(1.dp, colors.tertiary) else null,
             // Tap reveals the message's time/status (as in Messages); long-press selects it for actions.
-            modifier = bubbleModifier.widthIn(max = 280.dp)
+            // Clipped before the click, so that the pressed state has the bubble's shape.
+            modifier = bubbleModifier.widthIn(max = 280.dp).clip(bubbleShape(isFromMe, isFirstInGroup, isLastInGroup))
                 .combinedClickable(onClickLabel = "Show time", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongPress),
         ) {
             Column(Modifier.padding(horizontal = if (replyTo != null || preview != null) 6.dp else 0.dp, vertical = if (replyTo != null || preview != null) 6.dp else 0.dp)) {
@@ -1492,7 +1855,7 @@ fun MessageBubble(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(
                         horizontal = if (replyTo != null || preview != null) 10.dp else 16.dp,
-                        vertical = if (replyTo != null || preview != null) 6.dp else 10.dp,
+                        vertical = if (replyTo != null || preview != null) 6.dp else 8.dp,
                     ),
                 )
                 preview?.let { LinkPreviewCard(it, isFromMe) }
