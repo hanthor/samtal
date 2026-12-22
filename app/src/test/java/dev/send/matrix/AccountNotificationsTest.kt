@@ -146,6 +146,28 @@ class AccountNotificationsTest {
         assertEquals(1, shown().count { it.id == MessageNotifier.REQUEST_ID })
     }
 
+    @Test
+    fun aThreadReplyWaitsAlsoWhileItsConversationIsOpen() = runBlocking {
+        val threads = MatrixRepository.forAccount(app, second).threadReads
+        fun reply(id: String, root: String) = message(id).copy(threadRoot = root, timestampMillis = System.currentTimeMillis() + 1_000)
+        NotificationRouter.openRoomId = ROOM
+        NotificationRouter.activityResumed = true
+        NotificationRouter.openAccountId = second
+        try {
+            NotificationRouter.route(work, reply("\$1", "\$root"))
+            assertTrue("it is on screen there", messages().isEmpty())
+            assertEquals(setOf("\$root"), threads.waiting.value[ROOM].orEmpty().keys)
+            NotificationRouter.openThreadRoot = "\$open"
+            NotificationRouter.route(work, reply("\$2", "\$open"))
+            assertEquals("the open thread is read", setOf("\$root"), threads.waiting.value[ROOM].orEmpty().keys)
+        } finally {
+            NotificationRouter.openRoomId = null
+            NotificationRouter.activityResumed = false
+            NotificationRouter.openThreadRoot = null
+            NotificationRouter.openAccountId = FIRST_ACCOUNT
+        }
+    }
+
     private fun StatusBarNotification.subText() = notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
 
     private fun await(condition: () -> Boolean) {

@@ -181,7 +181,7 @@ class ZZPinsAndThreadsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; visible=${NotificationRouter.visibleRoomId} messages=${repository.messages.value.map { it.text }} bob=${bobEvents.values}", timeout)
+            throw composeRule.timedOut(what, "visible=${NotificationRouter.visibleRoomId} messages=${repository.messages.value.map { it.text }} unread=${repository.joinedRooms.value.filter { it.isUnread }.map { listOf(it.id, it.unreadCount, it.markedUnread) }} waiting=${repository.threadReads.waiting.value} bob=${bobEvents.values}", timeout)
         }
     }
 

@@ -122,7 +122,7 @@ class ZZPollsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; bob=$bobPolls alice=${repository.messages.value.map { it.poll ?: it.text }}", timeout)
+            throw composeRule.timedOut(what, "bob=$bobPolls alice=${repository.messages.value.map { it.poll ?: it.text }}", timeout)
         }
     }
 

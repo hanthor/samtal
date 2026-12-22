@@ -133,7 +133,10 @@ internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, ti
         val current = room ?: return@LaunchedEffect
         unread = threads.filterTo(ArrayList()) { thread ->
             val latest = thread.thread.latest
-            latest != null && !latest.own && latest.timestampMillis > repository.threadReadAt(current, thread.rootId)
+            val waits = latest != null && !latest.own && latest.timestampMillis > repository.threadReadAt(current, thread.rootId)
+            // The list has to know as well: the SDK doesn't tell it that a conversation's newest message is in a thread.
+            if (waits && waiting[roomId]?.get(thread.rootId).let { it == null || it < latest.timestampMillis }) repository.noteThreadReply(roomId, thread.rootId, latest.timestampMillis)
+            waits
         }.mapTo(HashSet()) { it.rootId }
     }
     return ThreadActions(

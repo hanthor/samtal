@@ -90,6 +90,8 @@ internal fun MatrixRepository.pinnedMessages(room: Room): Flow<PinnedMessages> =
     val ids = MutableStateFlow(emptyList<String>())
     val canPin = MutableStateFlow(false)
     val changes = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
+    val roomId = room.id()
+    followRoom(roomId)
     val handle = room.subscribeToRoomInfoUpdates(object : RoomInfoListener {
         override fun call(roomInfo: RoomInfo) {
             ids.value = roomInfo.pinnedEventIds
@@ -109,6 +111,7 @@ internal fun MatrixRepository.pinnedMessages(room: Room): Flow<PinnedMessages> =
             .distinctUntilChanged()
             .collect { send(it) }
     } finally {
+        unfollowRoom(roomId)
         handle.cancel()
         handle.close()
     }

@@ -52,7 +52,7 @@ class ZZSnoozeIntegrationTest {
         waitForUi("Alice's session", 60_000) { repository.account.value != null }
         otherDeviceSignsIn()
         val name = "Snooze me ${System.currentTimeMillis()}"
-        val roomId = runBlocking { repository.createEncryptedGroup(name, emptyList()) }
+        val roomId = runBlocking { repository.createEncryptedGroup(name, listOf(BOB)) }
         waitForUi("the conversation in the list", 60_000) { listed(name) }
 
         // From here: out of the list, and in the account data for the other devices.
@@ -115,7 +115,7 @@ class ZZSnoozeIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; settings=${repository.chatSettings.value}", timeout)
+            throw composeRule.timedOut(what, "settings=${repository.chatSettings.value}", timeout)
         }
     }
 

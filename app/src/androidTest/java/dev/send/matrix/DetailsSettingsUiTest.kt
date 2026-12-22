@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -301,6 +302,10 @@ class DetailsSettingsUiTest {
         composeRule.waitUntil(10_000) { "invite:@carol:example.org" in fake.calls }
     }
 
+    /** Not those in the conversation beneath. */
+    private fun photosIn(tag: String) =
+        composeRule.onAllNodes(hasContentDescription("Photo") and hasAnyAncestor(hasTestTag(tag))).fetchSemanticsNodes().size
+
     @Test
     fun mediaGridShowsThumbnailsFromTheLoadedTimeline() {
         val colors = listOf(0xFF1A73E8 to 0xFFF9AB00, 0xFF34A853 to 0xFF1A73E8, 0xFFEA4335 to 0xFFFBBC04, 0xFF9334E6 to 0xFF4285F4, 0xFF00897B to 0xFFFFCC80)
@@ -339,11 +344,10 @@ class DetailsSettingsUiTest {
         scrollDetailsTo("Photos, files and links")
         // The card has the photos; the file is under its own tab.
         waitForText("See all")
-        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 5 }
+        composeRule.waitUntil(10_000) { photosIn(DETAILS_LIST_TAG) == 5 }
         composeRule.onNodeWithText("See all").performClick()
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(MEDIA_GRID_TAG).fetchSemanticsNodes().isNotEmpty() }
-        // Details stays beneath the grid, which has all five photos too.
-        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 10 }
+        composeRule.waitUntil(10_000) { photosIn(MEDIA_GRID_TAG) == 5 }
         // Let every thumbnail decode before the shot.
         Thread.sleep(1_500)
         composeRule.auditShot("media-grid")
@@ -412,12 +416,12 @@ class DetailsSettingsUiTest {
         composeRule.onNodeWithText("Hear outgoing and incoming message sounds").assertIsDisplayed()
         composeRule.auditShot("settings")
         composeRule.onNodeWithText("Hear outgoing and incoming message sounds").performClick()
-        composeRule.onNodeWithText("Choose theme").performClick()
+        composeRule.onNodeWithText("Choose theme").performScrollTo().performClick()
         waitForText("System default")
         composeRule.auditShot("settings-theme")
         composeRule.onNodeWithText("Dark").performClick()
         composeRule.onNodeWithText("OK").performClick()
-        composeRule.onNodeWithText("Automatic previews").performClick()
+        composeRule.onNodeWithText("Automatic previews").performScrollTo().performClick()
         waitForText("Previews are fetched by your homeserver, which then learns the links in your messages.")
         composeRule.auditShot("settings-previews")
         composeRule.onNode(hasText("Show web link previews") and hasClickAction()).performClick()

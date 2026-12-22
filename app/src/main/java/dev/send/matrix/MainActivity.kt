@@ -2168,7 +2168,13 @@ internal fun HomeScreen(
     }
     val colors = MaterialTheme.colorScheme
     val listState = rememberConversationListState()
-    val rows = rememberTopAnchoredListState(visibleRooms.firstOrNull()?.id, LocalInboxScroll.current)
+    val filters = if (searching) emptyList() else groupFilters(groups, filter)
+    // What a label does is each account's own: with several in the list, labels are changed in the account's.
+    val editLabels = !searching && listActions?.labels != null && groups.labels.isNotEmpty() && !severalAccounts
+    val showsFilters = filters.isNotEmpty() || editLabels
+    val showsRequests = messageRequests.isNotEmpty() && !searching && filter.isEmpty
+    // The rows above the conversations count too, or the first filter would arrive out of sight.
+    val rows = rememberTopAnchoredListState(Triple(showsFilters, showsRequests, visibleRooms.firstOrNull()?.id), LocalInboxScroll.current)
     val fabExpanded = rememberFabExpanded(rows)
     PruneSelection(listState, visibleRooms)
     val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
@@ -2271,15 +2277,12 @@ internal fun HomeScreen(
                     VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true })
                 }
             }
-            val filters = if (searching) emptyList() else groupFilters(groups, filter)
-            // What a label does is each account's own: with several in the list, labels are changed in the account's.
-            val editLabels = !searching && listActions?.labels != null && groups.labels.isNotEmpty() && !severalAccounts
-            if (filters.isNotEmpty() || editLabels) item(key = "filters") {
+            if (showsFilters) item(key = "filters") {
                 FilterChips(filters, filter, { listSelection = it }, sendItemPlacement()) {
                     if (editLabels) IconButton(onClick = { showingLabels = true }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit labels", tint = colors.onSurfaceVariant) }
                 }
             }
-            if (messageRequests.isNotEmpty() && !searching && filter.isEmpty) {
+            if (showsRequests) {
                 item(key = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
             }
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }

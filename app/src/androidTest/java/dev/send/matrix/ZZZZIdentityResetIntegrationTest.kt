@@ -166,7 +166,12 @@ class ZZZZIdentityResetIntegrationTest {
     private fun signOut() {
         runBlocking { repository.logout() }
         composeRule.activityRule.scenario.recreate()
-        waitFor("the welcome page", 60_000) { shows("Get started") }
+        // Setup goes on where the server was chosen, as after a session that ended elsewhere.
+        waitFor("setup", 60_000) { shows("Get started") || shows("Use username and password") }
+        while (!shows("Get started")) {
+            composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+        }
     }
 
     private fun openSecurity() {
@@ -198,7 +203,7 @@ class ZZZZIdentityResetIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; verification=${repository.verificationState.value} recovery=${repository.recoveryState.value} seenByErin=$seenByErin", timeout)
+            throw composeRule.timedOut(what, "verification=${repository.verificationState.value} recovery=${repository.recoveryState.value} seenByErin=$seenByErin", timeout)
         }
     }
 

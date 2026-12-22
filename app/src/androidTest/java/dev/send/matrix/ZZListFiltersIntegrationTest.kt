@@ -274,7 +274,7 @@ class ZZListFiltersIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; spaces=${repository.spaces.value} rooms=${repository.joinedRooms.value.map { it.name }}", timeout)
+            throw composeRule.timedOut(what, "spaces=${repository.spaces.value} rooms=${repository.joinedRooms.value.map { it.name }}", timeout)
         }
     }
 }

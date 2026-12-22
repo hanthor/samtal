@@ -168,7 +168,7 @@ class ZZShareTargetIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; ${state()}", timeout)
+            throw composeRule.timedOut(what, "${state()}", timeout)
         }
     }
 

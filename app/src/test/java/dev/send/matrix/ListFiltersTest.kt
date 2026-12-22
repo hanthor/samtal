@@ -108,6 +108,16 @@ class ListFiltersTest {
     }
 
     @Test
+    fun theFirstFilterShowsWithoutScrolling() {
+        val many = List(30) { index -> rooms.first().copy(id = "!room$index:x", name = "Person $index") }
+        var shown by androidx.compose.runtime.mutableStateOf(ListGroups())
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(shown, many) } }
+        compose.onNodeWithText("Person 0").assertIsDisplayed()
+        compose.runOnIdle { shown = groups }
+        compose.onNodeWithText("Work").assertIsDisplayed()
+    }
+
+    @Test
     fun theSearchHasTheSameFiltersAndLeavesTheListsAlone() {
         compose.setContent { SendTheme(ThemeChoice.Dark) { Home() } }
         compose.onNodeWithText("Hiking club").performClick()

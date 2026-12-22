@@ -177,7 +177,9 @@ class SnoozeTest {
         val settings = mapOf(room.id to ChatSettings(theme = "Teal", snooze = leaves))
         assertEquals(ChatSettings(theme = "Teal"), withoutEndedSnoozes(settings, listOf(room.copy(lastTimestampMillis = now)))[room.id])
         assertEquals(settings, withoutEndedSnoozes(settings, listOf(room)))
-        assertTrue("the homeserver's time for a message just sent", snoozeOf(room("Maya", now, own = true), SnoozeFor(now + 100_000)).hides(now + 900, now + 1_000))
+        val own = room("Maya", now, own = true)
+        assertTrue("the homeserver's time for a message being sent", snoozeOf(own.copy(lastMessageSending = true), SnoozeFor(now + 100_000)).hides(now + 900, now + 1_000))
+        assertFalse("a quick answer to a message that was sent", snoozeOf(own, SnoozeFor(now + 100_000)).hides(now + 900, now + 1_000))
         assertTrue("a conversation without messages", snoozeOf(null, SnoozeFor(now + 100), now).hides(null, now))
     }
 

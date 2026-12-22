@@ -73,8 +73,8 @@ internal fun parseSnooze(entry: JSONObject, nowMillis: Long): Snooze? =
 /** The snooze of [room] that [choice] asks for. */
 internal fun snoozeOf(room: MatrixRoom?, choice: SnoozeFor, nowMillis: Long = System.currentTimeMillis()): Snooze {
     val newest = room?.lastTimestampMillis ?: nowMillis
-    // The homeserver gives a message sent a moment ago a slightly later time than this phone did.
-    return Snooze(choice.untilMillis, if (room?.lastMessageOwn == true) newest + OWN_MESSAGE_LEEWAY_MS else newest, choice.keep)
+    // The homeserver will give a message that is still being sent a slightly later time than this phone did.
+    return Snooze(choice.untilMillis, if (room?.lastMessageSending == true) newest + OWN_MESSAGE_LEEWAY_MS else newest, choice.keep)
 }
 
 private const val OWN_MESSAGE_LEEWAY_MS = 10_000L

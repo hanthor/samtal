@@ -49,6 +49,11 @@ class ZZAccountsIntegrationTest {
             runCatching { runBlocking { MatrixRepository.forAccount(context, id).logout() } }
             registry.abandon(id)
         }
+        // Later suites expect no invitations either.
+        runCatching {
+            val alice = MatrixRepository.forAccount(context, registry.state.value.activeId)
+            runBlocking { alice.messageRequests.value.forEach { alice.declineRequest(it.roomId) } }
+        }
     }
 
     @Test
@@ -163,6 +168,7 @@ class ZZAccountsIntegrationTest {
         composeRule.onNodeWithText("Hers $stamp").performClick()
         waitForUi("Alice's conversation", 60_000) { has("From ", substring = true) && composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasSetTextAction()).performTextInput("not sent $stamp")
+        waitForUi("the text in the composer", 10_000) { has("not sent $stamp") }
         composeRule.runOnUiThread { composeRule.activity.openConversationOf(id, bobRoom) }
         waitForUi("Bob's conversation", 60_000) { composeRule.activity.shownAccountId == id && has("His $stamp") && composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         assertFalse("Alice's text shows in Bob's conversation", has("not sent $stamp"))
@@ -269,7 +275,7 @@ class ZZAccountsIntegrationTest {
         try {
             composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
         } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Timed out waiting for $what; accounts=${registry.state.value}", timeout)
+            throw composeRule.timedOut(what, "accounts=${registry.state.value} drafts=${registry.state.value.accounts.associate { it.id to MatrixRepository.forAccount(context, it.id).drafts.value }}", timeout)
         }
     }
 }

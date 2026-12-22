@@ -87,8 +87,8 @@ releases are candidates (`-rc`) for now.
 
 > [!NOTE]
 > Files with `UNOFFICIAL-ci-signed` in their name are test builds signed with a one-time
-> key. No other build can update them, so Obtainium skips them. If it finds no file at all, the
-> first release signed with Send's own key isn't out yet.
+> key. No other build can update them, so Obtainium skips them. Releases from `v0.1.0-rc.21` on
+> are signed with Send's own key and update each other.
 
 ## Under the hood
 

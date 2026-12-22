@@ -44,6 +44,9 @@ class ZZZZBrowserSignInIntegrationTest {
         return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
     }
 
+    /** Also while one window gives way to the next, when nothing is on screen for a moment. */
+    private fun listShown() = composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
     @Test
     fun theBrowserBringsBackASession() {
         composeRule.waitUntil(60_000) {
@@ -71,7 +74,7 @@ class ZZZZBrowserSignInIntegrationTest {
             activity.startActivity(Intent(Intent.ACTION_VIEW, callback).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(activity.packageName).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
         composeRule.waitUntil(60_000) {
-            composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() && repository.account.value != null
+            repository.account.value != null && listShown()
         }
         assertEquals("@carol:send.test", repository.account.value?.userId)
 
@@ -86,7 +89,7 @@ class ZZZZBrowserSignInIntegrationTest {
             activity.recreate()
         }
         composeRule.waitUntil(60_000) {
-            activity.isDestroyed && composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
+            activity.isDestroyed && listShown()
         }
         assertEquals(device, repository.account.value?.deviceId)
     }

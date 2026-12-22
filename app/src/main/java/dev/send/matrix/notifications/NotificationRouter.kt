@@ -106,6 +106,13 @@ internal object NotificationRouter {
 
     private suspend fun notifyMessage(context: Context, repository: MatrixRepository, message: ParsedNotification.Message) {
         val ownUserId = repository.ownUserId()
+        // Its thread waits to be read even when nothing is shown for it, such as while the conversation around it is open.
+        message.threadRoot?.let { root ->
+            val seenThere = message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot == root
+            if (message.senderId != ownUserId && message.roomEncrypted != false && !seenThere && message.timestampMillis >= since(context) &&
+                !repository.hasReadSince(message.roomId, message.timestampMillis, root)
+            ) repository.noteThreadReply(message.roomId, root, message.timestampMillis)
+        }
         val skip = message.senderId == ownUserId ||
             // Send only opens end-to-end encrypted conversations.
             message.roomEncrypted == false ||
@@ -121,7 +128,6 @@ internal object NotificationRouter {
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip || !claim(context, message.eventId)) return
         MessageNotifier.showMessage(context, message, ownUserId, silent = isQuiet(context, ownUserId, message))
-        message.threadRoot?.let { repository.noteThreadReply(message.roomId, it, message.timestampMillis) }
     }
 
     /** Whether the quiet hours of [accountId] keep [parsed] silent now. */

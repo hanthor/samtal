@@ -139,8 +139,15 @@ internal fun ComposeTestRule.waitUntilShown(what: String, state: () -> String, t
     try {
         waitUntil(timeoutMillis = timeoutMillis, condition = condition)
     } catch (timeout: ComposeTimeoutException) {
-        throw AssertionError("Timed out waiting for $what; ${state()}", timeout)
+        throw timedOut(what, state(), timeout)
     }
+}
+
+/** The failure of a wait for [what], with a picture of the screen as it was among CI's screenshots. */
+internal fun ComposeTestRule.timedOut(what: String, state: String, timeout: ComposeTimeoutException): AssertionError {
+    val failure = AssertionError("Timed out waiting for $what; $state", timeout)
+    runCatching { auditShot("failed-" + what.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60)) }.onFailure(failure::addSuppressed)
+    return failure
 }
 
 /** Leaves Send for the home screen and waits until its activity has stopped. */
@@ -206,13 +213,14 @@ internal class RestDevice(private val user: String) : AutoCloseable {
 
     /** The thread [user]'s receipt on [eventId] is for ("main" outside threads), or null while there is none. */
     fun receiptThread(roomId: String, eventId: String): String? {
-        val filter = JSONObject().put("room", JSONObject().put("rooms", JSONArray().put(roomId)).put("timeline", JSONObject().put("limit", 1)))
-        val events = request("GET", "/sync?timeout=0&filter=${filter.toString().encoded()}")
-            .optJSONObject("rooms")?.optJSONObject("join")?.optJSONObject(roomId)?.optJSONObject("ephemeral")?.optJSONArray("events") ?: return null
-        return (0 until events.length()).map(events::getJSONObject).filter { it.getString("type") == "m.receipt" }.firstNotNullOfOrNull { receipts ->
-            val event = receipts.getJSONObject("content").optJSONObject(eventId) ?: return@firstNotNullOfOrNull null
-            listOf("m.read", "m.read.private").firstNotNullOfOrNull { event.optJSONObject(it)?.optJSONObject(user) }?.optString("thread_id", "none")
-        }
+        // Synapse's first /v3/sync of a device leaves receipts out.
+        val list = JSONObject().put("ranges", JSONArray().put(JSONArray().put(0).put(99))).put("required_state", JSONArray()).put("timeline_limit", 1)
+        val body = JSONObject().put("lists", JSONObject().put("all", list))
+            .put("extensions", JSONObject().put("receipts", JSONObject().put("enabled", true)))
+        val event = httpJson("POST", "$SYNAPSE_URL/_matrix/client/unstable/org.matrix.simplified_msc3575/sync", token, body)
+            .optJSONObject("extensions")?.optJSONObject("receipts")?.optJSONObject("rooms")?.optJSONObject(roomId)
+            ?.optJSONObject("content")?.optJSONObject(eventId) ?: return null
+        return listOf("m.read", "m.read.private").firstNotNullOfOrNull { event.optJSONObject(it)?.optJSONObject(user) }?.optString("thread_id", "none")
     }
 
     /** Joins the call in [roomId] as an Element Call on this device would, without media. */

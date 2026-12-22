@@ -66,7 +66,7 @@ class ZZSystemSurfacesIntegrationTest {
     fun tearDown() {
         host?.let { host ->
             instrumentation.runOnMainSync { host.stopListening(); host.deleteHost() }
-            shellCommand("appwidget revokebind --package ${context.packageName} --user current")
+            shellCommand("appwidget revokebind --package ${context.packageName} --user 0")
         }
         LiveLocationSharing.get(context).run { shares.value.forEach { stop(it.roomId) } }
         MessageReminders.get(context).clear()
@@ -188,7 +188,7 @@ class ZZSystemSurfacesIntegrationTest {
 
     /** Puts Send's widget on a home screen that this process plays. */
     private fun addWidget(): AppWidgetHostView {
-        shellCommand("appwidget grantbind --package ${context.packageName} --user current")
+        shellCommand("appwidget grantbind --package ${context.packageName} --user 0")
         val manager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context, ConversationWidget::class.java)
         return onMain {

@@ -167,6 +167,8 @@ data class MatrixRoom(
     val bridge: BridgedNetwork? = null,
     /** [lastMessage] is this account's own. */
     val lastMessageOwn: Boolean = false,
+    /** [lastMessage] is still on its way out: [lastTimestampMillis] is this phone's, not yet the homeserver's. */
+    val lastMessageSending: Boolean = false,
     /** Snoozed: out of the list until then ([withSnoozes]). */
     val snoozedUntilMillis: Long? = null,
     /** A question left open here ([withNudges]). */
@@ -1575,9 +1577,48 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** The conversations on screen and how many ask for each (the app, a bubble); guarded by itself. */
+    private val followedRooms = LinkedHashMap<String, Int>()
+    private val followedRoomsLock = Mutex()
+
+    /**
+     * Has the homeserver tell all about [roomId] while it is on screen, until [unfollowRoom]: the list alone brings no
+     * pinned messages.
+     */
+    internal fun followRoom(roomId: String) {
+        synchronized(followedRooms) { followedRooms[roomId] = (followedRooms[roomId] ?: 0) + 1 }
+        sendFollowedRooms()
+    }
+
+    internal fun unfollowRoom(roomId: String) {
+        synchronized(followedRooms) {
+            val left = (followedRooms[roomId] ?: return) - 1
+            if (left > 0) followedRooms[roomId] = left else followedRooms.remove(roomId)
+        }
+        sendFollowedRooms()
+    }
+
+    private fun sendFollowedRooms() {
+        repositoryScope.launch {
+            // One at a time, so that the last change is also the last one sent.
+            followedRoomsLock.withLock {
+                val service = roomListService ?: return@withLock
+                try {
+                    service.setRoomSubscriptions(synchronized(followedRooms) { followedRooms.keys.toList() })
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Sync ended meanwhile; the next one asks again.
+                    android.util.Log.w(TAG, "The open conversation could not be followed", error)
+                }
+            }
+        }
+    }
+
     private suspend fun startRoomList(sync: org.matrix.rustcomponents.sdk.SyncService) {
         val service = sync.roomListService()
         roomListService = service
+        if (synchronized(followedRooms) { followedRooms.isNotEmpty() }) sendFollowedRooms()
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
@@ -1777,6 +1818,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             lastMessage = snippet,
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
             lastMessageOwn = latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
+            lastMessageSending = latest is LatestEventValue.Local,
             lastTimestampMillis = timestamp,
             unreadCount = unread.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
             callActive = info?.hasRoomCall == true,
