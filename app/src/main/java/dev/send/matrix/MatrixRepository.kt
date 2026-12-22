@@ -1167,9 +1167,8 @@ class MatrixRepository(context: Context) {
     suspend fun sendNotificationReply(roomId: String, text: String, threadRoot: String? = null): Unit = sendScheduled(roomId, text, emptyList(), threadRoot)
 
     /**
-     * Sends a scheduled message when its time comes — its attachments (m.image / m.video / m.file) and then its
-     * text — restoring the session first when the process was cold, and returns once the homeserver has every
-     * event. The caller deletes the files afterwards. With [threadRoot] it goes into that thread.
+     * Sends files and then a text, and returns once the homeserver has every event; with [threadRoot] into that thread.
+     * Scheduled messages go through [ScheduledSender].
      */
     internal suspend fun sendScheduled(roomId: String, text: String, files: List<SharedFile>, threadRoot: String? = null): Unit = withContext(Dispatchers.IO) {
         check(restore()) { "Sign in to a Matrix account first." }
@@ -3059,7 +3058,7 @@ class MatrixRepository(context: Context) {
     }
 
     /** Sends an already-materialised file; [workDir] receives any generated thumbnail. */
-    private suspend fun sendFileAttachment(
+    internal suspend fun sendFileAttachment(
         timeline: Timeline,
         original: File,
         originalType: String,

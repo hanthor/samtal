@@ -183,8 +183,9 @@ read-only copy to the app you pick. Those apps have their own policies.
   Send shows nothing there unless you add it. Which threads have replies you
   haven't read (IDs and times, no text) is saved encrypted, too.
 - **Reminders and scheduled messages.** A reminder keeps a copy of its message,
-  and a scheduled message its text, in Send's private app storage until the
-  time comes. Neither is sent to a server early.
+  and a scheduled message its text and attachments, in Send's private app
+  storage until the time comes. With Undo send on, every message waits there
+  for the seconds you chose. None of it is sent to a server early.
 - **Quiet hours.** The hours and days you set for your account, and the people
   and groups that may still alert you then, are kept on this phone only.
 - **Nudges.** Send finds questions left open in the conversation list on this

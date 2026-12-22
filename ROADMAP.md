@@ -166,7 +166,7 @@ In this order; each step needs the one before it.
 - [x] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
 - [x] **Labels**: your own filters, which can also hide or quiet their conversations ([#142](https://github.com/hanthor/send-android/issues/142))
 - [x] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
-- [ ] **Undo send** ([#143](https://github.com/hanthor/send-android/issues/143))
+- [x] **Undo send**: hold a message for 5, 10 or 30 seconds and take it back ([#143](https://github.com/hanthor/send-android/issues/143))
 
 ### 14. Richer conversations
 - [x] **Pinned messages**: a bar under the title, pin and unpin by role, all of them in Details ([#144](https://github.com/hanthor/send-android/issues/144))

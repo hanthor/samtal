@@ -282,6 +282,8 @@ internal fun ConversationScreen(
     threads: ThreadActions? = null,
     /** Set when this is a thread: the name of the conversation it belongs to. A thread has no calls or settings of its own. */
     threadOf: String? = null,
+    /** Undo send: what waits here before it goes, and holding what is sent next. */
+    undoSend: UndoSendActions? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -696,6 +698,19 @@ internal fun ConversationScreen(
         } else if (updating != null) {
             // Keeps the scheduled time; long-press Send to change it.
             scheduleDraft(maxOf(updating.sendAtMillis, System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS))
+        } else if (undoSend?.hold != null) {
+            if (draft.isBlank() && attachments.isEmpty()) return
+            try {
+                undoSend.hold.invoke(HeldDraft(draft, attachments.toList(), replyingTo?.id, mentionsIn(draft, mentioned)))
+            } catch (failure: Exception) {
+                composerHint = failure.message ?: "Message could not be sent."
+                return
+            }
+            attachments.clear()
+            onDraft("")
+            composerHint = ""
+            mentioned = emptyList()
+            replyingTo = null
         } else {
             // Messages: the tray's photos go first, the text under them; under a single photo it is the caption.
             val captioned = if (onSendCaptioned == null) null else captionedPhoto(attachments, draft)
@@ -705,6 +720,23 @@ internal fun ConversationScreen(
             mentioned = emptyList()
             replyingTo = null
         }
+    }
+    /** Puts a held message back into the composer, before what was begun since. */
+    fun undo(message: ScheduledMessage) {
+        val back = undoSend?.undo?.invoke(message.id)
+        if (back == null) {
+            composerHint = "Too late to undo, it was already sent."
+            return
+        }
+        val begun = if (editing != null) draftBeforeEdit else if (updatingScheduled != null) draftBeforeUpdate else draft
+        editing = null
+        updatingScheduled = null
+        onDraft(listOf(back.text, begun).filter { it.isNotBlank() }.joinToString("\n"))
+        attachments.addAll(0, back.files)
+        mentioned = mentioned + back.mentions
+        if (replyingTo == null) replyingTo = back.replyToEventId?.let { id -> messages.firstOrNull { it.id == id } }
+        composerHint = ""
+        runCatching { composerFocus.requestFocus() }
     }
     fun discardRecording(hint: String) {
         playback.stop()
@@ -1544,6 +1576,7 @@ internal fun ConversationScreen(
                 scheduled.forEach { pending ->
                     ScheduledBubble(pending, onClick = { scheduledSheetFor = pending }, modifier = backdrop)
                 }
+                undoSend?.held?.forEach { waiting -> androidx.compose.runtime.key(waiting.id) { HeldBubble(waiting, onUndo = { undo(waiting) }, modifier = backdrop) } }
             }
         }
     }

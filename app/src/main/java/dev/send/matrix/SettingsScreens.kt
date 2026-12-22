@@ -263,6 +263,8 @@ internal fun SettingsScreen(
     photoQuality: PhotoQuality = PhotoQuality.Optimized,
     onPhotoQuality: (PhotoQuality) -> Unit = {},
     onTypingIndicators: (Boolean) -> Unit = {},
+    undoSendSeconds: Int = 0,
+    onUndoSend: (Int) -> Unit = {},
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
@@ -280,6 +282,7 @@ internal fun SettingsScreen(
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
     var choosingQuality by rememberSaveable { mutableStateOf(false) }
+    var choosingUndo by rememberSaveable { mutableStateOf(false) }
     var choosingPreviews by rememberSaveable { mutableStateOf(false) }
     var choosingSwipes by rememberSaveable { mutableStateOf(false) }
     if (choosingSwipes) {
@@ -344,6 +347,7 @@ internal fun SettingsScreen(
         }
         SettingsGroup {
             row { SettingsRow("Photo quality", photoQuality.label, onClick = { choosingQuality = true }) }
+            row { SettingsRow("Undo send", if (undoSendSeconds == 0) "Off" else "Messages wait ${undoSendLabel(undoSendSeconds)}", onClick = { choosingUndo = true }) }
             row { SettingsSwitchRow("Send read receipts", readReceipts, onReadReceipts) }
             row { SettingsSwitchRow("Show typing indicators", typingIndicators, onTypingIndicators) }
         }
@@ -366,6 +370,15 @@ internal fun SettingsScreen(
             selected = photoQuality.ordinal,
             onSelect = { index -> choosingQuality = false; onPhotoQuality(PhotoQuality.entries[index]) },
             onDismiss = { choosingQuality = false },
+        )
+    }
+    if (choosingUndo) {
+        ChoiceDialog(
+            title = "Undo send",
+            options = UNDO_SEND_CHOICES.map(::undoSendLabel),
+            selected = UNDO_SEND_CHOICES.indexOf(undoSendSeconds),
+            onSelect = { index -> choosingUndo = false; onUndoSend(UNDO_SEND_CHOICES[index]) },
+            onDismiss = { choosingUndo = false },
         )
     }
     if (choosingTheme) {

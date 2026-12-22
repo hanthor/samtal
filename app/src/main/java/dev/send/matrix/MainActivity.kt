@@ -446,6 +446,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val readReceipts by settings.readReceipts.collectAsState()
     val typingIndicators by settings.typingIndicators.collectAsState()
     val photoQuality by settings.photoQuality.collectAsState()
+    val undoSendSeconds by settings.undoSendSeconds.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -1182,7 +1183,17 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     }
                 },
                 // Messages' Schedule send: kept on this device and sent through the encrypted path when due.
-                scheduled = scheduledMessages.filter { it.roomId == activeRoomId },
+                scheduled = scheduledMessages.filter { it.roomId == activeRoomId && (!it.held || it.failed) },
+                undoSend = UndoSendActions(
+                    held = scheduledMessages.filter { it.roomId == activeRoomId && it.held && !it.failed },
+                    hold = if (undoSendSeconds == 0) null else ({ draft ->
+                        rooms.firstOrNull { it.id == shownRoomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
+                        // Last, and the draft goes only once the message is safe here.
+                        scheduledStore.hold(shownRoomId, draft, undoSendSeconds * 1_000L)
+                        repository.setDraft(shownRoomId, "")
+                    }),
+                    undo = scheduledStore::undo,
+                ),
                 onSchedule = { text, sendAt, files ->
                     val roomId = activeRoomId
                     scope.launch(Dispatchers.IO) { scheduledStore.schedule(roomId, text, sendAt, files) }
@@ -1483,6 +1494,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     photoQuality = photoQuality,
                     onPhotoQuality = settings::setPhotoQuality,
                     onTypingIndicators = settings::setTypingIndicators,
+                    undoSendSeconds = undoSendSeconds,
+                    onUndoSend = settings::setUndoSendSeconds,
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },

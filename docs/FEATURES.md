@@ -69,6 +69,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   (the default) or as the original file.
 - Picked photos, videos and files wait in the composer beside your text until
   you tap Send (or hold it to schedule them together).
+- Undo send (off by default, in Settings): a message waits 5, 10 or 30 seconds
+  with Undo next to it, which puts text and attachments back in the composer.
+  It still goes out if you close Send meanwhile.
 - Hold Send to schedule a message for later (quick times or a date and
   time); it waits on your phone, shows under the conversation with Send now /
   Update / Delete, and goes out encrypted when the time comes.

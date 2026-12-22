@@ -119,6 +119,15 @@ class SendSettings private constructor(context: Context) {
         _photoQuality.value = quality
     }
 
+    private val _undoSendSeconds = MutableStateFlow(prefs.getInt(KEY_UNDO_SEND, 0))
+    /** Undo send: how long a message waits, so that it can be taken back; 0 sends at once. */
+    val undoSendSeconds: StateFlow<Int> = _undoSendSeconds.asStateFlow()
+
+    fun setUndoSendSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_UNDO_SEND, seconds).apply()
+        _undoSendSeconds.value = seconds
+    }
+
     fun setPinchToZoom(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PINCH_TO_ZOOM, enabled).apply()
         _pinchToZoom.value = enabled
@@ -166,6 +175,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_SMART_REPLIES = "smart_replies"
         private const val KEY_PHOTO_QUALITY = "photo_quality"
+        private const val KEY_UNDO_SEND = "undo_send_seconds"
         private const val KEY_READ_RECEIPTS = "read_receipts"
         private const val KEY_TYPING = "typing_indicators"
         private const val KEY_EXPRESSIVE = "expressive_animations"
