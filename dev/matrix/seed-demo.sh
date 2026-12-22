@@ -40,6 +40,12 @@ max_event_delay_duration: 24h
 rc_message: {per_second: 50, burst_count: 200}
 rc_delayed_event_mgmt: {per_second: 10, burst_count: 100}
 YAML
+# Signing in through the browser (ZZZZBrowserSignInIntegrationTest): Synapse offers SSO once it has some provider, whose
+# address is never opened here, and gives a signed-in user a token like the one the browser would bring back.
+append_once send-browser-sign-in-overrides <<'YAML' && changed=1
+cas_config: {enabled: true, server_url: "http://127.0.0.1:9"}
+login_via_existing_session: {enabled: true, require_ui_auth: false, token_timeout: 5m}
+YAML
 if [ -n "$changed" ]; then
   "${compose[@]}" restart synapse
   ready=
