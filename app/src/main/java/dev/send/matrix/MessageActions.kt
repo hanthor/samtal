@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
@@ -217,6 +218,8 @@ internal fun MessageActionsOverlay(
     /** Sets a reminder, or takes away the one that is set ([reminded]); null hides it. */
     onRemind: (() -> Unit)? = null,
     reminded: Boolean = false,
+    /** Reads the message out; null hides it. */
+    onReadAloud: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -250,7 +253,7 @@ internal fun MessageActionsOverlay(
                     if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
-                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded)
+                    MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud)
                 }
             },
         ) { measurables, constraints ->
@@ -301,6 +304,7 @@ private fun MessageActionMenu(
     onSelectMore: (() -> Unit)?,
     onRemind: (() -> Unit)?,
     reminded: Boolean,
+    onReadAloud: (() -> Unit)?,
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -315,6 +319,7 @@ private fun MessageActionMenu(
             if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
             if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
             if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
+            if (onReadAloud != null) MessageActionItem(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onReadAloud)
             if (actions.edit) MessageActionItem(Icons.Outlined.Edit, "Edit", onEdit)
             if (actions.delete) MessageActionItem(Icons.Outlined.Delete, "Delete", onDelete)
             if (onSelectMore != null) MessageActionItem(Icons.Outlined.CheckCircle, "Select more", onSelectMore)

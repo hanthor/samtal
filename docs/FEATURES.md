@@ -9,6 +9,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   record hands-free), with an in-app photo/video viewer.
 - Voice message transcripts, made on the phone itself; phones without
   on-device speech recognition don't show the option.
+- Read aloud: long-press a message, or ⋮ → Read unread aloud, with pause and
+  stop. It uses the phone's text-to-speech and asks before using a voice that
+  needs the network.
 - GIFs and stickers from the composer's Emoji / GIFs / Stickers panel, backed
   by Matrix image packs (yours, the room's, and packs you enabled from other
   rooms); add your own from your photos. Stickers show without a bubble and

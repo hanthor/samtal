@@ -46,6 +46,12 @@ device log (logcat); nothing is uploaded.
   works on the phone, and doesn't offer transcripts where there is none, so
   the clip isn't sent to anyone for this. Your phone may download the speech
   model for your language. Transcripts aren't saved.
+- **Reading aloud.** When you tap "Read aloud", the text goes to the
+  text-to-speech engine chosen in your phone's settings. Send picks a voice
+  that works on the phone. If the engine only has voices that need the network,
+  or doesn't say, Send asks first, because the engine may then send the text to
+  its maker. To choose the voice, Android's text classifier on the phone tells
+  which language a message is in.
 - **Link previews.** When "Show web link previews" is on (Settings → Automatic
   previews; on by default), Send asks your homeserver for a preview of the
   first link in a message. Your homeserver then fetches that web page, so it

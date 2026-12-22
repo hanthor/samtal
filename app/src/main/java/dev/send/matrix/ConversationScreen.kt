@@ -270,6 +270,10 @@ internal fun ConversationScreen(
     onRemind: ((message: MatrixMessage, atMillis: Long?) -> Unit)? = null,
     /** Voting, ending and creating polls; null shows them without. */
     polls: PollActions? = null,
+    /** Reads messages aloud; the phone's own text-to-speech when null. */
+    readingVoice: ReadingVoice? = null,
+    /** Tells the language of a message; the phone's own text classifier when null. */
+    messageLanguage: MessageLanguage? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -363,6 +367,8 @@ internal fun ConversationScreen(
 
     val playback = rememberVoicePlayback()
     val transcripts = rememberTranscripts(transcriber)
+    val languages = remember(messageLanguage) { messageLanguage ?: DeviceMessageLanguage(context.applicationContext) }
+    val readAloud = rememberReadAloud(readingVoice, languages)
     val recorder = remember(voiceCapture) { voiceCapture ?: VoiceRecorder(context.applicationContext) }
     var recording by remember { mutableStateOf(false) }
     var recordingLocked by remember { mutableStateOf(false) }
@@ -375,6 +381,16 @@ internal fun ConversationScreen(
     var cancelSlide by remember { mutableFloatStateOf(0f) }
     var noiseCancellation by remember { mutableStateOf<Boolean?>(null) }
     var composerHint by remember { mutableStateOf("") }
+    // One sound at a time, and none of it in a recording.
+    LaunchedEffect(playback.activeId, recording, viewing) {
+        if (playback.activeId != null || recording || viewing?.attachment?.kind == AttachmentKind.Video) readAloud?.stop()
+    }
+    LaunchedEffect(readAloud?.problem) { readAloud?.problem?.takeIf { it.isNotEmpty() }?.let { composerHint = it } }
+    fun startReading(what: List<MatrixMessage>, nameSpeakers: Boolean) {
+        playback.stop()
+        composerHint = ""
+        readAloud?.start(spokenMessages(what, nameSpeakers))
+    }
     val clipToDiscard by rememberUpdatedState(recordedClip)
     DisposableEffect(recorder) {
         onDispose {
@@ -792,6 +808,10 @@ internal fun ConversationScreen(
                     composerHint = "Reminder removed"
                 } else remindOf = selected
             }),
+            onReadAloud = if (readAloud == null || recording || !actionsFor(selected).copy || selected.location != null) null else ({
+                selectedId = null
+                startReading(listOf(selected), nameSpeakers = false)
+            }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText("Message", selected.text))
@@ -903,6 +923,9 @@ internal fun ConversationScreen(
                                 if (details != null) SendMenuItem("Details", choose { showDetails = true })
                                 if (loadStarred != null) SendMenuItem("Starred", choose { showStarred = true })
                                 SendMenuItem("Search", choose { searching = true })
+                                if (readAloud != null && firstUnread != null && !recording) SendMenuItem("Read unread aloud", choose {
+                                    startReading(messages.dropWhile { it.id != firstUnread }.filter { !it.own }, nameSpeakers = !isDirect)
+                                })
                                 if (details != null) SendMenuItem("Chat theme", choose { choosingTheme = true })
                                 if (onToggleMute != null) SendMenuItem(if (muted) "Unmute" else "Mute", choose(onToggleMute))
                                 if (details != null) {
@@ -1273,6 +1296,7 @@ internal fun ConversationScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
                 if (live != null) LiveLocationBanner(live, backdrop) { liveMap = true }
+                ReadAloudBar(readAloud, backdrop, onOpen = ::jumpTo)
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
@@ -1364,7 +1388,7 @@ internal fun ConversationScreen(
                                             isFirstInGroup = isFirstInGroup,
                                             isLastInGroup = isLastInGroup,
                                             selected = selectedId == message.id,
-                                            highlighted = flashId == message.id || currentMatch == message.id,
+                                            highlighted = flashId == message.id || currentMatch == message.id || readAloud?.reading?.messageId == message.id,
                                             swipeEnabled = selectedId == null && multiSelected.isEmpty() && editing == null && !recordingLocked,
                                             query = if (searching) query else "",
                                             loadMedia = loadMedia,
@@ -1592,6 +1616,7 @@ internal fun ConversationScreen(
             )
         }
     }
+    readAloud?.question?.let { asked -> OnlineVoiceDialog(asked.engine, onAnswer = readAloud::answer) }
     if (choosingTheme && details != null) {
         ChatThemeSheet(ChatTheme.of(chatSettings.theme), onSelect = details.setTheme, onDismiss = { choosingTheme = false })
     }

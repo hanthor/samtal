@@ -172,7 +172,7 @@ In this order; each step needs the one before it.
 - [ ] **Pinned messages** ([#144](https://github.com/hanthor/send-android/issues/144))
 - [ ] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
 - [ ] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146))
-- [ ] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147))
+- [x] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147)): from the long-press menu or the first unread message, with pause and stop; voices that need no network first, others only after asking. (`ReadAloudTest`, `LanguageUiTest`; not yet heard on a phone.)
 
 ### 15. Privacy
 - [ ] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
