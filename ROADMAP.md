@@ -180,7 +180,8 @@ In this order; each step needs the one before it.
 
 Phases 13–15 don't depend on each other or on several accounts. Snoozes, labels,
 quiet hours, dismissed nudges and held messages are kept per account, and the
-unified inbox shows them together (`AccountFeaturesTest`).
+unified inbox shows them together (`AccountFeaturesTest`). Locked conversations
+are per account too; the app lock is for the phone (`LockedEverywhereTest`).
 
 ```mermaid
 flowchart LR

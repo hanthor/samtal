@@ -11,6 +11,7 @@ import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
+import dev.send.matrix.calls.QuietRoomContext
 import dev.send.matrix.calls.backend.SdkElementCallRoomContext
 import dev.send.matrix.calls.backend.SdkMatrixBackend
 import dev.send.matrix.notifications.IncomingCalls
@@ -85,7 +86,7 @@ class NativeMatrixCallSession(
     val screenVisible = MutableStateFlow(false)
 
     private val stack = ElementCallStack.Builder(context, SdkMatrixBackend(client, sessionScope))
-        .roomContext(SdkElementCallRoomContext(client))
+        .roomContext(QuietRoomContext(account, SdkElementCallRoomContext(client)))
         .lifecycleListener(lifecycle)
         .audioDeviceController(
             CallAudio(::systemAudio, DefaultCallAudioDeviceController(appContext), ScreenOffByEar.of(appContext), sessionScope),

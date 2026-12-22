@@ -350,6 +350,20 @@ class UnifiedInboxTest {
     }
 
     @Test
+    fun wordsInALockedConversationAreNotFound() {
+        val room = room("!1", "Maya", 9, dm = "@maya:x")
+        // The same room in both accounts, locked in the first; each one's index has the message.
+        val merged = mergeInboxes(listOf(AccountInbox(FIRST_ACCOUNT, listOf(room)), AccountInbox(WORK, listOf(room))), lockedRooms = setOf("!1"))
+        val searches = listOf("Locked words", "Open words").map { FakeSearch(listOf(listOf(MessageHit("!1", "\$1", "Maya", it, 5)))) }
+        show { Inbox(merged.rooms, search = { UnifiedMessageSearch(linkedMapOf(FIRST_ACCOUNT to searches[0], WORK to searches[1])) }) }
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("words")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Open words", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, searches.sumOf { it.state.value.hits.size })
+        assertEquals(0, compose.onAllNodesWithText("Locked words", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun aThousandRowsScrollInOrder() {
         val rooms = mergeInboxes(fullHouse()).rooms
         show { Inbox(rooms) }

@@ -138,7 +138,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   after an hour. Lock single conversations into a list of their own, choose what
   notifications say (name and message, name only, neither), block screenshots.
   With the lock on, Recents, the widget, bubbles, shortcuts and Android Auto
-  show no conversations either; calls can still be answered.
+  show no conversations either; calls can still be answered. With several
+  accounts the app lock is for all of them, and a conversation is locked for the
+  account you locked it in.
 
 ## Look and feel
 - Google Messages layout and palette, light and dark themes, Messages-derived
