@@ -441,9 +441,9 @@ class DetailsSettingsUiTest {
         composeRule.setContent { SendTheme { surface = MaterialTheme.colorScheme.surface } }
         try {
             settings.setTheme(ThemeChoice.Dark)
-            composeRule.waitUntil(5_000) { surface == Color(0xFF111318) }
+            composeRule.waitUntil(5_000) { surface == Color(0xFF121318) }
             settings.setTheme(ThemeChoice.Light)
-            composeRule.waitUntil(5_000) { surface == Color(0xFFF9F9FF) }
+            composeRule.waitUntil(5_000) { surface == Color(0xFFFAF8FF) }
             assertEquals("Light", context.getSharedPreferences("send_settings", Context.MODE_PRIVATE).getString("theme", null))
         } finally {
             settings.setTheme(ThemeChoice.System)

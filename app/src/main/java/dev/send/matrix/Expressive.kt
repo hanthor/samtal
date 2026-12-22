@@ -45,7 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.BreakIterator
+import android.icu.text.BreakIterator
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
