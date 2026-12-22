@@ -193,6 +193,13 @@ flowchart LR
   P11 --> P15[15 Privacy]
 ```
 
+## Ideas after that
+
+New ideas are written down as [RFCs](docs/rfcs/README.md) before anyone builds
+them: albums, conversations that moved, disappearing messages, a status, the
+car's screen, and setting up another device. One gets a place above once it is
+accepted.
+
 ## Order and dependencies of phases 1–8
 
 ```mermaid
