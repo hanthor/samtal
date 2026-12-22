@@ -65,14 +65,17 @@ class ZZZZBrowserSignInIntegrationTest {
         )
         val token = post("v1/login/get_token", JSONObject(), carol.getString("access_token")).getString("login_token")
         val callback = Uri.parse(page.getQueryParameter("redirectUrl")).buildUpon().appendQueryParameter("loginToken", token).build()
+        val activity = composeRule.activity
+        val startedWith = activity.intent
         composeRule.runOnUiThread {
-            val activity = composeRule.activity
             activity.startActivity(Intent(Intent.ACTION_VIEW, callback).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(activity.packageName).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
         composeRule.waitUntil(60_000) {
             composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() && repository.account.value != null
         }
         assertEquals("@carol:send.test", repository.account.value?.userId)
+        // The scenario tells its activity by the intent it was started with, which the callback has replaced.
+        composeRule.runOnUiThread { activity.intent = startedWith }
 
         // It is a session like any other: saved, and there again after a restart.
         val device = repository.account.value?.deviceId

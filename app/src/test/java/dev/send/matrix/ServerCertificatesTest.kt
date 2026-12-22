@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.lang.reflect.Modifier
+import java.security.cert.CertPathValidatorException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -15,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.rustls.platformverifier.CertificateVerifier
 
 /** What signing in needs outside the SDK: the class that checks certificates for it, and a way back from the browser. */
 @RunWith(RobolectricTestRunner::class)
@@ -31,6 +33,16 @@ class ServerCertificatesTest {
         assertEquals("org.rustls.platformverifier.VerificationResult", method.returnType.name)
         assertEquals("int", method.returnType.getDeclaredField("code").type.name)
         assertEquals("java.lang.String", method.returnType.getDeclaredField("message").type.name)
+    }
+
+    @Test
+    fun onlyAKnownRevocationRefusesAServer() {
+        fun revoked(reason: CertPathValidatorException.Reason) =
+            CertificateVerifier.isRevocation(CertPathValidatorException("", null, null, -1, reason))
+        assertTrue(revoked(CertPathValidatorException.BasicReason.REVOKED))
+        // The list can't be had, and "Certificate does not specify OCSP responder" (Let's Encrypt).
+        assertFalse(revoked(CertPathValidatorException.BasicReason.UNDETERMINED_REVOCATION_STATUS))
+        assertFalse(revoked(CertPathValidatorException.BasicReason.UNSPECIFIED))
     }
 
     @Test

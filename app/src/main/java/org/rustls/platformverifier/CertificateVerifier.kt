@@ -1,8 +1,9 @@
-// Copied unchanged from https://github.com/rustls/rustls-platform-verifier (3394da2, MIT OR Apache-2.0,
+// Copied from https://github.com/rustls/rustls-platform-verifier (3394da2, MIT OR Apache-2.0,
 // Copyright (c) 2022 1Password), whose Rust half is inside the Matrix SDK's native library and finds this class by its
 // name to check every HTTPS certificate. sdk-android doesn't bring it along, and without it no HTTPS server can be
 // reached. Its only other file is BuildConfig.kt, beside this one. When the SDK is updated, compare the two halves:
 // HttpsTest and ServerCertificatesTest fail when they no longer fit.
+// One change, marked "Send:" below: only a certificate that is known to be revoked counts as revoked.
 package org.rustls.platformverifier
 
 import android.annotation.SuppressLint
@@ -362,7 +363,14 @@ internal object CertificateVerifier {
             try {
                 validator.validate(certFactory.generateCertPath(validChain), parameters)
             } catch (e: CertPathValidatorException) {
-                return VerificationResult(StatusCode.Revoked, e.toString())
+                // Send: upstream takes every failure here for a revocation. Most certificates (all of Let's Encrypt's)
+                // now name only a revocation list on plain HTTP, which Send's network policy blocks, so that would
+                // refuse most servers. The chain itself has been verified by the system's trust manager above.
+                if (isRevocation(e)) return VerificationResult(StatusCode.Revoked, e.toString())
+                Log.i(TAG, "revocation status unknown: ${e.message}")
+            } catch (e: RuntimeException) {
+                // Send: such as NetworkOnMainThreadException, when the SDK connects on the caller's thread.
+                Log.w(TAG, "revocation status not checked: $e")
             }
         } else {
             // This is allowed to be skipped since revocation checking is best-effort.
@@ -371,6 +379,10 @@ internal object CertificateVerifier {
 
         return VerificationResult(StatusCode.Ok)
     }
+
+    // Send: whether the certificate is known to be revoked, rather than its status unknown.
+    internal fun isRevocation(e: CertPathValidatorException): Boolean =
+        e.reason == CertPathValidatorException.BasicReason.REVOKED
 
     private fun verifyCertUsage(certificate: X509Certificate, allowedEkus: Array<String>): Boolean {
         val ekus = try {
