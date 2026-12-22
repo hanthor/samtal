@@ -403,6 +403,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val linkPreviews by settings.linkPreviews.collectAsState()
     val swipeActions by settings.swipeActions.collectAsState()
     val pinchToZoom by settings.pinchToZoom.collectAsState()
+    val streetMaps by settings.streetMaps.collectAsState()
     val textZoom by settings.textZoom.collectAsState()
     val expressive by settings.expressiveAnimations.collectAsState()
     val suggestReplies by settings.smartReplies.collectAsState()
@@ -830,7 +831,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     }
 
     val avatarLoader: AvatarLoader? = remember(sessionLive) { if (sessionLive) repository::avatarBitmap else null }
-    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides streetMaps) {
     Box(Modifier.fillMaxSize()) {
     ReturnToCallHost(call = runningCall, onReturn = activity::showCall) { overlayModifier ->
     Surface(Modifier.fillMaxSize().then(overlayModifier), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -1288,6 +1289,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     onTheme = settings::setTheme,
                     linkPreviews = linkPreviews,
                     onLinkPreviews = settings::setLinkPreviews,
+                    streetMaps = streetMaps,
+                    onStreetMaps = settings::setStreetMaps,
                     swipeActions = swipeActions,
                     onSwipeActions = settings::setSwipeActions,
                     pinchToZoom = pinchToZoom,

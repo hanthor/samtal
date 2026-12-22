@@ -246,6 +246,8 @@ internal fun SettingsScreen(
     onTheme: (ThemeChoice) -> Unit,
     linkPreviews: Boolean,
     onLinkPreviews: (Boolean) -> Unit,
+    streetMaps: Boolean = true,
+    onStreetMaps: (Boolean) -> Unit = {},
     swipeActions: SwipeActions = SwipeActions(),
     onSwipeActions: (SwipeActions) -> Unit = {},
     pinchToZoom: Boolean = true,
@@ -287,6 +289,15 @@ internal fun SettingsScreen(
             }
             Text(
                 "Previews are fetched by your homeserver, which then learns the links in your messages.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            )
+            SettingsGroup(Modifier.padding(top = 16.dp)) {
+                row { SettingsSwitchRow("Show street maps", streetMaps, onStreetMaps) }
+            }
+            Text(
+                "Maps of shared places come from OpenFreeMap, which then learns which area you look at. Without them, Send draws a sketch.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 28.dp),

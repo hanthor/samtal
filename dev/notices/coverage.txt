@@ -37,5 +37,11 @@ com.google.zxing:core = ZXing core (barcode decoding, used by ZXing Android Embe
 # UnifiedPush and its Web Push crypto
 org.unifiedpush.android:connector = UnifiedPush Android connector (push notifications)
 com.google.crypto.tink:tink = Tink (used by the UnifiedPush connector for Web Push decryption)
-com.google.code.gson:gson = Gson (used by Tink)
+com.google.code.gson:gson = Gson (used by Tink and MapLibre)
 com.google.protobuf:protobuf-java = Protocol Buffers for Java (used by Tink)
+
+# Street maps
+org.maplibre.gl = MapLibre Native for Android (street maps)
+libmaplibre.so = MapLibre Native for Android (street maps)
+com.squareup.okhttp3 = OkHttp and Okio (used by MapLibre)
+com.squareup.okio = OkHttp and Okio (used by MapLibre)

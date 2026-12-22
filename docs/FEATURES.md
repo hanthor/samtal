@@ -28,7 +28,7 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Turn off read receipts or typing indicators in Settings.
 - Verify someone by comparing emoji (conversation Details → End-to-end encrypted).
 - Send your location once, or share it in real time for an hour, the rest of the
-  day, a time you set or until you turn it off, on a live map; or send a contact,
+  day, a time you set or until you turn it off, on a live OpenStreetMap map; or send a contact,
   encrypted; tap a reaction to see who left it.
 - Suggested replies to common English messages, worked out on the device.
 - A color theme per conversation, pinch to zoom the text, large emoji, and

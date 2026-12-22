@@ -53,6 +53,19 @@ device log (logcat); nothing is uploaded.
 - **Background sync.** Without push notifications Send checks your homeserver
   for new messages about every 15 minutes.
 
+### Street maps
+
+Shared places show on a map made from OpenStreetMap data. Your phone fetches it
+from OpenFreeMap (`tiles.openfreemap.org`, delivered through Cloudflare) when a
+shared place is on screen or you are about to share yours. The request shows the
+area of the map, to within a kilometre or two, and your IP address; it carries
+nothing about your account, the conversation or whose place it is. OpenFreeMap
+[says](https://openfreemap.org/privacy/) that its access logs hold neither
+addresses nor what was asked for. Turn "Show street maps" off (Settings →
+Automatic previews) and Send draws its own sketch and asks no one. Map areas
+you have seen are kept in Send's private storage so they load faster, and are
+deleted when you sign out.
+
 ### Single sign-on
 
 If you sign in with single sign-on, or your homeserver asks you to confirm a
@@ -164,8 +177,7 @@ Your recovery key is shown to you once and is never stored by Send.
 - **Location** (asked when needed): only when you choose One-time location or
   Real-time location among the attachments. Send asks Android for your position once, shows it to you, and
   sends it, encrypted like any message, only after you tap Send. "Approximate"
-  works too. Send draws its own sketch rather than loading a map, so no map
-  service learns the place; opening a shared place hands it to your maps app.
+  works too. Opening a shared place hands it to your maps app.
   With Real-time location, Send keeps sending where you are for the time you
   pick (an hour, the rest of the day, a time of your own, or until you turn it
   off), also while it is closed, behind a notification that can stop it. The places are encrypted; that you share, since when and for how
