@@ -1,7 +1,12 @@
 package dev.send.matrix
 
 import android.app.Application
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
@@ -76,11 +81,16 @@ class ListFiltersTest {
         assertEquals(listOf("Work", "Studio", "Hiking club"), labels(FilterSelection().toggle(space("!studio"))))
     }
 
+    private lateinit var backDispatcher: androidx.activity.OnBackPressedDispatcher
+
     @Composable
-    private fun Home(groups: ListGroups = this.groups, rooms: List<MatrixRoom> = this.rooms) = HomeScreen(
-        rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
-        onAccount = {}, onVerifyDevice = null, groups = groups,
-    )
+    private fun Home(groups: ListGroups = this.groups, rooms: List<MatrixRoom> = this.rooms) {
+        backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+        HomeScreen(
+            rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            onAccount = {}, onVerifyDevice = null, groups = groups,
+        )
+    }
 
     @Test
     fun theChipsAboveTheListFilterIt() {
@@ -214,6 +224,56 @@ class ListFiltersTest {
         compose.waitForIdle()
         saveScreenshot(compose, "labels-screen-large-text")
         compose.onNodeWithText("Delete label").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun anEmptySpaceSaysSoAndBackShowsEverything() {
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(ListGroups(joinedSpaces(listOf(SpaceLevel("!empty", "Empty", 0, emptyList()))))) } }
+        compose.onNodeWithText("Empty").performClick()
+        compose.onNodeWithText("No conversations here.").assertIsDisplayed()
+        compose.runOnUiThread { backDispatcher.onBackPressed() }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSpaceLeftElsewhereGivesTheWholeListBack() {
+        var offered by mutableStateOf(groups)
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(offered) } }
+        compose.onNodeWithText("Hiking club").performClick()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+        compose.runOnIdle { offered = ListGroups() }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun theFilterSurvivesARestart() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { SendTheme(ThemeChoice.Light) { Home() } }
+        compose.onNodeWithText("Hiking club").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Hiking club").assertIsSelected()
+        compose.onNodeWithText("Maya").assertDoesNotExist()
+    }
+
+    @Test
+    fun noSpacesOrOnlyInnerOnesAreFine() {
+        assertTrue(joinedSpaces(emptyList()).isEmpty())
+        assertEquals(listOf("!a"), joinedSpaces(listOf(SpaceLevel("!a", "A", 1, listOf("!r")))).filter { it.parentId == null }.map { it.id })
+    }
+
+    @Test
+    fun whenLabelsHideEverythingTheListSaysWhere() {
+        val hidden = rooms.map { it.copy(labels = setOf("u.All"), hiddenByLabel = true) }
+        compose.setContent { SendTheme(ThemeChoice.Light) { Home(ListGroups(labels = listLabels(hidden, emptyMap())), hidden) } }
+        compose.onNodeWithText("Your labels keep the conversations out of this list. Choose a label above to see them.").assertIsDisplayed()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+    }
+
+    @Test
+    fun aHiddenLabelKeepsItsConversationsOutOfTheWidgetToo() {
+        val shown = labelled.map(RoomMarks(labelled.associate { it.id to it.labels }, mapOf("u.Family" to LabelSettings(hidden = true)))::applyTo)
+        assertEquals(listOf("Rota", "Design", "Icons"), widgetConversations(shown, emptySet(), emptySet()).map { it.name })
     }
 
     @Test

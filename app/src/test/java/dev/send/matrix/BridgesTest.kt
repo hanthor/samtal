@@ -1,6 +1,9 @@
 package dev.send.matrix
 
 import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -122,6 +126,47 @@ class BridgesTest {
         compose.onNodeWithText("Alex").assertIsDisplayed()
         compose.onNodeWithText("Camping").assertDoesNotExist()
         compose.onNodeWithText("Sam").assertDoesNotExist()
+    }
+
+    @Test
+    fun theMarkIsTheNetworksPictureOrItsLetter() {
+        val asked = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalAvatarLoader provides { url, size ->
+                asked += url
+                if ("signal" in url) error("not there") else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            }) {
+                Column { NetworkMark(network("whatsapp", "WhatsApp"), 18.dp); NetworkMark(network("signal", "Signal"), 18.dp) }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(setOf("mxc://maunium.net/whatsapp", "mxc://maunium.net/signal"), asked.toSet())
+        compose.onNodeWithText("W", useUnmergedTree = true).assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("Signal").assertCountEquals(1)
+    }
+
+    @Test
+    fun aConversationWithoutABridgeKeepsItsDetails() {
+        val details = RoomDetails(
+            roomId = "!c", name = "Camping", topic = null, avatarUrl = null, direct = false, encrypted = true,
+            people = listOf(RoomPerson("@alice:example.org", "Alice", null, isMe = true), RoomPerson("@sam:example.org", "Sam", null)),
+            notifications = NotificationLevel.All, canInvite = false, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = null, dmIdentity = null,
+        )
+        compose.setContent {
+            SendTheme(ThemeChoice.Light) {
+                ConversationDetailsScreen(
+                    title = "Camping", isDirect = false, avatarUrl = null, refreshKey = null, muted = false, media = emptyList(), loadMedia = { _, _ -> error("unused") },
+                    actions = ConversationDetailsActions(
+                        load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
+                    ),
+                    onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("End-to-end encrypted"))
+        compose.onNodeWithText("End-to-end encrypted").assertIsDisplayed()
+        compose.onNodeWithText("Network").assertDoesNotExist()
     }
 
     @Test

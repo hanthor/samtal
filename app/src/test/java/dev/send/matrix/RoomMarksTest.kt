@@ -167,6 +167,55 @@ class RoomMarksTest {
     }
 
     @Test
+    fun withoutAnAnswerWhatWasKnownStays() {
+        val store = store()
+        runBlocking { store.refresh() }
+        server.failing = true
+        assertThrows(java.io.IOException::class.java) { runBlocking { store.refresh() } }
+        assertEquals(family, store.current().labels["!a"])
+        assertEquals(family, store().current().labels["!a"])
+        server.failing = false
+        runBlocking { store.refresh() }
+        assertEquals(family, store.current().labels["!a"])
+    }
+
+    @Test
+    fun anAccountWithoutConversationsHasNoMarks() = runBlocking {
+        server.tags.clear()
+        val store = store()
+        store.refresh()
+        assertEquals(RoomMarks(), store.current())
+        assertEquals(0, shown)
+    }
+
+    @Test
+    fun anUnreadableCopyIsReadAnew() = runBlocking {
+        saved = "{\"pos\":\"0\",\"marks\":{\"labels\":{\"!a\":7}}}"
+        val store = store()
+        assertEquals(RoomMarks(), store.current())
+        store.refresh()
+        assertEquals(setOf("!a", "!c"), store.current().labels.keys)
+    }
+
+    @Test
+    fun otherAppsTagsAreNeverTouched() {
+        val store = store()
+        runBlocking { store.refresh() }
+        assertThrows(IllegalStateException::class.java) { runBlocking { store.setLabels(listOf("!a"), setOf("m.lowpriority"), emptySet()) } }
+        assertEquals(setOf("u.Family", "m.favourite"), server.tags["!a"])
+    }
+
+    @Test
+    fun labelSettingsSurviveTheirJson() {
+        val settings = mapOf(
+            "u.A" to LabelSettings(hidden = true), "u.B" to LabelSettings(notifications = NotificationLevel.Mentions), "u.C" to LabelSettings(true, NotificationLevel.Off),
+        )
+        assertEquals(settings, parseLabelSettings(JSONObject(labelSettingsJson(settings).toString())))
+        assertTrue(parseLabelSettings(null).isEmpty())
+        assertEquals(mapOf("u.A" to LabelSettings()), parseLabelSettings(JSONObject("""{"labels":{"u.A":3,"m.favourite":{"hidden":true}}}""")))
+    }
+
+    @Test
     fun nothingIsLeftForTheNextAccount() = runBlocking {
         val store = store()
         store.refresh()

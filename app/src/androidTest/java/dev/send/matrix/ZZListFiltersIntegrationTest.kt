@@ -12,12 +12,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
+import dev.send.matrix.notifications.MessageNotifier
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,18 +34,21 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class ZZListFiltersIntegrationTest {
+    @get:Rule val notificationPermission: GrantPermissionRule = GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS)
     @get:Rule val composeRule = createAndroidComposeRule<MainActivity>()
 
     private val repository get() = MatrixRepository.get(composeRule.activity)
     private val stamp = System.currentTimeMillis()
+    /** Alice's second device. */
     private var token: String? = null
+    private var bobToken: String? = null
     private val made = mutableListOf<String>()
 
     @After
     fun cleanUp() {
         // Later suites look for their conversations near the top of the list.
         made.forEach { room -> runCatching { http("POST", "/_matrix/client/v3/rooms/${encode(room)}/leave", JSONObject()) } }
-        if (token != null) runCatching { http("POST", "/_matrix/client/v3/logout", JSONObject()) }
+        listOfNotNull(token, bobToken).forEach { device -> runCatching { http("POST", "/_matrix/client/v3/logout", JSONObject(), device) } }
     }
 
     @Test
@@ -108,10 +116,76 @@ class ZZListFiltersIntegrationTest {
         waitForUi("the conversation back") { has("Family $stamp") }
     }
 
+    /** The list used to end at the 20 newest conversations. */
+    @Test
+    fun theListAndItsFiltersReachPastTheFirstPage() {
+        signIn()
+        val space = createRoom("Many $stamp", space = true)
+        val rooms = List(25) { createRoom("Room $it $stamp").also { room -> addChild(space, room) } }
+        waitForUi("all of them in the list") { repository.joinedRooms.value.mapTo(HashSet()) { it.id }.containsAll(rooms) }
+        waitForUi("all of them in the space") { repository.spaces.value.firstOrNull { it.id == space }?.roomIds?.containsAll(rooms) == true }
+    }
+
+    /**
+     * Bob's plain REST device writes to three conversations. He sends in the clear, which another app wouldn't, but what
+     * notifies is decided the same way.
+     */
+    @Test
+    fun aLabelDecidesWhatNotifies() {
+        signIn()
+        val quiet = createRoom("Quiet $stamp", invite = BOB)
+        val mentions = createRoom("Mentions $stamp", invite = BOB)
+        val loud = createRoom("Loud $stamp", invite = BOB)
+        bobToken = login(BOB)
+        listOf(quiet, mentions, loud).forEach { http("POST", "/_matrix/client/v3/join/${encode(it)}", JSONObject(), bobToken) }
+        waitForUi("the conversations") { repository.joinedRooms.value.map { it.id }.containsAll(listOf(quiet, mentions, loud)) }
+        val off = "u.Off $stamp"
+        val mentionsOnly = "u.Mentions $stamp"
+        runBlocking {
+            repository.roomMarks.setLabelSettings(off, LabelSettings(notifications = NotificationLevel.Off))
+            repository.roomMarks.setLabelSettings(mentionsOnly, LabelSettings(notifications = NotificationLevel.Mentions))
+            repository.roomMarks.setLabels(listOf(quiet), setOf(off), emptySet())
+            repository.roomMarks.setLabels(listOf(mentions), setOf(mentionsOnly), emptySet())
+        }
+        try {
+            bobSends(quiet, "Nobody hears this")
+            bobSends(mentions, "Nor this")
+            bobSends(loud, "But this")
+            waitForUi("the unlabelled conversation's notification") { notified(loud) }
+            bobSends(mentions, "Alice, look", mention = ALICE)
+            waitForUi("the mention's notification") { notified(mentions) }
+            // Both came after the messages that must stay silent.
+            assertFalse(notified(quiet))
+            assertFalse(checkNotNull(notificationText(mentions)).contains("Nor this"))
+        } finally {
+            runBlocking {
+                repository.roomMarks.deleteLabel(off)
+                repository.roomMarks.deleteLabel(mentionsOnly)
+            }
+            listOf(quiet, mentions, loud).forEach { MessageNotifier.cancel(composeRule.activity, it) }
+        }
+    }
+
+    private fun bobSends(room: String, text: String, mention: String? = null) {
+        val content = JSONObject().put("msgtype", "m.text").put("body", text)
+            .put("m.mentions", JSONObject().also { if (mention != null) it.put("user_ids", JSONArray().put(mention)) })
+        http("PUT", "/_matrix/client/v3/rooms/${encode(room)}/send/m.room.message/${System.nanoTime()}", content, bobToken)
+    }
+
+    private fun notification(room: String) = NotificationManagerCompat.from(composeRule.activity).activeNotifications
+        .firstOrNull { it.tag == room && it.id == MessageNotifier.NOTIFICATION_ID }?.notification
+
+    private fun notified(room: String) = notification(room) != null
+
+    /** Every message the notification shows. */
+    private fun notificationText(room: String): String? = notification(room)?.let { shown ->
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown)?.messages?.joinToString { it.text.toString() }
+    }
+
     @Test
     fun aBridgedConversationShowsItsNetwork() {
         signIn()
-        val bridged = createRoom("Bridged $stamp")
+        val bridged = createRoom("Bridged $stamp", invite = BOB)
         createRoom("Plain $stamp")
         val network = "Net $stamp"
         val content = JSONObject().put("bridgebot", BOB).put("protocol", JSONObject().put("id", "net$stamp").put("displayname", network))
@@ -121,11 +195,15 @@ class ZZListFiltersIntegrationTest {
         composeRule.onAllNodesWithText(network).onFirst().performClick()
         waitForUi("only the network's conversation") { has("Bridged $stamp") && !has("Plain $stamp") }
         composeRule.auditShot("live-network-filter")
-        assertEquals(network, runBlocking { repository.roomDetails(bridged) }.bridge?.name)
+        // Bob plays the bridge's bot: invited, yet not one of the people.
+        val details = runBlocking { repository.roomDetails(bridged) }
+        assertEquals(network, details.bridge?.name)
+        assertEquals(listOf(ALICE), details.people.map { it.userId })
 
         BRIDGE_EVENT_TYPES.forEach { setState(bridged, it, "test://$stamp", JSONObject()) }
         waitForUi("the bridge gone") { repository.joinedRooms.value.firstOrNull { it.id == bridged }?.let { it.bridge == null } == true }
         waitForUi("everything again") { has("Plain $stamp") }
+        assertEquals(setOf(ALICE, BOB), runBlocking { repository.roomDetails(bridged) }.people.mapTo(HashSet()) { it.userId })
     }
 
     private fun setTag(room: String, tag: String) {
@@ -138,16 +216,21 @@ class ZZListFiltersIntegrationTest {
     private fun signIn() {
         composeRule.signInAsAliceIfNeeded()
         waitForUi("Alice's session") { repository.account.value != null }
-        val login = JSONObject()
-            .put("type", "m.login.password")
-            .put("identifier", JSONObject().put("type", "m.id.user").put("user", ALICE))
-            .put("password", DEMO_PASSWORD)
-            .put("initial_device_display_name", "Send list filters test (REST)")
-        token = http("POST", "/_matrix/client/v3/login", login).getString("access_token")
+        token = login(ALICE)
     }
 
-    private fun createRoom(name: String, space: Boolean = false): String {
+    private fun login(user: String): String {
+        val login = JSONObject()
+            .put("type", "m.login.password")
+            .put("identifier", JSONObject().put("type", "m.id.user").put("user", user))
+            .put("password", DEMO_PASSWORD)
+            .put("initial_device_display_name", "Send list filters test (REST)")
+        return http("POST", "/_matrix/client/v3/login", login, null).getString("access_token")
+    }
+
+    private fun createRoom(name: String, space: Boolean = false, invite: String? = null): String {
         val body = JSONObject().put("name", name).put("preset", "private_chat")
+        if (invite != null) body.put("invite", JSONArray().put(invite))
         if (space) body.put("creation_content", JSONObject().put("type", "m.space"))
         else body.put(
             "initial_state",
@@ -164,7 +247,7 @@ class ZZListFiltersIntegrationTest {
 
     private fun encode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    private fun http(method: String, path: String, body: JSONObject?): JSONObject {
+    private fun http(method: String, path: String, body: JSONObject?, token: String? = this.token): JSONObject {
         val connection = java.net.URL("$SYNAPSE_URL$path").openConnection() as java.net.HttpURLConnection
         try {
             connection.requestMethod = method
