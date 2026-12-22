@@ -499,6 +499,7 @@ private fun SendApp(
     var error by rememberSaveable { mutableStateOf("") }
     var waitingForSso by rememberSaveable { mutableStateOf(false) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
+    var creatingRoom by remember { mutableStateOf(false) }
     var room by remember { mutableStateOf<Room?>(null) }
     var timeline by remember { mutableStateOf<Timeline?>(null) }
     /** The open timeline reached the start of its room's history: scrolling up loads nothing more. */
@@ -1242,28 +1243,34 @@ private fun SendApp(
                 onOpen = { openFromInbox(it) },
                 error = error,
                 notice = notice,
-                creatingDirectRoom = activeJob?.isActive == true,
+                creatingDirectRoom = creatingRoom,
                 onCreateDirectRoom = { matrixUserId ->
                     error = ""
                     notice = "Creating encrypted conversation…"
-                    activeJob = scope.launch {
+                    creatingRoom = true
+                    scope.launch {
                         try {
                             repository.createEncryptedDirectRoom(matrixUserId)
                             notice = "Encrypted conversation created."
                         } catch (failure: Exception) {
                             error = failure.message ?: "Conversation could not be created."
+                        } finally {
+                            creatingRoom = false
                         }
                     }
                 },
                 onCreateGroup = { name, members ->
                     error = ""
                     notice = "Creating encrypted group…"
-                    activeJob = scope.launch {
+                    creatingRoom = true
+                    scope.launch {
                         try {
                             repository.createEncryptedGroup(name, members)
                             notice = "Encrypted group created."
                         } catch (failure: Exception) {
                             error = failure.message ?: "Group could not be created."
+                        } finally {
+                            creatingRoom = false
                         }
                     }
                 },
@@ -1901,6 +1908,7 @@ private fun SendApp(
                     onMismatch = { scope.launch { repository.confirmVerification(matches = false) } },
                     onCancel = { scope.launch { repository.cancelVerification() } },
                     onDone = repository::dismissVerification,
+                    loadHelpers = repository::verificationHelpers,
                 )
             }
             if (flow is VerificationFlow.Incoming) {

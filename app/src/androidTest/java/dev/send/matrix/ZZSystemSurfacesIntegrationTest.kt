@@ -215,7 +215,9 @@ class ZZSystemSurfacesIntegrationTest {
     private fun tapRow(widget: AppWidgetHostView, name: String) {
         val tapped = onList(widget) { list ->
             val index = (0 until (list.adapter?.count ?: 0)).firstOrNull { name in texts(list.adapter.getView(it, null, list)) } ?: return@onList false
-            list.performItemClick(list.adapter.getView(index, null, list), index, list.adapter.getItemId(index))
+            // The row on screen: one made for this has no list around it, which Android wants for the row's own intent.
+            val row = list.getChildAt(index - list.firstVisiblePosition) ?: return@onList false
+            list.performItemClick(row, index, list.adapter.getItemId(index))
         }
         assertEquals("the row took no tap", true, tapped)
     }

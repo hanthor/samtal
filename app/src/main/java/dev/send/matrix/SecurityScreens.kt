@@ -71,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -85,6 +87,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -94,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.matrix.rustcomponents.sdk.BackupState
 import org.matrix.rustcomponents.sdk.RecoveryState
@@ -101,6 +106,12 @@ import org.matrix.rustcomponents.sdk.VerificationState
 
 internal const val RECOVERY_KEY_TAG = "recoveryKey"
 internal const val RECOVERY_KEY_INPUT_TAG = "recoveryKeyInput"
+/** After this long without an answer, the waiting screen says what to check. */
+private const val NO_ANSWER_MS = 20_000L
+
+/** One object, so that a password manager is told the same thing each time. */
+internal val RecoveryKeyContentType = ContentType.Password + ContentType(RECOVERY_KEY_HINT)
+
 internal const val DECRYPTION_ACTION_TAG = "decryptionAction"
 
 /** One-line state for the account menu's Security row. */
@@ -419,7 +430,7 @@ internal fun SecurityScreen(
         state.progress = "Starting…"
         state.run({ it.message ?: "Recovery couldn't be set up." }) { state.recoveryKey = enableRecovery { state.progress = it } }
     }
-    fun submitRecoveryKey(key: String) = state.run({ error -> error.message?.let { "That recovery key didn't work: $it" } ?: "That recovery key didn't work." }) {
+    fun submitRecoveryKey(key: String) = state.run({ recoveryFailure(key, it) }) {
         recover(key)
         state.open(SecurityPage.Overview)
         state.notice = "Recovery key accepted. Your message history is being restored."
@@ -717,7 +728,8 @@ private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (Strin
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { if (canSubmit) onSubmit(key) }),
-        modifier = Modifier.fillMaxWidth().testTag(RECOVERY_KEY_INPUT_TAG),
+        modifier = Modifier.fillMaxWidth().testTag(RECOVERY_KEY_INPUT_TAG)
+            .semantics { contentType = RecoveryKeyContentType },
     )
     if (failure.isNotBlank()) Text(failure, color = MaterialTheme.colorScheme.error)
     Button(onClick = { onSubmit(key) }, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
@@ -760,6 +772,8 @@ internal fun VerificationScreen(
     onDone: () -> Unit,
     /** Whom this verifies: someone's name, or null for another device of this account. */
     peer: String? = null,
+    /** Which other devices were asked. */
+    loadHelpers: suspend () -> VerificationHelpers = { error("Not known.") },
 ) {
     val colors = MaterialTheme.colorScheme
     val there = if (peer == null) "your other device" else "$peer's device"
@@ -788,13 +802,16 @@ internal fun VerificationScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 when (flow) {
-                    VerificationFlow.Requesting -> VerificationStatus(
-                        icon = Icons.Outlined.Devices,
-                        title = if (peer == null) "Accept on your other device" else "Waiting for $peer to accept…",
-                        body = if (peer == null) "Open Send or another Matrix app where you're signed in, and accept the request to verify this device."
-                        else "Do this together or on a call: next, you both compare the emoji you see.",
-                        waiting = true,
-                    )
+                    VerificationFlow.Requesting -> {
+                        VerificationStatus(
+                            icon = Icons.Outlined.Devices,
+                            title = if (peer == null) "Accept on your other device" else "Waiting for $peer to accept…",
+                            body = if (peer == null) "Open Send or another Matrix app where you're signed in, and accept the request to verify this device."
+                            else "Do this together or on a call: next, you both compare the emoji you see.",
+                            waiting = true,
+                        )
+                        if (peer == null) WhoWasAsked(loadHelpers)
+                    }
                     VerificationFlow.Accepted, VerificationFlow.Starting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
                         title = "Waiting for $there…",
@@ -876,6 +893,42 @@ internal fun VerificationScreen(
                 }
             }
         }
+    }
+}
+
+/** Which devices can answer, and, when none does for a while, what else there is to do. */
+@Composable
+private fun WhoWasAsked(load: suspend () -> VerificationHelpers) {
+    var helpers by remember { mutableStateOf<VerificationHelpers?>(null) }
+    var waitedLong by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        helpers = try {
+            load()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(NO_ANSWER_MS)
+        waitedLong = true
+    }
+    val lines = buildList {
+        helpers?.let { found ->
+            if (found.asked.isNotEmpty()) add("Asked: ${found.asked.joinToString()}.")
+            if (found.notAsked.isNotEmpty()) {
+                add("Can't help, because this account hasn't verified them: ${found.notAsked.joinToString()}.")
+            }
+            if (found.asked.isEmpty()) add("None of your other devices can verify this one. Use your recovery key instead.")
+        }
+        if (waitedLong && helpers?.asked?.isEmpty() != true) {
+            val account = helpers?.userId?.let { "as $it" } ?: "to this account"
+            add("Nothing there? Check that the other app is open and signed in $account. You can also close this and use your recovery key.")
+        }
+    }
+    for (line in lines) {
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

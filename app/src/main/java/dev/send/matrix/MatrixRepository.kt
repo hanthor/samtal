@@ -547,7 +547,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     val chatSettings: StateFlow<Map<String, ChatSettings>?> = _chatSettings.asStateFlow()
     private val chatSettingsLock = Mutex()
     /** The store's copy when [chatSettings] were last read: once sync brings another, some device changed them. */
-    @Volatile private var chatSettingsStored: String? = null
     private val trashLock = Mutex()
     private val _starredEvents = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Starred messages per room, oldest star first, from the account data event [STARRED_EVENT_TYPE]. */
@@ -1456,6 +1455,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Whom a request to verify this device reaches, for the screen that waits for an answer. */
+    suspend fun verificationHelpers(): VerificationHelpers = withContext(Dispatchers.IO) {
+        val sdk = requireClient()
+        val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
+        val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
+        check(code in 200..299) { apiError(text) ?: "Your devices couldn't be loaded." }
+        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId())
+    }
+
     /** Reports whether the emoji (or numbers) shown on both devices match. */
     suspend fun confirmVerification(matches: Boolean): Unit = withContext(Dispatchers.IO) {
         try {
@@ -1629,7 +1637,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val list = service.allRooms()
         roomList = list
         val generation = synchronized(roomEntries) { roomListGeneration }
-        var pages = 1
         val result = list.entriesWithDynamicAdapters(
             ROOM_LIST_PAGE.toUInt(),
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
@@ -1649,12 +1656,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 roomEntries.addAll(current)
                                 publishRooms(current)
                             }
-                            // The SDK hands out no more than the pages asked for: the newest first, then the rest, or
-                            // filters and search would miss what is further down.
-                            if (current.size >= pages * ROOM_LIST_PAGE) {
-                                pages++
-                                runCatching { roomEntriesController?.addOnePage() }
-                            }
+                            if (current.size >= ROOM_LIST_PAGE) askForMoreRooms()
                         }
                     }
                 }
@@ -1669,6 +1671,22 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. */
+    private var moreRooms: Job? = null
+
+    /**
+     * The SDK hands out no more than the pages asked for: the newest conversations first, then the rest, or filters and
+     * search would miss what is further down. It ignores this once every room it knows of has its place, and may learn of
+     * more only after it has told of the newest: hence once more, a little later.
+     */
+    private fun askForMoreRooms() {
+        runCatching { roomEntriesController?.addOnePage() }
+        moreRooms?.cancel()
+        moreRooms = repositoryScope.launch {
+            delay(MORE_ROOMS_MS)
+            runCatching { roomEntriesController?.addOnePage() }
+        }
+    }
+
     private suspend fun <T> MutableList<T>.applyUpdates(updates: List<RoomListEntriesUpdate>, convert: suspend (Room) -> T) {
         for (update in updates) {
             when (update) {
@@ -2161,10 +2179,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private suspend fun catchUpChatSettings() = withContext(Dispatchers.IO) {
         try {
-            val stored = client?.accountData(CHAT_SETTINGS_EVENT_TYPE)
-            if (client == null || _chatSettings.value != null && stored == chatSettingsStored) return@withContext
-            refreshChatSettings()
-            chatSettingsStored = stored
+            // Compared with what is shown, not with what was stored last: another device may undo what this one just did.
+            val stored = (client ?: return@withContext).accountData(CHAT_SETTINGS_EVENT_TYPE)
+            if (_chatSettings.value != parseChatSettings(stored)) refreshChatSettings()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -3899,6 +3916,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
+        private const val MORE_ROOMS_MS = 2_000L
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"
         private const val STORE_CACHE_DIR = "store-cache"

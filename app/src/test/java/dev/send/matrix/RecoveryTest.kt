@@ -26,13 +26,16 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.matrix.rustcomponents.sdk.BackupState
 import org.matrix.rustcomponents.sdk.ClientException
 import org.matrix.rustcomponents.sdk.IdentityStatusChange
+import org.matrix.rustcomponents.sdk.RecoveryException
 import org.matrix.rustcomponents.sdk.RecoveryState
 import org.matrix.rustcomponents.sdk.VerificationState
 import org.robolectric.RobolectricTestRunner
@@ -83,6 +86,75 @@ class RecoveryTest {
     }
 
     private fun gone(text: String) = compose.onAllNodesWithText(text).assertCountEquals(0)
+
+    /** From the Matrix Rust SDK's own tests; no account has it. */
+    private val sampleKey = "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"
+
+    @Test
+    fun aRecoveryKeyIsToldFromATypoAndAPhrase() {
+        assertEquals(RecoveryKeyShape.Whole, recoveryKeyShape(sampleKey))
+        assertEquals(RecoveryKeyShape.Whole, recoveryKeyShape(" " + sampleKey.replace(" ", "") + "\n"))
+        assertEquals("a letter changed", RecoveryKeyShape.Mistyped, recoveryKeyShape(sampleKey.replace("y93F", "y93G")))
+        assertEquals("a letter that no key has", RecoveryKeyShape.Mistyped, recoveryKeyShape(sampleKey.replace("y93F", "y93l")))
+        assertEquals("the end missing", RecoveryKeyShape.Mistyped, recoveryKeyShape(sampleKey.dropLast(5)))
+        for (other in listOf("", "Escape from the cupboard at noon", "It's a secret to everybody")) assertEquals(other, RecoveryKeyShape.NotAKey, recoveryKeyShape(other))
+    }
+
+    @Test
+    fun whatWentWrongWithARecoveryKeyIsSaid() {
+        val refused = RecoveryException.SecretStorage("The MAC check for the secret storage key failed")
+        assertTrue(recoveryFailure(sampleKey, refused).startsWith("That's a recovery key, but not the one this account uses now."))
+        assertTrue(recoveryFailure(sampleKey.dropLast(1), refused).startsWith("A character of that recovery key is wrong or missing."))
+        assertEquals("That isn't this account's recovery key or security phrase.", recoveryFailure("open sesame", refused))
+        assertEquals("That didn't work: no backup", recoveryFailure(sampleKey, RecoveryException.Import("no backup")))
+    }
+
+    @Test
+    fun passwordManagersKnowTheRecoveryKeysField() {
+        security(VerificationState.UNVERIFIED, RecoveryState.INCOMPLETE)
+        compose.onNodeWithText("Enter recovery key").performScrollTo().performClick()
+        val hints = compose.onNodeWithTag(RECOVERY_KEY_INPUT_TAG).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentType]
+        assertSame(RecoveryKeyContentType, hints)
+    }
+
+    private val deviceKeys = JSONObject(
+        """{"self_signing_keys": {"@alice:example.org": {"keys": {"ed25519:NOW": "NOW"}}},
+            "device_keys": {"@alice:example.org": {
+              "THIS": {"signatures": {"@alice:example.org": {"ed25519:THIS": "x"}}},
+              "WEB": {"signatures": {"@alice:example.org": {"ed25519:WEB": "x", "ed25519:NOW": "x"}}, "unsigned": {"device_display_name": "Element Web"}},
+              "OLD": {"signatures": {"@alice:example.org": {"ed25519:OLD": "x", "ed25519:BEFORE": "x"}}, "unsigned": {"device_display_name": "Element X"}},
+              "BARE": {},
+              "AWAY": {"dehydrated": true, "signatures": {"@alice:example.org": {"ed25519:NOW": "x"}}}}}}""",
+    )
+
+    @Test
+    fun onlyDevicesOfTheAccountsPresentIdentityAreAsked() {
+        assertEquals(
+            VerificationHelpers("@alice:example.org", asked = listOf("Element Web"), notAsked = listOf("BARE", "Element X")),
+            parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS"),
+        )
+        assertEquals(VerificationHelpers("@alice:example.org", emptyList(), emptyList()), parseVerificationHelpers(JSONObject(), "@alice:example.org", "THIS"))
+    }
+
+    private fun waiting(load: suspend () -> VerificationHelpers) = compose.setContent {
+        SendTheme { VerificationScreen(VerificationFlow.Requesting, {}, {}, {}, {}, loadHelpers = load) }
+    }
+
+    @Test
+    fun theWaitingScreenNamesWhoWasAskedAndLaterWhatToCheck() {
+        waiting { parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS") }
+        compose.onNodeWithText("Asked: Element Web.").assertExists()
+        compose.onNodeWithText("Can't help, because this account hasn't verified them: BARE, Element X.").assertExists()
+        compose.onAllNodesWithText("Nothing there?", substring = true).assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(21_000)
+        compose.onNodeWithText("signed in as @alice:example.org", substring = true).assertExists()
+    }
+
+    @Test
+    fun theWaitingScreenSaysWhenNoDeviceCanAnswer() {
+        waiting { VerificationHelpers("@alice:example.org", emptyList(), listOf("Element X")) }
+        compose.onNodeWithText("None of your other devices can verify this one.", substring = true).assertExists()
+    }
 
     @Test
     fun aNewKeyIsShownOnceAndOutlastsTheLockScreen() {

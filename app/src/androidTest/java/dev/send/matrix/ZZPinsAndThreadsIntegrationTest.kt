@@ -201,6 +201,8 @@ class ZZPinsAndThreadsIntegrationTest {
             bobSync = client.syncService().finish().also { it.start() }
             for (roomId in roomIds) {
                 val room = client.joinWhenSynced(roomId)
+                // As an open conversation: pins come only for those.
+                checkNotNull(bobSync).roomListService().use { it.resetAndAddRoomSubscriptions(roomIds.toList()) }
                 bobRooms[roomId] = room
                 val timeline = room.timeline()
                 bobTimelines[roomId] = timeline

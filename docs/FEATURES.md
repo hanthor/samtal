@@ -131,6 +131,9 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.
+- The recovery key's field can be filled by a password manager, Send tells an old
+  key from a mistyped one, and while it waits to be verified it names the
+  devices that were asked.
 - Change the recovery key, or start over with a new identity when every device
   and the key are lost; Send says what that costs first. When someone else's
   identity changes, the conversation says so and what it means.

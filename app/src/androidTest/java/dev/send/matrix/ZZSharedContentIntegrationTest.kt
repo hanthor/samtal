@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,7 +70,8 @@ class ZZSharedContentIntegrationTest {
             // Nor does what the SDK keeps on this device bring them back.
             repository.openSharedContent(roomId).use { again ->
                 withTimeout(60_000) { while (!again.state.value.complete) again.more(SharedKind.Files) }
-                assertTrue(again.state.value.files.isEmpty() && again.state.value.links.isEmpty())
+                // The SDK applies a kept deletion a moment after the message it is about.
+                withTimeout(10_000) { while (again.state.value.run { files.isNotEmpty() || links.isNotEmpty() }) delay(100) }
             }
         }
     }

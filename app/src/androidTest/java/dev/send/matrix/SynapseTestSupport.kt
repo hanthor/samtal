@@ -17,7 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -97,18 +97,18 @@ internal fun ComposeTestRule.signInAsAliceIfNeeded() {
     if (onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isEmpty()) signInAsAlice()
 }
 
-/** Walks through setup from the welcome page to a filled-in password page. */
+/** Walks through setup from the welcome page to a filled-in password page, over what an earlier sign-in left there. */
 internal fun ComposeTestRule.enterPasswordSignIn(server: String, user: String, password: String) {
     onNodeWithText("Get started").performClick()
     onNodeWithText("Another server").performScrollTo().performClick()
     waitForIdle()
-    onNode(hasSetTextAction()).performScrollTo().performTextInput(server)
+    onNode(hasSetTextAction()).performScrollTo().performTextReplacement(server)
     onNodeWithText("Next").performClick()
     onNodeWithText("Use username and password").performScrollTo().performClick()
     waitForIdle()
     onAllNodes(hasSetTextAction()).assertCountEquals(2)
-    onAllNodes(hasSetTextAction()).get(0).performScrollTo().performTextInput(user)
-    onAllNodes(hasSetTextAction()).get(1).performScrollTo().performTextInput(password)
+    onAllNodes(hasSetTextAction()).get(0).performScrollTo().performTextReplacement(user)
+    onAllNodes(hasSetTextAction()).get(1).performScrollTo().performTextReplacement(password)
 }
 
 /** The password page's button (the page before it has the same words as its title). */
@@ -120,8 +120,10 @@ internal fun ComposeTestRule.signInAsAlice() = signInAs(ALICE)
 internal fun ComposeTestRule.signInAs(user: String) {
     enterPasswordSignIn(SYNAPSE_URL, user, DEMO_PASSWORD)
     onNode(signInButton).performClick()
-    waitUntil(timeoutMillis = 60_000) {
-        onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
+    try {
+        waitUntil(timeoutMillis = 60_000) { onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() }
+    } catch (timeout: ComposeTimeoutException) {
+        throw timedOut("$user signed in", "", timeout)
     }
 }
 
