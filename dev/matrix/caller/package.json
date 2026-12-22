@@ -1,0 +1,8 @@
+{
+  "name": "send-test-caller",
+  "private": true,
+  "type": "module",
+  "description": "Element Call in a browser as the other side of a test call",
+  "engines": {"node": ">=20"},
+  "dependencies": {"playwright-core": "1.63.0"}
+}

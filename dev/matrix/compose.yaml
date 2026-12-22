@@ -42,5 +42,14 @@ services:
       # The federation endpoint above serves Caddy's self-signed certificate.
       LIVEKIT_INSECURE_SKIP_VERIFY_TLS: YES_I_KNOW_WHAT_I_AM_DOING
 
+  # Element's own web app, for calls with somebody who really sends sound and pictures (caller/caller.mjs).
+  # A page on 127.0.0.1 may use the microphone, camera and encryption without a certificate.
+  element-call:
+    image: ghcr.io/element-hq/element-call:v0.30.2
+    volumes:
+      - ./element-call.json:/app/config.json:ro
+    ports:
+      - "127.0.0.1:8091:8080"
+
 volumes:
   synapse-data:

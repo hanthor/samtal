@@ -284,6 +284,8 @@ jobs:
         run: dev/matrix/seed-demo.sh
       - name: Check MatrixRTC backend
         run: dev/matrix/check-rtc.sh
+      - name: Start Element Call in a browser, the other side of the test calls
+        run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
       - name: Assemble the minified app and its tests (R8, release rules, ABI splits)
         # Same packaging as the release APKs; the connected task installs the split matching the emulator (x86_64).
         run: ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:assembleMinified :app:assembleMinifiedAndroidTest
@@ -298,6 +300,8 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
+          # As in android.yml: the runner's own options, and cameras that draw a picture.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:connectedMinifiedAndroidTest; status=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/ || true; exit $status
       - name: Upload instrumentation results
         if: always()
@@ -320,7 +324,7 @@ jobs:
           retention-days: 30
       - name: Show backend logs
         if: failure()
-        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service
+        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
       - name: Stop disposable local Synapse backend
         if: always()
         run: docker compose -f dev/matrix/compose.yaml down

@@ -54,6 +54,7 @@ docker compose -f dev/matrix/compose.yaml up -d
 curl --fail http://127.0.0.1:8008/_matrix/client/versions
 dev/matrix/seed-demo.sh
 dev/matrix/check-rtc.sh
+dev/matrix/start-caller.sh                # for ZZCallsWithElementIntegrationTest only
 ```
 
 This creates `@alice:send.test`, `@bob:send.test` and `@carol:send.test` (only
@@ -92,6 +93,17 @@ chain once with Alice's account and prints the backend logs if a link is broken.
 GitHub Actions provisions this disposable backend and runs the same real app
 flow on an Android emulator, including calls between the app and an SDK
 client (`ZZRtcCallsIntegrationTest`, `ZZCallsFromTheSystemIntegrationTest`).
+
+`ZZCallsWithElementIntegrationTest` calls with somebody who really talks:
+`element-call` (port 8091) is Element's own web app, and `start-caller.sh` opens
+it in headless Chrome as Bob, with Chrome's made-up microphone (a beep each
+second) and camera (a moving picture). The tests steer that browser over HTTP on
+port 8092 (`caller/caller.mjs` lists the commands) and check both ends: Send
+plays Bob's beeps and draws his camera, and the browser decodes Send's test tone
+and camera. Undecryptable sound or video never gets that far, so this covers the
+encryption as well. Before the emulator starts, the script holds a call between
+two browsers, so a broken backend shows up there and not in Send's tests. It
+needs Node and Chrome, or another Chromium named in `CHROME`.
 
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.

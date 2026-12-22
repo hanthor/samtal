@@ -1,0 +1,178 @@
+package dev.send.matrix
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.service.notification.StatusBarNotification
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import dev.send.matrix.notifications.IncomingCalls
+import dev.send.matrix.calls.TelecomCalls
+import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallSnapshot
+import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
+import io.element.android.call.api.rtc.MatrixRtcStreamKind
+import io.element.android.call.api.rtc.MatrixRtcTile
+import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Whole calls with somebody on Element's own app: Bob sits at a browser ([BrowserCaller]) with a microphone that beeps
+ * and a camera that moves, in an encrypted conversation. What each side hears and sees is checked where it comes out,
+ * decrypted and decoded: in Send at Element Call's sound levels and pictures, in the browser at its decoders.
+ */
+@RunWith(AndroidJUnit4::class)
+class ZZCallsWithElementIntegrationTest {
+    @get:Rule(order = 0)
+    val permissions: GrantPermissionRule = GrantPermissionRule.grant(
+        android.Manifest.permission.POST_NOTIFICATIONS,
+        android.Manifest.permission.RECORD_AUDIO,
+        android.Manifest.permission.CAMERA,
+    )
+
+    @get:Rule(order = 1)
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private val context get() = instrumentation.targetContext
+    private val repository get() = MatrixRepository.get(context)
+    private val notifications get() = context.getSystemService(NotificationManager::class.java)
+    private val controller get() = repository.callSession().controller
+    private var bob: TestBob? = null
+    private lateinit var dm: String
+
+    @Before
+    fun setUp() {
+        composeRule.signInAsAliceIfNeeded()
+        waitUntil("Alice's session", { "account=${repository.account.value}" }) { repository.account.value != null }
+        dm = runBlocking { repository.createEncryptedDirectRoom(BOB) }
+        // Bob's other device accepts the invitation; the call is the browser's alone.
+        bob = TestBob(context, "matrix-element-calls-bob").also { it.join(dm) }
+        waitUntil("Bob in the DM", ::state) { runBlocking { repository.sdkRoom(dm)?.use { it.roomInfo().joinedMembersCount.toLong() } ?: 0L } >= 2 }
+    }
+
+    @After
+    fun tearDown() {
+        instrumentation.runOnMainSync { repository.runningCallSession()?.takeIf { it.activeRoomId != null || it.starting.value != null }?.hangUp() }
+        IncomingCalls.clearAll(context)
+        runCatching { BrowserCaller.hangUp() }
+        bob?.close()
+        // The next class's calls need Telecom free of this one's.
+        waitUntil("the calls to end", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+    }
+
+    @Test
+    fun aVideoCallFromElementIsHeardAndSeenOnBothSides() {
+        BrowserCaller.call(dm, video = true, ring = true)
+        waitUntil("Alice's phone to ring", ::state, 60_000) { ring() != null }
+        checkNotNull(checkNotNull(ring()).notification.extras.getParcelable(Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java)).tap(context)
+        waitUntil("the call to stand", ::state, 90_000) { call()?.connection == ElementCallConnection.Connected && bobsTile() != null }
+
+        // Bob reaches Alice.
+        waitUntil("Bob's beeps", ::state) { hearsBob() }
+        waitUntil("Bob's camera", ::state) { bobsTile()?.hasVideo == true }
+        val picture = checkNotNull(bobsPicture()) { "No picture of Bob: ${state()}" }
+        assertTrue("only one shade in ${picture.width}x${picture.height}", shades(picture) > 32)
+
+        // Alice reaches Bob: Element Call's test tone in place of the emulator's silent microphone.
+        steer { setAudioTestToneEnabled(true); setCameraEnabled(true) }
+        waitUntil("Bob to hear Alice", ::state) { BrowserCaller.state().soundEnergy > 0.0001 }
+        waitUntil("Bob to see Alice", ::state) { BrowserCaller.state().pictures > 10 }
+
+        // All of it encrypted, between the two of them.
+        val tracks = LiveKitServer.tracks()
+        assertEquals("microphones and cameras: ${LiveKitServer.state()}", 4, tracks.size)
+        assertTrue("sent in the clear: $tracks", tracks.all { it.optString("encryption", "NONE") != "NONE" })
+        assertEquals(state(), null, bobsTile()?.unableToDecrypt)
+        assertTrue(state(), checkNotNull(call()).frameEncryption.values.all { it == MatrixRtcFrameEncryptionState.OK })
+
+        // Bob goes quiet, and dark.
+        BrowserCaller.setMicrophone(false)
+        waitUntil("Bob muted", ::state, 20_000) { bobsTile()?.isMicrophoneMuted == true }
+        BrowserCaller.setCamera(false)
+        waitUntil("Bob's camera off", ::state, 20_000) { bobsTile()?.hasVideo == false }
+        BrowserCaller.setMicrophone(true)
+        waitUntil("Bob's beeps again", ::state, 30_000) { bobsTile()?.isMicrophoneMuted == false && hearsBob() }
+
+        // So does Alice.
+        steer { setMicrophoneMuted(true); setCameraEnabled(false) }
+        waitUntil("Bob to hear and see nothing more", ::state, 30_000) {
+            val before = BrowserCaller.state()
+            Thread.sleep(2_000)
+            val after = BrowserCaller.state()
+            after.people == 2 && after.soundEnergy == before.soundEnergy && after.pictures == before.pictures
+        }
+        steer { setMicrophoneMuted(false) }
+        val silent = BrowserCaller.state().soundEnergy
+        waitUntil("Bob to hear Alice again", ::state, 30_000) { BrowserCaller.state().soundEnergy > silent + 0.0001 }
+
+        // Bob hangs up, which ends a call between two.
+        BrowserCaller.hangUp()
+        waitUntil("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+    }
+
+    @Test
+    fun elementPicksUpACallFromSend() {
+        steerSession { startCall(dm, video = false) }
+        waitUntil("Alice to call", ::state) { repository.activeCallRoomId() == dm && LiveKitServer.speaking().isNotEmpty() }
+        BrowserCaller.call(dm, video = false, ring = false)
+        waitUntil("the call to stand", ::state, 60_000) { call()?.connection == ElementCallConnection.Connected && bobsTile() != null }
+        steer { setAudioTestToneEnabled(true) }
+        waitUntil("Bob's beeps", ::state) { hearsBob() }
+        waitUntil("Bob to hear Alice", ::state) { BrowserCaller.state().soundEnergy > 0.0001 }
+        assertEquals("a camera is on in a voice call", 0L, BrowserCaller.state().pictures)
+
+        // Alice hangs up: Bob is left alone in the call.
+        steer { hangUp() }
+        waitUntil("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+        waitUntil("Bob to be alone", ::state, 30_000) { BrowserCaller.state().people == 1 }
+    }
+
+    private fun steer(command: io.element.android.call.api.ElementCallController.() -> Unit) = instrumentation.runOnMainSync { controller.command() }
+
+    private fun steerSession(command: NativeMatrixCallSession.() -> Unit) = instrumentation.runOnMainSync { repository.callSession().command() }
+
+    private fun call(): ElementCallSnapshot? = repository.runningCallSession()?.controller?.state?.value
+
+    private fun bobsTile(): MatrixRtcTile? = call()?.roster?.detail?.values?.firstOrNull { it.userId.value == BOB }
+
+    /** Sound comes out of Bob's stream at this moment or within the next two seconds: he beeps once in each. */
+    private fun hearsBob(): Boolean = runBlocking {
+        withTimeoutOrNull(2_000) {
+            controller.state.first { call -> bobsTile()?.let { (call?.audioLevels?.get(it.id.memberId)?.level ?: 0f) > 0.001f } == true }
+        } != null
+    }
+
+    private fun bobsPicture(): MatrixRtcVideoFrame? = runBlocking {
+        val member = bobsTile()?.id?.memberId ?: return@runBlocking null
+        withTimeoutOrNull(30_000) { controller.videoFrames(member, MatrixRtcStreamKind.CAMERA).first { shades(it) > 32 } }
+    }
+
+    /** Between the darkest and the lightest point: nothing in a black or grey picture, much in the browser's test picture. */
+    private fun shades(frame: MatrixRtcVideoFrame): Int {
+        val luma = frame.dataY
+        val points = (0 until frame.height step 16).flatMap { y -> (0 until frame.width step 16).map { x -> luma.get(luma.position() + y * frame.strideY + x).toInt() and 0xff } }
+        return points.max() - points.min()
+    }
+
+    private fun ring(): StatusBarNotification? = notifications.activeNotifications.firstOrNull { it.tag == dm && it.id == IncomingCalls.NOTIFICATION_ID }
+
+    private fun state(): String {
+        val call = runCatching { call() }.getOrNull()
+        return "call=${call?.callData?.roomId}/${call?.connection} tiles=${call?.roster?.detail?.values} levels=${call?.audioLevels} " +
+            "encryption=${call?.frameEncryption} missingKeys=${call?.membersMissingKeys} interruptions=${call?.interruptions} " +
+            "camera=${call?.isCameraEnabled}/${call?.isCameraPermissionGranted} ringing=${IncomingCalls.ringing.value.keys} " +
+            "browser=${runCatching { BrowserCaller.state() }} livekit=${LiveKitServer.state()}"
+    }
+}

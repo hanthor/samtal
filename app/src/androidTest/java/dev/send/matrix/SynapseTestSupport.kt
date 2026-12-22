@@ -189,12 +189,12 @@ internal fun PendingIntent.tap(context: Context) {
     send(context, 0, null, null, null, null, options)
 }
 
-internal fun httpJson(method: String, url: String, token: String?, body: JSONObject? = null): JSONObject {
+internal fun httpJson(method: String, url: String, token: String?, body: JSONObject? = null, readTimeoutMillis: Int = 15_000): JSONObject {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
         connection.requestMethod = method
         connection.connectTimeout = 15_000
-        connection.readTimeout = 15_000
+        connection.readTimeout = readTimeoutMillis
         if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
         if (body != null) {
             connection.doOutput = true
@@ -418,6 +418,44 @@ internal class TestBob(context: Context, storeName: String) : AutoCloseable {
     }
 }
 
+/**
+ * Bob in Element's own web app, in a browser beside the emulator (dev/matrix/caller/caller.mjs): somebody who really
+ * sends sound (a beep each second) and a moving picture, and tells what reaches them.
+ */
+internal object BrowserCaller {
+    private const val URL = "http://10.0.2.2:8092"
+
+    /** Joins the call in [roomId], which Bob has to be in already; with [ring] the others' phones ring. */
+    fun call(roomId: String, video: Boolean, ring: Boolean) {
+        httpJson("POST", "$URL/call", null, JSONObject().put("room", roomId).put("video", video).put("ring", ring), readTimeoutMillis = 120_000)
+    }
+
+    fun setMicrophone(on: Boolean) = turn("microphone", on)
+
+    fun setCamera(on: Boolean) = turn("camera", on)
+
+    fun hangUp() {
+        httpJson("POST", "$URL/hangup", null, JSONObject(), readTimeoutMillis = 30_000)
+    }
+
+    fun state() = State(httpJson("GET", "$URL/state", null))
+
+    private fun turn(what: String, on: Boolean) {
+        httpJson("POST", "$URL/$what", null, JSONObject().put("on", on), readTimeoutMillis = 30_000)
+    }
+
+    /** What the browser has received since the call began, all of it decrypted. */
+    class State(private val json: JSONObject) {
+        val inCall = json.optBoolean("inCall")
+        /** Everyone the call shows, Bob included. */
+        val people = json.optInt("tiles")
+        val soundEnergy = json.optDouble("soundEnergy", 0.0)
+        val pictures = json.optLong("pictures")
+
+        override fun toString() = json.toString()
+    }
+}
+
 /** The media server's own view of its calls, through its server API with the disposable key from dev/matrix/livekit.yaml. */
 internal object LiveKitServer {
     private const val URL = "http://10.0.2.2:7880/twirp/livekit.RoomService"
@@ -436,6 +474,9 @@ internal object LiveKitServer {
 
     /** Those whose microphone reaches the server. */
     fun speaking(): List<JSONObject> = participants().filter { it.optString("state") == "ACTIVE" && it.objects("tracks").any { track -> track.optString("type") == "AUDIO" } }
+
+    /** Every microphone and camera in any call; `encryption` is what its sender declares ("NONE" when absent). */
+    fun tracks(): List<JSONObject> = participants().flatMap { it.objects("tracks") }
 
     fun state(): String = runCatching {
         participants().map { "${it.optString("identity")}/${it.optString("state")}/${it.objects("tracks").map { track -> "${track.optString("type")} muted=${track.optBoolean("muted")}" }}" }
