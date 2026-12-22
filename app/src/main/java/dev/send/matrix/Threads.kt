@@ -1,0 +1,180 @@
+package dev.send.matrix
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.matrix.rustcomponents.sdk.EmbeddedEventDetails
+import org.matrix.rustcomponents.sdk.EventOrTransactionId
+import org.matrix.rustcomponents.sdk.EventTimelineItem
+import org.matrix.rustcomponents.sdk.ProfileDetails
+import org.matrix.rustcomponents.sdk.Room
+import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.ThreadListEntriesListener
+import org.matrix.rustcomponents.sdk.ThreadListItemEvent
+import org.matrix.rustcomponents.sdk.ThreadListUpdate
+import org.matrix.rustcomponents.sdk.TimelineItemContent
+import org.matrix.rustcomponents.sdk.TimelineItemContent.MsgLike
+
+/** One message of a thread, as far as a preview needs it. */
+data class ThreadReply(val eventId: String?, val sender: String, val own: Boolean, val text: String, val timestampMillis: Long)
+
+/** The thread under a message: how many replies, and the newest of them when it is known. */
+data class MessageThread(val replies: Int, val latest: ThreadReply?)
+
+/** A thread as listed for its conversation; [root] is the message it is under. */
+internal data class ConversationThread(val root: ThreadReply, val thread: MessageThread) {
+    val rootId: String get() = root.eventId.orEmpty()
+}
+
+/** "1 reply", "3 replies". */
+internal fun repliesLabel(replies: Int) = if (replies == 1) "1 reply" else "$replies replies"
+
+/** Where a thread's unsent text is kept among the conversations' drafts. */
+internal fun threadDraftKey(roomId: String, rootId: String) = "$roomId/$rootId"
+
+/** The relation that puts an event sent as raw JSON into a thread; apps without threads show it as a reply to [latestId]. */
+internal fun threadRelation(rootId: String, latestId: String): org.json.JSONObject = org.json.JSONObject()
+    .put("rel_type", "m.thread")
+    .put("event_id", rootId)
+    .put("is_falling_back", true)
+    .put("m.in_reply_to", org.json.JSONObject().put("event_id", latestId))
+
+private fun nameOf(profile: ProfileDetails, userId: String) = (profile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() } ?: userId
+
+/** The SDK's summary of the thread under [event]; null when it has none. */
+internal fun threadUnder(event: EventTimelineItem, ownUserId: String?, describe: (TimelineItemContent) -> String?): MessageThread? {
+    val summary = (event.content as? MsgLike)?.content?.threadSummary ?: return null
+    val replies = summary.numReplies().toInt()
+    if (replies <= 0) return null
+    val latest = summary.latestEvent() as? EmbeddedEventDetails.Ready
+    return MessageThread(
+        replies,
+        latest?.let {
+            ThreadReply(
+                eventId = (it.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId,
+                sender = nameOf(it.senderProfile, it.sender),
+                own = it.sender == ownUserId,
+                text = describe(it.content) ?: "Message",
+                timestampMillis = it.timestamp.toLong(),
+            )
+        },
+    )
+}
+
+/**
+ * The conversation's threads, last answered first: those the homeserver [listed], brought up to date by the loaded
+ * [messages], which know of new threads and replies first.
+ */
+internal fun currentThreads(listed: List<ConversationThread>, messages: List<MatrixMessage>): List<ConversationThread> {
+    val threads = listed.associateByTo(LinkedHashMap()) { it.rootId }
+    for (message in messages) {
+        val thread = message.thread ?: continue
+        val known = threads[message.id]?.thread
+        val newer = known == null || (thread.latest?.timestampMillis ?: 0) >= (known.latest?.timestampMillis ?: 0)
+        if (newer) {
+            val root = ThreadReply(message.id, message.senderName ?: message.sender, message.own, messagePreviewText(message), message.timestampMillis)
+            threads[message.id] = ConversationThread(root, thread)
+        }
+    }
+    return threads.values.sortedByDescending { it.thread.latest?.timestampMillis ?: it.root.timestampMillis }
+}
+
+/** A conversation's threads as the homeserver lists them, a page at a time; new replies to those listed come in by themselves. */
+internal class RoomThreads(room: Room, private val describe: (TimelineItemContent) -> String?) : AutoCloseable {
+    private val service = room.threadListService()
+    private val _threads = MutableStateFlow<List<ConversationThread>>(emptyList())
+    val threads: StateFlow<List<ConversationThread>> = _threads.asStateFlow()
+    private val handle: TaskHandle = service.subscribeToItemsUpdates(object : ThreadListEntriesListener {
+        override fun onUpdate(diff: List<ThreadListUpdate>) = publish()
+    })
+
+    private fun publish() {
+        _threads.value = service.items().map { item -> ConversationThread(reply(item.rootEvent), MessageThread(item.numReplies.toInt(), item.latestEvent?.let(::reply))) }
+    }
+
+    private fun reply(event: ThreadListItemEvent) =
+        ThreadReply(event.eventId, nameOf(event.senderProfile, event.sender), event.isOwn, event.content?.let(describe) ?: "Message", event.timestamp.toLong())
+
+    /** Loads the next page; does nothing once all are there. */
+    suspend fun more() = withContext(Dispatchers.IO) {
+        service.paginate()
+        publish()
+    }
+
+    /** Asks again from the start, for a thread the list doesn't know yet. */
+    suspend fun reload() = withContext(Dispatchers.IO) {
+        service.reset()
+        more()
+    }
+
+    override fun close() {
+        handle.cancel()
+        handle.close()
+        service.close()
+    }
+}
+
+/**
+ * What has been read in threads. The SDK's unread count of a conversation leaves threads out, so a reply in one is
+ * remembered here until the thread is read (here or elsewhere) and marks the conversation unread meanwhile. Kept
+ * over a restart with [load] and [save].
+ *
+ * A read receipt says when something was read, and a reply counts as read when it is older than that.
+ */
+internal class ThreadReads(private val load: () -> String?, private val save: (String) -> Unit) {
+    /** The newest reply of somebody else in each unread thread, by room and thread; null until loaded. */
+    private var kept: MutableMap<String, Map<String, Long>>? = null
+    private val _waiting = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
+    val waiting: StateFlow<Map<String, Map<String, Long>>> = _waiting.asStateFlow()
+    private val _read = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** Up to when each thread was read on this device since the app started: ahead of the receipt coming back. */
+    val read: StateFlow<Map<String, Long>> = _read.asStateFlow()
+
+    private fun change(roomId: String, change: (Map<String, Long>) -> Map<String, Long>) = synchronized(this) {
+        val all = kept ?: parse(load()).also { kept = it }
+        val before = all[roomId].orEmpty()
+        val after = change(before)
+        if (after.isEmpty()) all.remove(roomId) else all[roomId] = after
+        if (after != before) save(org.json.JSONObject(all.mapValues { org.json.JSONObject(it.value) }).toString())
+        _waiting.value = all.toMap()
+    }
+
+    /** The conversation's newest message is in the thread [rootId]; an own one means that the thread was read. */
+    fun note(roomId: String, rootId: String, timestampMillis: Long, own: Boolean) = change(roomId) { threads ->
+        if (own) threads - rootId else threads + (rootId to maxOf(timestampMillis, threads[rootId] ?: 0))
+    }
+
+    fun markRead(roomId: String, rootId: String, upToMillis: Long) {
+        synchronized(this) { _read.value += rootId to maxOf(upToMillis, _read.value[rootId] ?: 0) }
+        change(roomId) { threads -> threads.filterNot { (root, at) -> root == rootId && at <= upToMillis } }
+    }
+
+    /** Everything in the conversation was marked as read. */
+    fun markAllRead(roomId: String, upToMillis: Long) = _waiting.value[roomId].orEmpty().keys.forEach { markRead(roomId, it, upToMillis) }
+
+    /** Whether a thread of [roomId] waits to be read; [readAt] tells when a thread was last read according to its receipts. */
+    suspend fun anyUnread(roomId: String, readAt: suspend (rootId: String) -> Long): Boolean {
+        change(roomId) { it }
+        for ((root, at) in _waiting.value[roomId].orEmpty()) {
+            val seen = maxOf(readAt(root), _read.value[root] ?: 0)
+            if (seen >= at) change(roomId) { threads -> threads.filterNot { (id, newest) -> id == root && newest <= seen } }
+        }
+        return _waiting.value[roomId].orEmpty().isNotEmpty()
+    }
+
+    fun clear() = synchronized(this) {
+        kept = null
+        _waiting.value = emptyMap()
+        _read.value = emptyMap()
+    }
+
+    private fun parse(json: String?): MutableMap<String, Map<String, Long>> = runCatching {
+        val rooms = org.json.JSONObject(json.orEmpty())
+        rooms.keys().asSequence().associateWithTo(HashMap<String, Map<String, Long>>()) { room ->
+            val threads = rooms.getJSONObject(room)
+            threads.keys().asSequence().associateWith(threads::getLong)
+        }
+    }.getOrDefault(HashMap())
+}

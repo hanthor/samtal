@@ -278,6 +278,10 @@ internal fun ConversationScreen(
     translator: MessageTranslator? = null,
     /** What is pinned here; null while that isn't known. */
     pins: PinActions? = null,
+    /** Threads under the messages here; null leaves them out. */
+    threads: ThreadActions? = null,
+    /** Set when this is a thread: the name of the conversation it belongs to. A thread has no calls or settings of its own. */
+    threadOf: String? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -326,6 +330,7 @@ internal fun ConversationScreen(
     var confirmDeleteMany by remember { mutableStateOf<List<MatrixMessage>?>(null) }
     var showStarred by remember { mutableStateOf(false) }
     var showPinned by remember { mutableStateOf(false) }
+    var showThreads by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
     var showMediaGrid by remember { mutableStateOf(false) }
     var showSchedulePicker by remember { mutableStateOf(false) }
@@ -897,13 +902,14 @@ internal fun ConversationScreen(
                         // Messages: tapping the contact's avatar or name opens the conversation's details.
                         Row(
                             modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
-                                .clickable(enabled = details != null, onClickLabel = "Details") {
+                                .clickable(enabled = details != null && threadOf == null, onClickLabel = "Details") {
                                     panel = null
                                     showDetails = true
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.width(8.dp))
+                            if (threadOf != null) ThreadTitle(threadOf) else {
                             // At large font sizes the avatar gives its room to the name, which may also take two lines.
                             val largeText = LocalDensity.current.fontScale >= 1.5f
                             if (!largeText) {
@@ -919,12 +925,13 @@ internal fun ConversationScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = if (sharedKey != null) Modifier.sendSharedBounds(sharedTitleKey(sharedKey)) else Modifier,
                             )
+                            }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
-                        IconButton(onClick = { onCall(true) }) {
+                        if (threadOf == null) IconButton(onClick = { onCall(true) }) {
                             Icon(imageVector = Icons.Outlined.Videocam, contentDescription = "Video call")
                         }
-                        IconButton(onClick = { onCall(false) }) {
+                        if (threadOf == null) IconButton(onClick = { onCall(false) }) {
                             Icon(imageVector = Icons.Outlined.Call, contentDescription = "Voice call")
                         }
                         Box {
@@ -937,9 +944,15 @@ internal fun ConversationScreen(
                                     panel = null
                                     action()
                                 }
+                                // All but Search is about the conversation.
+                                if (threadOf != null) {
+                                    SendMenuItem("Search", choose { searching = true })
+                                    return@SendDropdownMenu
+                                }
                                 if (details != null) SendMenuItem("Add people", choose { addPeople = true; showDetails = true })
                                 if (details != null) SendMenuItem("Details", choose { showDetails = true })
                                 if (loadStarred != null) SendMenuItem("Starred", choose { showStarred = true })
+                                if (!threads?.threads.isNullOrEmpty()) SendMenuItem("Threads", choose { showThreads = true })
                                 SendMenuItem("Search", choose { searching = true })
                                 if (readAloud != null && firstUnread != null && !recording) SendMenuItem("Read unread aloud", choose {
                                     startReading(messages.dropWhile { it.id != firstUnread }.filter { !it.own }, nameSpeakers = !isDirect)
@@ -1315,7 +1328,8 @@ internal fun ConversationScreen(
                 if (callBanner != null) Box(backdrop) { RoomCallBannerRow(callBanner, onJoin = onJoinCall) }
                 if (live != null) LiveLocationBanner(live, backdrop) { liveMap = true }
                 ReadAloudBar(readAloud, backdrop, onOpen = ::jumpTo)
-                PinnedMessageBar(pins?.pinned?.messages.orEmpty(), onOpen = ::jumpTo, modifier = backdrop)
+                if (threadOf == null) PinnedMessageBar(pins?.pinned?.messages.orEmpty(), onOpen = ::jumpTo, modifier = backdrop)
+                UnreadThreadsBar(threads, onList = { showThreads = true }, modifier = backdrop)
                 // "Read" / "Seen by N" belongs under the newest own message.
                 val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
@@ -1481,6 +1495,15 @@ internal fun ConversationScreen(
                                         contentAlignment = Alignment.Center,
                                     ) { Icon(Icons.Filled.Star, contentDescription = "Starred", tint = colors.onPrimary, modifier = Modifier.size(16.dp)) }
                                 }
+                                val thread = message.thread
+                                if (thread != null && threads != null) {
+                                    ThreadPill(
+                                        thread,
+                                        unread = message.id in threads.unread,
+                                        onOpen = { if (selecting) toggleMulti(message) else threads.open(message.id) },
+                                        modifier = Modifier.padding(start = 12.dp + indent, end = 12.dp),
+                                    )
+                                }
                                 // Messages: time under every cluster (or a tapped message), delivery/read state for own
                                 // messages and "Edited" on replaced ones; a failed message offers what to do about it.
                                 val labelPadding = Modifier.padding(start = 24.dp + indent, end = 24.dp, top = 4.dp, bottom = 12.dp)
@@ -1621,6 +1644,11 @@ internal fun ConversationScreen(
                 onLoadOlder = onOlder,
                 onBack = { showMediaGrid = false },
             )
+        }
+    }
+    if (threads != null) {
+        AnimatedVisibility(visible = showThreads, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+            ThreadsScreen(threads, onOpen = { root -> showThreads = false; threads.open(root) }, onBack = { showThreads = false })
         }
     }
     if (pins != null) {

@@ -194,6 +194,8 @@ open class MainActivity : ComponentActivity() {
     val ssoCallback = mutableStateOf<Uri?>(null)
     /** Conversation to open from a notification tap or conversation shortcut, consumed by SendApp. */
     val pendingConversation = mutableStateOf<String?>(null)
+    /** The thread to show in [pendingConversation], from a notification about a reply in it. */
+    val pendingThread = mutableStateOf<String?>(null)
     /** The message to show in [pendingConversation], from a reminder. */
     val pendingMessage = mutableStateOf<String?>(null)
     /** "New chat" from the launcher shortcut or the widget, consumed by SendApp. */
@@ -249,6 +251,7 @@ open class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         // A recreated activity's UI reports its conversation again.
         NotificationRouter.openRoomId = null
+        NotificationRouter.openThreadRoot = null
         super.onDestroy()
     }
 
@@ -256,15 +259,16 @@ open class MainActivity : ComponentActivity() {
     internal fun showCall() = startActivity(CallActivity.intent(this))
 
     /** SendApp reports the conversation it shows (null for the list); see [NotificationRouter.visibleRoomId]. */
-    internal fun showConversation(roomId: String?) {
+    internal fun showConversation(roomId: String?, threadRoot: String? = null) {
         NotificationRouter.openRoomId = roomId
+        NotificationRouter.openThreadRoot = threadRoot
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) conversationVisible(roomId)
     }
 
     /** The user sees [roomId]: its notification goes, and the system ties its shortcut/notification to this screen. */
     private fun conversationVisible(roomId: String?) {
         if (roomId != null) {
-            MessageNotifier.cancel(this, roomId)
+            MessageNotifier.cancelThread(this, roomId, NotificationRouter.openThreadRoot)
             IncomingCalls.cancelMissed(this, roomId)
         }
         setLocusContext(roomId?.let { android.content.LocusId(it) }, null)
@@ -282,6 +286,7 @@ open class MainActivity : ComponentActivity() {
     private fun acceptConversation(intent: android.content.Intent?): Boolean {
         if (intent?.action != MessageNotifier.ACTION_OPEN_CONVERSATION) return false
         pendingMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID)
+        pendingThread.value = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         pendingConversation.value = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
         return true
     }
@@ -372,6 +377,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     var activeRoomId by rememberSaveable { mutableStateOf("") }
     var roomTitle by rememberSaveable { mutableStateOf("") }
     var activeRoomIsDirect by rememberSaveable { mutableStateOf(false) }
+    /** The thread open over the conversation, by its first message. */
+    var openThread by rememberSaveable { mutableStateOf<String?>(null) }
+    /** A message to show in that thread. */
+    var threadJump by remember { mutableStateOf<String?>(null) }
     var drafts by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     var notice by rememberSaveable { mutableStateOf("") }
     var pendingUploads by remember { mutableIntStateOf(0) }
@@ -465,7 +474,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         it.isNotBlank() && timeline != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     }
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
-    LaunchedEffect(conversationShown) { activity.showConversation(conversationShown) }
+    LaunchedEffect(conversationShown, openThread) { activity.showConversation(conversationShown, openThread) }
     val messages by repository.messages.collectAsState()
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
@@ -496,9 +505,10 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     }
     // Opening a conversation (and every new arrival while it is open) sends a read receipt so unread badges clear.
     val latestMessageId = messages.lastOrNull()?.id
-    LaunchedEffect(conversationOnScreen, latestMessageId) {
+    LaunchedEffect(conversationOnScreen, latestMessageId, openThread) {
         val current = timeline ?: return@LaunchedEffect
-        if (conversationOnScreen == null) return@LaunchedEffect
+        // Behind a thread nobody sees it.
+        if (conversationOnScreen == null || openThread != null) return@LaunchedEffect
         if (latestMessageId == null) return@LaunchedEffect
         try {
             // Leaving right after opening must not cancel the receipt mid-request, or the unread badge stays.
@@ -529,6 +539,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val pins = rememberPinActions(repository, room, timeline, onError = { error = it })
     /** Messages picked for forwarding (one from the long-press menu, several from "Select more"). */
     var forwarding by remember { mutableStateOf<List<MatrixMessage>?>(null) }
+    /** The thread they are from; null for the conversation itself. */
+    var forwardingFrom by remember { mutableStateOf<Timeline?>(null) }
+    val threads = rememberThreadActions(repository, room, timeline, activeRoomId, messages, open = { openThread = it })
     val decryptionActionLabel = when {
         verificationState == VerificationState.UNVERIFIED -> "Verify this device"
         recoveryState == RecoveryState.INCOMPLETE -> "Enter recovery key"
@@ -569,6 +582,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
         room = selectedRoom
         timeline = selectedTimeline
         historyStartReached = false
+        openThread = null
+        threadJump = null
         // What was being written here, also before Send was last closed or in its bubble.
         draftOnOpen = repository.drafts.value[roomId].orEmpty()
         drafts = drafts + (roomId to draftOnOpen)
@@ -593,6 +608,9 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 openConversation(roomId, known?.name, known?.direct)
                 error = ""
             }
+            // A notification about the conversation itself leaves the thread that was open.
+            openThread = activity.pendingThread.value
+            activity.pendingThread.value = null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -639,6 +657,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
             activity.finish()
             return
         }
+        openThread = null; threadJump = null
         room = null; timeline = null; activeRoomId = ""; roomTitle = ""; activeRoomIsDirect = false; error = ""
     }
     // New chat asked for outside the app: it opens over the conversation list.
@@ -1067,12 +1086,18 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         catch (failure: Exception) { error = failure.message ?: "Message could not be deleted." }
                     }
                 },
-                onForward = { picked -> forwarding = picked },
+                onForward = { picked -> forwardingFrom = null; forwarding = picked },
                 onLoadUntil = { eventId ->
                     val currentTimeline = timeline
-                    if (currentTimeline != null) scope.launch {
+                    val currentRoom = room
+                    if (currentTimeline != null && currentRoom != null) scope.launch {
                         try {
-                            if (!repository.paginateUntil(currentTimeline, eventId)) error = "The original message isn't available."
+                            // A reply in a thread is only there.
+                            val thread = repository.threadRootOf(currentRoom, eventId)
+                            if (thread != null) {
+                                threadJump = eventId
+                                openThread = thread
+                            } else if (!repository.paginateUntil(currentTimeline, eventId)) error = "The original message isn't available."
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -1226,6 +1251,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                 },
                 loadStarred = { repository.starredMessages(activeRoomId) },
                 pins = pins,
+                threads = threads,
                 avatarUrl = rooms.firstOrNull { it.id == shownRoomId }?.avatarUrl,
                 details = detailsActions,
                 detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId } to (verificationFlow == VerificationFlow.Verified),
@@ -1283,7 +1309,37 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         }
                     },
                 ),
-            ) } }
+            )
+            ThreadOverlay(
+                rootId = openThread,
+                repository = repository,
+                room = room,
+                roomId = shownRoomId,
+                title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
+                isDirect = activeRoomIsDirect,
+                dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                scope = scope,
+                onScreen = conversationOnScreen != null,
+                jumpToEventId = threadJump,
+                onJumped = { threadJump = null },
+                onForward = { from, picked -> forwardingFrom = from; forwarding = picked },
+                decryptionActionLabel = decryptionActionLabel,
+                onDecryptionAction = { showSecurity = true },
+                details = detailsActions,
+                pins = pins,
+                starredIds = starredEvents[activeRoomId].orEmpty().toSet(),
+                remindedIds = reminders.mapTo(HashSet()) { it.eventId },
+                ownUserId = account?.userId,
+                chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
+                textZoom = if (pinchToZoom) textZoom else 1f,
+                onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
+                linkPreviews = linkPreviews,
+                sounds = sounds,
+                expressive = expressive,
+                suggestReplies = suggestReplies,
+                onClose = { openThread = null },
+            )
+            } }
         }
         }
         if (signedIn) {
@@ -1296,7 +1352,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     mutedRoomIds = mutedRoomIds,
                     preview = shownForward.value?.let { picked -> picked.singleOrNull()?.let(::messagePreviewText) ?: "${picked.size} messages" }.orEmpty(),
                     onPick = { target ->
-                        val currentTimeline = timeline
+                        val currentTimeline = forwardingFrom ?: timeline
                         val picked = forwardTarget
                         forwarding = null
                         if (currentTimeline != null && picked != null) scope.launch {

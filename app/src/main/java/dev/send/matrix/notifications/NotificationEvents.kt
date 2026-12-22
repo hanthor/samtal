@@ -30,6 +30,8 @@ internal sealed interface ParsedNotification {
         val roomEncrypted: Boolean?,
         val body: String,
         val timestampMillis: Long,
+        /** The first message of the thread this is a reply in; null outside threads. */
+        val threadRoot: String? = null,
     ) : ParsedNotification
 
     /** Sync delivered the event before its room key; [undecrypted] is what to show if decryption still fails. */
@@ -89,6 +91,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
         val eventId = timelineEvent.eventId()
         val senderId = timelineEvent.senderId()
         val timestamp = timelineEvent.timestamp().toLong()
+        val threadRoot = timelineEvent.threadRootEventId()
         val senderName = item.senderInfo.displayName?.takeIf { it.isNotBlank() } ?: senderId
         val roomName = item.roomInfo.displayName.takeUnless { it.isNullOrBlank() } ?: senderName
         fun message(body: String) = ParsedNotification.Message(
@@ -101,6 +104,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
             roomEncrypted = item.roomInfo.isEncrypted,
             body = body,
             timestampMillis = timestamp,
+            threadRoot = threadRoot,
         )
         when (val content = (timelineEvent.content() as? TimelineEventContent.MessageLike)?.content) {
             is MessageLikeEventContent.RoomMessage -> message(messageSummary(content.messageType))

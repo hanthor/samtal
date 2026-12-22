@@ -38,6 +38,10 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Pinned messages: the newest pin shows under the title, tap it to go there and
   again for the next; pin or unpin from a long press where your role allows it,
   and find all of them in the conversation's details.
+- Threads: a message that has one shows "3 replies"; the thread opens on its own
+  screen, where you read and answer it with its own draft and read state. ⋮ →
+  Threads lists them all, new replies show above the messages, and a
+  notification about a thread opens that thread.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as

@@ -27,6 +27,8 @@ internal object NotificationRouter {
 
     /** Conversation the activity shows (UI state), whether or not the activity is in the foreground. */
     @Volatile var openRoomId: String? = null
+    /** The thread it shows over that conversation, if any. */
+    @Volatile var openThreadRoot: String? = null
     /** Set from MainActivity's onResume/onPause, so it is current even while Compose isn't drawing. */
     @Volatile var activityResumed = false
 
@@ -94,16 +96,18 @@ internal object NotificationRouter {
         val skip = message.senderId == ownUserId ||
             // Send only opens end-to-end encrypted conversations.
             message.roomEncrypted == false ||
-            message.roomId == visibleRoomId ||
+            // Seen there; a conversation behind one of its threads isn't.
+            (message.roomId == visibleRoomId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
             // A new device doesn't replay the history it syncs.
             message.timestampMillis < since(context) ||
             isNotified(context, message.eventId) ||
             repository.isRoomMuted(message.roomId) ||
             repository.isSnoozed(message.roomId) ||
             // Read on this or another device already.
-            repository.hasReadSince(message.roomId, message.timestampMillis)
+            repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip || !claim(context, message.eventId)) return
         MessageNotifier.showMessage(context, message, ownUserId)
+        message.threadRoot?.let { repository.noteThreadReply(message.roomId, it, message.timestampMillis) }
     }
 
     /** An invitation was answered or withdrawn: its notification goes, and a new one to the same place notifies again. */

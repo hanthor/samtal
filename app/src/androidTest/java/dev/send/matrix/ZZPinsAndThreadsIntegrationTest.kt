@@ -1,12 +1,16 @@
 package dev.send.matrix
 
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,7 +21,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,11 +40,12 @@ import org.matrix.rustcomponents.sdk.TaskHandle
 import org.matrix.rustcomponents.sdk.TextMessageContent
 import org.matrix.rustcomponents.sdk.Timeline
 import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.TimelineItem
 import org.matrix.rustcomponents.sdk.TimelineItemContent
 import org.matrix.rustcomponents.sdk.TimelineListener
 
-/** Pinned messages between Alice in the app and Bob, an independent SDK client, on the local Synapse. */
+/** Pinned messages and threads between Alice in the app and Bob, an independent SDK client, on the local Synapse. */
 @RunWith(AndroidJUnit4::class)
 class ZZPinsAndThreadsIntegrationTest {
     @get:Rule val composeRule = createAndroidComposeRule<MainActivity>()
@@ -103,6 +110,51 @@ class ZZPinsAndThreadsIntegrationTest {
             assertFalse(checkNotNull(bobRooms[group]).getPowerLevels().use { it.canOwnUserPinUnpin() })
         }
     }
+
+    @Test
+    fun aThreadIsReadAndAnsweredByItself() {
+        composeRule.signInAsAliceIfNeeded()
+        waitForUi("Alice's session", 60_000) { repository.account.value != null }
+        val stamp = System.currentTimeMillis()
+        val dm = runBlocking { repository.createEncryptedDirectRoom(BOB) }
+        startBob(dm)
+        open(dm)
+        val question = "Question $stamp"
+        val rootId = bobSends(dm, question)
+        waitForUi("Bob's message", 60_000) { has(question) }
+
+        // Started elsewhere: the reply shows as a thread under its message, not among the messages.
+        val thread = runBlocking(Dispatchers.IO) { checkNotNull(bobRooms[dm]).timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(rootId))) }
+        thread.use {
+            val first = "First reply $stamp"
+            val firstId = bobSends(dm, first, thread)
+            assertEquals(rootId, bobEvents[firstId]?.threadRoot)
+            waitForUi("the thread under its message", 60_000) { described("Thread, 1 reply, unread") && has("New replies in a thread") }
+            assertTrue(repository.messages.value.none { it.text == first })
+            composeRule.auditShot("live-thread-pill")
+
+            // A message outside the thread is read with the conversation; the thread keeps waiting.
+            val aside = "Aside $stamp"
+            bobSends(dm, aside)
+            waitForUi("the message beside the thread, read", 60_000) { has(aside) && repository.joinedRooms.value.first { it.id == dm }.let { it.unreadCount == 0 && it.markedUnread } }
+
+            // Read and answered from the thread's own screen.
+            composeRule.onNodeWithContentDescription("Thread, 1 reply, unread").performClick()
+            waitForUi("the thread's screen", 60_000) { has("Thread") && has(first) }
+            waitForUi("the conversation without anything unread", 60_000) { repository.joinedRooms.value.first { it.id == dm }.let { it.unreadCount == 0 && !it.markedUnread } }
+            val answer = "Answer $stamp"
+            // The conversation is still there behind it.
+            composeRule.onAllNodes(hasSetTextAction()).onLast().performTextInput(answer)
+            composeRule.onNodeWithContentDescription("Send").performClick()
+            waitForUi("Alice's answer in Bob's thread", 60_000) { bobEvent(dm, answer)?.threadRoot == rootId }
+            composeRule.auditShot("live-thread")
+            composeRule.onAllNodesWithContentDescription("Back").onLast().performClick()
+            waitForUi("two replies under the message", 60_000) { described("Thread, 2 replies") }
+            assertTrue(repository.messages.value.none { it.text == answer })
+        }
+    }
+
+    private fun described(description: String) = composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
 
     private fun bobPins(roomId: String): List<String> = runBlocking(Dispatchers.IO) { checkNotNull(bobRooms[roomId]).roomInfo().pinnedEventIds }
 

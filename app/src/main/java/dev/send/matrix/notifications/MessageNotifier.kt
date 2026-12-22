@@ -33,7 +33,7 @@ import dev.send.matrix.avatarPalette
 
 /**
  * Renders conversations as `MessagingStyle` notifications on the "Messages" channel, one per room (tagged with
- * the room ID), backed by a long-lived conversation shortcut so they sit in the system's Conversations section.
+ * the room ID) and one for each of its threads ([tag]), backed by a long-lived conversation shortcut so they sit in the system's Conversations section.
  * Message text is private on the lock screen.
  */
 internal object MessageNotifier {
@@ -44,6 +44,7 @@ internal object MessageNotifier {
     const val REQUEST_ID = 21
     const val EXTRA_ROOM_ID = "dev.send.matrix.extra.ROOM_ID"
     const val EXTRA_EVENT_ID = "dev.send.matrix.extra.EVENT_ID"
+    const val EXTRA_THREAD_ROOT = "dev.send.matrix.extra.THREAD_ROOT"
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
@@ -61,39 +62,40 @@ internal object MessageNotifier {
         )
     }
 
-    /** Opens [roomId] in Send; used by the notification tap and the conversation shortcut. */
-    fun conversationIntent(context: Context, roomId: String): Intent =
+    /** Opens [roomId] in Send, with the thread [threadRoot] over it; used by the notification tap and the conversation shortcut. */
+    fun conversationIntent(context: Context, roomId: String, threadRoot: String? = null): Intent =
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_OPEN_CONVERSATION)
             // Distinct data per room keeps one PendingIntent per conversation.
-            .setData(roomUri(roomId))
+            .setData(roomUri(roomId, threadRoot))
             .putExtra(EXTRA_ROOM_ID, roomId)
+            .putExtra(EXTRA_THREAD_ROOT, threadRoot)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     fun showMessage(context: Context, message: ParsedNotification.Message, ownUserId: String?) {
         val sender = person(message.senderId, message.senderName)
-        val style = activeNotification(context, message.roomId)?.let { messagingStyle(it) }
+        val style = activeNotification(context, tag(message.roomId, message.threadRoot))?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName("You").setKey(ownUserId ?: "self").build())
         style.addMessage(NotificationCompat.MessagingStyle.Message(message.body, message.timestampMillis, sender))
         style.setConversationTitle(if (message.isGroup) message.roomName else null)
         style.setGroupConversation(message.isGroup)
         publishShortcut(context, message.roomId, message.roomName, if (message.isGroup) null else sender)
-        post(context, message.roomId, style, lastEventId = message.eventId, alert = true, status = null)
+        post(context, message.roomId, style, lastEventId = message.eventId, alert = true, status = null, threadRoot = message.threadRoot)
     }
 
     /** Adds the user's sent inline reply to the conversation and stops the reply spinner, silently. */
-    fun showSentReply(context: Context, roomId: String, text: String) {
-        val active = activeNotification(context, roomId) ?: return
+    fun showSentReply(context: Context, roomId: String, text: String, threadRoot: String? = null) {
+        val active = activeNotification(context, tag(roomId, threadRoot)) ?: return
         val style = messagingStyle(active) ?: return
         style.addMessage(NotificationCompat.MessagingStyle.Message(text, System.currentTimeMillis(), null as Person?))
-        post(context, roomId, style, lastEventId(active), alert = false, status = null)
+        post(context, roomId, style, lastEventId(active), alert = false, status = null, threadRoot = threadRoot)
     }
 
     /** Re-posts the conversation (ending the reply spinner) with why the action didn't go through. */
-    fun showActionFailed(context: Context, roomId: String, status: String) {
-        val active = activeNotification(context, roomId) ?: return
+    fun showActionFailed(context: Context, roomId: String, status: String, threadRoot: String? = null) {
+        val active = activeNotification(context, tag(roomId, threadRoot)) ?: return
         val style = messagingStyle(active) ?: return
-        post(context, roomId, style, lastEventId(active), alert = false, status = status)
+        post(context, roomId, style, lastEventId(active), alert = false, status = status, threadRoot = threadRoot)
     }
 
     /** The reminder someone set on a message; tapping it opens the conversation at that message. */
@@ -169,9 +171,21 @@ internal object MessageNotifier {
         manager.notify(roomId, REQUEST_ID, NotificationCompat.Builder(context, active.notification).setSubText(status).setOnlyAlertOnce(true).build())
     }
 
+    /** Takes away everything about new messages in [roomId], in its threads as well. */
     fun cancel(context: Context, roomId: String) {
-        NotificationManagerCompat.from(context).cancel(roomId, NOTIFICATION_ID)
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(roomId, NOTIFICATION_ID)
+        val threads = tag(roomId, "")
+        manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.tag?.startsWith(threads) == true }.forEach { manager.cancel(it.tag, it.id) }
     }
+
+    /** Takes away the thread [threadRoot]'s notification only; with null, the conversation's without its threads. */
+    fun cancelThread(context: Context, roomId: String, threadRoot: String?) {
+        NotificationManagerCompat.from(context).cancel(tag(roomId, threadRoot), NOTIFICATION_ID)
+    }
+
+    /** The tag of the notification for [roomId], or for one of its threads. */
+    internal fun tag(roomId: String, threadRoot: String?): String = if (threadRoot == null) roomId else "$roomId thread $threadRoot"
 
     /** Sign-out: removes every conversation notification and shortcut of the old session. */
     fun clearAll(context: Context) {
@@ -189,6 +203,7 @@ internal object MessageNotifier {
         lastEventId: String?,
         alert: Boolean,
         status: String?,
+        threadRoot: String?,
     ) {
         ensureChannel(context)
         val messageCount = style.messages.count { it.person != null && it.person?.key != style.user.key }
@@ -210,7 +225,7 @@ internal object MessageNotifier {
                 PendingIntent.getActivity(
                     context,
                     0,
-                    conversationIntent(context, roomId),
+                    conversationIntent(context, roomId, threadRoot),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
@@ -222,13 +237,14 @@ internal object MessageNotifier {
             .setShowWhen(true)
             .addExtras(android.os.Bundle().apply { putString(EXTRA_LAST_EVENT_ID, lastEventId) })
             // Messages orders the actions "Mark as read", then "Reply".
-            .addAction(markReadAction(context, roomId, lastEventId))
-            .addAction(replyAction(context, roomId))
+            .addAction(markReadAction(context, roomId, lastEventId, threadRoot))
+            .addAction(replyAction(context, roomId, threadRoot))
             // Messages' bubbles: the conversation can float over other apps (Android asks the user once per app).
-            .setBubbleMetadata(bubbleMetadata(context, roomId, style))
-        if (status != null) builder.setSubText(status)
+            // A bubble is the whole conversation, so a thread doesn't get one.
+            .setBubbleMetadata(if (threadRoot == null) bubbleMetadata(context, roomId, style) else null)
+        (status ?: "Thread".takeIf { threadRoot != null })?.let(builder::setSubText)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        NotificationManagerCompat.from(context).notify(roomId, NOTIFICATION_ID, builder.build())
+        NotificationManagerCompat.from(context).notify(tag(roomId, threadRoot), NOTIFICATION_ID, builder.build())
     }
 
     /** Opens [roomId] in [BubbleActivity]; the bubble's icon is the conversation's avatar. */
@@ -256,8 +272,8 @@ internal object MessageNotifier {
             .build()
     }
 
-    private fun replyAction(context: Context, roomId: String): NotificationCompat.Action {
-        val intent = actionIntent(context, NotificationActionReceiver.ACTION_REPLY, roomId)
+    private fun replyAction(context: Context, roomId: String, threadRoot: String?): NotificationCompat.Action {
+        val intent = actionIntent(context, NotificationActionReceiver.ACTION_REPLY, roomId, threadRoot)
         // Mutable so the system can attach the RemoteInput text; the intent is explicit.
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
         return NotificationCompat.Action.Builder(R.drawable.ic_action_reply, "Reply", pending)
@@ -268,8 +284,8 @@ internal object MessageNotifier {
             .build()
     }
 
-    private fun markReadAction(context: Context, roomId: String, lastEventId: String?): NotificationCompat.Action {
-        val intent = actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, roomId).putExtra(EXTRA_EVENT_ID, lastEventId)
+    private fun markReadAction(context: Context, roomId: String, lastEventId: String?, threadRoot: String?): NotificationCompat.Action {
+        val intent = actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, roomId, threadRoot).putExtra(EXTRA_EVENT_ID, lastEventId)
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Action.Builder(R.drawable.ic_action_mark_read, "Mark as read", pending)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
@@ -277,11 +293,12 @@ internal object MessageNotifier {
             .build()
     }
 
-    private fun actionIntent(context: Context, action: String, roomId: String): Intent =
+    private fun actionIntent(context: Context, action: String, roomId: String, threadRoot: String? = null): Intent =
         Intent(context, NotificationActionReceiver::class.java)
             .setAction(action)
-            .setData(roomUri(roomId))
+            .setData(roomUri(roomId, threadRoot))
             .putExtra(EXTRA_ROOM_ID, roomId)
+            .putExtra(EXTRA_THREAD_ROOT, threadRoot)
 
     /**
      * Pushes (or refreshes and ranks up) [roomId]'s long-lived conversation shortcut when the user sends there, so
@@ -340,13 +357,14 @@ internal object MessageNotifier {
         return bitmap
     }
 
-    private fun activeNotification(context: Context, roomId: String): StatusBarNotification? =
-        NotificationManagerCompat.from(context).activeNotifications.firstOrNull { it.id == NOTIFICATION_ID && it.tag == roomId }
+    private fun activeNotification(context: Context, tag: String): StatusBarNotification? =
+        NotificationManagerCompat.from(context).activeNotifications.firstOrNull { it.id == NOTIFICATION_ID && it.tag == tag }
 
     private fun messagingStyle(active: StatusBarNotification): NotificationCompat.MessagingStyle? =
         NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(active.notification)
 
     private fun lastEventId(active: StatusBarNotification): String? = active.notification.extras.getString(EXTRA_LAST_EVENT_ID)
 
-    internal fun roomUri(roomId: String): Uri = Uri.Builder().scheme("dev.send.matrix").authority("conversation").appendPath(roomId).build()
+    internal fun roomUri(roomId: String, threadRoot: String? = null): Uri = Uri.Builder().scheme("dev.send.matrix").authority("conversation").appendPath(roomId)
+        .apply { if (threadRoot != null) appendPath("thread").appendPath(threadRoot) }.build()
 }

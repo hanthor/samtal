@@ -163,7 +163,8 @@ read-only copy to the app you pick. Those apps have their own policies.
 - **Drafts and the widget.** Text you haven't sent, and the conversations last
   shown on Send's home screen widget (names and newest messages), are saved
   encrypted the same way. Anyone who sees your home screen can read the widget;
-  Send shows nothing there unless you add it.
+  Send shows nothing there unless you add it. Which threads have replies you
+  haven't read (IDs and times, no text) is saved encrypted, too.
 - **Reminders and scheduled messages.** A reminder keeps a copy of its message,
   and a scheduled message its text, in Send's private app storage until the
   time comes. Neither is sent to a server early.

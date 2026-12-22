@@ -22,16 +22,18 @@ import kotlinx.coroutines.CancellationException
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return
+        val threadRoot = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         val input = when (intent.action) {
             ACTION_REPLY -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessageNotifier.REMOTE_INPUT_REPLY)?.toString()?.trim()
                 if (text.isNullOrEmpty()) return
-                workDataOf(KEY_ACTION to ACTION_REPLY, KEY_ROOM_ID to roomId, KEY_TEXT to text)
+                workDataOf(KEY_ACTION to ACTION_REPLY, KEY_ROOM_ID to roomId, KEY_TEXT to text, KEY_THREAD_ROOT to threadRoot)
             }
             ACTION_MARK_READ -> workDataOf(
                 KEY_ACTION to ACTION_MARK_READ,
                 KEY_ROOM_ID to roomId,
                 KEY_EVENT_ID to intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID),
+                KEY_THREAD_ROOT to threadRoot,
             )
             ACTION_ACCEPT_REQUEST, ACTION_DECLINE_REQUEST -> workDataOf(KEY_ACTION to intent.action, KEY_ROOM_ID to roomId)
             ACTION_DECLINE_CALL -> {
@@ -55,6 +57,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         internal const val KEY_ROOM_ID = "roomId"
         internal const val KEY_EVENT_ID = "eventId"
         internal const val KEY_TEXT = "text"
+        internal const val KEY_THREAD_ROOT = "threadRoot"
 
         internal fun declineIntent(context: Context, roomId: String, eventId: String): Intent =
             Intent(context, NotificationActionReceiver::class.java)
@@ -83,17 +86,18 @@ class NotificationActionReceiver : BroadcastReceiver() {
 class NotificationActionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val roomId = inputData.getString(NotificationActionReceiver.KEY_ROOM_ID) ?: return Result.failure()
+        val threadRoot = inputData.getString(NotificationActionReceiver.KEY_THREAD_ROOT)
         val repository = MatrixRepository.get(applicationContext)
         return try {
             when (inputData.getString(NotificationActionReceiver.KEY_ACTION)) {
                 NotificationActionReceiver.ACTION_REPLY -> {
                     val text = inputData.getString(NotificationActionReceiver.KEY_TEXT) ?: return Result.failure()
-                    repository.sendNotificationReply(roomId, text)
-                    MessageNotifier.showSentReply(applicationContext, roomId, text)
+                    repository.sendNotificationReply(roomId, text, threadRoot)
+                    MessageNotifier.showSentReply(applicationContext, roomId, text, threadRoot)
                 }
                 NotificationActionReceiver.ACTION_MARK_READ -> {
-                    repository.markRoomRead(roomId, inputData.getString(NotificationActionReceiver.KEY_EVENT_ID))
-                    MessageNotifier.cancel(applicationContext, roomId)
+                    repository.markRoomRead(roomId, inputData.getString(NotificationActionReceiver.KEY_EVENT_ID), threadRoot)
+                    MessageNotifier.cancelThread(applicationContext, roomId, threadRoot)
                 }
                 NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> repository.acceptRequest(roomId)
                 NotificationActionReceiver.ACTION_DECLINE_REQUEST -> repository.declineRequest(roomId)
@@ -113,6 +117,7 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
                     applicationContext,
                     roomId,
                     if (action == NotificationActionReceiver.ACTION_REPLY) "Reply not sent" else "Couldn't mark as read",
+                    threadRoot,
                 )
                 NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't accept")
                 NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(applicationContext, roomId, "Couldn't decline")
