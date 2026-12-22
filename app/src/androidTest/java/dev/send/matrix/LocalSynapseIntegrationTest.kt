@@ -133,11 +133,15 @@ class ZLocalSynapseIntegrationTest {
         // a real PNG from MediaStore (content:// Uri) and an Ogg voice clip.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val photoUri = insertTestPhoto()
+        val photoCaption = "Caption ${System.currentTimeMillis()}"
         try {
             runBlocking(Dispatchers.IO) {
                 repository.openEncryptedRoom(demoRoom.id).use { room ->
                     repository.timeline(room).use { timeline ->
                         repository.sendAttachment(timeline, room, photoUri)
+                        // The same photo picked in the composer, with text under it.
+                        val staged = copyToCache(context, photoUri, context.cacheDir.resolve("composer/caption-test"))
+                        repository.sendStaged(timeline, room, staged, caption = photoCaption)
                         val clip = java.io.File(context.cacheDir, "integration-voice.ogg")
                         // Fixture bytes: the homeserver and SDK treat the clip as opaque encrypted media.
                         clip.writeBytes(ByteArray(4096) { (it % 251).toByte() })
@@ -155,6 +159,9 @@ class ZLocalSynapseIntegrationTest {
             composeRule.onAllNodesWithContentDescription("Play voice message", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitUntil(timeoutMillis = 60_000) { receiverGotPhoto && receiverGotVoice }
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            repository.messages.value.any { it.text == photoCaption && it.attachment?.kind == AttachmentKind.Image && it.status == DeliveryStatus.Sent }
+        }
         // The encrypted image round-trips through the SDK media API back to the original pixels.
         fun sentPhoto() = repository.messages.value.firstOrNull { it.status == DeliveryStatus.Sent && it.attachment?.kind == AttachmentKind.Image }?.attachment
         composeRule.waitUntil(timeoutMillis = 30_000) { sentPhoto() != null }

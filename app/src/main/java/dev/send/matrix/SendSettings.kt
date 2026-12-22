@@ -99,6 +99,15 @@ class SendSettings private constructor(context: Context) {
         _typingIndicators.value = enabled
     }
 
+    private val _photoQuality = MutableStateFlow(PhotoQuality.entries.firstOrNull { it.name == prefs.getString(KEY_PHOTO_QUALITY, null) } ?: PhotoQuality.Optimized)
+    /** Messages' photo quality: how photos go out. */
+    val photoQuality: StateFlow<PhotoQuality> = _photoQuality.asStateFlow()
+
+    fun setPhotoQuality(quality: PhotoQuality) {
+        prefs.edit().putString(KEY_PHOTO_QUALITY, quality.name).apply()
+        _photoQuality.value = quality
+    }
+
     fun setPinchToZoom(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PINCH_TO_ZOOM, enabled).apply()
         _pinchToZoom.value = enabled
@@ -144,6 +153,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_PINCH_TO_ZOOM = "pinch_to_zoom"
         private const val KEY_TEXT_ZOOM = "text_zoom"
         private const val KEY_SMART_REPLIES = "smart_replies"
+        private const val KEY_PHOTO_QUALITY = "photo_quality"
         private const val KEY_READ_RECEIPTS = "read_receipts"
         private const val KEY_TYPING = "typing_indicators"
         private const val KEY_EXPRESSIVE = "expressive_animations"
@@ -243,4 +253,10 @@ internal object ConversationSounds {
             (sin(phase) * envelope * 0.35 * Short.MAX_VALUE).toInt().toShort()
         }
     }
+}
+
+/** How photos are sent. */
+enum class PhotoQuality(val label: String, val summary: String) {
+    Optimized("Optimized for chat", "Smaller and faster to send, without the place a photo was taken"),
+    Original("Original quality", "The file as it is, with everything the camera stored in it"),
 }

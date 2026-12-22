@@ -33,7 +33,10 @@ device log (logcat); nothing is uploaded.
 - **Mentions.** Whom you mention with @ is part of the encrypted message.
 - **Media.** Photos, videos, files and voice messages you send are uploaded to
   your homeserver (encrypted first in encrypted rooms). Media you see is
-  downloaded from your homeserver.
+  downloaded from your homeserver. With Photo quality on "Optimized for chat"
+  (the default), camera photos (JPEG and HEIC) go out without the place they
+  were taken; with "Original quality", and for other files, whatever is stored
+  in the file goes along.
 - **Link previews.** When "Show web link previews" is on (Settings → Automatic
   previews; on by default), Send asks your homeserver for a preview of the
   first link in a message. Your homeserver then fetches that web page, so it

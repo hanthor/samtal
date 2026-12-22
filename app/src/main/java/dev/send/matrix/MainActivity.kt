@@ -408,6 +408,7 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
     val suggestReplies by settings.smartReplies.collectAsState()
     val readReceipts by settings.readReceipts.collectAsState()
     val typingIndicators by settings.typingIndicators.collectAsState()
+    val photoQuality by settings.photoQuality.collectAsState()
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -1105,6 +1106,31 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                         finally { pendingUploads -= 1 }
                     }
                 },
+                onSendCaptioned = { staged, replyTo, mentions ->
+                    val currentRoom = room
+                    val currentTimeline = timeline
+                    val roomId = activeRoomId
+                    val caption = drafts[roomId].orEmpty()
+                    if (currentRoom != null && currentTimeline != null) {
+                        // Taken now, not once it is sent: an upload takes a while, and the next message may be begun.
+                        drafts = drafts + (roomId to "")
+                        repository.setDraft(roomId, "")
+                        scope.launch {
+                            error = ""
+                            pendingUploads += 1
+                            try { repository.sendStaged(currentTimeline, currentRoom, staged, caption, mentions, replyTo?.id) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) {
+                                error = failure.message ?: "Attachment could not be sent."
+                                // What was written isn't lost with the photo.
+                                if (repository.drafts.value[roomId].isNullOrBlank()) {
+                                    drafts = drafts + (roomId to caption)
+                                    repository.setDraft(roomId, caption)
+                                }
+                            } finally { pendingUploads -= 1 }
+                        }
+                    }
+                },
                 onSendVoice = { recording ->
                     val currentRoom = room
                     val currentTimeline = timeline
@@ -1272,6 +1298,8 @@ private fun SendApp(repository: MatrixRepository, activity: MainActivity) {
                     readReceipts = readReceipts,
                     onReadReceipts = settings::setReadReceipts,
                     typingIndicators = typingIndicators,
+                    photoQuality = photoQuality,
+                    onPhotoQuality = settings::setPhotoQuality,
                     onTypingIndicators = settings::setTypingIndicators,
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
