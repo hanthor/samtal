@@ -81,6 +81,15 @@ class SendSettings private constructor(context: Context) {
         _smartReplies.value = enabled
     }
 
+    private val _streetMaps = MutableStateFlow(prefs.getBoolean(KEY_STREET_MAPS, true))
+    /** Shared places show on street maps, which come from a map service; off, on a drawn sketch. */
+    val streetMaps: StateFlow<Boolean> = _streetMaps.asStateFlow()
+
+    fun setStreetMaps(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_STREET_MAPS, enabled).apply()
+        _streetMaps.value = enabled
+    }
+
     private val _readReceipts = MutableStateFlow(prefs.getBoolean(KEY_READ_RECEIPTS, true))
     /** Messages' "Send read receipts": others see how far you have read. */
     val readReceipts: StateFlow<Boolean> = _readReceipts.asStateFlow()
@@ -152,6 +161,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_LINK_PREVIEWS = "link_previews"
         private const val KEY_PINCH_TO_ZOOM = "pinch_to_zoom"
         private const val KEY_TEXT_ZOOM = "text_zoom"
+        private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_SMART_REPLIES = "smart_replies"
         private const val KEY_PHOTO_QUALITY = "photo_quality"
         private const val KEY_READ_RECEIPTS = "read_receipts"

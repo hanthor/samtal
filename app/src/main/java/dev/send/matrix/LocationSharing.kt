@@ -16,8 +16,10 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateValueAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -30,6 +32,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,6 +105,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -211,16 +215,27 @@ private const val MIN_MAP_METERS = 60.0
 private const val MAP_REACH = 0.3
 
 /**
- * A drawn stand-in for a map (streets, blocks and whoever is on it): Send asks no map service about shared places. The
- * people stand as they do to each other, and glide when they move.
+ * Whoever shares, or a [pin], on a map: streets where [LocalStreetMaps] allows them, to pan and zoom when [live], over a
+ * drawn stand-in that shows until they have loaded, and instead of them without a connection. On the sketch people
+ * stand as they do to each other. They glide when they move.
  */
 @Composable
-private fun MapSketch(modifier: Modifier = Modifier, people: List<MapPerson> = emptyList(), markerSize: Dp = 40.dp, pin: SharedLocation? = null) {
+private fun PlaceMap(
+    modifier: Modifier = Modifier,
+    people: List<MapPerson> = emptyList(),
+    markerSize: Dp = 40.dp,
+    pin: SharedLocation? = null,
+    live: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     val land = colors.surfaceContainerHighest
     val street = colors.surface
     val water = colors.secondaryContainer
     val park = colors.tertiaryContainer
+    val places = remember(people.map { it.place }, pin) { people.map { it.place } + listOfNotNull(pin) }
+    var projection by remember { mutableStateOf<StreetProjection?>(null) }
+    var streetsShown by remember { mutableStateOf(false) }
+    val streets by animateFloatAsState(if (streetsShown) 1f else 0f, SendMotion.effectsSlow(), label = "streets")
     BoxWithConstraints(
         modifier.clipToBounds().background(land).drawBehind {
             fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float, color: Color) =
@@ -236,22 +251,63 @@ private fun MapSketch(modifier: Modifier = Modifier, people: List<MapPerson> = e
         contentAlignment = Alignment.Center,
     ) {
         val side = minOf(maxWidth, maxHeight)
+        if (LocalStreetMaps.current && places.isNotEmpty()) {
+            val dark = colors.surface.luminance() < 0.5f
+            val faded = Modifier.matchParentSize().graphicsLayer { alpha = streets }
+            if (live) LiveStreetMap(places, dark, onReady = { projection = it; streetsShown = true }, faded)
+            else StillStreetMap(places.first(), maxWidth, maxHeight, dark, onShown = { streetsShown = true }, faded)
+        }
+        val onStreets = projection
         val spots = remember(people.map { it.place }) { placeOnMap(people.map { it.place }) }
         people.zip(spots).forEach { (person, spot) ->
             key(person.key) {
-                val at by animateOffsetAsState(spot, SendMotion.spatialSlow(), label = "place")
-                Box(Modifier.graphicsLayer { translationX = at.x * side.toPx(); translationY = at.y * side.toPx() }) {
-                    LiveMarker(person.name, person.avatarUrl, markerSize, person.live)
+                if (onStreets != null) {
+                    val north by animateFloatAsState(person.place.latitude.toFloat(), SendMotion.spatialSlow(), visibilityThreshold = 1e-6f, label = "north")
+                    val east by animateFloatAsState(person.place.longitude.toFloat(), SendMotion.spatialSlow(), visibilityThreshold = 1e-6f, label = "east")
+                    Box(Modifier.graphicsLayer { onStreets.at(north.toDouble(), east.toDouble()).let { translationX = it.x; translationY = it.y } }) {
+                        LiveMarker(person.name, person.avatarUrl, markerSize, person.live)
+                    }
+                } else {
+                    // Offset's own threshold is half a pixel; these are fractions of the map.
+                    val at by animateValueAsState(spot, Offset.VectorConverter, SendMotion.spatialSlow(), Offset(1e-3f, 1e-3f), label = "place")
+                    Box(Modifier.graphicsLayer { translationX = at.x * side.toPx(); translationY = at.y * side.toPx() }) {
+                        LiveMarker(person.name, person.avatarUrl, markerSize, person.live)
+                    }
                 }
             }
         }
         AnimatedVisibility(
             visible = pin != null,
+            modifier = Modifier.graphicsLayer {
+                if (onStreets != null && pin != null) onStreets.at(pin.latitude, pin.longitude).let { translationX = it.x; translationY = it.y }
+            },
             // The pin drops onto its place.
             enter = slideInVertically(SendMotion.spatialSlow()) { -it } + fadeIn(SendMotion.effectsDefault()),
             exit = fadeOut(SendMotion.effectsFast()),
             label = "pin",
         ) { Icon(Icons.Filled.LocationOn, contentDescription = null, tint = colors.error, modifier = Modifier.padding(bottom = 36.dp).size(40.dp)) }
+        if (streetsShown) {
+            val context = LocalContext.current
+            // In a sheet the lower edge can lie under a card.
+            Text(
+                MAP_CREDIT,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurface,
+                modifier = Modifier.align(if (live) Alignment.TopEnd else Alignment.BottomEnd)
+                    .padding(top = if (live) 20.dp else 0.dp, end = if (live) 12.dp else 0.dp)
+                    .background(colors.surface.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                    .then(if (live) Modifier.clickable(onClickLabel = "About the map data") { openCopyright(context) } else Modifier)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+private fun openCopyright(context: Context) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No browser is available.", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -321,7 +377,7 @@ internal fun LocationBubble(
                 Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Text("Location share ended", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             } else Column(Modifier.width(240.dp)) {
-                MapSketch(
+                PlaceMap(
                     Modifier.fillMaxWidth().height(200.dp),
                     people = if (live != null && location != null) listOf(
                         if (isFromMe) MapPerson("sender", me.displayName ?: "You", location, live = false, me.avatarUrl) else MapPerson("sender", senderName ?: "?", location, live = false),
@@ -441,10 +497,11 @@ internal fun LiveLocationContent(running: List<LiveShare>, now: Long, onStop: ()
     var stopping by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth()) {
-            MapSketch(
+            PlaceMap(
                 Modifier.fillMaxWidth().height(mapHeight()),
                 people = running.mapNotNull { share -> share.location?.let { MapPerson(share.userId, share.name, it, live = true, me.avatarUrl.takeIf { share.own }) } },
                 markerSize = 48.dp,
+                live = true,
             )
             DragHandle(Modifier.align(Alignment.TopCenter))
         }
@@ -536,10 +593,11 @@ internal fun ShareLocationContent(
         Box(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             // The map runs on under the card.
             Box(Modifier.matchParentSize()) {
-                MapSketch(
+                PlaceMap(
                     Modifier.fillMaxSize(),
                     people = if (onShareLive != null && found != null) listOf(MapPerson("you", me.displayName ?: "You", found, live = true, me.avatarUrl)) else emptyList(),
                     markerSize = 52.dp,
+                    live = true,
                     pin = found.takeIf { onShareLive == null },
                 )
             }

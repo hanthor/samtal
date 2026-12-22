@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <!-- Core-Telecom asks for it for Android versions older than Send supports. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+    <!-- MapLibre asks for it; Send has no use for it. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
     <!-- The screen goes dark at the ear during a voice call. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Sharing the screen in a call, each time after Android's own prompt. -->

@@ -1373,6 +1373,7 @@ class MatrixRepository(context: Context) {
         PushRegistration.onSignedOut(appContext)
         MessageNotifier.clearAll(appContext)
         ShareTarget.clearAll(appContext)
+        StreetMaps.forget(appContext)
         NotificationRouter.onSignedOut(appContext)
     }
 

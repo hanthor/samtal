@@ -181,7 +181,7 @@ Source: https://github.com/tink-crypto/tink-java
 Artifact: com.google.crypto.tink:tink (version selected by the connector)
 License: Apache-2.0
 
-Gson (used by Tink)
+Gson (used by Tink and MapLibre)
 Copyright (C) 2008 Google Inc.
 Source: https://github.com/google/gson
 Artifact: com.google.code.gson:gson
@@ -192,6 +192,24 @@ Copyright 2008 Google Inc. All rights reserved.
 Source: https://github.com/protocolbuffers/protobuf
 Artifact: com.google.protobuf:protobuf-java
 License: BSD-3-Clause
+
+MapLibre Native for Android (street maps)
+Copyright (c) 2021 MapLibre contributors
+Copyright (c) 2018-2021 MapTiler.com
+Copyright (c) 2014-2020 Mapbox
+Source: https://github.com/maplibre/maplibre-native
+Artifacts: org.maplibre.gl:android-sdk, android-sdk-geojson, android-sdk-turf, maplibre-android-gestures
+License: BSD-2-Clause
+
+OkHttp and Okio (used by MapLibre)
+Copyright 2019 Square, Inc.
+Source: https://github.com/square/okhttp, https://github.com/square/okio
+Artifacts: com.squareup.okhttp3:okhttp, com.squareup.okio:okio
+License: Apache-2.0
+
+Map data and styles (fetched while Send runs, not bundled)
+OpenFreeMap (https://openfreemap.org), (c) OpenMapTiles (https://openmaptiles.org),
+data from OpenStreetMap (c) OpenStreetMap contributors, Open Database License (https://www.openstreetmap.org/copyright)
 
 Timber (logging, used by Element Call)
 Copyright 2013 Jake Wharton.

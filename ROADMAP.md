@@ -12,11 +12,13 @@ Baseline: Google Messages `20260924` compared on the same emulator
 | Messaging actions | ~90% | Text, photo/video/file, voice (hold-to-record + slide-up lock), reactions (quick row + full picker), pagination, local echo + Sending/Sent/Not sent, mark-as-read, long-press actions (reply/copy/edit/forward/delete/star/select more/info), multi-select copy/forward/delete, starred messages (account data), location (once or live) and contact sharing, suggested replies (English phrase list, on the device), who-reacted sheet, large emoji, full-screen effects, chat themes, pinch to zoom, drafts, @mentions, reminders, photo captions, photo editor, photo quality, voice message transcripts, swipe-to-reply with quotes, "Edited"/"Message deleted", typing dots, "Read"/"Seen by N", link previews, full emoji picker, GIF and sticker tabs (MSC2545 image packs: user/room/enabled packs, add from photos, m.sticker rendering, animated pictures), in-conversation search, older history loaded on scroll with a spinner and a jump-to-newest button counting new messages, scheduled send (hold Send; text and attachments, device-side, sent encrypted when due), composer attachment tray (picked photos/files wait beside the text until Send) | — |
 | Conversation list | ~95% | Search with filters, message search across every conversation (on-device index), snooze, failed-send mark, snippet, relative time, unread badge, groups, mute, swipe to archive with Undo, Archived screen, pin to top, long-press multi-select bar (pin/archive/delete/mute/read-unread/block), delete (leave + forget), block + Spam & blocked, Settings → Swipe actions (archive / delete / mark read-unread / none per direction), Trash (Delete keeps a conversation 30 days with Restore / Delete forever / Empty Trash) | — |
 | Motion | ~85% | Screen open/close transitions, M3 spring tokens, expand/collapse springs, swipe-to-reply and swipe-to-archive on shared spring + threshold haptics, voice-lock slide, `animateItem` placement in the list and timeline, extended FAB collapse on scroll (MDC change-size spec), predictive back with gesture-driven scale, shared-element avatar/name into the conversation, bubble entry (own rise, incoming fade+grow), CI jank guard | Timing judged on a physical device (CI emulator renders in software at ~10 fps recording); predictive back reveals the surface, not the previous screen, during the gesture |
-| System integration | ~80% | MessagingStyle notifications, UnifiedPush pusher + background-sync fallback, inline reply, mark read, long-lived conversation shortcuts, notification deep links, share target (text/photos/files, encrypted rooms only, confirmation) with direct-share conversation shortcuts, list-detail on tablets/unfolded foldables, conversation bubbles (BubbleMetadata → BubbleActivity), home screen widget, New chat shortcut, Android Auto messaging declared | Android Auto tried in a car; FCM |
+| System integration | ~80% | MessagingStyle notifications, UnifiedPush pusher + background-sync fallback, inline reply, mark read, long-lived conversation shortcuts, notification deep links, share target (text/photos/files, encrypted rooms only, confirmation) with direct-share conversation shortcuts, list-detail on tablets/unfolded foldables, conversation bubbles (BubbleMetadata → BubbleActivity), home screen widget, New chat shortcut, Android Auto messaging declared | Android Auto tried in a car; FCM; invitations ([#132](https://github.com/hanthor/send-android/issues/132)) |
 | Calling | ~85% | Outgoing/incoming 1:1 and group calls via Element Call, full-screen CallStyle ring with answer/decline, decline both ways, voice/video buttons, call rows in the timeline, missed-call notification with Call back / Message, join banner + list icon, Core-Telecom (watch, car, headset; audio devices), call screen laid out as Google Meet's, reactions, raised hands, screen sharing, PiP | Holding a call for a phone call (Element Call has no hold), captions, media verified in CI, group call notices |
 | Account & E2EE safety | ~90% | Password/QR/SSO login, well-known discovery, session restore, SDK store encrypted with a Keystore-wrapped key, sign-out with store wipe, cross-signing bootstrap, recovery/key backup setup and restore, SAS emoji verification, unverified-session banner, "Waiting for this message…" bubbles, session list with password-confirmed sign-out of other devices, DM partner identity state, verifying other people | Change/reset recovery key, reset identity when no verified device or key is left |
 
 Overall: **looks ~90% like Messages, behaves ~85% like it** (phases 1–9 built; release candidates come out after every green `main`, signed with a throwaway CI key until the owner runs `dev/release/setup-signing.sh` — see phase 8).
+
+[What's next](#whats-next) lists the ideas after that, each with an issue.
 
 ## Phases
 
@@ -136,7 +138,62 @@ Verified by Android CI run [38860585447](https://github.com/hanthor/send-android
 - [x] "Get it on Obtainium" link (`dev/release/obtainium.py`) and one-click final releases (Autorelease → final).
 - [ ] The release key: until `dev/release/setup-signing.sh` has been run, releases are test builds that Obtainium skips.
 
-## Order and dependencies
+## What's next
+
+Phases 1–10 followed Google Messages. These go further: first what a Matrix
+client can't do without, then several accounts in one inbox, then what makes a
+busy inbox bearable. Each item has an issue with what it should do and when it
+is done. Nothing here is built yet.
+
+### 11. Nothing goes missing — first
+Things people send you that Send doesn't show today.
+- [ ] **Message requests**: invitations never appear; see, accept, decline and block them ([#132](https://github.com/hanthor/send-android/issues/132))
+- [ ] **Polls**: left out of the conversation; show, vote, create ([#133](https://github.com/hanthor/send-android/issues/133))
+- [ ] **Threads**: read and reply ([#134](https://github.com/hanthor/send-android/issues/134))
+- [ ] **Spaces**: keep them out of the list, filter by them ([#135](https://github.com/hanthor/send-android/issues/135))
+- [ ] Two downloads of one attachment can spoil the cached file ([#107](https://github.com/hanthor/send-android/issues/107))
+
+### 12. Several accounts, one inbox
+In this order; each step needs the one before it.
+- [ ] **Keep each account's data apart**: no visible change, but everything else rests on it ([#136](https://github.com/hanthor/send-android/issues/136))
+- [ ] **Add and switch accounts** from the picture at the top ([#137](https://github.com/hanthor/send-android/issues/137))
+- [ ] **Notifications, push and calls** for every account ([#138](https://github.com/hanthor/send-android/issues/138))
+- [ ] **Unified inbox**: every account in one list ([#139](https://github.com/hanthor/send-android/issues/139))
+- [ ] **Networks**: show which conversations come over a WhatsApp, Signal or Telegram bridge ([#150](https://github.com/hanthor/send-android/issues/150))
+
+### 13. A calmer inbox
+- [ ] **Snooze a conversation** out of the list until later (today snoozing only silences it) ([#140](https://github.com/hanthor/send-android/issues/140))
+- [ ] **Nudges** for messages you haven't answered ([#141](https://github.com/hanthor/send-android/issues/141))
+- [ ] **Labels** and your own filters ([#142](https://github.com/hanthor/send-android/issues/142))
+- [ ] **Quiet hours** ([#151](https://github.com/hanthor/send-android/issues/151))
+- [ ] **Undo send** ([#143](https://github.com/hanthor/send-android/issues/143))
+
+### 14. Richer conversations
+- [ ] **Pinned messages** ([#144](https://github.com/hanthor/send-android/issues/144))
+- [ ] **Photos, files and links** gathered in Details ([#145](https://github.com/hanthor/send-android/issues/145))
+- [ ] **Translate** on the phone ([#146](https://github.com/hanthor/send-android/issues/146))
+- [ ] **Read aloud** ([#147](https://github.com/hanthor/send-android/issues/147))
+
+### 15. Privacy
+- [ ] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
+- [ ] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
+
+Phases 13–15 don't depend on each other or on several accounts. Snooze, labels
+and quiet hours are kept per account from the start, so the unified inbox can
+take them over.
+
+```mermaid
+flowchart LR
+  P11[11 Nothing goes missing] --> A1[12a Data per account]
+  A1 --> A2[12b Add and switch]
+  A2 --> A3[12c Notifications and calls]
+  A3 --> U[12d Unified inbox]
+  P11 --> P13[13 Calmer inbox]
+  P11 --> P14[14 Richer conversations]
+  P11 --> P15[15 Privacy]
+```
+
+## Order and dependencies of phases 1–8
 
 ```mermaid
 flowchart LR

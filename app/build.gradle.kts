@@ -138,6 +138,8 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.unifiedpush.connector)
+    // Street maps of shared places, drawn from OpenStreetMap data.
+    implementation(libs.maplibre)
     implementation(platform(libs.element.call.bom))
     implementation(libs.element.call.api)
     implementation(libs.element.call.impl)

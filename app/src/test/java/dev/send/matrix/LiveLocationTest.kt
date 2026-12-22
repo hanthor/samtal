@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -174,6 +175,14 @@ class LiveLocationTest {
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("Stop sharing").performClick()
         assertEquals(listOf("stop"), calls)
+    }
+
+    @Test
+    fun withoutMapLibreTheSketchStays() {
+        // The JVM can't load MapLibre's native library, like a phone it doesn't run on.
+        show { CompositionLocalProvider(LocalStreetMaps provides true) { LiveLocationContent(listOf(share("Maya")), now, {}, null) } }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onAllNodesWithText(MAP_CREDIT).assertCountEquals(0)
     }
 
     @Test
