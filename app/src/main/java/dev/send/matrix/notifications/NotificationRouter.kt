@@ -80,11 +80,11 @@ internal object NotificationRouter {
                 is ParsedNotification.Message -> notifyMessage(context, repository, parsed)
                 is ParsedNotification.Request ->
                     if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) {
-                        MessageNotifier.showRequest(context, parsed, silent = isQuiet(context, repository, parsed.roomId, parsed.inviterId))
+                        MessageNotifier.showRequest(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
                     }
                 is ParsedNotification.IncomingCall ->
                     if (parsed.callerId != repository.ownUserId() && claim(context, parsed.eventId)) {
-                        IncomingCalls.onIncomingCall(context, parsed, silent = isQuiet(context, repository, parsed.roomId, parsed.callerId, call = true))
+                        IncomingCalls.onIncomingCall(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
                     }
             }
         } catch (cancelled: CancellationException) {
@@ -110,13 +110,20 @@ internal object NotificationRouter {
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip || !claim(context, message.eventId)) return
-        MessageNotifier.showMessage(context, message, ownUserId, silent = isQuiet(context, repository, message.roomId, message.senderId))
+        MessageNotifier.showMessage(context, message, ownUserId, silent = isQuiet(context, ownUserId, message))
         message.threadRoot?.let { repository.noteThreadReply(message.roomId, it, message.timestampMillis) }
     }
 
-    /** Whether this account's quiet hours keep it silent now. */
-    private fun isQuiet(context: Context, repository: MatrixRepository, roomId: String, senderId: String, call: Boolean = false): Boolean =
-        QuietHoursStore.get(context).of(repository.ownUserId()).silences(roomId, senderId, call)
+    /** Whether the quiet hours of [accountId] keep [parsed] silent now. */
+    internal fun isQuiet(context: Context, accountId: String?, parsed: ParsedNotification): Boolean {
+        val quiet = QuietHoursStore.get(context).of(accountId)
+        return when (parsed) {
+            is ParsedNotification.Message -> quiet.silences(parsed.roomId, parsed.senderId, call = false)
+            is ParsedNotification.Encrypted -> isQuiet(context, accountId, parsed.undecrypted)
+            is ParsedNotification.Request -> quiet.silences(parsed.roomId, parsed.inviterId, call = false)
+            is ParsedNotification.IncomingCall -> quiet.silences(parsed.roomId, parsed.callerId, call = true)
+        }
+    }
 
     /** An invitation was answered or withdrawn: its notification goes, and a new one to the same place notifies again. */
     fun onRequestGone(context: Context, roomId: String) {

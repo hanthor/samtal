@@ -2,6 +2,8 @@ package dev.send.matrix
 
 import android.app.Application
 import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.runtime.Composable
@@ -26,19 +28,23 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationActionWorker
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.ParsedNotification
 import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -54,6 +60,10 @@ class SnoozeTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val now = 1_000_000_000L
     private val calls = mutableListOf<String>()
+
+    /** What was notified is remembered for the whole process, which the tests share. */
+    @Before
+    fun nothingNotifiedYet() = NotificationRouter.onSignedOut(context)
 
     private fun room(name: String, at: Long?, pinned: Boolean = false, own: Boolean = false, unread: Int = 0) = MatrixRoom(
         "!${name.lowercase()}:x", name, encrypted = true, direct = true, lastMessage = "See you there", lastTimestampMillis = at, pinned = pinned, lastMessageOwn = own, unreadCount = unread,
@@ -215,6 +225,145 @@ class SnoozeTest {
         assertTrue(NotificationRouter.claimSnoozeReturn(context, "!a:x", now))
         assertFalse(NotificationRouter.claimSnoozeReturn(context, "!a:x", now))
         assertTrue("snoozed again", NotificationRouter.claimSnoozeReturn(context, "!a:x", now + 1))
+    }
+
+    /** An account as the homeserver has it, which can be out of reach. */
+    private inner class Account(vararg rooms: MatrixRoom, var settings: Map<String, ChatSettings>) : SnoozedAccount {
+        val rooms = rooms.associateBy { it.id }.toMutableMap()
+        val trash = mutableSetOf<String>()
+        val ignored = mutableSetOf<String>()
+        var offline = false
+
+        override suspend fun chatSettings() = settings
+        override suspend fun trashed() = trash
+        override suspend fun blocked() = ignored
+        override suspend fun conversation(roomId: String) = rooms[roomId]
+        override suspend fun markUnread(roomIds: List<String>) {
+            check(!offline) { "offline" }
+            roomIds.forEach { rooms[it] = rooms.getValue(it).copy(markedUnread = true) }
+        }
+        override suspend fun endSnoozes(ended: Map<String, Pair<Snooze, Snooze?>>) {
+            check(!offline) { "offline" }
+            settings = settings.mapValues { (id, chat) -> ended[id]?.let { chat.copy(snooze = it.second) } ?: chat }
+        }
+
+        fun snooze(name: String) = settings.getValue(id(name)).snooze
+        fun bringBack(at: Long = now) = runBlocking { SnoozeReturns.bringBack(context, this@Account, at) }
+    }
+
+    private fun snoozed(vararg names: String) = names.associate { id(it) to ChatSettings(snooze = Snooze(now, now - 500)) }
+
+    private fun notified() = context.getSystemService(NotificationManager::class.java).activeNotifications.map { it.tag }
+
+    @Test
+    fun withSendClosedTheJobMarksItUnreadAndNotifies() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val account = Account(room("Maya", now - 500), settings = snoozed("Maya"))
+        account.bringBack(at = now - 1)
+        assertEquals("not before its time", emptyList<String>(), notified())
+        assertFalse(account.rooms.getValue(id("Maya")).markedUnread)
+        account.bringBack()
+        assertEquals(listOf(id("Maya")), notified())
+        assertTrue(account.rooms.getValue(id("Maya")).markedUnread)
+        assertEquals("noted for the other devices", true, account.snooze("Maya")?.returned)
+        MessageNotifier.cancel(context, id("Maya"))
+        account.bringBack()
+        assertEquals("only once", emptyList<String>(), notified())
+    }
+
+    @Test
+    fun withoutAConnectionItNotifiesAndTheRestIsTriedAgain() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val account = Account(room("Maya", now - 500), settings = snoozed("Maya")).apply { offline = true }
+        assertTrue("the job hears of it", runCatching { account.bringBack() }.isFailure)
+        assertEquals(listOf(id("Maya")), notified())
+        MessageNotifier.cancel(context, id("Maya"))
+        account.offline = false
+        account.bringBack()
+        assertTrue(account.rooms.getValue(id("Maya")).markedUnread)
+        assertEquals("told once", emptyList<String>(), notified())
+    }
+
+    @Test
+    fun whatIsGoneDoesNotComeBack() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val names = arrayOf("Left", "Archived", "Trashed", "Blocked", "Answered")
+        val account = Account(
+            room("Archived", now - 500).copy(archived = true), room("Trashed", now - 500), room("Blocked", now - 500).copy(dmUserId = "@b:x"), room("Answered", now - 100),
+            settings = snoozed(*names),
+        )
+        account.trash += id("Trashed")
+        account.ignored += "@b:x"
+        account.bringBack()
+        assertEquals(emptyList<String>(), notified())
+        assertTrue(account.rooms.values.none { it.markedUnread })
+        assertEquals(List(names.size) { null }, names.map { account.snooze(it) })
+    }
+
+    @Test
+    fun theConversationOnScreenDoesNotNotify() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val account = Account(room("Maya", now - 500), settings = snoozed("Maya"))
+        NotificationRouter.openRoomId = id("Maya")
+        NotificationRouter.activityResumed = true
+        try {
+            account.bringBack()
+        } finally {
+            NotificationRouter.openRoomId = null
+            NotificationRouter.activityResumed = false
+        }
+        assertEquals(emptyList<String>(), notified())
+        assertFalse(account.rooms.getValue(id("Maya")).markedUnread)
+        assertEquals(true, account.snooze("Maya")?.returned)
+    }
+
+    @Test
+    fun aSecondDeviceHidesAndShowsIt() {
+        // What the first device writes is all the second one has.
+        val written = chatSettingsJson(mapOf(id("Maya") to ChatSettings(snooze = snoozeOf(room("Maya", now - 500), SnoozeFor(now + 100), now))), now)
+        val rooms = listOf(room("Sam", now - 10), room("Maya", now - 500))
+        fun second(at: Long) = inboxConversations(withSnoozes(rooms, parseChatSettings(written, at), at), emptySet()).map { it.name }
+        assertEquals(listOf("Sam"), second(now))
+        assertEquals(listOf("Maya", "Sam"), second(now + 100))
+        assertEquals("ended on the first", listOf("Sam", "Maya"), inboxConversations(withSnoozes(rooms, parseChatSettings(chatSettingsJson(emptyMap(), now), now), now), emptySet()).map { it.name })
+    }
+
+    @Test
+    fun afterARestartOfThePhone() {
+        // WorkManager keeps its jobs in a database and sets them up again from this receiver; nothing of Send may take it out.
+        val restarted = context.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_BOOT_COMPLETED), PackageManager.MATCH_DISABLED_COMPONENTS)
+        assertTrue(restarted.toString(), restarted.any { it.activityInfo.name.startsWith("androidx.work.") })
+        // The next start of Send makes up for a job that was lost, at once when its time went by with the phone off.
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().build())
+        SnoozeReturns.schedule(context, snoozed("Maya"), now + 3_600_000)
+        assertEquals(listOf(0L), WorkManager.getInstance(context).getWorkInfosByTag("snooze-return").get().map { it.initialDelayMillis })
+    }
+
+    @Test
+    fun theNotificationsSnoozeAsksAndIsPassedOn() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().build())
+        Robolectric.buildActivity(SnoozeActivity::class.java, SnoozeActivity.intent(context, "!a:x")).use { controller ->
+            controller.setup()
+            compose.onNodeWithText("Tomorrow", substring = true).performClick()
+            compose.waitForIdle()
+            assertTrue(controller.get().isFinishing)
+        }
+        val jobs = WorkManager.getInstance(context).getWorkInfosByTag(NotificationActionWorker::class.java.name).get()
+        assertEquals(1, jobs.size)
+        Robolectric.buildActivity(SnoozeActivity::class.java).use { assertTrue("without a conversation it closes", it.create().get().isFinishing) }
+    }
+
+    @Test
+    fun aSnoozeThatFailedIsSaidOnTheNotification() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        MessageNotifier.showMessage(
+            context,
+            ParsedNotification.Message("!a:x", "\$1", "@maya:x", "Maya", "Maya", isGroup = false, roomEncrypted = true, body = "Hi", timestampMillis = now),
+            "@me:x",
+        )
+        MessageNotifier.showActionFailed(context, "!a:x", "Couldn't snooze")
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+        assertEquals("Couldn't snooze", shown.extras.getString("android.subText"))
     }
 
     @Test

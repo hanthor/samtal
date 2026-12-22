@@ -50,6 +50,26 @@ internal fun snoozeReturn(snooze: Snooze, room: MatrixRoom?, listed: Boolean, no
 
 private const val RETURN_FRESH_MS = 10 * DateUtils.MINUTE_IN_MILLIS
 
+/** What bringing conversations back needs of the account. */
+internal interface SnoozedAccount {
+    suspend fun chatSettings(): Map<String, ChatSettings>
+    suspend fun trashed(): Set<String>
+    suspend fun blocked(): Set<String>
+    /** Null when the account isn't in it. */
+    suspend fun conversation(roomId: String): MatrixRoom?
+    suspend fun markUnread(roomIds: List<String>)
+    suspend fun endSnoozes(ended: Map<String, Pair<Snooze, Snooze?>>)
+}
+
+private class RepositoryAccount(private val repository: MatrixRepository) : SnoozedAccount {
+    override suspend fun chatSettings() = repository.refreshChatSettings()
+    override suspend fun trashed() = repository.refreshTrash().keys
+    override suspend fun blocked() = repository.refreshIgnoredUsers()
+    override suspend fun conversation(roomId: String) = repository.conversation(roomId)
+    override suspend fun markUnread(roomIds: List<String>) = repository.setMarkedUnread(roomIds, unread = true)
+    override suspend fun endSnoozes(ended: Map<String, Pair<Snooze, Snooze?>>) = repository.endSnoozes(ended)
+}
+
 /**
  * Brings snoozed conversations back on time. The list does that by itself while Send is open; a WorkManager job for
  * each time marks them unread and notifies, with Send closed and after a restart of the phone too.
@@ -76,16 +96,15 @@ internal object SnoozeReturns {
     }
 
     /** Brings back what is due. Throws while the homeserver can't be told; the notifications are out by then. */
-    suspend fun bringBack(context: Context, repository: MatrixRepository) {
-        val now = System.currentTimeMillis()
-        val due = repository.refreshChatSettings().mapNotNull { (id, chat) -> chat.snooze?.takeIf { it.untilMillis <= now }?.let { id to it } }
+    suspend fun bringBack(context: Context, account: SnoozedAccount, now: Long = System.currentTimeMillis()) {
+        val due = account.chatSettings().mapNotNull { (id, chat) -> chat.snooze?.takeIf { it.untilMillis <= now }?.let { id to it } }
         if (due.isEmpty()) return
-        val trashed = repository.refreshTrash().keys
-        val blocked = repository.refreshIgnoredUsers()
+        val trashed = account.trashed()
+        val blocked = account.blocked()
         val ended = mutableMapOf<String, Pair<Snooze, Snooze?>>()
         val unread = mutableListOf<String>()
         for ((id, snooze) in due) {
-            val room = repository.conversation(id)
+            val room = account.conversation(id)
             val listed = room != null && !room.archived && id !in trashed && (room.dmUserId == null || room.dmUserId !in blocked)
             val action = snoozeReturn(snooze, room, listed, now)
             val onScreen = NotificationRouter.visibleRoomId == id
@@ -99,8 +118,8 @@ internal object SnoozeReturns {
                 NotificationRouter.claimSnoozeReturn(context, id, snooze.untilMillis)
             ) showReturned(context, room)
         }
-        if (unread.isNotEmpty()) repository.setMarkedUnread(unread, unread = true)
-        if (ended.isNotEmpty()) repository.endSnoozes(ended)
+        if (unread.isNotEmpty()) account.markUnread(unread)
+        if (ended.isNotEmpty()) account.endSnoozes(ended)
     }
 
     /** Takes the place of the conversation's message notification, so opening it clears this one as well. */
@@ -129,7 +148,7 @@ internal object SnoozeReturns {
     internal suspend fun run(context: Context): Boolean {
         val repository = MatrixRepository.get(context)
         return try {
-            if (repository.restore()) bringBack(context, repository)
+            if (repository.restore()) bringBack(context, RepositoryAccount(repository))
             true
         } catch (cancelled: CancellationException) {
             throw cancelled

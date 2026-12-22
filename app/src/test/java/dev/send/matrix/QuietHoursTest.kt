@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.ParsedNotification
 import java.time.DayOfWeek
 import java.time.LocalDateTime
@@ -147,6 +148,7 @@ class QuietHoursTest {
         val quiet = QuietHours(true, 60, 120, setOf(DayOfWeek.MONDAY), setOf("!a:x"), setOf("@m:x"), callsRing = false)
         assertEquals(quiet, parseQuietHours(quietHoursJson(quiet)))
         assertEquals(QuietHours(), parseQuietHours("nonsense"))
+        assertEquals("nothing saved", QuietHours(), parseQuietHours(null))
         val store = QuietHoursStore.get(context)
         store.set("@me:x", quiet)
         assertEquals(quiet, store.of("@me:x"))
@@ -176,6 +178,28 @@ class QuietHoursTest {
         fun insists(tag: String) = manager.activeNotifications.single { it.tag == tag }.notification.flags and Notification.FLAG_INSISTENT != 0
         assertTrue(insists("!ring"))
         assertFalse(insists("!still"))
+    }
+
+    @Test
+    fun whatArrivesAsksTheAccountsOwnSchedule() {
+        val always = QuietHours(enabled = true, startMinute = 0, endMinute = 0, allowedPeople = setOf("@maya:x"))
+        QuietHoursStore.get(context).set("@me:x", always)
+        fun message(from: String) = ParsedNotification.Message("!a:x", "\$1", from, "Name", "Name", isGroup = false, roomEncrypted = true, body = "Hi", timestampMillis = 1)
+        val request = ParsedNotification.Request("!b:x", "@sam:x", "Sam", "Sam", direct = true)
+        val call = ParsedNotification.IncomingCall("!a:x", "\$2", "@sam:x", "Sam", "Sam", ring = true, video = false, expiresAtMillis = 0)
+        fun quiet(what: ParsedNotification, account: String? = "@me:x") = NotificationRouter.isQuiet(context, account, what)
+        assertTrue(quiet(message("@sam:x")))
+        assertTrue("before it is decrypted", quiet(ParsedNotification.Encrypted(message("@sam:x"))))
+        assertFalse(quiet(message("@maya:x")))
+        assertTrue(quiet(request))
+        assertFalse("calls have their own switch", quiet(call))
+        assertFalse("another account's", quiet(message("@sam:x"), "@other:x"))
+        assertFalse("no account", quiet(message("@sam:x"), null))
+        QuietHoursStore.get(context).set("@me:x", always.copy(callsRing = false))
+        assertTrue(quiet(call))
+        assertFalse(quiet(call.copy(callerId = "@maya:x")))
+        QuietHoursStore.get(context).clear()
+        assertFalse(quiet(message("@sam:x")))
     }
 
     private val conversations = listOf(

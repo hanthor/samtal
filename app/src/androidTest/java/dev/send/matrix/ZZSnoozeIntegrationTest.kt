@@ -38,8 +38,11 @@ class ZZSnoozeIntegrationTest {
     private val repository get() = MatrixRepository.get(context)
     private var token: String? = null
 
+    private val bob by lazy { BobClient(context, "matrix-snooze-bob") }
+
     @After
     fun cleanUp() {
+        bob.close()
         token?.let { runCatching { http("POST", "/_matrix/client/v3/logout", "{}") } }
     }
 
@@ -75,6 +78,35 @@ class ZZSnoozeIntegrationTest {
         }
         waitForUi("the unread mark on the homeserver", 60_000) { markedUnreadOnServer(roomId) }
         waitForUi("the return noted for the other devices", 60_000) { onServer(roomId)?.snooze?.returned == true }
+    }
+
+    @Test
+    fun aMessageBringsItBackUnlessItShouldStay() {
+        composeRule.signInAsAliceIfNeeded()
+        waitForUi("Alice's session", 60_000) { repository.account.value != null }
+        otherDeviceSignsIn()
+        val stamp = System.currentTimeMillis()
+        val comesBack = runBlocking { repository.createEncryptedGroup("Comes back $stamp", listOf(BOB)) }
+        val stays = runBlocking { repository.createEncryptedGroup("Stays $stamp", listOf(BOB)) }
+        bob.start(comesBack, stays)
+        waitForUi("both conversations", 60_000) { listed("Comes back $stamp") && listed("Stays $stamp") }
+        val tomorrow = System.currentTimeMillis() + 86_400_000
+        runBlocking {
+            repository.snooze(listOf(comesBack), SnoozeFor(tomorrow))
+            repository.snooze(listOf(stays), SnoozeFor(tomorrow, keep = true))
+        }
+        waitForUi("both gone", 30_000) { !listed("Comes back $stamp") && !listed("Stays $stamp") }
+        assertEquals(listOf(false, true), listOf(comesBack, stays).map { onServer(it)?.snooze?.keep })
+
+        bob.sends(stays, "Not now $stamp")
+        waitForUi("the message in the one that stays", 60_000) { repository.joinedRooms.value.any { it.id == stays && it.lastMessage?.contains("Not now $stamp") == true } }
+        bob.sends(comesBack, "Now $stamp")
+        waitForUi("the other one back", 60_000) { listed("Comes back $stamp") }
+        assertEquals("still away", false, listed("Stays $stamp"))
+        assertEquals("and quiet", false, NotificationManagerCompat.from(context).activeNotifications.any { it.tag == stays })
+        runBlocking { repository.snooze(listOf(stays), null) }
+        waitForUi("unsnoozed", 30_000) { listed("Stays $stamp") }
+        waitForUi("the snooze gone from the homeserver", 30_000) { onServer(stays)?.snooze == null }
     }
 
     private fun listed(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
