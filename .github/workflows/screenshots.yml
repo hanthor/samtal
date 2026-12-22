@@ -1,0 +1,96 @@
+name: Screenshots
+
+# Keeps the pictures in the README, the docs and the store listing the same as the app: ShowcaseTest draws Send's own
+# screens on the JVM, dev/readme/frame.py frames them. On main, pictures that look different are committed; a pull
+# request only gets them as the Send-Showcase artifact. See DEVELOPMENT.md, "UI design and screenshots".
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'app/src/main/**'
+      - 'app/src/test/java/dev/send/matrix/ShowcaseTest.kt'
+      - 'dev/readme/**'
+      - 'gradle/libs.versions.toml'
+      - '.github/workflows/screenshots.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install the Android SDK and Pillow
+        run: |
+          sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
+          pip install -r dev/readme/requirements.txt
+          # The compiler needs more than the default, as in Android CI.
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> ~/.gradle/gradle.properties
+      - name: Draw and frame the screens
+        run: dev/readme/screenshots.sh "$RUNNER_TEMP/raw"
+      - name: Test the framing
+        run: python -m unittest discover -s dev/readme -p 'test_*.py' -v
+      - name: See what changed
+        id: changes
+        run: |
+          git add -A docs/screenshots fastlane/metadata/android/en-US/images
+          git diff --cached --stat
+          git diff --cached --binary > "$RUNNER_TEMP/pictures.patch"
+          if [ -s "$RUNNER_TEMP/pictures.patch" ]; then echo changed=true >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Send-Showcase
+          path: |
+            docs/screenshots/*.webp
+            fastlane/metadata/android/en-US/images/**/*.png
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: steps.changes.outputs.changed == 'true'
+        with:
+          name: pictures-patch
+          path: ${{ runner.temp }}/pictures.patch
+          retention-days: 1
+
+  commit:
+    needs: render
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.render.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pictures-patch
+          path: ${{ runner.temp }}
+      - name: Commit the new pictures
+        # A push with GITHUB_TOKEN starts no workflow, so this neither loops nor cuts a release.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --index --binary "$RUNNER_TEMP/pictures.patch"
+          git commit -m "docs: update screenshots"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -8,10 +8,22 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.util.LruCache
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -44,6 +56,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Image as ImageIcon
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,9 +90,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -88,6 +106,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
@@ -688,9 +707,10 @@ private fun FileRow(attachment: MatrixAttachment, isFromMe: Boolean, shape: Shap
 }
 
 /**
- * Messages' hold-to-record button: press starts recording, releasing over the button sends, sliding away
- * before release discards, and sliding up past the lock hint keeps recording hands-free ([onLock]); the
- * recorder panel below the composer then takes over (restart, stop/playback, attach). A plain tap explains the gesture.
+ * Messages' hold-to-record button. Pressing starts recording: the button grows to 66dp, turns red over the end of the
+ * composer pill and glows with the voice, under a pill with an open lock. Releasing sends, sliding away before release
+ * discards, and sliding up onto the lock keeps recording hands-free ([onLock]); the recorder panel below the composer
+ * then takes over (restart, stop, attach). A press too short for a message opens that panel, as a tap does in Messages.
  */
 @Composable
 internal fun VoiceRecordButton(
@@ -700,46 +720,55 @@ internal fun VoiceRecordButton(
     onSlideOutside: (Boolean) -> Unit,
     onTap: () -> Unit,
     onLock: () -> Unit = {},
+    /** How far the finger is on its way to cancelling, 0..1. */
+    onSlide: (Float) -> Unit = {},
+    /** The voice's current level, 0..1. */
+    level: () -> Float = { 0f },
 ) {
     val start by rememberUpdatedState(onStart)
     val finish by rememberUpdatedState(onFinish)
     val outside by rememberUpdatedState(onSlideOutside)
+    val slide by rememberUpdatedState(onSlide)
     val tap by rememberUpdatedState(onTap)
     val lock by rememberUpdatedState(onLock)
     val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
     var lockProgress by remember { mutableFloatStateOf(0f) }
+    val held by animateFloatAsState(if (recording) 1f else 0f, SendMotion.spatialFast(), label = "held")
+    val container by animateColorAsState(if (recording) colors.error else colors.tertiaryContainer, SendMotion.effectsFast(), label = "recordContainer")
+    val glyph by animateColorAsState(if (recording) colors.onError else colors.onTertiaryContainer, SendMotion.effectsFast(), label = "recordGlyph")
+    val glow by animateFloatAsState(if (recording) level().coerceIn(0f, 1f) else 0f, SendMotion.effectsSlow(), label = "recordGlow")
     Box(contentAlignment = Alignment.Center) {
-        if (recording) {
-            // Messages: a lock pill above the button that fills as the finger slides up.
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainerHighest,
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .offset(y = -(VOICE_LOCK_DISTANCE + 8.dp) * (0.5f + 0.5f * lockProgress))
-                    .semantics { contentDescription = "Slide up to lock" },
-            ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = if (lockProgress >= 1f) colors.primary else colors.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
+        AnimatedVisibility(
+            visible = recording,
+            // Takes no room, so the button stays where it is.
+            modifier = Modifier.layout { measurable, _ ->
+                val pill = measurable.measure(Constraints())
+                layout(0, 0) { pill.place(-pill.width / 2 - HELD_INSET.roundToPx(), -LOCK_PILL_CENTER.roundToPx() - pill.height / 2) }
+            },
+            enter = fadeIn(SendMotion.effectsDefault()) + slideInVertically(SendMotion.spatialDefault()) { it / 2 },
+            exit = fadeOut(SendMotion.effectsFast()),
+        ) { LockPill { lockProgress } }
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .scale(if (recording) 1.15f else 1f)
+                .drawBehind {
+                    if (held <= 0f) return@drawBehind
+                    // The composer pill runs on under the button.
+                    drawRect(colors.surfaceContainer, topLeft = Offset(-8.dp.toPx(), 0f), size = Size(8.dp.toPx() + size.width / 2f, size.height), alpha = held.coerceIn(0f, 1f))
+                    drawCircle(colors.error, radius = size.minDimension / 2f * HELD_SCALE + (2.dp + 10.dp * glow).toPx() * held, center = center - Offset(HELD_INSET.toPx() * held, 0f), alpha = 0.08f)
+                }
+                .graphicsLayer {
+                    scaleX = 1f + (HELD_SCALE - 1f) * held
+                    scaleY = scaleX
+                    translationX = -HELD_INSET.toPx() * held
+                }
                 // Messages: tonal pink at rest, solid red while recording.
-                .background(if (recording) colors.error else colors.tertiaryContainer, CircleShape)
+                .background(container, CircleShape)
                 .semantics {
                     contentDescription = "Voice message"
                     role = Role.Button
-                    onClick(label = "Hold to record") { tap(); true }
+                    onClick(label = "Record a voice message") { tap(); true }
                     // TalkBack can't hold and slide: this starts the recording already locked, so the recorder
                     // panel's stop/attach and the composer's send button finish it.
                     customActions = listOf(CustomAccessibilityAction("Record hands-free") { if (start()) lock(); true })
@@ -751,9 +780,11 @@ internal fun VoiceRecordButton(
                         val down = awaitFirstDown()
                         down.consume()
                         if (!start()) return@awaitEachGesture
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         var inside = true
                         var locked = false
                         lockProgress = 0f
+                        slide(0f)
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -761,14 +792,19 @@ internal fun VoiceRecordButton(
                             val position = change.position
                             if (!locked) {
                                 lockProgress = (-position.y / lockPx).coerceIn(0f, 1f)
+                                slide((-position.x / slop).coerceIn(0f, 1f))
                                 if (position.y <= -lockPx) {
                                     locked = true
                                     if (!inside) outside(false)
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                                     lock()
                                 } else {
                                     val nowInside = position.x in -slop..(size.width + slop) && position.y in -(lockPx + slop)..(size.height + slop)
                                     if (nowInside != inside) {
                                         inside = nowInside
+                                        view.performHapticFeedback(
+                                            if (inside) HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE else HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE,
+                                        )
                                         outside(!inside)
                                     }
                                 }
@@ -776,45 +812,92 @@ internal fun VoiceRecordButton(
                             if (!change.pressed) break
                         }
                         lockProgress = 0f
+                        slide(0f)
                         // Locked recordings carry on after release; the composer's controls finish them.
                         if (!locked) finish(inside)
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
+            // Messages uses a waveform glyph rather than a microphone.
+            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = glyph)
+        }
+    }
+}
+
+/** The way up to hands-free: an open lock over an arrow, which rise and close as the finger comes near. */
+@Composable
+private fun LockPill(progress: () -> Float) {
+    val colors = MaterialTheme.colorScheme
+    val near = progress() > 0.85f
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainerLowest,
+        shadowElevation = 3.dp,
+        modifier = Modifier.padding(8.dp).size(width = 44.dp, height = 68.dp).semantics { contentDescription = "Slide up to lock" },
+    ) {
+        Column(Modifier.padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                // Messages uses a waveform glyph rather than a microphone.
-                Icons.Filled.GraphicEq,
+                if (near) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                 contentDescription = null,
-                tint = if (recording) colors.onError else colors.onTertiaryContainer,
+                tint = if (near) colors.primary else colors.onSurfaceVariant,
+                modifier = Modifier.size(24.dp).graphicsLayer { translationY = 10.dp.toPx() * progress() },
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowUp,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(24.dp).graphicsLayer {
+                    translationY = -10.dp.toPx() * progress()
+                    alpha = 1f - progress()
+                },
             )
         }
     }
 }
 
+/** The held button is 66dp to the resting button's 56dp, as measured in Messages. */
+private const val HELD_SCALE = 66f / 56f
+
+/** How far the held button moves in, so that it doesn't touch the screen's edge. */
+private val HELD_INSET = 8.dp
+
+/** From the button's middle up to the middle of the lock's pill, as measured in Messages. */
+private val LOCK_PILL_CENTER = 90.dp
+
 /** How far above the voice button the finger slides to lock a recording. */
 internal val VOICE_LOCK_DISTANCE = 72.dp
 
-/** Composer status while a voice clip is being recorded. */
+/** Composer status while a voice clip is being recorded; [slide] is how near the finger is to cancelling, 0..1. */
 @Composable
-internal fun RecordingIndicator(elapsedMillis: Long, cancelling: Boolean, modifier: Modifier = Modifier) {
+internal fun RecordingIndicator(elapsedMillis: Long, cancelling: Boolean, modifier: Modifier = Modifier, slide: () -> Float = { 0f }) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).background(colors.error, CircleShape))
-        Spacer(Modifier.width(8.dp))
+    val blink by rememberInfiniteTransition(label = "recording").animateFloat(
+        initialValue = 1f, targetValue = 0.25f, animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "recordingDot",
+    )
+    val bin by animateColorAsState(if (cancelling) colors.error else colors.onSurfaceVariant, SendMotion.effectsFast(), label = "bin")
+    val binSize by animateFloatAsState(if (cancelling) 1.2f else 1f, SendMotion.spatialFast(), label = "binSize")
+    Row(modifier.padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).graphicsLayer { alpha = blink }.background(colors.error, CircleShape))
+        Spacer(Modifier.width(9.dp))
         val seconds = elapsedMillis / 1000
         Text("%02d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-        Spacer(Modifier.width(16.dp))
-        // Messages: trash + chevron hint the slide-to-cancel gesture.
-        Icon(Icons.Outlined.Delete, contentDescription = null, tint = if (cancelling) colors.error else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.weight(1f))
+        // Messages: a bin and an arrow show where to slide to cancel.
+        Icon(
+            Icons.Outlined.Delete, contentDescription = null, tint = bin,
+            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = binSize; scaleY = binSize },
+        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.weight(1f))
         Text(
             if (cancelling) "Release to cancel" else "Slide to cancel",
             style = MaterialTheme.typography.bodyLarge,
-            color = if (cancelling) colors.error else colors.onSurfaceVariant,
+            color = bin,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // Goes along with the finger, towards the bin.
+            modifier = Modifier.graphicsLayer { translationX = -16.dp.toPx() * slide() },
         )
     }
 }

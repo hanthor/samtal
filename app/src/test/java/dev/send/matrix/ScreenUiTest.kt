@@ -259,7 +259,7 @@ class ScreenUiTest {
         compose.onNodeWithContentDescription("Attach file").performClick()
         compose.onNodeWithTag(ATTACHMENT_PANEL_TAG).assertIsDisplayed()
         shot("attachments")
-        for (label in listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Location", "Contacts", "Schedule send")) compose.onNodeWithText(label).assertIsDisplayed()
+        for (label in listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "One-time location", "Contacts", "Schedule send")) compose.onNodeWithText(label).assertIsDisplayed()
         compose.onNodeWithContentDescription("Close attachments").performClick()
         compose.onNodeWithTag(ATTACHMENT_PANEL_TAG).assertDoesNotExist()
     }
@@ -480,7 +480,7 @@ class ScreenUiTest {
 
     @Test
     fun sharingAPlaceShowsItBeforeSending() {
-        show { ShareLocationContent(find = { SharedLocation(52.52, 13.405, 12.0) }, onSend = { calls += it.geoUri }, onDismiss = {}) }
+        show { ShareLocationContent(find = { SharedLocation(52.52, 13.405, 12.0) }, onSend = { calls += it.geoUri }) }
         shot("location")
         compose.onNodeWithText("Send").performClick()
         assertEquals(1, calls.size)

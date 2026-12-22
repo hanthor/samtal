@@ -62,6 +62,11 @@ class OnboardingTest {
         settle()
     }
 
+    private fun back() {
+        compose.onNodeWithContentDescription("Back").performClick()
+        settle()
+    }
+
     @Test
     fun oneQuestionToAPage() {
         setup()
@@ -91,6 +96,9 @@ class OnboardingTest {
         busy = true
         settle()
         compose.onNodeWithContentDescription("Connecting").assertIsDisplayed()
+        // No way back while it is signing in, only out of it.
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        saveScreenshot(compose, "setup-busy")
         press("Cancel sign-in")
         busy = false
         error = "Wrong password."
@@ -98,8 +106,8 @@ class OnboardingTest {
         compose.onNodeWithText("Wrong password.").assertIsDisplayed()
         saveScreenshot(compose, "setup-password")
         // Back goes a page at a time and keeps what was typed.
-        press("Back")
-        press("Back")
+        back()
+        back()
         compose.onNode(hasSetTextAction() and hasText("@alice:example.org")).assertIsDisplayed()
         press("matrix.org")
         assertEquals("matrix.org", homeserver)

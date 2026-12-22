@@ -219,6 +219,7 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            android.util.Log.w("Send", "The photo can't be opened for editing", failure)
             problem = "This photo can't be edited."
         }
     }

@@ -1,24 +1,30 @@
-Send is a free and open-source messenger for Matrix, the open, decentralized chat network. It has a clean Material 3 interface built around your conversations, and it only opens end-to-end encrypted chats.
+Send is a free and open-source messenger for Matrix, the open, decentralized chat network. It looks and moves like the messages app you already know on Android, and it only opens end-to-end encrypted chats.
 
 Send is a Matrix client: you need an account on a Matrix homeserver (for example matrix.org, or your own server). Send has no servers or accounts of its own.
 
 Messaging
 • End-to-end encrypted direct chats and groups, created encrypted by default
 • Replies, edits, deletes, reactions with a full emoji picker, forwarding, multi-select and starred messages
-• Photos, videos, files and voice messages, with an in-app photo and video viewer
+• Photos, videos, files and voice messages, with an in-app viewer and photo editor
+• Voice message transcripts made on your phone
+• @mentions, drafts, reminders and scheduled messages
+• Share your location, once or live
+• GIFs, stickers and a color theme per conversation
 • Typing indicators and read receipts ("Read" / "Seen by")
 • Link previews fetched by your homeserver (can be turned off)
-• Search inside a conversation
+• Search in one conversation or in all of them
 
 Conversations
-• Pin, archive, mute, mark as unread and delete conversations
+• Pin, archive, snooze, mute, mark as unread and delete conversations
+• Home screen widget, bubbles, and two panes on tablets and foldables
 • Block people and manage blocked contacts
 • Conversation details: members, shared media and files, notification settings
 
 Calls
 • Voice and video calls with Element Call (MatrixRTC), using the call server your homeserver provides
 • Incoming calls ring full-screen, even over the lock screen
-• Picture-in-picture during calls
+• Screen sharing, reactions, raised hands and picture-in-picture
+• Answer from a watch, car or headset
 
 Notifications without Google
 • Push notifications through UnifiedPush with a distributor of your choice (for example ntfy)

@@ -20,14 +20,17 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.send.matrix.notifications.MessageNotifier
 import java.text.DateFormat
+import java.time.ZonedDateTime
 import java.util.Date
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,13 +68,24 @@ class LiveLocationActions(
     /** Shares this device's place for a while, starting from the given one; null where the conversation doesn't allow it. */
     val onShare: ((SharedLocation, Duration) -> Unit)?,
     val onStop: () -> Unit,
+    /** This account as it looks on the map. */
+    val me: OwnProfile = OwnProfile(null, null),
 )
 
 /** How long a live location can be shared for. */
-internal enum class LiveDuration(val label: String, val duration: Duration) {
-    Quarter("15 minutes", 15.minutes),
-    Hour("1 hour", 1.hours),
-    Workday("8 hours", 8.hours),
+internal enum class LiveDuration(val label: String) {
+    Hour("For 1 hour"),
+    Today("Today only"),
+    UntilOff("Until you turn this off"),
+    Custom("Custom");
+
+    /** The share's length when it starts at [now]. Matrix wants an end to every share: a year stands in for none. */
+    fun from(now: ZonedDateTime, customMinutes: Int): Duration = when (this) {
+        Hour -> 1.hours
+        Today -> java.time.Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toKotlinDuration()
+        UntilOff -> 365.days
+        Custom -> customMinutes.minutes
+    }
 }
 
 /** This device sharing its place in a conversation until [endsMillis]. */
@@ -333,5 +347,6 @@ class LiveLocationService : Service() {
 
 internal fun liveNotificationText(shares: List<OwnLiveShare>, time: (Long) -> String): String {
     val last = shares.maxByOrNull { it.endsMillis } ?: return ""
-    return if (shares.size == 1) "With ${last.title} until ${time(last.endsMillis)}" else "In ${shares.size} conversations until ${time(last.endsMillis)}"
+    val where = if (shares.size == 1) "With ${last.title}" else "In ${shares.size} conversations"
+    return if (last.endsMillis - System.currentTimeMillis() > 7.days.inWholeMilliseconds) "$where until you turn it off" else "$where until ${time(last.endsMillis)}"
 }
