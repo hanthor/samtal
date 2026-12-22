@@ -121,6 +121,8 @@ their shortcut exists (after a message notification, or after sending there).
   src/minified only, never in release), which like `MainActivity` keeps running through size changes.
 - The local Synapse is plain HTTP. `HttpsTest` therefore asks a public server how it signs people in, so that a build
   whose SDK can't check certificates fails; it needs the internet and signs in nowhere.
+- A certificate that is known to be revoked is refused, but revocation lists are mostly on plain HTTP, which
+  `network_security_config.xml` blocks, so in practice only what the server itself staples (OCSP) tells.
 - `ZZZZBrowserSignInIntegrationTest` signs in with a token from Synapse in place of the browser. Signing in on an OAuth
   server (Matrix Authentication Service) isn't tested end to end.
 - `docs/accessibility.md` holds the TalkBack/touch-target conventions and the

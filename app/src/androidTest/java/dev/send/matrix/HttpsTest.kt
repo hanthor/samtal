@@ -3,7 +3,6 @@ package dev.send.matrix
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.matrix.rustcomponents.sdk.ClientBuilder
@@ -25,8 +24,9 @@ class HttpsTest {
                     val signsIn = ClientBuilder().homeserverUrl(server).slidingSyncVersionBuilder(SlidingSyncVersionBuilder.NONE).build().use { client ->
                         client.homeserverLoginDetails().use { it.supportsOauthLogin() || it.supportsPasswordLogin() || it.supportsSsoLogin() }
                     }
-                    assertTrue("$server offers a way to sign in", signsIn)
-                    return@runBlocking
+                    if (signsIn) return@runBlocking
+                    // The SDK keeps the reason to its log: "InvalidCertificate" there is ours, anything else the network's.
+                    failures += "$server: no way to sign in, so it wasn't reached"
                 } catch (failure: Exception) {
                     failures += "$server: ${failure.message}"
                 }
