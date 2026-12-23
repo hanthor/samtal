@@ -97,8 +97,8 @@ class UiComparisonScreenshotTest {
                     error = "",
                     notice = "",
                     creatingDirectRoom = false,
-                    onCreateDirectRoom = {},
-                    onCreateGroup = { name, members -> createdGroup = name to members },
+                    onCreateDirectRoom = { _, _ -> },
+                    onCreateGroup = { name, members, _ -> createdGroup = name to members },
                     onAccount = {},
                     onVerifyDevice = null,
                 )
@@ -111,7 +111,7 @@ class UiComparisonScreenshotTest {
         composeRule.onNodeWithContentDescription("3 unread").assertIsDisplayed()
         composeRule.onNodeWithText("Start chat", useUnmergedTree = true).performClick()
         composeRule.onNodeWithText("Create").assertIsNotEnabled()
-        composeRule.onNodeWithText("Type a Matrix ID").performTextInput("@alice:example.org")
+        composeRule.onNodeWithText("Name or Matrix ID").performTextInput("@alice:example.org")
         saveScreenshot("send-new-chat-dialog.png")
         composeRule.onNodeWithText("Create").assertIsEnabled()
 
@@ -119,7 +119,7 @@ class UiComparisonScreenshotTest {
         composeRule.onNodeWithText("Create group").performClick()
         composeRule.onNodeWithText("New group chat").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Remove @alice:example.org").assertIsDisplayed()
-        composeRule.onNodeWithText("Type a Matrix ID").performTextInput("@bob:example.org")
+        composeRule.onNodeWithText("Name or Matrix ID").performTextInput("@bob:example.org")
         composeRule.onNodeWithText("Add @bob:example.org").performClick()
         composeRule.onNodeWithText("Group name (optional)").performTextInput("Weekend plans")
         composeRule.auditShot("new-group")

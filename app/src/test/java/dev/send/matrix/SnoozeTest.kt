@@ -390,7 +390,7 @@ class SnoozeTest {
 
     @Composable
     private fun Home(rooms: List<MatrixRoom>, swipes: SwipeActions = SwipeActions()) = HomeScreen(
-        rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+        rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
         onAccount = {}, onVerifyDevice = null, listActions = actions, swipeActions = swipes,
     )
 

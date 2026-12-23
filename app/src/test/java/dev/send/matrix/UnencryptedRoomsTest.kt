@@ -47,7 +47,7 @@ class UnencryptedRoomsTest {
             SendTheme {
                 HomeScreen(
                     rooms = listOf(room("Lobby", false), room("Family", true)), onOpen = {}, error = "", notice = "", creatingDirectRoom = false,
-                    onCreateDirectRoom = {}, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null,
+                    onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> }, onAccount = {}, onVerifyDevice = null,
                 )
             }
         }

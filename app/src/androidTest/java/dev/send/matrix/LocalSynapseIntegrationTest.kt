@@ -89,7 +89,7 @@ class ZLocalSynapseIntegrationTest {
         val message = "Hello Bob — this is an encrypted demo message."
         startBobReceiver()
         composeRule.onNodeWithText("Start chat", useUnmergedTree = true).performClick()
-        composeRule.onNodeWithText("Type a Matrix ID").performTextInput("@bob:send.test")
+        composeRule.onNodeWithText("Name or Matrix ID").performTextInput("@bob:send.test")
         captureWalkthroughScreenshot("send-demo-create-chat.png")
         composeRule.onNodeWithText("Create").performClick()
         composeRule.waitUntil(timeoutMillis = 30_000) {
@@ -208,7 +208,7 @@ class ZLocalSynapseIntegrationTest {
         val groupName = "Send test group"
         composeRule.onNodeWithText("Start chat", useUnmergedTree = true).performClick()
         composeRule.onNodeWithText("Create group").performClick()
-        composeRule.onNodeWithText("Type a Matrix ID").performTextInput("@bob:send.test")
+        composeRule.onNodeWithText("Name or Matrix ID").performTextInput("@bob:send.test")
         composeRule.onNodeWithText("Add @bob:send.test").performClick()
         composeRule.onNodeWithText("Group name (optional)").performTextInput(groupName)
         composeRule.onNodeWithText("Create").performClick()

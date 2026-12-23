@@ -495,7 +495,7 @@ class AccountFeaturesTest {
     private fun Inbox() {
         val (rooms, groups) = everything()
         HomeScreen(
-            rooms = rooms, onOpen = { calls += "open ${it.id}" }, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            rooms = rooms, onOpen = { calls += "open ${it.id}" }, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
             onAccount = {}, onVerifyDevice = null, listActions = actions, groups = groups,
         )
     }

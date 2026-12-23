@@ -3955,10 +3955,41 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         refreshRoom(roomId)
     }
 
-    /** The encrypted DM with [userId] (opening an existing one), creating it when there is none. */
-    suspend fun directRoomWith(userId: String): String = withContext(Dispatchers.IO) {
-        val existing = requireClient().getDmRoom(userId)?.use { room -> room.id().takeIf { room.isEncrypted() } }
-        existing ?: createEncryptedDirectRoom(userId)
+    /** The conversation with [userId] alone, the latest if there are several; one in the Trash comes back out of it. */
+    suspend fun existingDirectRoom(userId: String): String? = withContext(Dispatchers.IO) {
+        val listed = _joinedRooms.value.filter { it.dmUserId == userId && !it.replaced }.sortedByDescending { it.lastTimestampMillis ?: 0 }
+        val trashed = _trashed.value.keys
+        val existing = (listed.firstOrNull { it.id !in trashed } ?: listed.firstOrNull())?.id ?: requireClient().getDmRoom(userId)?.use { it.id() }
+        if (existing != null && existing in trashed) restoreFromTrash(listOf(existing))
+        existing
+    }
+
+    /** The DM with [userId]: the one there is, or else a new, encrypted one. */
+    suspend fun directRoomWith(userId: String): String = existingDirectRoom(userId) ?: createEncryptedDirectRoom(userId)
+
+    /**
+     * Who is in [roomId], as far as this phone knows. With [ask] the homeserver is asked for the members of a smaller
+     * room that the phone doesn't have all of yet; empty for a bigger one, or when that fails.
+     */
+    internal suspend fun peopleInRoom(roomId: String, ask: Boolean): List<MetPerson> = withContext(Dispatchers.IO) {
+        try {
+            requireClient().getRoom(roomId)?.use { room ->
+                if (ask && room.roomInfo().activeMembersCount > PEOPLE_ASKED_FOR) return@use emptyList()
+                (if (ask) room.members() else room.membersNoSync()).use { it.nextChunk(PEOPLE_PER_ROOM) }.orEmpty()
+                    .filter { it.membership == MembershipState.Join || it.membership == MembershipState.Invite }
+                    .map { MetPerson(it.userId, it.displayName, it.avatarUrl) }
+            }.orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "Members of $roomId unavailable: ${error.message}")
+            emptyList()
+        }
+    }
+
+    /** Asks the homeserver's directory for people whose name or ID has [typed] in it. */
+    internal suspend fun searchPeople(typed: String, limit: Int): List<MetPerson> = withContext(Dispatchers.IO) {
+        requireClient().searchUsers(typed, limit.toULong()).results.map { MetPerson(it.userId, it.displayName, it.avatarUrl) }
     }
 
     /** Re-reads this account's display name and avatar from the homeserver. */
@@ -4222,6 +4253,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
         private const val ENCRYPTION_STATE_MS = 1_500L
+        /** New chat asks for the members of rooms up to this size. */
+        private const val PEOPLE_ASKED_FOR = 100uL
+        private const val PEOPLE_PER_ROOM = 500u
         private const val MORE_ROOMS_MS = 2_000L
         internal const val STORE_DIR = "matrix"
         internal const val STORE_DATA_DIR = "data"

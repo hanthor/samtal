@@ -87,7 +87,7 @@ class ListFiltersTest {
     private fun Home(groups: ListGroups = this.groups, rooms: List<MatrixRoom> = this.rooms) {
         backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
         HomeScreen(
-            rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
             onAccount = {}, onVerifyDevice = null, groups = groups,
         )
     }
@@ -151,7 +151,7 @@ class ListFiltersTest {
     private fun LabelledHome(settings: Map<String, LabelSettings> = emptyMap(), theme: ThemeChoice = ThemeChoice.Light) = SendTheme(theme) {
         val shown = labelled.map(RoomMarks(labelled.associate { it.id to it.labels }, settings)::applyTo)
         HomeScreen(
-            rooms = shown, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+            rooms = shown, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
             onAccount = {}, onVerifyDevice = null, groups = ListGroups(spaces, listLabels(shown, settings)), listActions = listActions,
         )
     }

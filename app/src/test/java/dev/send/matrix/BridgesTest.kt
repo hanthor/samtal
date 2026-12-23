@@ -116,7 +116,7 @@ class BridgesTest {
         compose.setContent {
             CompositionLocalProvider(LocalAvatarLoader provides { _, size -> Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }) { SendTheme(ThemeChoice.Light) {
                 HomeScreen(
-                    rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+                    rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
                     onAccount = {}, onVerifyDevice = null, groups = ListGroups(networks = listNetworks(rooms)),
                 )
             } }

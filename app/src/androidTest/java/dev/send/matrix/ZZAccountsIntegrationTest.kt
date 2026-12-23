@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import dev.send.matrix.notifications.MessageNotifier
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -93,6 +94,10 @@ class ZZAccountsIntegrationTest {
         assertTrue(alice.joinedRooms.value.none { it.id == bobRoom })
         assertTrue(bob.joinedRooms.value.none { it.id == aliceRoom })
         waitForUi("each invited by the other", 60_000) { alice.messageRequests.value.any { it.roomId == bobRoom } && bob.messageRequests.value.any { it.roomId == aliceRoom } }
+        // New chat knows each of them from the other's group, and finds them in the directory.
+        val people = runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeout(60_000) { knownPeople(context, listOf(alice, bob)).first { found -> found.any { it.userId == BOB && aliceId in it.knownTo } } } }
+        assertTrue("$people", people.none { it.userId == BOB && id in it.knownTo })
+        assertTrue(runBlocking(Dispatchers.IO) { searchDirectories(listOf(alice), "bob") }.any { it.userId == BOB })
         alice.setDraft(aliceRoom, "from Alice")
         bob.setDraft(bobRoom, "from Bob")
         waitForUi("the drafts kept", 10_000) { alice.loadSealed("drafts").orEmpty().contains("from Alice") && bob.loadSealed("drafts").orEmpty().contains("from Bob") }
@@ -289,7 +294,8 @@ class ZZAccountsIntegrationTest {
         composeRule.runOnUiThread { composeRule.activity.showAccount(checkNotNull(bobId)) }
         waitForUi("Bob shown", 30_000) { composeRule.onAllNodesWithContentDescription("Account").fetchSemanticsNodes().isNotEmpty() && registry.state.value.activeId == bobId }
         composeRule.onNodeWithContentDescription("Account").performClick()
-        composeRule.onNodeWithText("Sign out").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Options for bob").performScrollTo().performClick()
+        composeRule.onNodeWithText("Sign out").performClick()
         waitForUi("the question", 30_000) { has("Sign out anyway") || has("Sign out?") }
         composeRule.onNodeWithText(if (has("Sign out anyway")) "Sign out anyway" else "Sign out").performClick()
         waitForUi("Alice alone", 90_000) { registry.state.value.accounts.map { it.id } == listOf(aliceId) && composeRule.activity.shownAccountId == aliceId }

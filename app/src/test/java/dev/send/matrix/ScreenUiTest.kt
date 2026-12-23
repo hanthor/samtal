@@ -245,7 +245,7 @@ class ScreenUiTest {
                     MatrixRoom("!$index:example.org", name, encrypted = true, direct = index != 1, lastMessage = "Dinner on Thursday?", lastTimestampMillis = now - index * 90 * 60_000L, unreadCount = unread)
                 },
                 onOpen = { calls += "open:${it.name}" }, error = "", notice = "", creatingDirectRoom = false,
-                onCreateDirectRoom = {}, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null,
+                onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> }, onAccount = {}, onVerifyDevice = null,
             )
         }
         shot("home")
@@ -475,7 +475,7 @@ class ScreenUiTest {
                     MatrixRoom("!c:x", "Sam", encrypted = true, direct = true, lastMessage = "Ok", lastTimestampMillis = now - 26 * 3_600_000L),
                 ),
                 onOpen = {}, error = "", notice = "", creatingDirectRoom = false,
-                onCreateDirectRoom = {}, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null,
+                onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> }, onAccount = {}, onVerifyDevice = null,
                 mutedForNowIds = setOf("!c:x"), starredRoomIds = setOf("!a:x"),
                 listActions = ConversationListActions({ _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, setMutedUntil = { rooms, until -> calls += "muteFor:${rooms.single().name}:${until != null}" }),
             )
