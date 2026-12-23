@@ -62,6 +62,20 @@ The phones' clocks are compared with the computer's at every call, to about a mi
 the first sound to about 50 ms. The first sound is the one to compare apps by: each app switches its microphone on when it
 sees fit, but one either hears the other or not. The two take turns speaking, so ten calls hear each direction five times.
 
+## What Send can't make faster
+
+After Answer, most of the wait is the connection to the media server, which Element Call's core and the server make
+between them. One second of it is the server's choice: LiveKit waits that long before it takes the way to a phone behind a
+router. If you run your own and it has a public address, tell it not to, in `livekit.yaml`:
+
+```yaml
+rtc:
+  use_ice_lite: true
+```
+
+On the emulator that brought the time from Answer to hearing the caller from 2.8 to 1.9 seconds with the server 40 ms
+away, and from 3.7 to 2.8 seconds with 120 ms.
+
 ## Like for like
 
 Change one thing at a time, and let the apps take turns: a series of ten, then the next app, then the first again.
