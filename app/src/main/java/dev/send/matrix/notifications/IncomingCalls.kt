@@ -140,13 +140,15 @@ internal object IncomingCalls {
                 val shown = AppLock.rules(context).apply(call)
                 show(context, shown, remaining, silent)
                 CallTimings.shared.ringing(call.eventId)
-                repository.expectCall()
+                repository.expectCall(call.roomId)
                 // Telecom would ring on a watch or in a car.
                 if (!silent) TelecomCalls.get(context).ring(SystemCall(shown.roomId, shown.callerName, shown.callerId, shown.video, incoming = true, accountId = context.accountId()))
                 watch(context, call, remaining, silent)
             }
         }
     }
+
+    fun isRinging(context: Context, roomId: String): Boolean = context.accountKey(roomId) in _ringing.value
 
     /**
      * Ends the ring for [roomId], if any: notification, full-screen screen and watcher. [end] is what Telecom hears;
@@ -157,7 +159,10 @@ internal object IncomingCalls {
         val call = _ringing.value[key]
         _ringing.update { it - key }
         if (call != null) _ended.update { it + context.accountKey(call.eventId) }
-        if (call != null && end != null) TelecomCalls.get(context).end(key, end)
+        if (call != null && end != null) {
+            TelecomCalls.get(context).end(key, end)
+            MatrixRepository.get(context).callMissed(roomId)
+        }
         watchers.remove(key)?.cancel()
         NotificationManagerCompat.from(context).cancel(key, NOTIFICATION_ID)
         // The same call ringing for another account in the room is answered too.

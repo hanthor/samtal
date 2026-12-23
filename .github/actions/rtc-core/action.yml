@@ -1,0 +1,25 @@
+name: RTC core
+description: Puts Send's copy of the RTC core (dev/rtc-core) into the app's sources, from the cache or built here.
+inputs:
+  abi:
+    description: arm64-v8a, armeabi-v7a or x86_64
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: app/src/main/jniLibs/${{ inputs.abi }}
+        key: rtc-core-${{ inputs.abi }}-${{ hashFiles('dev/rtc-core/*.sh', 'dev/rtc-core/patches/**') }}
+    - name: Build it (${{ inputs.abi }})
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+        yes | "$sdkmanager" 'ndk;29.0.14206865' > /dev/null
+        export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
+        command -v cargo-ndk > /dev/null || cargo install -q --locked cargo-ndk
+        RTC_CORE_SOURCE=$RUNNER_TEMP/rtc-core dev/rtc-core/build.sh "${{ inputs.abi }}"
+    - shell: bash
+      run: dev/rtc-core/check.sh "app/src/main/jniLibs/${{ inputs.abi }}/libmatrix_rtc_ffi.so"

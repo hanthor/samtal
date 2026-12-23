@@ -25,6 +25,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android API 37 SDK and the NDK (android.ndkVersion; strips the bundled .so files)
         run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+      - uses: ./.github/actions/rtc-core
+        with:
+          abi: x86_64
       - name: Third-party notices cover every release dependency
         run: |
           # The resolved release runtime classpath (what R8 packs into the release APK) against
@@ -56,6 +59,8 @@ jobs:
         run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
       - name: Assemble, test, and lint
         run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-build.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Send's copy of the RTC core is in the APK
+        run: dev/rtc-core/check.sh app/build/outputs/apk/debug/app-debug.apk
       - name: Third-party notices cover every bundled native library
         run: dev/check-notices.sh --apk app/build/outputs/apk/debug/app-debug.apk
       - name: Enable Android emulator KVM

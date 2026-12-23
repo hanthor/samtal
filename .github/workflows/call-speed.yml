@@ -15,6 +15,7 @@ on:
       - app/src/main/java/dev/send/matrix/calls/**
       - app/src/main/java/dev/send/matrix/notifications/**
       - app/src/androidTest/java/dev/send/matrix/ZZCallSpeedTest.kt
+      - dev/rtc-core/**
       - gradle/libs.versions.toml
       - dev/calls/**
       - .github/workflows/call-speed.yml
@@ -54,6 +55,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android API 37 SDK and the NDK
         run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+      - name: See whether this version has its own copy of the RTC core
+        id: core
+        run: "[ -d dev/rtc-core ] && echo own=true >> $GITHUB_OUTPUT || true"
+      - uses: ./.github/actions/rtc-core
+        if: env.SKIP != '1' && steps.core.outputs.own == 'true'
+        with:
+          abi: x86_64
       - name: Assemble the app as it is released (R8) and its tests
         if: env.SKIP != '1'
         run: ./gradlew --no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified :app:assembleMinified :app:assembleMinifiedAndroidTest

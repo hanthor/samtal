@@ -10,6 +10,7 @@ import dev.send.matrix.calls.CallAudioFocus
 import dev.send.matrix.calls.CallHeadStart
 import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.calls.CallServiceContext
+import dev.send.matrix.calls.MediaAhead
 import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
@@ -18,11 +19,13 @@ import dev.send.matrix.calls.QuietRoomContext
 import dev.send.matrix.calls.backend.LeavingRtcClient
 import dev.send.matrix.calls.backend.SdkElementCallRoomContext
 import dev.send.matrix.calls.backend.SdkMatrixBackend
+import dev.send.matrix.calls.backend.encryptionUpdates
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.NotificationContent
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallDispatchers
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallNotificationConfig
@@ -101,6 +104,7 @@ class NativeMatrixCallSession(
     val screenVisible = MutableStateFlow(false)
 
     private val backend = CallHeadStart(SdkMatrixBackend(client, sessionScope), sessionScope)
+    private val mediaAhead = MediaAhead(backend, sessionScope, ::isEncrypted)
     private val stack = ElementCallStack.Builder(CallServiceContext(context), backend)
         .rtcClient(LeavingRtcClient.create(appContext, backend, sessionScope))
         .roomContext(QuietRoomContext(account, SdkElementCallRoomContext(client)))
@@ -180,8 +184,17 @@ class NativeMatrixCallSession(
     /** Gets ready for a call that may come: a conversation is open where one can be started. */
     fun prepare() = backend.prepare()
 
-    /** Gets ready to be answered: someone rings. */
-    fun expectCall() = backend.expectCall()
+    /** Gets ready to be answered: someone rings in [roomId]. */
+    fun expectCall(roomId: String) {
+        backend.expectCall()
+        // A call that is running keeps its line to itself.
+        if (activeRoomId == null) mediaAhead.connect(roomId)
+    }
+
+    /** The ring in [roomId] is over, and wasn't answered here. */
+    fun callMissed(roomId: String) {
+        if (activeRoomId != roomId && _starting.value?.roomId != roomId) mediaAhead.giveUp(roomId)
+    }
 
     /** No microphone, no call. */
     fun microphoneRefused() {
@@ -197,6 +210,7 @@ class NativeMatrixCallSession(
         val other = CallInProgress.session.value?.takeIf { it !== this }
         CallInProgress.session.value = this
         backend.expectCall()
+        if (activeRoomId != roomId) mediaAhead.connect(roomId)
         sessionScope.launch {
             // Nor do two accounts talk at once.
             other?.leave()
@@ -243,6 +257,10 @@ class NativeMatrixCallSession(
     private suspend fun roomFacts(roomId: String): Pair<Boolean, Boolean> =
         runCatching { client.getRoom(roomId)?.use { it.isDirect() to it.hasActiveRoomCall() } }.getOrNull() ?: (true to false)
 
+    /** Whether what is said in the room is encrypted; null when the room, or that, isn't known yet. */
+    private suspend fun isEncrypted(roomId: String): Boolean? =
+        client.getRoom(roomId)?.use { room -> withTimeoutOrNull(ROOM_TIMEOUT_MS) { room.encryptionUpdates(ElementCallDispatchers.Default).first() } }
+
     /** The call as Android shows it: the other person in a 1:1 conversation, the group's name otherwise. */
     private suspend fun systemCall(roomId: String, video: Boolean): SystemCall = withContext(Dispatchers.IO) {
         val room = runCatching { client.getRoom(roomId) }.getOrNull()
@@ -279,6 +297,7 @@ class NativeMatrixCallSession(
             answeringRoomId = null
             if (reason == ElementCallEndReason.CONNECTION_CLOSED) backend.forget()
             clearStarting(callData?.roomId?.value)
+            callData?.let { mediaAhead.giveUp(it.roomId.value) }
             callEndNotice(reason)?.let(_notices::tryEmit)
             callData?.let { telecom.end(account.accountKey(it.roomId.value), if (reason == ElementCallEndReason.LEFT) SystemCallEnd.Local else SystemCallEnd.Remote) }
         }
@@ -287,6 +306,7 @@ class NativeMatrixCallSession(
     private companion object {
         const val TAG = "SendCalls"
         const val HANG_UP_TIMEOUT_MS = 10_000L
+        const val ROOM_TIMEOUT_MS = 5_000L
     }
 }
 

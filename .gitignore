@@ -3,6 +3,10 @@
 **/build/
 local.properties
 
+# Send's copy of the RTC core (dev/rtc-core/build.sh)
+/build/
+/app/src/main/jniLibs/
+
 # IDE and tooling
 .idea/
 *.iml

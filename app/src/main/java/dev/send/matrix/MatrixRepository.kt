@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.PushRegistration
@@ -3842,11 +3843,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * Someone rings: whatever answering needs is got ready while they do. After a push that includes sync, which also
      * tells when they give up.
      */
-    internal fun expectCall() {
+    internal fun expectCall(roomId: String) {
         repositoryScope.launch {
             try {
                 if (!restore()) return@launch
-                withContext(Dispatchers.Main.immediate) { callSession().expectCall() }
+                // Declined or given up by now, perhaps.
+                withContext(Dispatchers.Main.immediate) { if (IncomingCalls.isRinging(appContext, roomId)) callSession().expectCall(roomId) }
                 startSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -3854,6 +3856,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 android.util.Log.w(TAG, "Not ready for the call that rings", error)
             }
         }
+    }
+
+    /** A ring in [roomId] ended without an answer here. */
+    internal fun callMissed(roomId: String) {
+        val session = callSession ?: return
+        repositoryScope.launch(Dispatchers.Main.immediate) { session.callMissed(roomId) }
     }
 
     /** The call session if one was needed yet; never creates one. */

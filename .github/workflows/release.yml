@@ -47,6 +47,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android API 37 SDK and the NDK (llvm-strip for the bundled .so files)
         run: sdkmanager 'platforms;android-37.2' "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+      - uses: ./.github/actions/rtc-core
+        with:
+          abi: arm64-v8a
+      - uses: ./.github/actions/rtc-core
+        with:
+          abi: armeabi-v7a
+      - uses: ./.github/actions/rtc-core
+        with:
+          abi: x86_64
       - name: Prepare signing key
         id: signing
         env:
@@ -158,6 +167,8 @@ jobs:
           local_flag="$(awk '/bool\/allow_local_dev_homeserver/ && !done { getline; print $2; done = 1 }' <<< "$resources")"
           echo "allow_local_dev_homeserver=$local_flag"
           test "$local_flag" = false
+      - name: Send's copy of the RTC core is in every release APK
+        run: dev/rtc-core/check.sh app/build/outputs/apk/release/app-*-release.apk
       - name: Third-party notices cover every native library in the release APKs
         run: dev/check-notices.sh --apk app/build/outputs/apk/release/app-universal-release.apk
       - name: Collect release files
@@ -264,6 +275,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android API 37 SDK and the NDK
         run: sdkmanager 'platforms;android-37.2' "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+      - uses: ./.github/actions/rtc-core
+        with:
+          abi: x86_64
       - name: Start disposable local Synapse and MatrixRTC backend
         run: |
           # Same backend as android.yml: the emulator reaches this host as 10.0.2.2, and MatrixRTC hands that
