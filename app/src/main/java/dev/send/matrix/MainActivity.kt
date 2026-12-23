@@ -219,6 +219,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     internal var pendingNewChatText: String? = null
     /** The person a link asked to write to. */
     internal var pendingNewChatWith: String? = null
+    /** A place in Send asked for from Android: a launcher shortcut, its settings, or the keyboard. */
+    internal val pendingPlace = mutableStateOf<Place?>(null)
     /** The message requests were asked for, from a notification. */
     val pendingRequests = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
@@ -232,12 +234,13 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         else savedInstanceState?.getString(MessageNotifier.EXTRA_ACCOUNT_ID)?.let { shownAccount.value = it }
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptPerson(intent) && !acceptRequests(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptPerson(intent) && !acceptRequests(intent) && !acceptPlace(intent)) acceptShare(intent)
             // The window that asked was closed while the browser was open.
             if (BrowserSignIns.waiting != null) acceptSsoCallback(intent.data)
         } else {
             savedInstanceState.getString(ShareTarget.EXTRA_SHARE_ID)?.let { id -> ShareTarget.load(this, id)?.let(::takeShare) }
         }
+        LaunchLook.follow(this, SendSettings.get(this))
         enableEdgeToEdge()
         setContent {
             // Status/navigation bar icons follow Send's theme, which can differ from the system's.
@@ -386,7 +389,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptPlace(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -419,6 +422,33 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         if (intent?.action != ACTION_OPEN_REQUESTS) return false
         if (!showAccountOf(intent)) return true
         pendingRequests.value = true
+        return true
+    }
+
+    /** Android's links to an app's settings, on its App info and notification pages, and the Search shortcut. */
+    private fun acceptPlace(intent: android.content.Intent?): Boolean {
+        pendingPlace.value = placeIn(intent) ?: return false
+        return true
+    }
+
+    /** With a keyboard: what [onKeyShortcut] does, for Android's list of shortcuts (Meta + /). */
+    override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data += android.view.KeyboardShortcutGroup("Send", buildList {
+            if (!bubble) KeyShortcut.entries.forEach { add(android.view.KeyboardShortcutInfo(it.label, it.keyCode, android.view.KeyEvent.META_CTRL_ON)) }
+            add(android.view.KeyboardShortcutInfo("Send message", android.view.KeyEvent.KEYCODE_ENTER, 0))
+            add(android.view.KeyboardShortcutInfo("New line", android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.META_SHIFT_ON))
+        })
+    }
+
+    override fun onKeyShortcut(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val shortcut = if (bubble || !event.hasModifiers(android.view.KeyEvent.META_CTRL_ON)) null else KeyShortcut.entries.firstOrNull { it.keyCode == keyCode }
+        when (shortcut) {
+            null -> return super.onKeyShortcut(keyCode, event)
+            KeyShortcut.NewChat -> pendingNewChat.value = true
+            KeyShortcut.Search -> pendingPlace.value = Place.Search
+            KeyShortcut.Settings -> pendingPlace.value = Place.Settings
+        }
         return true
     }
 
@@ -477,8 +507,29 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     internal companion object {
         /** Opens New chat; also in res/xml/shortcuts.xml. */
         const val ACTION_OPEN_REQUESTS = "dev.send.matrix.action.OPEN_REQUESTS"
+        /** Opens the search; also in res/xml/shortcuts.xml. */
+        const val ACTION_SEARCH = "dev.send.matrix.action.SEARCH"
         const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
     }
+}
+
+/** Places in Send that Android can lead to. */
+internal enum class Place { Search, Settings, Notifications }
+
+/** The place [intent] asks for; null for any other intent. */
+internal fun placeIn(intent: android.content.Intent?): Place? = when {
+    intent == null -> null
+    intent.action == MainActivity.ACTION_SEARCH -> Place.Search
+    intent.action == android.content.Intent.ACTION_APPLICATION_PREFERENCES -> Place.Settings
+    intent.hasCategory(android.app.Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES) -> Place.Notifications
+    else -> null
+}
+
+/** What Ctrl and a key do anywhere in Send. */
+private enum class KeyShortcut(val label: String, val keyCode: Int) {
+    NewChat("Start chat", android.view.KeyEvent.KEYCODE_N),
+    Search("Search", android.view.KeyEvent.KEYCODE_F),
+    Settings("Settings", android.view.KeyEvent.KEYCODE_COMMA),
 }
 
 /**
@@ -613,6 +664,7 @@ private fun SendApp(
     var qrSignIn by remember { mutableStateOf<QrSignInStep?>(null) }
     val settings = remember { SendSettings.get(activity) }
     val theme by settings.theme.collectAsState()
+    val wallpaperColors by settings.wallpaperColors.collectAsState()
     val sounds by settings.sounds.collectAsState()
     val linkPreviews by settings.linkPreviews.collectAsState()
     val swipeActions by settings.swipeActions.collectAsState()
@@ -893,6 +945,20 @@ private fun SendApp(
         showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         showPrivacy = false; showLockedList = false
         if (!twoPane && timeline != null) closeConversation()
+    }
+    // Search, Settings or its notifications page, asked for outside the app or with a key.
+    val placeRequested = activity.pendingPlace.value
+    LaunchedEffect(sessionLive, placeRequested) {
+        if (!sessionLive || placeRequested == null) return@LaunchedEffect
+        showAccount = false; showSecurity = false; showNotifications = false
+        showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
+        showPrivacy = false; showLockedList = false
+        if (!twoPane && timeline != null) closeConversation()
+        // The list takes the search from here.
+        if (placeRequested == Place.Search) return@LaunchedEffect
+        showSettings = true
+        showNotifications = placeRequested == Place.Notifications
+        activity.pendingPlace.value = null
     }
     // A message request's notification: the requests open over the conversation list.
     val requestsRequested = activity.pendingRequests.value
@@ -1248,6 +1314,8 @@ private fun SendApp(
                 newChatRequested = newChatRequested,
                 takeNewChatWith = { activity.pendingNewChatWith.also { activity.pendingNewChatWith = null } },
                 onNewChatShown = { activity.pendingNewChat.value = false },
+                searchRequested = placeRequested == Place.Search,
+                onSearchShown = { activity.pendingPlace.value = null },
                 mutedRoomIds = unified?.muted ?: mutedRoomIds,
                 blockedUserIds = blockedInLists,
                 trashedRoomIds = (unified?.trashed ?: trashed).keys,
@@ -1771,7 +1839,15 @@ private fun SendApp(
                     sounds = sounds,
                     onSounds = settings::setSounds,
                     theme = theme,
-                    onTheme = settings::setTheme,
+                    onTheme = { choice ->
+                        settings.setTheme(choice)
+                        LaunchLook.follow(activity, settings)
+                    },
+                    wallpaperColors = wallpaperColors,
+                    onWallpaperColors = { on ->
+                        settings.setWallpaperColors(on)
+                        LaunchLook.follow(activity, settings)
+                    },
                     linkPreviews = linkPreviews,
                     onLinkPreviews = settings::setLinkPreviews,
                     streetMaps = streetMaps,
@@ -2130,6 +2206,9 @@ internal fun HomeScreen(
     /** New chat was asked for from outside (launcher shortcut, widget); [onNewChatShown] once it is open. */
     newChatRequested: Boolean = false,
     onNewChatShown: () -> Unit = {},
+    /** The search was asked for from outside (launcher shortcut, Ctrl + F); [onSearchShown] once it is open. */
+    searchRequested: Boolean = false,
+    onSearchShown: () -> Unit = {},
     /** Whom the new chat that was asked for is with, if that was said. */
     takeNewChatWith: () -> String? = { null },
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
@@ -2204,6 +2283,15 @@ internal fun HomeScreen(
     }
     BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
     BackHandler(enabled = !searching && !filter.isEmpty && !listState.selecting) { listSelection = FilterSelection() }
+    LaunchedEffect(searchRequested) {
+        if (!searchRequested) return@LaunchedEffect
+        showingNewChat = false
+        showingLabels = false
+        listState.clearSelection()
+        if (!searching) searchSelection = listSelection
+        searching = true
+        onSearchShown()
+    }
     // The index opens with the search page and follows the typing.
     var messageSearch by remember { mutableStateOf<MessageSearch?>(null) }
     if (searching && openMessageSearch != null) DisposableEffect(Unit) {
@@ -2308,7 +2396,8 @@ internal fun HomeScreen(
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (notice.isNotBlank()) item { Text(notice, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (visibleRooms.isEmpty()) {
-                if (!messagesFound && !foundMessages.loading) item {
+                if (rooms.isEmpty() && query.isBlank() && filter.isEmpty) item(key = "empty") { EmptyInbox(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.7f)) }
+                else if (!messagesFound && !foundMessages.loading) item {
                     Text(
                         when {
                             inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
@@ -2373,6 +2462,24 @@ internal fun HomeScreen(
     }
 }
 
+/** The list before there is anything in it: what to do about that. */
+@Composable
+private fun EmptyInbox(modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.padding(horizontal = 40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(96.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(StartChatGlyph, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(40.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("No conversations are available yet.", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Tap Start chat to write to someone. Conversations from your other devices show here once they are loaded.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
 /** How long an accepted conversation may take to come through sync before it is left to the list. */
 private const val REQUEST_SYNC_MS = 20_000L
 
@@ -2417,7 +2524,7 @@ private fun BubbleOpeningPane(error: String, onClose: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (error.isBlank()) {
-            androidx.compose.material3.CircularProgressIndicator()
+            CircularProgressIndicator()
             Spacer(Modifier.height(16.dp))
             Text("Opening conversation…", color = colors.onSurfaceVariant)
         } else {

@@ -56,7 +56,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -156,9 +155,13 @@ internal fun SettingsRow(
 /** A settings row with a switch; the whole row toggles it. */
 @Composable
 internal fun SettingsSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, summary: String? = null) {
+    val haptics = rememberHaptics()
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, role = Role.Switch) {
+                haptics.toggle(it)
+                onChange(it)
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -167,7 +170,7 @@ internal fun SettingsSwitchRow(title: String, checked: Boolean, onChange: (Boole
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(16.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        RowSwitch(checked)
     }
 }
 
@@ -237,6 +240,8 @@ internal fun SettingsScreen(
     onSounds: (Boolean) -> Unit,
     theme: ThemeChoice,
     onTheme: (ThemeChoice) -> Unit,
+    wallpaperColors: Boolean = false,
+    onWallpaperColors: (Boolean) -> Unit = {},
     linkPreviews: Boolean,
     onLinkPreviews: (Boolean) -> Unit,
     streetMaps: Boolean = true,
@@ -342,6 +347,7 @@ internal fun SettingsScreen(
                 SettingsRow("Nudges", nudgeSummary(nudges), onClick = { showingNudges = true })
             }
             row { SettingsRow("Choose theme", theme.label, onClick = { choosingTheme = true }) }
+            row { SettingsSwitchRow("Wallpaper colors", wallpaperColors, onWallpaperColors, summary = "Use the colors of your phone's wallpaper") }
             row { SettingsRow("Automatic previews", previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow("Swipe actions", swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
         }

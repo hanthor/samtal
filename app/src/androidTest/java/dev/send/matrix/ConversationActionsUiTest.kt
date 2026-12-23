@@ -166,7 +166,7 @@ class ConversationActionsUiTest {
         val draft = mutableStateOf("Happy birthday!")
         val scheduled = mutableStateOf(emptyList<ScheduledMessage>())
         val callbacks = show(chat, draft = draft, scheduled = scheduled)
-        val tomorrowEight = scheduleOptions().first { it.label == "Tomorrow, 8:00 AM" }.sendAtMillis
+        val tomorrowEight = scheduleOptions(androidx.test.core.app.ApplicationProvider.getApplicationContext()).first { it.label == "Tomorrow, 8:00 AM" }.sendAtMillis
 
         // Hold Send: Messages' Schedule send sheet with quick times and a date/time picker.
         composeRule.onNodeWithContentDescription("Send").performTouchInput { longClick() }

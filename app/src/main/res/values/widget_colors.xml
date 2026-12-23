@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Widgets take the wallpaper's colours, like the others on the home screen. -->
 <resources>
-    <color name="widget_background">#F0EFF5</color>
-    <color name="widget_text">#1B1B1F</color>
-    <color name="widget_text_secondary">#45464F</color>
-    <color name="widget_accent">#495D92</color>
-    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_background">@android:color/system_surface_container_light</color>
+    <color name="widget_text">@android:color/system_on_surface_light</color>
+    <color name="widget_text_secondary">@android:color/system_on_surface_variant_light</color>
+    <color name="widget_accent">@android:color/system_primary_light</color>
+    <color name="widget_on_accent">@android:color/system_on_primary_light</color>
+    <!-- The launcher shortcut's icon, which launchers keep and don't draw again. -->
     <color name="widget_shortcut">#495D92</color>
 </resources>

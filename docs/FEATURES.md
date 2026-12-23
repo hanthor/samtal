@@ -57,8 +57,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   own. A label is a chip above the list; the pencil after the chips renames or
   deletes it, keeps its conversations out of the main list, or limits what they
   notify for. Your other devices have the same labels.
-- Bridged conversations carry the mark of their network (WhatsApp, Signal,
-  Telegram and so on), each network has a chip, and Details says that messages
+- Bridged conversations carry the picture their bridge gives the network
+  (WhatsApp, Signal, Telegram and so on), each network has a chip, and Details says that messages
   are encrypted to the bridge and not all the way to the person.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
@@ -81,6 +81,10 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Tap a picked photo to crop, turn or draw on it; text under a single photo or
   video goes out as its caption. Settings → Photo quality sends photos smaller
   (the default) or as the original file.
+- Pick up to 20 photos and videos at once, or drag text, photos and files into a
+  conversation from another app in split screen.
+- With a hardware keyboard Enter sends and Shift+Enter starts a new line; Ctrl+N
+  starts a chat, Ctrl+F searches and Ctrl+comma opens Settings.
 - Picked photos, videos and files wait in the composer beside your text until
   you tap Send (or hold it to schedule them together).
 - Details gathers a conversation's photos and videos, files and links, looking
@@ -95,8 +99,10 @@ The short version is in the [README](../README.md); what is still missing is in 
 ## Conversation list
 - Snippets, relative times and unread badges; search across every conversation's
   messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
-- A home screen widget with your newest conversations, and New chat on a long press
-  of Send's icon.
+- A home screen widget with your newest conversations, in your wallpaper's colors,
+  with a preview in the widget picker.
+- New chat and Search on a long press of Send's icon, and a New chat tile for
+  Quick Settings.
 - Snooze a conversation until later today, tomorrow, the weekend, next week or
   a time you pick: it leaves the list, waits under Snoozed in the account menu,
   and comes back to the top, unread and with a notification. A new message
@@ -129,7 +135,10 @@ The short version is in the [README](../README.md); what is still missing is in 
   have a switch of their own.
 - With several accounts, notifications and calls name the account and are
   answered by it; each account can be kept quiet, and has quiet hours of its own.
-- Share text, photos and files into Send from other apps.
+- A one-time code in a message has its own Copy button in the notification, which
+  asks for your screen lock on a locked phone.
+- Share text, photos and files into Send from other apps, or select text
+  anywhere and choose Send message.
 
 ## Account and security
 - Link another device from Settings → Devices: Send shows a QR code, after your
@@ -168,3 +177,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   motion (screen transitions, springs, shared avatar, predictive back,
   collapsing Start chat button), two-pane layout on tablets and foldables,
   TalkBack labels and 200% font support.
+- Settings → Wallpaper colors takes Send's colors from your phone's wallpaper, as
+  Android's own apps do; off by default.
+- Switches, sending, reactions and selecting answer with Android's own touch
+  feedback, times follow the phone's 12- or 24-hour setting, and the launch
+  screen has the theme you chose in Send.

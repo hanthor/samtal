@@ -46,6 +46,7 @@ import kotlin.time.Duration.Companion.minutes
 class LiveLocationTest {
     @get:Rule val compose = createComposeRule()
 
+    private val context = ApplicationProvider.getApplicationContext<Application>()
     private val now = System.currentTimeMillis()
     private val berlin = SharedLocation(52.52, 13.405, 12.0)
     private val calls = mutableListOf<String>()
@@ -101,8 +102,8 @@ class LiveLocationTest {
         assertEquals(5.minutes, LiveDuration.Custom.from(evening, 5))
         // The night the clocks go forward is an hour shorter.
         assertEquals(23.hours, LiveDuration.Today.from(ZonedDateTime.of(2026, 3, 29, 0, 0, 0, 0, ZoneId.of("Europe/Berlin")), 5))
-        assertEquals("Sharing until turned off", sharingUntil(now + LiveDuration.UntilOff.from(evening, 5).inWholeMilliseconds, now))
-        assertEquals("Sharing until ${clockTime(now + 60_000)}", sharingUntil(now + 60_000, now))
+        assertEquals("Sharing until turned off", sharingUntil(context, now + LiveDuration.UntilOff.from(evening, 5).inWholeMilliseconds, now))
+        assertEquals("Sharing until ${clockTime(context, now + 60_000)}", sharingUntil(context, now + 60_000, now))
         assertEquals(listOf("2 h 15 min", "1 h", "30 min"), listOf(135, 60, 30).map(::durationLabel))
     }
 
@@ -154,12 +155,12 @@ class LiveLocationTest {
     fun theBannerSaysWhoSharesAndOpensTheMap() {
         var live by mutableStateOf(actions(share("Me", own = true), share("Sam", ends = now - 1)))
         show { Column { LiveLocationBanner(live) { calls += "open" } } }
-        compose.onNodeWithText("Your location • Sharing until ${clockTime(now + 3_600_000)}").assertIsDisplayed()
+        compose.onNodeWithText("Your location • Sharing until ${clockTime(context, now + 3_600_000)}").assertIsDisplayed()
         saveScreenshot(compose, "live-banner")
         compose.onNodeWithText("Your location", substring = true).performClick()
         assertEquals(listOf("open"), calls)
         live = actions(share("Maya"))
-        compose.onNodeWithText("Maya's location • Sharing until ${clockTime(now + 3_600_000)}").assertIsDisplayed()
+        compose.onNodeWithText("Maya's location • Sharing until ${clockTime(context, now + 3_600_000)}").assertIsDisplayed()
         live = actions(share("Maya"), share("Me", own = true))
         compose.onNodeWithText("2 people are sharing their location").assertIsDisplayed()
         live = actions(share("Maya", ends = now - 1))

@@ -220,7 +220,7 @@ internal fun ChatThemeScreen(
     var problem by remember { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
     // Everything here is drawn over the app's own palette, not over the theme now in use.
-    val base = if (colors.surface.luminance() < 0.5f) GoogleDarkColors else GoogleLightColors
+    val base = sendColors(dark = colors.surface.luminance() < 0.5f)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && photos != null) scope.launch {
             try {

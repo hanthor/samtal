@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -27,7 +26,9 @@ import androidx.core.content.ContextCompat
 import dev.send.matrix.AccountRegistry
 import dev.send.matrix.AccountsState
 import dev.send.matrix.R
+import dev.send.matrix.RowSwitch
 import dev.send.matrix.accountId
+import dev.send.matrix.rememberHaptics
 import dev.send.matrix.splitAccountKey
 
 private const val SUMMARY_ID = 22
@@ -97,11 +98,15 @@ internal fun AccountNotificationSwitches() {
     val registry = AccountRegistry.get(LocalContext.current)
     val state by registry.state.collectAsState()
     if (!state.several) return
+    val haptics = rememberHaptics()
     Column {
         Text("Notify for", style = MaterialTheme.typography.titleSmall)
         state.accounts.forEach { account ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(account.notifies, role = Role.Switch) { registry.setNotifies(account.id, it) },
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(account.notifies, role = Role.Switch) {
+                    haptics.toggle(it)
+                    registry.setNotifies(account.id, it)
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
@@ -109,7 +114,7 @@ internal fun AccountNotificationSwitches() {
                     Text(account.name?.takeIf(String::isNotBlank) ?: userId.removePrefix("@").substringBefore(':'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(userId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Switch(checked = account.notifies, onCheckedChange = null)
+                RowSwitch(account.notifies)
             }
         }
     }

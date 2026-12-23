@@ -57,6 +57,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -127,6 +128,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -137,6 +139,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -153,6 +156,8 @@ import kotlinx.coroutines.withContext
 
 /** Playback id of a locked recording being previewed before it is sent. */
 private const val RECORDED_CLIP_ID = "composer-recording"
+/** How many photos and videos can be picked at once. */
+private const val MAX_PICKED_MEDIA = 20
 /** Test tag of the conversation's timeline list. */
 internal const val TIMELINE_TAG = "conversation-timeline"
 /** Older history is requested when the oldest loaded message is within this many rows of the top. */
@@ -377,6 +382,11 @@ internal fun ConversationScreen(
         mentioned = mentioned + person
         onDraft(text)
     }
+    /** Changes the text where the cursor is, for the panels under the composer. */
+    fun compose(value: TextFieldValue) {
+        composed = value
+        if (value.text != draft) onDraft(value.text)
+    }
     var remindOf by remember { mutableStateOf<MatrixMessage?>(null) }
     /** Photos, videos and files picked for the next message (Messages' composer tray), staged in the cache. */
     val attachments = rememberSaveable(saver = SharedFilesSaver) { mutableStateListOf<SharedFile>() }
@@ -384,6 +394,7 @@ internal fun ConversationScreen(
     var editingPhoto by remember { mutableStateOf<SharedFile?>(null) }
     PlayConversationSounds(messages, sounds)
     val composerFocus = remember { FocusRequester() }
+    val haptics = rememberHaptics()
 
     val playback = rememberVoicePlayback()
     val transcripts = rememberTranscripts(transcriber)
@@ -439,20 +450,26 @@ internal fun ConversationScreen(
         }
     }
     fun toggleMulti(message: MatrixMessage) {
+        haptics.tick()
         multiSelected = if (message.id in multiSelected) multiSelected - message.id else multiSelected + message.id
     }
-    /** Copies a picked item into the cache and adds it to the tray; Send (or Schedule send) then sends it. */
-    fun stage(uri: Uri, done: () -> Unit = {}) {
+    /** Copies picked items into the cache and adds them to the tray; Send (or Schedule send) then sends it. */
+    fun stage(uris: List<Uri>, done: () -> Unit = {}) {
         scope.launch {
             staging += 1
             try {
-                val dir = context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}")
-                attachments += withContext(Dispatchers.IO) { copyToCache(context, uri, dir) }
                 composerHint = ""
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                composerHint = failure.message ?: "The selected file could not be read."
+                // One after the other, so that they stay in the order they were picked in.
+                uris.forEach { uri ->
+                    try {
+                        val dir = context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}")
+                        attachments += withContext(Dispatchers.IO) { copyToCache(context, uri, dir) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        composerHint = failure.message ?: "The selected file could not be read."
+                    }
+                }
             } finally {
                 done()
                 staging -= 1
@@ -466,11 +483,11 @@ internal fun ConversationScreen(
             shared.file.parentFile?.delete()
         }
     }
-    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) stage(uri)
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) stage(uris)
     }
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) stage(uri)
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA)) { uris ->
+        if (uris.isNotEmpty()) stage(uris)
     }
     // The camera app writes into a file of ours; its path survives this process being killed meanwhile.
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -835,6 +852,7 @@ internal fun ConversationScreen(
             onDismiss = { selectedId = null },
             onReact = { emoji ->
                 selectedId = null
+                haptics.confirm()
                 onReact(selected.id, emoji)
             },
             onMoreReactions = {
@@ -897,7 +915,11 @@ internal fun ConversationScreen(
     val backdropBlur by animateDpAsState(if (selected != null) 6.dp else 0.dp, SendMotion.effectsDefault(), label = "backdropBlur")
     val backdrop = if (backdropBlur > 0.dp) Modifier.blur(backdropBlur) else Modifier
     Scaffold(
-        modifier = Modifier.predictiveBack(leaving),
+        modifier = Modifier.predictiveBack(leaving).takesDrops(enabled = editing == null && !recording && !recordingLocked) { what, done ->
+            what.text?.let { compose(field.typed(it)) }
+            if (what.files.isEmpty()) done() else stage(what.files, done)
+            if (what.refused > 0) composerHint = "Some of this can't be added here."
+        },
         containerColor = colors.surfaceContainer,
         topBar = { Box(backdrop) {
             when {
@@ -1131,13 +1153,18 @@ internal fun ConversationScreen(
                                         unfocusedIndicatorColor = Color.Transparent,
                                     )
                                     val textField = @Composable { fieldModifier: Modifier ->
-                                        KeyboardImages(onImage = if (editing == null) ::stage else null) { BasicTextField(
+                                        KeyboardImages(onImage = if (editing == null) ({ uri, done -> stage(listOf(uri), done) }) else null) { BasicTextField(
                                             value = field,
-                                            onValueChange = { value ->
-                                                composed = value
-                                                if (value.text != draft) onDraft(value.text)
+                                            onValueChange = ::compose,
+                                            // Enter sends where the keyboard has keys, as in Messages on a tablet with one.
+                                            modifier = fieldModifier.focusRequester(composerFocus).onPreviewKeyEvent { event ->
+                                                val sends = sendsMessage(event.nativeKeyEvent)
+                                                if (sends && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && event.nativeKeyEvent.repeatCount == 0 &&
+                                                    (draft.isNotBlank() || attachments.isNotEmpty())
+                                                ) sendDraft()
+                                                sends
                                             },
-                                            modifier = fieldModifier.focusRequester(composerFocus),
+                                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                             maxLines = 4,
                                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                                             cursorBrush = SolidColor(colors.primary),
@@ -1246,7 +1273,10 @@ internal fun ConversationScreen(
                                     modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary)
                                         .combinedClickable(
                                             onClickLabel = "Send",
-                                            onClick = ::sendDraft,
+                                            onClick = {
+                                                haptics.confirm()
+                                                sendDraft()
+                                            },
                                             onLongClickLabel = if (canSchedule) "Schedule send" else null,
                                             onLongClick = if (canSchedule) ({ showSchedulePicker = true }) else null,
                                         )
@@ -1353,13 +1383,13 @@ internal fun ConversationScreen(
                             // Keyed by how it was opened: the GIFs and Stickers shortcuts land on their own tab.
                             androidx.compose.runtime.key(open) {
                                 ComposerPanel(
-                                    onEmoji = { emoji -> onDraft(draft + emoji) },
+                                    onEmoji = { emoji -> compose(field.typed(emoji)) },
                                     stickers = stickers,
                                     loadMedia = loadMedia,
                                     onError = { composerHint = it },
                                     modifier = Modifier.fillMaxWidth().height(320.dp),
                                     initialTab = open.tab,
-                                    onBackspace = { onDraft(dropLastGrapheme(draft)) },
+                                    onBackspace = { compose(field.backspaced()) },
                                 )
                             }
                         }
