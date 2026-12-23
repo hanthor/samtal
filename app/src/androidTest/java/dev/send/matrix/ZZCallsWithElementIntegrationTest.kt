@@ -159,6 +159,23 @@ class ZZCallsWithElementIntegrationTest {
         }
     }
 
+    /** Element Call stops its foreground service before that is up, which Android answers by ending the app. */
+    @Test
+    fun hangingUpAtOnceDoesNotEndSend() {
+        repeat(8) {
+            steerSession { startCall(dm, video = false) }
+            runBlocking { withTimeoutOrNull(30_000) { controller.state.first { it != null } } }
+            steer { hangUp() }
+            composeRule.waitUntilShown("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+        }
+        // The exception comes from the system a moment after.
+        Thread.sleep(2_000)
+        @Suppress("DEPRECATION")
+        val left = context.getSystemService(android.app.ActivityManager::class.java).getRunningServices(Int.MAX_VALUE).filter { "ElementCall" in it.service.className }
+        assertTrue("still running: $left", left.isEmpty())
+        LiveKitServer.waitUntilAliceLeft(settle = 3_000)
+    }
+
     private fun steer(command: io.element.android.call.api.ElementCallController.() -> Unit) = instrumentation.runOnMainSync { controller.command() }
 
     private fun steerSession(command: NativeMatrixCallSession.() -> Unit) = instrumentation.runOnMainSync { repository.callSession().command() }
