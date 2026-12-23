@@ -48,8 +48,9 @@ import kotlinx.coroutines.withContext
 internal data class PhoneContact(val userId: String, val name: String, val lookupUri: Uri?)
 
 /**
- * The phone's own contacts, where one has a Matrix address: kept as a matrix.to web address, which every contacts app
- * shows and syncs. Adding someone needs no permission (the contacts app does it); finding them asks for it first.
+ * The phone's own contacts, where one has a Matrix address: kept as the plain Matrix ID in a chat (IM) field
+ * named "Matrix". Matrix links saved as a website, as Send did before, are found too. Adding someone needs no
+ * permission (the contacts app does it); finding them asks for it first.
  * What is read stays in memory on the phone.
  */
 internal object PhoneContacts {
@@ -91,6 +92,7 @@ internal object PhoneContacts {
     }
 
     /** Opens the contacts app to add [userId] to a new contact or one that is there already. */
+    @Suppress("DEPRECATION") // Contacts have no other field for a chat address.
     fun addIntent(userId: String, name: String): Intent =
         Intent(Intent.ACTION_INSERT_OR_EDIT)
             .setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
@@ -99,16 +101,14 @@ internal object PhoneContacts {
                 ContactsContract.Intents.Insert.DATA,
                 arrayListOf(
                     ContentValues().apply {
-                        put(ContactsContract.Data.MIMETYPE, Website.CONTENT_ITEM_TYPE)
-                        put(Website.URL, matrixLink(userId))
-                        put(Website.TYPE, Website.TYPE_CUSTOM)
-                        put(Website.LABEL, "Matrix")
+                        put(ContactsContract.Data.MIMETYPE, Im.CONTENT_ITEM_TYPE)
+                        put(Im.DATA, userId)
+                        put(Im.PROTOCOL, Im.PROTOCOL_CUSTOM)
+                        put(Im.CUSTOM_PROTOCOL, "Matrix")
                     },
                 ),
             )
 }
-
-internal fun matrixLink(userId: String): String = "https://matrix.to/#/$userId"
 
 /** The Matrix ID that a contact's field or a link holds: plain, as a matrix.to link or as a matrix: address. */
 internal fun matrixIdIn(text: String?): String? {

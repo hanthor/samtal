@@ -11,6 +11,7 @@ import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Im
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
@@ -75,7 +76,6 @@ class ContactsAndKeyboardTest {
         for (text in listOf(null, "", "maya@example.org", "https://example.org/@maya:example.org", "https://matrix.to/#/#room:example.org", "matrix:r/room:example.org")) {
             assertNull(text, matrixIdIn(text))
         }
-        assertEquals("@maya:example.org", matrixIdIn(matrixLink("@maya:example.org")))
     }
 
     @Test
@@ -94,12 +94,17 @@ class ContactsAndKeyboardTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun addingOpensTheContactsAppWithTheAddressFilledIn() {
         val intent = PhoneContacts.addIntent("@maya:example.org", "Maya")
         assertEquals(Intent.ACTION_INSERT_OR_EDIT, intent.action)
         assertEquals("Maya", intent.getStringExtra(ContactsContract.Intents.Insert.NAME))
         val row = intent.getParcelableArrayListExtra(ContactsContract.Intents.Insert.DATA, ContentValues::class.java)!!.single()
-        assertEquals("@maya:example.org", matrixIdIn(row.getAsString(ContactsContract.CommonDataKinds.Website.URL)))
+        assertEquals(Im.CONTENT_ITEM_TYPE, row.getAsString(ContactsContract.Data.MIMETYPE))
+        assertEquals("the plain Matrix ID, not a link", "@maya:example.org", row.getAsString(Im.DATA))
+        assertEquals(Im.PROTOCOL_CUSTOM, row.getAsInteger(Im.PROTOCOL))
+        assertEquals("Matrix", row.getAsString(Im.CUSTOM_PROTOCOL))
+        assertEquals("@maya:example.org", matrixIdIn(row.getAsString(Im.DATA)))
     }
 
     @Test
