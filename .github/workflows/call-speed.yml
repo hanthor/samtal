@@ -97,6 +97,18 @@ jobs:
         run: |
           dev/calls/network.sh 80
           dev/calls/network.sh off
+      - name: See that a hotspot can be slowed down, for the phones of dev/calls/phones.py
+        run: |
+          sudo ip netns add phone
+          sudo ip link add hotspot type veth peer name wlan netns phone
+          sudo ip addr add 10.42.0.1/24 dev hotspot
+          sudo ip link set hotspot up
+          sudo ip -n phone addr add 10.42.0.2/24 dev wlan
+          sudo ip -n phone link set wlan up
+          for network in home mobile far weak off; do
+            dev/calls/hotspot.sh hotspot "$network"
+            sudo ip netns exec phone ping -q -c 20 -i 0.2 10.42.0.1 | tail -n 2
+          done
       - name: Enable Android emulator KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -113,6 +125,12 @@ jobs:
       - name: Sum up
         if: always()
         run: dev/calls/speed.py "$RUNNER_TEMP/speed" before after | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: See that phones.py notices calls
+        run: |
+          head -n 20 "$RUNNER_TEMP"/speed/*-1-ringingBySync.events
+          grep -hq '"what": "notification", "package": "dev.send.matrix"' "$RUNNER_TEMP"/speed/*-ringingBySync.events
+          grep -hq '"what": "ringtone"' "$RUNNER_TEMP"/speed/*-ringingBySync.events
+          grep -hq '"what": "microphone on", "package": "dev.send.matrix"' "$RUNNER_TEMP"/speed/*-calling.events
       - uses: actions/upload-artifact@v4
         if: always()
         with:

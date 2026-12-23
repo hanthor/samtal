@@ -115,7 +115,9 @@ it goes to, and puts the comparison in its summary. On a phone, any build tells
 the steps of each call and ring: `adb logcat -s SendCallTiming`. After
 `adb shell setprop log.tag.SendCallTiming DEBUG` and a restart of Send,
 Element Call's core also tells how it connects to the media server
-(`dev/calls/connecting.sh` picks both out of a log).
+(`dev/calls/connecting.sh` picks both out of a log). Two phones plugged into a
+computer compare Send with Element X, Signal, WhatsApp and others, on several
+networks and servers: [dev/calls/README.md](dev/calls/README.md).
 
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.
