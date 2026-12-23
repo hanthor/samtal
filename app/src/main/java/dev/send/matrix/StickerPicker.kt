@@ -199,7 +199,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
     val noun = if (gifs) "GIFs" else "stickers"
     val addLabel = if (gifs) "Add a GIF from your photos" else "Add a sticker from your photos"
     when {
-        loaded == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        loaded == null -> Box(modifier, contentAlignment = Alignment.Center) { LoadingShapes(size = 40.dp) }
         shown.isNullOrEmpty() -> Column(
             modifier.padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

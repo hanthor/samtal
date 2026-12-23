@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -109,18 +110,23 @@ class BridgesTest {
             MatrixRoom("!a", "Maya", encrypted = true, direct = true, lastMessage = "See you there", bridge = network("whatsapp", "WhatsApp")),
             MatrixRoom("!b", "Sam", encrypted = true, direct = true, bridge = network("signal", "Signal")),
             MatrixRoom("!c", "Camping", encrypted = true, direct = false, lastMessage = "Bring a torch"),
+            MatrixRoom("!e", "Desktop testers", encrypted = false, direct = false, lastMessage = "Thanks", bridge = network("irc", "Internet Relay Chat").copy(avatarUrl = null)),
             MatrixRoom("!d", "Alex", encrypted = true, direct = true, lastMessage = "Thanks!", unreadCount = 1, bridge = network("whatsapp", "WhatsApp")),
         )
         compose.setContent {
-            SendTheme(ThemeChoice.Light) {
+            CompositionLocalProvider(LocalAvatarLoader provides { _, size -> Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }) { SendTheme(ThemeChoice.Light) {
                 HomeScreen(
                     rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
                     onAccount = {}, onVerifyDevice = null, groups = ListGroups(networks = listNetworks(rooms)),
                 )
-            }
+            } }
         }
+        compose.waitForIdle()
         saveScreenshot(compose, "bridges-list")
+        // One bridge gives a picture and one doesn't; no row gets a letter that could be somebody's.
         compose.onAllNodesWithContentDescription("WhatsApp", useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Internet Relay Chat", useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithText("I", useUnmergedTree = true).assertCountEquals(1)
         compose.onNodeWithText("End-to-end encrypted").assertDoesNotExist()
         compose.onNodeWithText("WhatsApp").performClick()
         compose.onNodeWithText("Alex").assertIsDisplayed()

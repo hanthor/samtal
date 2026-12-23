@@ -56,8 +56,8 @@ internal data class AccountInbox(
 )
 
 /**
- * The conversations of every account as one list. Rooms go by their [accountKey]: two accounts in the same room, or
- * the same person met on two networks, are two conversations.
+ * The conversations of every account as one list. Rooms go by their [accountKey], also one that two accounts are in: each
+ * has its own marks and settings for it. [oneRowPerRoom] makes one row of them where they are shown.
  */
 internal data class UnifiedInbox(
     /** By their latest message, newest first. What depends on the time, such as snoozes, [withSnoozes] adds. */
@@ -200,17 +200,18 @@ internal fun <R> unifiedListActions(
         dismissNudge = { room -> split(listOf(room), { own.dismissNudge(it.single()) }, "The suggestion could not be dismissed.") { perform.dismissNudge(this, room.copy(id = it.single())) } },
         delete = { rooms -> split(rooms, own.delete, "Conversation could not be deleted.") { perform.trash(this, it) } },
         block = own.block,
-        blockIn = { room, userId -> split(listOf(room), { own.block(userId) }, "$userId could not be blocked.") { perform.block(this, userId) } },
+        // Whom to block is said by the account that is asked: another one in the room may be that person.
+        blockIn = { room, userId -> split(listOf(room.copy(alsoIn = emptyList())), { own.block(userId) }, "$userId could not be blocked.") { perform.block(this, userId) } },
         reportSpam = { room ->
             val userId = room.dmUserId
-            if (userId != null) split(listOf(room), { own.reportSpam(it.single()) }, "The conversation could not be reported.") { perform.report(this, it.single(), userId) }
+            if (userId != null) split(listOf(room.copy(alsoIn = emptyList())), { own.reportSpam(it.single()) }, "The conversation could not be reported.") { perform.report(this, it.single(), userId) }
         },
     )
 }
 
-/** [rooms] with the IDs their accounts know them by. */
+/** [rooms] with the IDs their accounts know them by; a row for several accounts counts for each of them. */
 internal fun roomsByAccount(rooms: List<MatrixRoom>): Map<String, List<MatrixRoom>> =
-    rooms.map { room -> splitAccountKey(room.id).let { (account, id) -> account to room.copy(id = id) } }.groupBy({ it.first }, { it.second })
+    rooms.flatMap { it.copies }.map { room -> splitAccountKey(room.id).let { (account, id) -> account to room.copy(id = id, alsoIn = emptyList()) } }.groupBy({ it.first }, { it.second })
 
 /** What an account can do with its conversations; tests stand in for the homeserver here. */
 internal interface InboxOperations<R> {
@@ -318,7 +319,7 @@ internal fun mergeHits(states: List<Pair<String, MessageSearchState>>): MessageS
     )
 }
 
-/** A conversation's picture in a list; where the list holds several accounts, with a small mark of the one it is in. */
+/** A conversation's picture in a list; where the list holds several accounts, with small marks of those it is in. */
 @Composable
 internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
     val accounts = LocalRowAccounts.current
@@ -331,10 +332,14 @@ internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
     Box {
         // The network's mark makes room for the account's.
         OfAccount(accountId) { BridgedAvatar(room.bridge, mark = 18.dp, at = Alignment.TopEnd) { Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } } }
-        Box(
-            Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)
-                .clearAndSetSemantics { contentDescription = "In ${accounts.labelOf(accountId)}" },
-        ) { AccountAvatar(entry, 20.dp) }
+        // The account it opens in is in front.
+        val others = room.alsoIn.mapNotNull { other -> accounts.entries.firstOrNull { it.id == splitAccountKey(other.id).first } }
+        Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clearAndSetSemantics { contentDescription = "In " + (listOf(entry) + others).joinToString(" and ") { accounts.labelOf(it.id) } }) {
+            // More than two wouldn't leave anything of the picture.
+            for ((place, shown) in (listOf(entry) + others.take(1)).withIndex().reversed()) {
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = (-14).dp * place).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) { AccountAvatar(shown, 20.dp) }
+            }
+        }
     }
 }
 

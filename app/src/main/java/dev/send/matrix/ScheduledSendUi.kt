@@ -67,7 +67,7 @@ internal data class ScheduleOption(val label: String, val sendAtMillis: Long)
  * Messages' quick times: later today at 6 PM and tonight at 9 PM while they are still at least a few minutes
  * away, then tomorrow morning at 8 and tomorrow afternoon at 1 (times in the device's time zone).
  */
-internal fun scheduleOptions(nowMillis: Long = System.currentTimeMillis()): List<ScheduleOption> {
+internal fun scheduleOptions(context: Context, nowMillis: Long = System.currentTimeMillis()): List<ScheduleOption> {
     fun at(dayOffset: Int, hour: Int): Long = Calendar.getInstance().apply {
         timeInMillis = nowMillis
         add(Calendar.DAY_OF_YEAR, dayOffset)
@@ -77,11 +77,12 @@ internal fun scheduleOptions(nowMillis: Long = System.currentTimeMillis()): List
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
     val soonest = nowMillis + MIN_SCHEDULE_LEAD_MS
+    fun option(day: String, at: Long) = ScheduleOption("$day, ${DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME)}", at)
     return listOfNotNull(
-        ScheduleOption("Later today, 6:00 PM", at(0, 18)).takeIf { it.sendAtMillis >= soonest },
-        ScheduleOption("Later tonight, 9:00 PM", at(0, 21)).takeIf { it.sendAtMillis >= soonest },
-        ScheduleOption("Tomorrow, 8:00 AM", at(1, 8)),
-        ScheduleOption("Tomorrow, 1:00 PM", at(1, 13)),
+        option("Later today", at(0, 18)).takeIf { it.sendAtMillis >= soonest },
+        option("Later tonight", at(0, 21)).takeIf { it.sendAtMillis >= soonest },
+        option("Tomorrow", at(1, 8)),
+        option("Tomorrow", at(1, 13)),
     )
 }
 
@@ -115,7 +116,7 @@ internal fun ScheduleSendSheet(
     onDismiss: () -> Unit,
     title: String = "Schedule send",
     confirm: String = "Schedule",
-    options: List<ScheduleOption> = remember { scheduleOptions() },
+    options: List<ScheduleOption> = LocalContext.current.let { context -> remember { scheduleOptions(context) } },
     /** Below the times: something else to choose with them. */
     footer: @Composable () -> Unit = {},
 ) {

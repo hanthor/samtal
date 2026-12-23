@@ -107,7 +107,8 @@ internal fun LazyListScope.messageHitRows(
     onMore: () -> Unit,
     onOpen: (MatrixRoom, MessageHit) -> Unit,
 ) {
-    val hits = state.hits.filter { it.roomId in rooms }
+    // Two accounts in one room find the same message.
+    val hits = state.hits.filter { it.roomId in rooms }.distinctBy { splitAccountKey(it.roomId).second to it.eventId }
     if (hits.isNotEmpty()) item(key = "message-hits-title") { SearchSectionTitle("Messages") }
     items(hits, key = { "hit-${it.roomId}-${it.eventId}" }) { hit ->
         val room = rooms.getValue(hit.roomId)

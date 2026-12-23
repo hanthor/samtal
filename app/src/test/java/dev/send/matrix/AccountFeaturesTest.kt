@@ -125,7 +125,8 @@ class AccountFeaturesTest {
         fun widget(account: AccountInbox, at: Long) = widgetConversations(withSnoozes(account.rooms, account.settings, at), emptySet(), emptySet())
         val theirs = AccountInbox(second, listOf(room("!new:example.org", "Newer", now), room()), settings = snoozed)
         assertEquals(listOf(second to "!new:example.org", FIRST_ACCOUNT to ROOM), mergeWidgetRows(mapOf(FIRST_ACCOUNT to widget(AccountInbox(FIRST_ACCOUNT, listOf(room())), now), second to widget(theirs, now))).map { it.accountId to it.roomId })
-        assertEquals(second to ROOM, mergeWidgetRows(mapOf(FIRST_ACCOUNT to widget(AccountInbox(FIRST_ACCOUNT, listOf(room())), now), second to widget(theirs, now + 60_000))).first().let { it.accountId to it.roomId })
+        // Both accounts are in it: one row, which opens in the first.
+        assertEquals(FIRST_ACCOUNT to ROOM, mergeWidgetRows(mapOf(FIRST_ACCOUNT to widget(AccountInbox(FIRST_ACCOUNT, listOf(room())), now), second to widget(theirs, now + 60_000))).first().let { it.accountId to it.roomId })
     }
 
     private fun waiting(context: AccountContext) = WorkManager.getInstance(app).getWorkInfosByTag(SnoozeReturns.workTag(context)).get().count { !it.state.isFinished }
@@ -480,11 +481,11 @@ class AccountFeaturesTest {
     )
 
     private fun everything(): Pair<List<MatrixRoom>, ListGroups> {
-        val hidden = RoomMarks(mapOf("!fun" to setOf("u.Fun")), mapOf("u.Fun" to LabelSettings(hidden = true)))
+        val hidden = RoomMarks(mapOf("!party" to setOf("u.Fun")), mapOf("u.Fun" to LabelSettings(hidden = true)))
         val merged = mergeInboxes(
             listOf(
                 AccountInbox(FIRST_ACCOUNT, listOf(room().copy(bridge = signal, unreadCount = 2), room("!fun", "Quiz night", now - 90_000).copy(labels = setOf("u.Fun"))), spaces = listOf(JoinedSpace("!s", "Club", setOf(ROOM)))),
-                AccountInbox(second, listOf(hidden.applyTo(room("!fun", "Office party", now - 100_000)), room("!ask", "Lena", now).copy(bridge = signal, markedUnread = true), question(ROOM)), spaces = listOf(JoinedSpace("!s", "Club", setOf(ROOM)))),
+                AccountInbox(second, listOf(hidden.applyTo(room("!party", "Office party", now - 100_000)), room("!ask", "Lena", now).copy(bridge = signal, markedUnread = true), question("!maya")), spaces = listOf(JoinedSpace("!s", "Club", setOf("!maya")))),
             ),
         )
         return withNudges(merged.rooms, NudgeSettings(), emptySet(), LocalDate.now()) to merged.groups
@@ -513,7 +514,7 @@ class AccountFeaturesTest {
         compose.onNodeWithText("Quiz night").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Lena").fetchSemanticsNodes().size)
         compose.onNodeWithText("Office party").performClick()
-        assertEquals("open $second|!fun", calls.last())
+        assertEquals("open $second|!party", calls.last())
         compose.onNodeWithText("Fun").performClick()
         compose.onNodeWithText("Club").performScrollTo().performClick()
         compose.onNodeWithText("Climbing").assertIsDisplayed()

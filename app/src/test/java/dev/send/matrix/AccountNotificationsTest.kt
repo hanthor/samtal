@@ -108,6 +108,43 @@ class AccountNotificationsTest {
         assertEquals("the group goes with its last notification", listOf(FIRST_ACCOUNT), summaries())
     }
 
+    private fun arrives(context: AccountContext, eventId: String) = NotificationRouter.showOnce(context, message(eventId), if (context.accountId == second) "@a.moreau:work.example.com" else "@alice:example.org")
+
+    @Test
+    fun aMessageInBothAccountsIsToldOnce() {
+        arrives(first, "\$1")
+        arrives(work, "\$1")
+        assertEquals(setOf(ROOM), messages().keys)
+        // Dismissed, then the other account's push comes late, and the same one again.
+        MessageNotifier.cancel(first, ROOM)
+        arrives(work, "\$1")
+        arrives(first, "\$1")
+        assertTrue(messages().isEmpty())
+        // What only one of them gets is told as ever.
+        arrives(work, "\$2")
+        assertEquals(setOf("$second|$ROOM"), messages().keys)
+        // Read as the other: read.
+        MessageNotifier.cancelInAllAccounts(first, ROOM, null)
+        assertTrue(messages().isEmpty())
+    }
+
+    @Test
+    fun theNotificationIsOfTheAccountThatWritesThere() {
+        val settings = SendSettings.get(app)
+        settings.setSendAs(ROOM, second)
+        try {
+            arrives(first, "\$3")
+            arrives(work, "\$3")
+            assertEquals(setOf("$second|$ROOM"), messages().keys)
+            assertTrue("told with a sound already", messages().values.single().notification.groupAlertBehavior != Notification.GROUP_ALERT_ALL)
+            arrives(work, "\$4")
+            arrives(first, "\$4")
+            assertEquals(setOf("$second|$ROOM"), messages().keys)
+        } finally {
+            settings.forgetSender(second)
+        }
+    }
+
     @Test
     fun signingOutTakesOnlyItsOwnNotifications() {
         MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")

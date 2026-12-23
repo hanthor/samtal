@@ -299,7 +299,7 @@ internal fun ConversationDetailsScreen(
             if (shown == null) {
                 item(key = "loading") {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        if (loadError.isBlank()) CircularProgressIndicator() else Text(loadError, color = colors.error)
+                        if (loadError.isBlank()) LoadingShapes() else Text(loadError, color = colors.error)
                     }
                 }
             } else {

@@ -172,6 +172,8 @@ internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, ti
 /** The thread [rootId] over its conversation, on a timeline of its own; nothing while [rootId] is null. */
 @Composable
 internal fun ThreadOverlay(
+    /** Set where the conversation around it has moved; nothing can be written in its threads either. */
+    moved: MovedActions?,
     rootId: String?,
     repository: MatrixRepository,
     room: Room?,
@@ -280,6 +282,7 @@ internal fun ThreadOverlay(
             fun keep(text: String) = repository.setDraft(draftKey, text)
             ConversationScreen(
                 threadOf = title,
+                moved = moved,
                 title = title,
                 encrypted = encrypted,
                 isDirect = isDirect,

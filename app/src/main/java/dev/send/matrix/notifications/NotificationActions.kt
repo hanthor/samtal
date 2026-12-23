@@ -1,8 +1,12 @@
 package dev.send.matrix.notifications
 
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.PersistableBundle
 import android.util.Log
 import androidx.core.app.RemoteInput
 import androidx.work.CoroutineWorker
@@ -49,6 +53,13 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 KEY_EVENT_ID to intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID),
                 KEY_THREAD_ROOT to threadRoot,
             )
+            ACTION_COPY_CODE -> {
+                val clip = ClipData.newPlainText("Code", intent.getStringExtra(MessageNotifier.EXTRA_CODE) ?: return)
+                // Android's preview of what was copied leaves it out.
+                clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                return
+            }
             ACTION_ACCEPT_REQUEST, ACTION_DECLINE_REQUEST -> workDataOf(KEY_ACTION to intent.action, KEY_ROOM_ID to roomId)
             ACTION_DECLINE_CALL -> {
                 val eventId = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID) ?: return
@@ -64,6 +75,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_REPLY = "dev.send.matrix.action.NOTIFICATION_REPLY"
         const val ACTION_MARK_READ = "dev.send.matrix.action.NOTIFICATION_MARK_READ"
+        const val ACTION_COPY_CODE = "dev.send.matrix.action.COPY_CODE"
         const val ACTION_DECLINE_CALL = "dev.send.matrix.action.DECLINE_CALL"
         const val ACTION_ACCEPT_REQUEST = "dev.send.matrix.action.ACCEPT_REQUEST"
         const val ACTION_DECLINE_REQUEST = "dev.send.matrix.action.DECLINE_REQUEST"

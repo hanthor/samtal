@@ -346,6 +346,7 @@ internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) 
     }
     // The lock's file is the phone's, with every account's locked conversations in it.
     AppLock.get(app).onSignedOut(id)
+    SendSettings.get(app).forgetSender(id)
     step("locked")
     accountMediaDir(app, id).deleteRecursively()
     step("media")

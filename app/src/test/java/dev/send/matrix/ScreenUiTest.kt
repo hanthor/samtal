@@ -705,7 +705,7 @@ class ScreenUiTest {
         compose.waitForIdle()
         shot("remind-menu")
         compose.onNodeWithText("Remind me").performClick()
-        compose.onNodeWithText("Tomorrow, 8:00 AM").performClick()
+        compose.onNodeWithText("Tomorrow, 8:00", substring = true).performClick()
         compose.waitForIdle()
         assertEquals("\$5", asked.single().first)
         assertTrue(asked.single().second!! > System.currentTimeMillis())

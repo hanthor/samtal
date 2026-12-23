@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -262,6 +261,7 @@ internal fun LockConversationRow(lock: ConversationLock) {
     val scope = rememberCoroutineScope()
     var needsScreenLock by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
+    val haptics = rememberHaptics()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .toggleable(value = lock.locked, role = Role.Switch, onValueChange = { locked ->
@@ -270,7 +270,8 @@ internal fun LockConversationRow(lock: ConversationLock) {
                     when (val result = lock.change(locked)) {
                         Unlock.NoScreenLock -> needsScreenLock = true
                         is Unlock.Failed -> problem = result.message
-                        else -> Unit
+                        // Only now: the fingerprint may have been asked for first.
+                        else -> haptics.toggle(locked)
                     }
                 }
             })
@@ -291,7 +292,7 @@ internal fun LockConversationRow(lock: ConversationLock) {
             )
         }
         Spacer(Modifier.width(16.dp))
-        Switch(checked = lock.locked, onCheckedChange = null)
+        RowSwitch(lock.locked)
     }
     if (needsScreenLock) ScreenLockNeededDialog(onDismiss = { needsScreenLock = false })
 }
@@ -332,7 +333,7 @@ internal fun LockedConversationsScreen(
                     Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText("Conversations you lock appear here") }
                 }
                 items(kept, key = { it.id }) { room ->
-                    ConversationRow(room = room, muted = room.id in mutedRoomIds, onClick = { onOpen(room) })
+                    ConversationRow(room = room, muted = room.allIn(mutedRoomIds), onClick = { onOpen(room) })
                 }
                 if (deleted.isNotEmpty()) item(key = "deleted") {
                     Text(

@@ -13,6 +13,16 @@
             android:targetPackage="dev.send.matrix"
             android:targetClass="dev.send.matrix.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/search">
+        <intent
+            android:action="dev.send.matrix.action.SEARCH"
+            android:targetPackage="dev.send.matrix"
+            android:targetClass="dev.send.matrix.MainActivity" />
+    </shortcut>
     <share-target android:targetClass="dev.send.matrix.ShareActivity">
         <data android:mimeType="text/*" />
         <data android:mimeType="image/*" />

@@ -32,6 +32,7 @@ compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-
 compose-animation = { module = "androidx.compose.animation:animation" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
+graphics-shapes = { module = "androidx.graphics:graphics-shapes", version = "1.0.1" }
 compose-material-icons = { module = "androidx.compose.material:material-icons-extended" }
 compose-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }

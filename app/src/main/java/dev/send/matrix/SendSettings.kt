@@ -45,6 +45,31 @@ class SendSettings private constructor(context: Context) {
     )
     val theme: StateFlow<ThemeChoice> = _theme.asStateFlow()
 
+    private val _wallpaperColors = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER_COLORS, true))
+    /** Material You: the phone's own palette, made from its wallpaper, in place of Send's. */
+    val wallpaperColors: StateFlow<Boolean> = _wallpaperColors.asStateFlow()
+
+    fun setWallpaperColors(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WALLPAPER_COLORS, enabled).apply()
+        _wallpaperColors.value = enabled
+    }
+
+    private val _sendAs = MutableStateFlow(
+        runCatching { org.json.JSONObject(prefs.getString(KEY_SEND_AS, null) ?: "{}").let { saved -> saved.keys().asSequence().associateWith(saved::getString) } }.getOrDefault(emptyMap()),
+    )
+    /** The account picked last to write from, by room, for rooms that several accounts are in. */
+    val sendAs: StateFlow<Map<String, String>> = _sendAs.asStateFlow()
+
+    fun setSendAs(roomId: String, accountId: String) = keepSenders(_sendAs.value + (roomId to accountId))
+
+    /** [accountId] was signed out. */
+    fun forgetSender(accountId: String) = keepSenders(_sendAs.value.filterValues { it != accountId })
+
+    private fun keepSenders(senders: Map<String, String>) {
+        prefs.edit().run { if (senders.isEmpty()) remove(KEY_SEND_AS) else putString(KEY_SEND_AS, org.json.JSONObject(senders).toString()) }.apply()
+        _sendAs.value = senders
+    }
+
     private val _sounds = MutableStateFlow(prefs.getBoolean(KEY_SOUNDS, true))
     /** Messages' "Hear outgoing and incoming message sounds" (in the open conversation). */
     val sounds: StateFlow<Boolean> = _sounds.asStateFlow()
@@ -175,6 +200,8 @@ class SendSettings private constructor(context: Context) {
     companion object {
         private const val PREFS = "send_settings"
         private const val KEY_THEME = "theme"
+        private const val KEY_SEND_AS = "send_as"
+        private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_SOUNDS = "conversation_sounds"
         private const val KEY_SWIPE_START = "swipe_start"
         private const val KEY_SWIPE_END = "swipe_end"

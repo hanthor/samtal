@@ -140,6 +140,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.animation)
     implementation(libs.compose.material3)
+    implementation(libs.graphics.shapes)
     implementation(libs.compose.material.icons)
     // @Preview annotations in UiPreviews.kt (main) for every build type; ui-tooling itself stays debug-only.
     implementation(libs.compose.tooling.preview)
