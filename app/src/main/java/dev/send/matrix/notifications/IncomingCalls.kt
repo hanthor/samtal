@@ -195,14 +195,14 @@ internal object IncomingCalls {
     }
 
     /** Opens Send and joins the call (the notification's Answer and the incoming-call screen). */
-    fun answerIntent(context: Context, call: ParsedNotification.IncomingCall): Intent =
+    fun answerIntent(context: Context, call: ParsedNotification.IncomingCall, video: Boolean = call.video): Intent =
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_ANSWER)
             .setData(callUri(call, context.accountId()))
             .putExtra(MessageNotifier.EXTRA_ROOM_ID, call.roomId)
             .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
             .putExtra(MessageNotifier.EXTRA_EVENT_ID, call.eventId)
-            .putExtra(EXTRA_VIDEO, call.video)
+            .putExtra(EXTRA_VIDEO, video)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     fun putCall(intent: Intent, call: ParsedNotification.IncomingCall, accountId: String = FIRST_ACCOUNT): Intent = intent
@@ -244,9 +244,9 @@ internal object IncomingCalls {
             .setImportant(true)
             .build()
         // A lock doesn't stop a call: it opens on its own screen, without the conversation.
-        val answer = PendingIntent.getActivity(
-            context, 0,
-            if (AppLock.rules(context).answersAlone(call.roomId)) CallActivity.answerIntent(context, call.roomId, call.video).setData(callUri(call, context.accountId())) else answerIntent(context, call),
+        fun answer(requestCode: Int, video: Boolean) = PendingIntent.getActivity(
+            context, requestCode,
+            if (AppLock.rules(context).answersAlone(call.roomId)) CallActivity.answerIntent(context, call.roomId, video).setData(callUri(call, context.accountId())) else answerIntent(context, call, video),
             flags,
         )
         val decline = PendingIntent.getBroadcast(
@@ -266,7 +266,7 @@ internal object IncomingCalls {
         val notification = NotificationCompat.Builder(context, CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_stat_call)
             .setColor(ACCENT)
-            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer).setIsVideo(call.video))
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer(0, call.video)).setIsVideo(call.video))
             .setContentTitle(call.callerName)
             .setContentText(kind)
             .setSubText(listOfNotNull(call.roomName.takeIf { it.isNotBlank() && it != call.callerName }, context.accountLabel()).joinToString(" · ").ifEmpty { null })
@@ -282,6 +282,7 @@ internal object IncomingCalls {
             .setTimeoutAfter(remaining)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
+            .apply { if (call.video) addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, "Without video", answer(1, video = false)).build()) }
             .build()
         // Rings until answered, declined or timed out rather than playing the ringtone once.
         if (!silent) notification.flags = notification.flags or Notification.FLAG_INSISTENT

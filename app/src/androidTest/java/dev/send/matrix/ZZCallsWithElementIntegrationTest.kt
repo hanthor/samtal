@@ -77,6 +77,7 @@ class ZZCallsWithElementIntegrationTest {
         LiveKitServer.waitUntilAliceLeft(settle = 2_000)
     }
 
+    /** The browser's ring doesn't say that it is for video, so Alice answers as one does "without video": she sees Frank with her camera off. */
     @Test
     fun aVideoCallFromElementIsHeardAndSeenOnBothSides() {
         BrowserCaller.call(dm, video = true, ring = true)
@@ -88,6 +89,8 @@ class ZZCallsWithElementIntegrationTest {
         composeRule.waitUntilShown("Frank's beeps", ::state) { hearsFrank() }
         composeRule.waitUntilShown("Frank's camera", ::state) { franksTile()?.hasVideo == true }
         seeFrank()
+        assertEquals(state(), false, call()?.isCameraEnabled)
+        assertEquals("Frank sees Alice", 0L, BrowserCaller.state().pictures)
 
         // Alice reaches Frank: Element Call's test tone in place of the emulator's silent microphone.
         steer { setAudioTestToneEnabled(true); setCameraEnabled(true) }

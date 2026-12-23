@@ -132,6 +132,18 @@ class CallUiTest {
     }
 
     @Test
+    fun aVideoCallCanBeAnsweredWithoutBeingSeen() {
+        val answered = mutableListOf<String>()
+        composeRule.setContent {
+            SendTheme { IncomingCallScreen("Bob", roomName = null, video = true, onAnswer = { answered += "video" }, onDecline = {}, onAnswerWithoutVideo = { answered += "voice" }) }
+        }
+        composeRule.auditShot("incoming-video-call")
+        composeRule.onNodeWithText("Answer without video").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Answer").performClick()
+        composeRule.runOnIdle { assertEquals(listOf("voice", "video"), answered) }
+    }
+
+    @Test
     fun callOutcomeComesFromMemberships() {
         val me = "@me:example.org"
         val bob = "@bob:example.org"
