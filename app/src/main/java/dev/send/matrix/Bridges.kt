@@ -98,12 +98,11 @@ internal fun nameWithoutBot(name: String, hasOwnName: Boolean, members: List<Nam
 internal fun bridgeEncryptionSummary(network: BridgedNetwork): String =
     "Messages are encrypted to the bridge, not all the way to whoever you write with. The bridge passes them on to ${network.name}, so whoever runs it can read them."
 
-/** A network's mark: the picture its bridge gives, or its first letter. Without [described] TalkBack skips it. */
+/** The picture a network's bridge gives, once it is there; null without one. */
 @Composable
-internal fun NetworkMark(network: BridgedNetwork, size: Dp, modifier: Modifier = Modifier, described: Boolean = true) {
+private fun networkPicture(network: BridgedNetwork, size: Dp): ImageBitmap? {
     val loader = LocalAvatarLoader.current
-    val density = LocalDensity.current
-    val pixels = with(density) { size.roundToPx() }
+    val pixels = with(LocalDensity.current) { size.roundToPx() }
     val url = network.avatarUrl
     val picture by produceState<ImageBitmap?>(null, url, loader, pixels) {
         value = if (url == null || loader == null) null else try {
@@ -115,8 +114,18 @@ internal fun NetworkMark(network: BridgedNetwork, size: Dp, modifier: Modifier =
             null
         }
     }
+    return picture
+}
+
+/**
+ * A network's mark: the picture its bridge gives, or its first letter. For places that name the network next to it, such
+ * as its filter chip. Without [described] TalkBack skips it.
+ */
+@Composable
+internal fun NetworkMark(network: BridgedNetwork, size: Dp, modifier: Modifier = Modifier, described: Boolean = true) {
+    val density = LocalDensity.current
     val semantics = modifier.clearAndSetSemantics { if (described) contentDescription = network.name }
-    val shown = picture
+    val shown = networkPicture(network, size)
     if (shown != null) {
         Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = semantics.size(size).clip(CircleShape))
     } else {
@@ -129,13 +138,19 @@ internal fun NetworkMark(network: BridgedNetwork, size: Dp, modifier: Modifier =
     }
 }
 
-/** [avatar] with the network's mark at one of its corners. */
+/**
+ * [avatar] with the network's picture at one of its corners. A network whose bridge gives none (IRC's, for one) leaves the
+ * avatar as it is: a lone letter there looks like somebody's profile picture. Its chip and Details still name it.
+ */
 @Composable
 internal fun BridgedAvatar(network: BridgedNetwork?, mark: Dp, at: Alignment = Alignment.BottomEnd, avatar: @Composable () -> Unit) {
     Box {
         avatar()
-        if (network != null) {
-            Box(Modifier.align(at).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) { NetworkMark(network, mark) }
+        val picture = network?.let { networkPicture(it, mark) }
+        if (network != null && picture != null) {
+            Box(Modifier.align(at).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) {
+                Image(picture, contentDescription = network.name, contentScale = ContentScale.Crop, modifier = Modifier.size(mark).clip(CircleShape))
+            }
         }
     }
 }
