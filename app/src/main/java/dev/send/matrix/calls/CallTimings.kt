@@ -67,6 +67,12 @@ internal class CallTimings(private val now: () -> Long = SystemClock::elapsedRea
 
     companion object {
         const val TAG = "SendCallTiming"
+
+        /** Asked for with `adb shell setprop log.tag.SendCallTiming DEBUG` before Send is started: Element Call's core logs too (`matrix-rtc`). */
+        val isDetailed: Boolean get() = Log.isLoggable(TAG, Log.DEBUG)
+
+        /** What of the core tells how the connection to the media server is made. The rest logs every frame. */
+        const val MEDIA_LOG = "matrix_rtc_livekit=debug,matrix_rtc_transport=debug,livekit=debug,livekit::rtc_engine=debug,libwebrtc=warn,webrtc_sys=warn"
         private const val ARRIVALS_KEPT = 20
 
         val shared = CallTimings()

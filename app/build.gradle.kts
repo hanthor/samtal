@@ -57,6 +57,8 @@ android {
         versionCode = sendVersion.second
         versionName = sendVersion.first
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Measures and checks nothing; dev/calls/speed.sh runs it by itself.
+        testInstrumentationRunnerArguments["notClass"] = "dev.send.matrix.ZZCallSpeedTest"
         buildConfigField("String", "PUSH_GATEWAY", "\"$pushGateway\"")
         buildConfigField("String", "PUSH_VAPID", "\"$pushVapid\"")
     }

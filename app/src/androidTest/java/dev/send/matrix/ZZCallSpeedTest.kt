@@ -81,7 +81,7 @@ class ZZCallSpeedTest {
             // Reading, before the thought of calling.
             Thread.sleep(3_000)
             composeRule.onNodeWithContentDescription("Voice call").performClick()
-            composeRule.waitUntilShown("the ring to go out", ::state) { reached("ring sent") && reached("microphone published") }
+            composeRule.waitUntilShown("the ring to go out", ::state) { reached("ring sent") && reached("media server connected") }
             BrowserCaller.call(dm, video = false, ring = false)
             composeRule.waitUntilShown("Frank's sound", ::state) { reached("connected") && reached("others' media decrypted") }
             report("calling", round, CallTimings.shared.callSteps())
@@ -100,7 +100,10 @@ class ZZCallSpeedTest {
             Thread.sleep(2_000)
             val tapped = SystemClock.elapsedRealtime()
             checkNotNull(checkNotNull(ring()).notification.extras.getParcelable(Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java)).tap(context)
-            composeRule.waitUntilShown("Frank's sound", ::state) { reached("connected") && reached("others' media decrypted") && reached("microphone published") }
+            // The steps of the call before stay until this one is begun.
+            composeRule.waitUntilShown("Frank's sound", ::state) {
+                CallTimings.shared.callSince() >= tapped && reached("connected") && reached("others' media decrypted") && reached("media server connected")
+            }
             report("answering", round, CallTimings.shared.callSteps(), CallTimings.shared.callSince() - tapped)
             endCall()
         }
@@ -124,8 +127,8 @@ class ZZCallSpeedTest {
     @Test
     fun ringingByPush() {
         val bob = conversationWithBob()
+        composeRule.leaveApp()
         repeat(rounds) { round ->
-            composeRule.leaveApp()
             // What a closed process leaves behind: the session on disk. Starting the process itself isn't measured.
             runBlocking { repository.close() }
             val event = bob.call(dm)
@@ -133,8 +136,6 @@ class ZZCallSpeedTest {
             waitUntil("the ring", ::state) { rang(event) }
             report("ringing, Send closed", round, CallTimings.shared.ringSteps(event))
             bobGivesUp(bob)
-            composeRule.activityRule.scenario.recreate()
-            composeRule.waitUntilShown("Alice's session", ::state) { repository.account.value != null }
         }
     }
 

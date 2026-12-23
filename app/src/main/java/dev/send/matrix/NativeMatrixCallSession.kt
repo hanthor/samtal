@@ -28,6 +28,8 @@ import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
+import io.element.android.call.api.rtc.MatrixRtcLogLevel
+import io.element.android.call.api.rtc.MatrixRtcLoggingConfiguration
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.impl.ElementCallStack
 import io.element.android.call.impl.audio.DefaultAudioFocus
@@ -104,6 +106,8 @@ class NativeMatrixCallSession(
                     contentIntent = { CallActivity.pendingIntent(account) },
                 ),
                 isScreenSharingEnabled = true,
+                // Where the seconds go once the call is signalled, which the steps don't tell: ICE, encryption, tracks.
+                logging = if (CallTimings.isDetailed) MatrixRtcLoggingConfiguration(MatrixRtcLogLevel.INFO, writesToLogcat = true, filter = CallTimings.MEDIA_LOG) else null,
             ),
         )
         .build(sessionScope)
@@ -143,8 +147,6 @@ class NativeMatrixCallSession(
             ElementCallConnection.Connected -> timings.reached("connected")
             else -> Unit
         }
-        // Element Call shows our own tile once the media server has our microphone.
-        if (call.ownTile != null) timings.reached("microphone published")
         if (call.frameEncryption.any { (member, state) -> state == MatrixRtcFrameEncryptionState.OK && member != call.ownTile?.id?.memberId }) timings.reached("others' media decrypted")
     }
 

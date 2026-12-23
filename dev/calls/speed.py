@@ -18,11 +18,11 @@ NAME = re.compile(r"(?P<build>.+)-(?P<delay>\d+)-(?P<turn>\d+)-(?P<test>\w+)")
 # What a person waits for: the measurement, its step, and how to say it.
 HEADLINES = [
     ("calling", "ring sent", "Tap on Call until the ring is on its way"),
-    ("calling", "microphone published", "Tap on Call until the caller can be heard"),
+    ("calling", "media server connected", "Tap on Call until the caller can be heard"),
     ("ringing, Send in the background", "ringing", "Ring sent until the phone rings, Send in the background"),
     ("ringing, Send closed", "ringing", "Push received until the phone rings, Send closed"),
     ("answering", "others' media decrypted", "Tap on Answer until the caller is heard"),
-    ("answering", "microphone published", "Tap on Answer until the caller hears back"),
+    ("answering", "media server connected", "Tap on Answer until the caller hears back"),
 ]
 
 
