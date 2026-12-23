@@ -124,6 +124,11 @@ Sharing into Send can be tried without another app:
 Conversations appear as direct-share targets in the system share sheet once
 their shortcut exists (after a message notification, or after sending there).
 
+**Send's copy of the RTC core.** CI and releases build the native half of the RTC core with Send's changes
+([dev/rtc-core](dev/rtc-core/README.md)), which connect to the media server while the phone still rings. A build
+without it, such as a plain `./gradlew assembleDebug`, connects after Answer; `dev/rtc-core/build.sh <abi>` makes one
+with it.
+
 ## UI design and screenshots
 
 - Use `app/src/main/java/dev/send/matrix/UiPreviews.kt` for static Compose previews.

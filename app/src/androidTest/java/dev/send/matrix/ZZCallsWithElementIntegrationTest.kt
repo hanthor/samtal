@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import dev.send.matrix.notifications.IncomingCalls
+import dev.send.matrix.calls.MediaAheadCore
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
 import io.element.android.call.api.ElementCallConnection
@@ -17,6 +18,7 @@ import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTile
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.impl.rtc.MatrixRtcNative
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -145,6 +148,58 @@ class ZZCallsWithElementIntegrationTest {
         composeRule.waitUntilShown("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
         composeRule.waitUntilShown("Frank to be alone", ::state, 30_000) { BrowserCaller.state().people == 1 }
     }
+
+    /**
+     * While it rings, Alice's phone is connected to the media server already (MediaAhead), which nobody may notice: she
+     * sends nothing, and Frank waits as before. Answering goes on with that connection, and declining closes it.
+     */
+    @Test
+    fun aRingingPhoneIsConnectedAndKeepsItToItself() {
+        assumeTrue("needs Send's copy of the RTC core (dev/rtc-core)", mediaAheadIsThere())
+        BrowserCaller.call(dm, video = false, ring = true)
+        composeRule.waitUntilShown("Alice's phone to ring", ::state, 60_000) { ring() != null }
+        val connection = connectedWhileRinging()
+        assertEquals("Frank counts her in: ${state()}", 1, BrowserCaller.state().people)
+        checkNotNull(checkNotNull(ring()).notification.extras.getParcelable(Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java)).tap(context)
+        composeRule.waitUntilShown("the call to stand", ::state, 60_000) { call()?.connection == ElementCallConnection.Connected && franksTile() != null }
+        composeRule.waitUntilShown("Frank's beeps", ::state) { hearsFrank() }
+        steer { setAudioTestToneEnabled(true) }
+        composeRule.waitUntilShown("Frank to hear Alice", ::state) { BrowserCaller.state().soundEnergy > 0.0001 }
+        assertEquals("she connected again: ${LiveKitServer.state()}", connection, alice()?.getString("sid"))
+        val tracks = LiveKitServer.tracks()
+        assertTrue("sent in the clear: $tracks", tracks.isNotEmpty() && tracks.all { it.optString("encryption", "NONE") != "NONE" })
+        BrowserCaller.hangUp()
+        composeRule.waitUntilShown("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+        LiveKitServer.waitUntilAliceLeft(settle = 1_000)
+
+        BrowserCaller.call(dm, video = false, ring = true)
+        composeRule.waitUntilShown("Alice's phone to ring again", ::state, 60_000) { ring() != null }
+        connectedWhileRinging()
+        checkNotNull(checkNotNull(ring()).notification.extras.getParcelable(Notification.EXTRA_DECLINE_INTENT, PendingIntent::class.java)).send()
+        composeRule.waitUntilShown("the ring to stop", ::state, 30_000) { ring() == null }
+        LiveKitServer.waitUntilAliceLeft()
+    }
+
+    private fun mediaAheadIsThere(): Boolean = try {
+        MatrixRtcNative.ensureInitialized()
+        MediaAheadCore.drop("", "")
+        true
+    } catch (_: UnsatisfiedLinkError) {
+        false
+    }
+
+    /** Waits for Alice to be connected to the media server, checks that she sends nothing for a while, and returns which connection it is. */
+    private fun connectedWhileRinging(): String {
+        composeRule.waitUntilShown("Alice's connection while it rings", ::state, 20_000) { alice()?.optString("state") == "ACTIVE" }
+        Thread.sleep(2_000)
+        val alice = checkNotNull(alice()) { "Alice left the media server: ${state()}" }
+        assertEquals("she sends something: $alice", 0, alice.optJSONArray("tracks")?.length() ?: 0)
+        assertEquals("she is in the call: ${state()}", null, repository.activeCallRoomId())
+        assertTrue("it stopped ringing: ${state()}", ring() != null)
+        return alice.getString("sid")
+    }
+
+    private fun alice() = LiveKitServer.participants().firstOrNull { it.optString("identity").startsWith(ALICE) }
 
     /** Hung up before the media server has answered: the connection that comes up after that must not stay. */
     @Test

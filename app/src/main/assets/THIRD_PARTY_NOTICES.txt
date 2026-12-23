@@ -29,6 +29,8 @@ Artifact: io.element.android:matrix-rtc-android:0.6.1 (Kotlin bindings, libwebrt
 The core version is selected by the published Element Call module metadata.
 License: AGPL-3.0-or-later (upstream: AGPL-3.0-or-later OR LicenseRef-Element-Commercial)
 Send uses it under the AGPL option.
+Send's releases carry libmatrix_rtc_ffi.so with changes by the Send project (December 2026):
+https://github.com/hanthor/send-android/tree/main/dev/rtc-core
 libmatrix_rtc_ffi.so is built from the matrix-rtc crates of that repository and
 statically links the following, as recorded in the library itself
 (dev/notices/native-crates.py):

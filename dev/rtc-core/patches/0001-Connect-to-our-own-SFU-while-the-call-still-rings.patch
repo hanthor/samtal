@@ -1,0 +1,766 @@
+From 5590bec28ac6fe72352c11c1ff733d1057a8115c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 20:21:52 +0000
+Subject: [PATCH] Connect to our own SFU while the call still rings
+
+A host may have the connection made before the join (Send's
+MediaAheadCore, over JNI); the own focus's first connect takes it over.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ crates/matrix-rtc-ffi/src/media/android.rs    |  99 +++-
+ crates/matrix-rtc-livekit/src/ahead.rs        | 483 ++++++++++++++++++
+ crates/matrix-rtc-livekit/src/keys.rs         |   9 +-
+ crates/matrix-rtc-livekit/src/lib.rs          |   1 +
+ .../matrix-rtc-livekit/src/transport_impl.rs  |  53 +-
+ 5 files changed, 626 insertions(+), 19 deletions(-)
+ create mode 100644 crates/matrix-rtc-livekit/src/ahead.rs
+
+diff --git a/crates/matrix-rtc-ffi/src/media/android.rs b/crates/matrix-rtc-ffi/src/media/android.rs
+index 32fb73e..68bd393 100644
+--- a/crates/matrix-rtc-ffi/src/media/android.rs
++++ b/crates/matrix-rtc-ffi/src/media/android.rs
+@@ -15,8 +15,14 @@
+ 
+ use std::os::raw::c_void;
+ 
+-use jni::JavaVM;
+-use jni::sys::{JNI_VERSION_1_6, jint};
++use jni::objects::{JClass, JString};
++use jni::sys::{JNI_VERSION_1_6, jboolean, jint, jlong};
++use jni::{JNIEnv, JavaVM};
++use matrix_rtc_call::transports::{JoinTransport, choose};
++use matrix_rtc_core::compat::MembershipFormat;
++use matrix_rtc_core::{OpenIdToken, RtcTransport, TransportIntent};
++use matrix_rtc_livekit::LiveKitTarget;
++use matrix_rtc_livekit::ahead::{AheadKey, connect_ahead, drop_ahead};
+ 
+ #[allow(non_snake_case)]
+ #[unsafe(no_mangle)]
+@@ -25,3 +31,92 @@ pub extern "C" fn JNI_OnLoad(vm: JavaVM, _reserved: *mut c_void) -> jint {
+     matrix_rtc_livekit::android::initialize_android(&vm);
+     JNI_VERSION_1_6
+ }
++
++/// Send's `MediaAheadCore.connect`: connects to our own SFU for the call expected
++/// in `room`, before it is joined ([`matrix_rtc_livekit::ahead`]). Plain JNI
++/// rather than uniffi, so the published AAR's Kotlin classes stay as they are.
++///
++/// `transports` is the homeserver's `rtc_transports` array; the focus is the
++/// one a room-state join picks from it. False when that join would take its
++/// token from the homeserver instead, which needs the join's `member.id`.
++#[allow(non_snake_case, clippy::too_many_arguments)]
++#[unsafe(no_mangle)]
++pub extern "system" fn Java_dev_send_matrix_calls_MediaAheadCore_connect(
++    mut env: JNIEnv,
++    _class: JClass,
++    transports: JString,
++    user: JString,
++    device: JString,
++    room: JString,
++    encrypted: jboolean,
++    access_token: JString,
++    token_type: JString,
++    server_name: JString,
++    expires_in: jlong,
++) -> jboolean {
++    let mut text = |value: &JString| env.get_string(value).map(String::from);
++    let mut read = || -> jni::errors::Result<_> {
++        Ok((
++            text(&transports)?,
++            text(&user)?,
++            AheadKey {
++                service_url: String::new(),
++                room_id: text(&room)?,
++                device_id: text(&device)?,
++                e2ee: encrypted != 0,
++            },
++            OpenIdToken {
++                access_token: text(&access_token)?,
++                token_type: text(&token_type)?,
++                matrix_server_name: text(&server_name)?,
++                expires_in: expires_in.max(0) as u64,
++            },
++        ))
++    };
++    let (transports, user, key, token) = match read() {
++        Ok(read) => read,
++        Err(error) => {
++            log::warn!("connecting ahead: unreadable arguments: {error}");
++            return 0;
++        }
++    };
++    let Some(service_url) = own_service_url(&transports, &user) else {
++        return 0;
++    };
++    // Where the call's media runs too: the connection outlives this.
++    let _runtime = super::runtime().enter();
++    connect_ahead(Default::default(), AheadKey { service_url, ..key }, token);
++    1
++}
++
++/// Send's `MediaAheadCore.drop`: no call is expected in `room` any more.
++#[allow(non_snake_case)]
++#[unsafe(no_mangle)]
++pub extern "system" fn Java_dev_send_matrix_calls_MediaAheadCore_drop(
++    mut env: JNIEnv,
++    _class: JClass,
++    room: JString,
++    device: JString,
++) {
++    let mut text = |value: &JString| env.get_string(value).map(String::from);
++    if let (Ok(room), Ok(device)) = (text(&room), text(&device)) {
++        drop_ahead(&room, &device);
++    }
++}
++
++/// The JWT service of the focus a room-state join publishes on, if it names one.
++fn own_service_url(transports: &str, user: &str) -> Option<String> {
++    let transports = serde_json::from_str(transports).ok()?;
++    let chosen = choose(
++        &transports,
++        JoinTransport::Advertised,
++        MembershipFormat::RoomState,
++    );
++    let Ok(TransportIntent::Publish(RtcTransport::LiveKit(focus))) = chosen else {
++        return None;
++    };
++    match LiveKitTarget::for_transport(&focus, user) {
++        LiveKitTarget::SfuGet { service_url } => Some(service_url),
++        LiveKitTarget::CsApi { .. } => None,
++    }
++}
+diff --git a/crates/matrix-rtc-livekit/src/ahead.rs b/crates/matrix-rtc-livekit/src/ahead.rs
+new file mode 100644
+index 0000000..7081409
+--- /dev/null
++++ b/crates/matrix-rtc-livekit/src/ahead.rs
+@@ -0,0 +1,483 @@
++// Copyright 2026 Element Creations Ltd.
++//
++// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
++// Please see LICENSE in the repository root for full details.
++
++//! Connecting to our own SFU ahead of a join, while a call still rings.
++//!
++//! Most of what a call needs after Answer is this connection: a token, a
++//! websocket, ICE. None of it depends on the join when the token comes from
++//! `/sfu/get`, whose identity is `{user}:{device}`. So a host may have it made
++//! before ([`connect_ahead`]); the first connect of the own focus then takes it
++//! over ([`claim`]) instead of making another.
++//!
++//! Until then the room carries nothing: no track is published or subscribed,
++//! and without a membership no peer shows us or sends us a key. One such room
++//! is held per process, and closed when it isn't taken within [`KEPT`].
++
++use std::sync::{Arc, Mutex};
++use std::time::Duration;
++
++use livekit::ConnectionState;
++use livekit::e2ee::key_provider::KeyProvider;
++use matrix_rtc_core::OpenIdToken;
++use tokio::runtime::Handle;
++use tokio::task::JoinHandle;
++
++use crate::{
++    Error, LiveKitConnection, LiveKitSession, LiveKitTarget, LiveKitTransportConfig, SfuToken,
++    msc4195_key_provider, room_options, token,
++};
++
++/// How long a room is held for a call that doesn't come: longer than a phone rings.
++pub const KEPT: Duration = Duration::from_secs(120);
++
++static HELD: Mutex<Option<Arc<AheadRoom>>> = Mutex::new(None);
++
++/// What a connection made ahead is for. Two that agree in all of it are the
++/// same participant in the same room.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct AheadKey {
++    pub service_url: String,
++    pub room_id: String,
++    pub device_id: String,
++    /// Whether the room's media is encrypted, which is settled at the connect.
++    pub e2ee: bool,
++}
++
++type Connected = (SfuToken, LiveKitConnection);
++
++/// A room connected, or being connected, ahead of its call. Dropping it closes it.
++pub(crate) struct AheadRoom {
++    key: AheadKey,
++    key_provider: KeyProvider,
++    runtime: Handle,
++    connecting: Mutex<Option<JoinHandle<Result<Connected, Error>>>>,
++}
++
++impl AheadRoom {
++    pub(crate) fn key_provider(&self) -> KeyProvider {
++        self.key_provider.clone()
++    }
++
++    /// The connection, waiting for it if it is still being made; `None` when it
++    /// failed or was lost since.
++    pub(crate) async fn connection(&self) -> Option<Connected> {
++        // Awaited in a guard: a caller that gives up meanwhile must not leave the room open.
++        let mut connecting = CloseOnDrop {
++            connecting: Some(self.take()?),
++            runtime: self.runtime.clone(),
++        };
++        let result = connecting.connecting.as_mut().expect("just set").await;
++        connecting.connecting = None;
++        match result {
++            Ok(Ok((token, connection)))
++                if connection.session.room().connection_state()
++                    != ConnectionState::Disconnected =>
++            {
++                Some((token, connection))
++            }
++            Ok(Ok(_)) => {
++                log::info!("the SFU connection made ahead was lost before the call");
++                None
++            }
++            Ok(Err(error)) => {
++                log::info!("no SFU connection was made ahead: {error}");
++                None
++            }
++            Err(error) => {
++                log::warn!("connecting to the SFU ahead failed: {error}");
++                None
++            }
++        }
++    }
++
++    fn take(&self) -> Option<JoinHandle<Result<Connected, Error>>> {
++        self.connecting.lock().expect("ahead mutex poisoned").take()
++    }
++
++    /// Whether it can still become a call's: being made, or made and up.
++    fn is_open(&self) -> bool {
++        self.connecting
++            .lock()
++            .expect("ahead mutex poisoned")
++            .is_some()
++    }
++}
++
++impl Drop for AheadRoom {
++    fn drop(&mut self) {
++        if let Some(connecting) = self.take() {
++            drop(CloseOnDrop {
++                connecting: Some(connecting),
++                runtime: self.runtime.clone(),
++            });
++        }
++    }
++}
++
++/// Sees a connection through and closes it: one given up half-way would come up
++/// with nobody to close it.
++struct CloseOnDrop {
++    connecting: Option<JoinHandle<Result<Connected, Error>>>,
++    runtime: Handle,
++}
++
++impl Drop for CloseOnDrop {
++    fn drop(&mut self) {
++        let Some(connecting) = self.connecting.take() else {
++            return;
++        };
++        self.runtime.spawn(async move {
++            if let Ok(Ok((_, connection))) = connecting.await {
++                log::info!("closing the SFU connection made ahead: no call took it");
++                if let Err(error) = connection.session.close().await {
++                    log::debug!("closing the SFU connection made ahead: {error}");
++                }
++            }
++        });
++    }
++}
++
++/// Starts connecting to the room of `key`, for the call that is expected there.
++/// Does nothing when that is under way or done, and gives up a room held for
++/// another call. Must run on a tokio runtime that outlives the call.
++pub fn connect_ahead(http: reqwest::Client, key: AheadKey, openid_token: OpenIdToken) {
++    let mut held = HELD.lock().expect("ahead mutex poisoned");
++    if held
++        .as_ref()
++        .is_some_and(|room| room.key == key && room.is_open())
++    {
++        return;
++    }
++    log::info!("connecting to {} ahead of the call", key.service_url);
++    let key_provider = msc4195_key_provider();
++    let options = room_options(key.e2ee.then(|| key_provider.clone()), false);
++    let target = key.clone();
++    let connecting = tokio::spawn(async move {
++        let token = token::get_legacy_token(
++            &http,
++            &target.service_url,
++            &target.room_id,
++            &target.device_id,
++            &openid_token,
++        )
++        .await?;
++        let connection = LiveKitSession::connect_with_options(&token, options).await?;
++        connect_publisher(&connection.session);
++        log::info!("connected to the SFU ahead of the call");
++        Ok((token, connection))
++    });
++    let room = Arc::new(AheadRoom {
++        key,
++        key_provider,
++        runtime: Handle::current(),
++        connecting: Mutex::new(Some(connecting)),
++    });
++    let expiring = Arc::downgrade(&room);
++    *held = Some(room);
++    drop(held);
++    tokio::spawn(async move {
++        tokio::time::sleep(KEPT).await;
++        let mut held = HELD.lock().expect("ahead mutex poisoned");
++        if let (Some(room), Some(expired)) = (held.as_ref(), expiring.upgrade())
++            && Arc::ptr_eq(room, &expired)
++        {
++            *held = None;
++        }
++    });
++}
++
++/// The connection our tracks go out on is made at the first publication
++/// otherwise. livekit makes it for whoever registers an RPC method, to be able
++/// to answer; nobody is told of the method, and it is gone again at once.
++fn connect_publisher(session: &LiveKitSession) {
++    const METHOD: &str = "io.element.connect_publisher";
++    let participant = session.room().local_participant();
++    participant.register_rpc_method(METHOD.to_owned(), |_| Box::pin(async { Ok(String::new()) }));
++    participant.unregister_rpc_method(METHOD.to_owned());
++}
++
++/// No call is expected any more in `room_id` for `device_id`: closes the
++/// connection held for one. Another account's, or another room's, stays.
++pub fn drop_ahead(room_id: &str, device_id: &str) {
++    let mut held = HELD.lock().expect("ahead mutex poisoned");
++    if held
++        .as_ref()
++        .is_some_and(|room| room.key.room_id == room_id && room.key.device_id == device_id)
++    {
++        *held = None;
++    }
++}
++
++/// The room held for this connection, if there is one. One held for the same
++/// participant but with other encryption is closed.
++pub(crate) fn claim(config: &LiveKitTransportConfig, e2ee: bool) -> Option<Arc<AheadRoom>> {
++    let LiveKitTarget::SfuGet { service_url } = &config.target else {
++        return None;
++    };
++    let mut held = HELD.lock().expect("ahead mutex poisoned");
++    let key = &held.as_ref()?.key;
++    if key.service_url != *service_url
++        || key.room_id != config.room_id
++        || key.device_id != config.device_id
++    {
++        return None;
++    }
++    let matches = key.e2ee == e2ee;
++    held.take().filter(|_| matches)
++}
++
++#[cfg(test)]
++mod tests {
++    use std::time::Instant;
++
++    use livekit::track::RemoteTrack;
++    use matrix_rtc_transport::{
++        ConnectionContext, OwnFocusTransport, OwnMemberClaims, TransportConnection,
++    };
++    use tokio::io::{AsyncReadExt, AsyncWriteExt};
++    use tokio::net::TcpListener;
++
++    use super::*;
++    use crate::{LiveKitMediaTransport, LiveKitTransportConnection, Msc4195KeyProviders};
++
++    /// One room is held per process: the tests take turns.
++    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
++
++    const ROOM: &str = "!room:example.org";
++
++    fn openid_token() -> OpenIdToken {
++        OpenIdToken {
++            access_token: "token".into(),
++            token_type: "Bearer".into(),
++            matrix_server_name: "example.org".into(),
++            expires_in: 3600,
++        }
++    }
++
++    fn key(service_url: &str) -> AheadKey {
++        AheadKey {
++            service_url: service_url.to_owned(),
++            room_id: ROOM.into(),
++            device_id: "ALICE".into(),
++            e2ee: true,
++        }
++    }
++
++    fn config(key: &AheadKey) -> LiveKitTransportConfig {
++        LiveKitTransportConfig {
++            target: LiveKitTarget::SfuGet {
++                service_url: key.service_url.clone(),
++            },
++            room_id: key.room_id.clone(),
++            slot_id: "m.call#ROOM".into(),
++            member_id: "member".into(),
++            device_id: key.device_id.clone(),
++        }
++    }
++
++    /// A JWT service that gives everyone the same `answer`, and counts them.
++    async fn jwt_service(
++        status: &'static str,
++        answer: String,
++    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let url = format!("http://{}", listener.local_addr().unwrap());
++        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
++        let counted = asked.clone();
++        tokio::spawn(async move {
++            while let Ok((mut stream, _)) = listener.accept().await {
++                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++                let mut request = vec![0; 8192];
++                let _ = stream.read(&mut request).await;
++                let _ = stream
++                    .write_all(
++                        format!(
++                            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
++                            answer.len()
++                        )
++                        .as_bytes(),
++                    )
++                    .await;
++            }
++        });
++        (url, asked)
++    }
++
++    #[tokio::test]
++    async fn it_goes_only_to_the_participant_it_was_made_for() {
++        let _turn = TURN.lock().await;
++        let (url, asked) = jwt_service("500 Internal Server Error", "{}".into()).await;
++        let key = key(&url);
++        connect_ahead(Default::default(), key.clone(), openid_token());
++        // Expected twice: a ring, then the tap on Answer.
++        connect_ahead(Default::default(), key.clone(), openid_token());
++
++        let mut elsewhere = config(&key);
++        elsewhere.room_id = "!other:example.org".into();
++        assert!(claim(&elsewhere, true).is_none());
++        let mut peers = config(&key);
++        peers.target = LiveKitTarget::SfuGet {
++            service_url: "https://peer.example".into(),
++        };
++        assert!(claim(&peers, true).is_none());
++
++        let room = claim(&config(&key), true).expect("made for this participant");
++        assert!(claim(&config(&key), true).is_none(), "taken once");
++        // The service refused it: the call connects as ever.
++        assert!(room.connection().await.is_none());
++        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
++    }
++
++    #[tokio::test]
++    async fn it_is_given_up_when_encryption_differs_or_no_call_comes() {
++        let _turn = TURN.lock().await;
++        let (url, _) = jwt_service("500 Internal Server Error", "{}".into()).await;
++        let key = key(&url);
++        connect_ahead(Default::default(), key.clone(), openid_token());
++        assert!(claim(&config(&key), false).is_none());
++        assert!(claim(&config(&key), true).is_none(), "closed");
++
++        connect_ahead(Default::default(), key.clone(), openid_token());
++        drop_ahead(ROOM, "ANOTHER");
++        assert!(HELD.lock().unwrap().is_some());
++        drop_ahead(ROOM, "ALICE");
++        assert!(claim(&config(&key), true).is_none());
++    }
++
++    fn own_connection(
++        providers: &Msc4195KeyProviders,
++        service_url: &str,
++        device: &str,
++    ) -> LiveKitTransportConnection {
++        LiveKitMediaTransport::new(
++            reqwest::Client::new(),
++            Arc::new(matrix_rtc_core::testing::MockBackend::new()),
++            providers.clone(),
++        )
++        .prepare_own(
++            service_url,
++            &ConnectionContext {
++                room_id: ROOM.into(),
++                slot_id: "m.call#ROOM".into(),
++                member: OwnMemberClaims {
++                    member_id: "member".into(),
++                    user_id: "@user:example.org".into(),
++                    device_id: device.into(),
++                },
++                e2ee: true,
++            },
++        )
++    }
++
++    async fn heard(session: &LiveKitSession, identity: &str) -> bool {
++        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
++        while tokio::time::Instant::now() < deadline {
++            let track = session
++                .room()
++                .remote_participants()
++                .into_iter()
++                .filter(|(id, _)| id.as_str() == identity)
++                .flat_map(|(_, participant)| participant.track_publications().into_values())
++                .find_map(|publication| publication.track());
++            if let Some(RemoteTrack::Audio(track)) = track {
++                let pcm = crate::media::record_track(&track, Duration::from_millis(500)).await;
++                if crate::media::detect_tone(&pcm, crate::media::SAMPLE_RATE, 440.0) > 0.8 {
++                    return true;
++                }
++            }
++            tokio::time::sleep(Duration::from_millis(20)).await;
++        }
++        false
++    }
++
++    fn alices(bob: &LiveKitSession) -> Vec<String> {
++        bob.room()
++            .remote_participants()
++            .into_values()
++            .map(|alice| alice.sid().to_string())
++            .collect()
++    }
++
++    /// Needs a LiveKit server: `LIVEKIT_TEST_URL`, and tokens for one room in
++    /// `LIVEKIT_TEST_ALICE` (identity `alice`) and `LIVEKIT_TEST_BOB` (`bob`).
++    #[tokio::test(flavor = "multi_thread")]
++    #[ignore = "needs a LiveKit server"]
++    async fn a_call_takes_the_connection_made_while_it_rang() {
++        let _turn = TURN.lock().await;
++        let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
++        let service = async |name: &str| {
++            let answer = format!(
++                r#"{{"jwt":"{}","url":"{}"}}"#,
++                env(name),
++                env("LIVEKIT_TEST_URL")
++            );
++            jwt_service("200 OK", answer).await
++        };
++        let (bobs_service, _) = service("LIVEKIT_TEST_BOB").await;
++        let (service_url, asked) = service("LIVEKIT_TEST_ALICE").await;
++
++        // Bob is in the call and speaks, encrypted.
++        let secret = vec![7u8; 32];
++        let bobs_keys = Msc4195KeyProviders::new();
++        let bob = own_connection(&bobs_keys, &bobs_service, "BOB");
++        bobs_keys.set_key("bob", 0, secret.clone());
++        let _bobs_events = bob.reconnect(false).await.unwrap();
++        let bobs_session = bob.session().unwrap();
++        let _tone = crate::media::publish_tone(&bobs_session, 440.0)
++            .await
++            .unwrap();
++
++        // What connecting takes when Alice does it only once she has answered.
++        let alices_keys = Msc4195KeyProviders::new();
++        let late = own_connection(&alices_keys, &service_url, "ALICE");
++        late.set_wanted(&["bob".to_owned()]);
++        let answered = Instant::now();
++        let _events = late.reconnect(false).await.unwrap();
++        let took_after = answered.elapsed();
++        late.close().await.unwrap();
++        tokio::time::sleep(Duration::from_secs(1)).await;
++        assert_eq!(alices(&bobs_session), Vec::<String>::new());
++
++        // It rings: she is connected, sends nothing and receives nothing.
++        connect_ahead(Default::default(), key(&service_url), openid_token());
++        tokio::time::sleep(Duration::from_secs(4)).await;
++        let while_ringing = alices(&bobs_session);
++        assert_eq!(while_ringing.len(), 1);
++        for alice in bobs_session.room().remote_participants().values() {
++            assert!(alice.track_publications().is_empty());
++        }
++
++        // She answers: the call goes on with that connection, and hears Bob once it has his key.
++        let alices_keys = Msc4195KeyProviders::new();
++        let alice = own_connection(&alices_keys, &service_url, "ALICE");
++        alice.set_wanted(&["bob".to_owned()]);
++        let answered = Instant::now();
++        let _events = alice.reconnect(false).await.unwrap();
++        let took_ahead = answered.elapsed();
++        alices_keys.set_key("bob", 0, secret);
++        let session = alice.session().unwrap();
++        assert!(heard(&session, "bob").await, "bob is not heard");
++        eprintln!(
++            "CONNECTED {} ms after Answer when made then, {} ms when made ahead; heard after {} ms",
++            took_after.as_millis(),
++            took_ahead.as_millis(),
++            answered.elapsed().as_millis(),
++        );
++        assert_eq!(alices(&bobs_session), while_ringing, "she joined again");
++        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
++        assert!(took_ahead < Duration::from_millis(100));
++
++        // A later connection of this call is made anew.
++        alice.close().await.unwrap();
++        assert!(claim(&config(&key(&service_url)), true).is_none());
++
++        // It rings and stops: she is gone from the server.
++        tokio::time::sleep(Duration::from_secs(1)).await;
++        connect_ahead(Default::default(), key(&service_url), openid_token());
++        drop_ahead(ROOM, "ALICE");
++        tokio::time::sleep(Duration::from_secs(4)).await;
++        assert_eq!(alices(&bobs_session), Vec::<String>::new());
++    }
++}
+diff --git a/crates/matrix-rtc-livekit/src/keys.rs b/crates/matrix-rtc-livekit/src/keys.rs
+index 9c3b666..90bade7 100644
+--- a/crates/matrix-rtc-livekit/src/keys.rs
++++ b/crates/matrix-rtc-livekit/src/keys.rs
+@@ -93,7 +93,12 @@ impl Msc4195KeyProviders {
+     /// A provider for one SFU connection, holding every key installed so far
+     /// and every key installed while it lives.
+     pub fn connection_provider(&self) -> ConnectionKeyProvider {
+-        let provider = msc4195_key_provider();
++        self.adopt(msc4195_key_provider())
++    }
++
++    /// [`Self::connection_provider`] over the `provider` of a connection made
++    /// ahead of the call ([`crate::ahead`]).
++    pub(crate) fn adopt(&self, provider: KeyProvider) -> ConnectionKeyProvider {
+         let mut providers = self.0.lock().expect("key providers mutex poisoned");
+         for (identity, ring) in &providers.keys {
+             let identity = ParticipantIdentity::from(identity.clone());
+@@ -112,7 +117,7 @@ impl Msc4195KeyProviders {
+     }
+ 
+     /// `false` when a live provider refused the key.
+-    fn set_key(&self, identity: &str, index: u8, key: Vec<u8>) -> bool {
++    pub(crate) fn set_key(&self, identity: &str, index: u8, key: Vec<u8>) -> bool {
+         let mut providers = self.0.lock().expect("key providers mutex poisoned");
+         providers
+             .keys
+diff --git a/crates/matrix-rtc-livekit/src/lib.rs b/crates/matrix-rtc-livekit/src/lib.rs
+index ed36e4c..02a0bbd 100644
+--- a/crates/matrix-rtc-livekit/src/lib.rs
++++ b/crates/matrix-rtc-livekit/src/lib.rs
+@@ -34,6 +34,7 @@
+ pub use matrix_rtc_transport::livekit::identity;
+ pub use matrix_rtc_transport::livekit::{LiveKitTarget, LiveKitTransportConfig, identity_mapper};
+ 
++pub mod ahead;
+ pub mod keys;
+ // Audio helpers. Recording a subscribed track and writing WAVs is shipped API
+ // (the recording-bot use case); the synthetic-tone generator and frequency
+diff --git a/crates/matrix-rtc-livekit/src/transport_impl.rs b/crates/matrix-rtc-livekit/src/transport_impl.rs
+index ce524bc..e2ae7c7 100644
+--- a/crates/matrix-rtc-livekit/src/transport_impl.rs
++++ b/crates/matrix-rtc-livekit/src/transport_impl.rs
+@@ -64,7 +64,7 @@ use matrix_rtc_transport::{
+     VideoRotation,
+ };
+ 
+-use crate::session::LiveKitSession;
++use crate::session::{LiveKitConnection, LiveKitSession};
+ use crate::video_encoding::{supported_video_codecs, video_publish_options};
+ use crate::{
+     LiveKitTarget, LiveKitTransportConfig, SfuToken, acquire_token, identity_mapper, room_options,
+@@ -202,6 +202,11 @@ impl OwnFocusTransport for LiveKitMediaTransport {
+             member_id: ctx.member.member_id.clone(),
+             device_id: ctx.member.device_id.clone(),
+         };
++        let ahead = crate::ahead::claim(&config, ctx.e2ee);
++        let key_provider = match &ahead {
++            Some(room) => self.key_providers.adopt(room.key_provider()),
++            None => self.key_providers.connection_provider(),
++        };
+         LiveKitTransportConnection {
+             connection_key: connection_key.to_owned(),
+             shared: Arc::new(ConnectionShared {
+@@ -212,11 +217,12 @@ impl OwnFocusTransport for LiveKitMediaTransport {
+                 connector: Connector {
+                     http: self.http.clone(),
+                     backend: self.backend.clone(),
+-                    key_provider: self.key_providers.connection_provider(),
++                    key_provider,
+                     e2ee: ctx.e2ee,
+                     auto_subscribe: self.auto_subscribe,
+                     config: Mutex::new(config),
+                     token: Mutex::new(None),
++                    ahead: Mutex::new(ahead),
+                 },
+                 wanted: Mutex::new(Default::default()),
+                 installs: Mutex::new(0),
+@@ -355,6 +361,8 @@ struct Connector {
+     config: Mutex<LiveKitTransportConfig>,
+     /// The token the last connect used, reused until the SFU rejects it.
+     token: Mutex<Option<SfuToken>>,
++    /// The connection made ahead of the call, for the first connect to take.
++    ahead: Mutex<Option<Arc<crate::ahead::AheadRoom>>>,
+ }
+ 
+ impl Connector {
+@@ -370,6 +378,30 @@ impl Connector {
+         *self.token.lock().expect("token mutex poisoned") = Some(acquired.clone());
+         Ok(acquired)
+     }
++
++    /// The connection made ahead of the call, once; `None` when there is none,
++    /// or it didn't come up.
++    async fn take_ahead(&self) -> Option<LiveKitConnection> {
++        let ahead = self.ahead.lock().expect("ahead mutex poisoned").take()?;
++        let (token, connection) = ahead.connection().await?;
++        log::info!("taking the SFU connection made ahead of the call");
++        *self.token.lock().expect("token mutex poisoned") = Some(token);
++        Some(connection)
++    }
++
++    async fn connect(&self, fresh_token: bool) -> Result<LiveKitConnection, TransportError> {
++        let token = self.token(fresh_token).await?;
++        LiveKitSession::connect_with_options(
++            &token,
++            room_options(
++                self.e2ee.then(|| self.key_provider.provider().clone()),
++                // Subscriptions are ours to make: see `subscribe_wanted`.
++                false,
++            ),
++        )
++        .await
++        .map_err(classify_room_error)
++    }
+ }
+ 
+ /// A token failure: a homeserver without MSC4195's `get_token` ends the call
+@@ -685,19 +717,10 @@ impl TransportConnection for LiveKitTransportConnection {
+             .installs
+             .lock()
+             .expect("installs mutex poisoned");
+-        let token = connector.token(fresh_token).await?;
+-        let connection = LiveKitSession::connect_with_options(
+-            &token,
+-            room_options(
+-                connector
+-                    .e2ee
+-                    .then(|| connector.key_provider.provider().clone()),
+-                // Subscriptions are ours to make: see `subscribe_wanted`.
+-                false,
+-            ),
+-        )
+-        .await
+-        .map_err(classify_room_error)?;
++        let connection = match connector.take_ahead().await {
++            Some(connection) => connection,
++            None => connector.connect(fresh_token).await?,
++        };
+ 
+         let session = Arc::new(connection.session);
+         let previous = {
+-- 
+2.43.0
+
