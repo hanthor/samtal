@@ -61,7 +61,8 @@ JVM tests run in every build. The `ZZ…` classes run on CI's emulator against a
 | Integration | Tests | Only a real phone or car can confirm |
 | --- | --- | --- |
 | Incoming, outgoing, declined and missed calls | `ZZRtcCallsIntegrationTest`, `IncomingCallsTest`, `CallEventsTest` | Ringtone, vibration, the full screen over a locked phone |
-| Answer, mute and hang up from a watch, car or headset; ongoing-call notification; second ring; answered elsewhere; muted conversation; Call back; connected media | `ZZCallsFromTheSystemIntegrationTest`, `CallsTest`, `TelecomCallsTest` | A real watch, car and Bluetooth headset; answering with Send closed and the phone locked; hearing the other person |
+| Answer, mute and hang up from a watch, car or headset; ongoing-call notification; second ring; answered elsewhere; muted conversation; Call back; connected media | `ZZCallsFromTheSystemIntegrationTest`, `CallsTest`, `TelecomCallsTest` | A real watch, car and Bluetooth headset; answering with Send closed and the phone locked |
+| Voice and video calls with someone on Element: sound and pictures both ways, encrypted; mute, camera off, hanging up on either side | `ZZCallsWithElementIntegrationTest` | How it sounds and looks on a real phone; Wi-Fi to mobile data during a call |
 | Call screen, picture-in-picture content | `CallUiTest`, `CallsTest` | The floating window itself, camera, screen sharing |
 | Android Auto messages: read out, reply, mark as read, threads, failed reply | `AndroidAutoTest`, `ZZAndroidAutoIntegrationTest` | Auto showing and reading them, spoken replies |
 | Message notifications, bubbles, push | `ZZNotificationsIntegrationTest`, `AndroidIntegrationsTest` | A floating bubble; a real UnifiedPush distributor |

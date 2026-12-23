@@ -18,10 +18,9 @@ env:
   BUILD_TOOLS: '37.0.0'
   # Keep in sync with android.ndkVersion in app/build.gradle.kts.
   NDK_VERSION: '29.0.14206865'
-  # Push through Google Play services (push-gateway/README.md): the gateway's address and public key. Not secret; a
-  # build without them doesn't offer it.
+  # Push through Google Play services (push-gateway/README.md): the gateway's address, which push-key.sh asks for its
+  # public key. Not secret; a build without it doesn't offer it.
   SEND_PUSH_GATEWAY: ${{ vars.SEND_PUSH_GATEWAY }}
-  SEND_PUSH_VAPID: ${{ vars.SEND_PUSH_VAPID }}
 
 defaults:
   run:
@@ -89,6 +88,8 @@ jobs:
             echo "::warning::No release signing secrets are set; signing with a throwaway CI key. These builds are UNOFFICIAL and NOT FOR DISTRIBUTION."
           fi
           echo "SEND_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+      - name: Ask the push gateway for its public key
+        run: dev/release/push-key.sh
       - name: Build release APKs and AAB (R8)
         run: |
           version_arg=()
@@ -284,6 +285,10 @@ jobs:
         run: dev/matrix/seed-demo.sh
       - name: Check MatrixRTC backend
         run: dev/matrix/check-rtc.sh
+      - name: Start Element Call in a browser, the other side of the test calls
+        run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
+      - name: Ask the push gateway for its public key
+        run: dev/release/push-key.sh
       - name: Assemble the minified app and its tests (R8, release rules, ABI splits)
         # Same packaging as the release APKs; the connected task installs the split matching the emulator (x86_64).
         # Two workers: packaging all four APKs at once, beside R8 for the tests, ran out of heap.
@@ -299,6 +304,8 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
+          # As in android.yml: the runner's own options, and cameras that draw a picture.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-minified.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:connectedMinifiedAndroidTest; status=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/ || true; exit $status
       - name: Report failed tests as annotations
         if: failure()
@@ -324,7 +331,7 @@ jobs:
           retention-days: 30
       - name: Show backend logs
         if: failure()
-        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service
+        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
       - name: Stop disposable local Synapse backend
         if: always()
         run: docker compose -f dev/matrix/compose.yaml down

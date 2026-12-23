@@ -33,9 +33,9 @@ UnifiedPush distributors such as ntfy don't use it.
 2. Set `CONTACT` in `wrangler.jsonc` to a page or address of yours, then
    `npx wrangler deploy` and `npx wrangler secret put VAPID_KEY` with the private key.
 3. Build Send with `SEND_PUSH_GATEWAY=https://<your host>/_matrix/push/v1/notify`
-   and `SEND_PUSH_VAPID=<public key>`. The release workflow takes both from the
-   repository's variables of the same names. `GET` on the gateway's address shows
-   the public key it uses.
+   and `SEND_PUSH_VAPID=<public key>`. `GET` on the gateway's address shows the
+   public key it uses. The release workflow takes the address from the repository
+   variable `SEND_PUSH_GATEWAY` and asks the gateway for the key itself.
 
 With another key, phones have to register again: they do when Send is updated to
 a build with the new public key and opened.

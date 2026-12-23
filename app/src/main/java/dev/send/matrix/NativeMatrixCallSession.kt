@@ -12,6 +12,7 @@ import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.calls.QuietRoomContext
+import dev.send.matrix.calls.backend.LeavingRtcClient
 import dev.send.matrix.calls.backend.SdkElementCallRoomContext
 import dev.send.matrix.calls.backend.SdkMatrixBackend
 import dev.send.matrix.notifications.IncomingCalls
@@ -85,7 +86,9 @@ class NativeMatrixCallSession(
     /** Whether the call screen is up (including picture-in-picture): the proximity sensor follows it. */
     val screenVisible = MutableStateFlow(false)
 
-    private val stack = ElementCallStack.Builder(context, SdkMatrixBackend(client, sessionScope))
+    private val backend = SdkMatrixBackend(client, sessionScope)
+    private val stack = ElementCallStack.Builder(context, backend)
+        .rtcClient(LeavingRtcClient.create(appContext, backend, sessionScope))
         .roomContext(QuietRoomContext(account, SdkElementCallRoomContext(client)))
         .lifecycleListener(lifecycle)
         .audioDeviceController(

@@ -118,6 +118,8 @@ class ZZRtcCallsIntegrationTest {
         bobRoom?.close()
         bobSync?.stopAndClose()
         bobClient?.close()
+        // Bob's decline ends the last call while its media is still connecting.
+        LiveKitServer.waitUntilAliceLeft(settle = 2_000)
     }
 
     @Test

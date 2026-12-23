@@ -79,6 +79,7 @@ class ZZCallsFromTheSystemIntegrationTest {
         bob?.close()
         // The next class's calls need Telecom free of this one's.
         waitUntil("the calls to end", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+        LiveKitServer.waitUntilAliceLeft(settle = 2_000)
     }
 
     @Test
