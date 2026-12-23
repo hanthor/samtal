@@ -165,17 +165,18 @@ class AndroidIntegrationsTest {
     }
 
     @Test
-    fun theAppsOwnShortcutStartsANewChat() {
+    fun theAppsOwnShortcutsStartANewChatAndSearch() {
         val launcher = packages.getActivityInfo(ComponentName(context, MainActivity::class.java), PackageManager.GET_META_DATA)
         assertEquals(R.xml.shortcuts, launcher.metaData.getInt("android.app.shortcuts"))
         val android = "http://schemas.android.com/apk/res/android"
         val found = mutableMapOf<String, String?>()
+        val actions = mutableListOf<String?>()
         context.resources.getXml(R.xml.shortcuts).use { xml ->
             while (xml.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                 if (xml.eventType != org.xmlpull.v1.XmlPullParser.START_TAG) continue
                 when (xml.name) {
                     "intent" -> {
-                        found["action"] = xml.getAttributeValue(android, "action")
+                        actions += xml.getAttributeValue(android, "action")
                         found["package"] = xml.getAttributeValue(android, "targetPackage")
                         found["class"] = xml.getAttributeValue(android, "targetClass")
                     }
@@ -184,9 +185,10 @@ class AndroidIntegrationsTest {
                 }
             }
         }
+        assertEquals(listOf(MainActivity.ACTION_NEW_CHAT, MainActivity.ACTION_SEARCH), actions)
         assertEquals(
             mapOf(
-                "action" to MainActivity.ACTION_NEW_CHAT, "package" to context.packageName, "class" to MainActivity::class.java.name,
+                "package" to context.packageName, "class" to MainActivity::class.java.name,
                 "share" to ShareActivity::class.java.name, "category" to ShareTarget.CATEGORY_SHARE_TARGET,
             ),
             found,

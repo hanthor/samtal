@@ -77,9 +77,12 @@ class PixelExperienceTest {
         compose.setContent { SendTheme(ThemeChoice.Light) { colors = MaterialTheme.colorScheme } }
         compose.runOnIdle { assertEquals(GoogleLightColors.primary, colors.primary) }
         settings.setWallpaperColors(true)
-        compose.runOnIdle { assertNotEquals(GoogleLightColors.surfaceContainer, colors.surfaceContainer) }
+        // Some of the default wallpaper's colors are Send's own; its primary isn't.
+        val phone = androidx.compose.material3.dynamicLightColorScheme(context)
+        assertNotEquals(GoogleLightColors.primary, phone.primary)
+        compose.runOnIdle { assertEquals(listOf(phone.primary, phone.surfaceContainer, phone.primaryContainer), listOf(colors.primary, colors.surfaceContainer, colors.primaryContainer)) }
         settings.setWallpaperColors(false)
-        compose.runOnIdle { assertEquals(GoogleLightColors.surfaceContainer, colors.surfaceContainer) }
+        compose.runOnIdle { assertEquals(GoogleLightColors.primary, colors.primary) }
     }
 
     @Test
@@ -140,7 +143,7 @@ class PixelExperienceTest {
         field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
         compose.runOnIdle { assertEquals(emptyList<String>(), sent) }
         field.performKeyInput { pressKey(Key.Enter) }
-        compose.runOnIdle { assertEquals("See you there", sent.single().trim()) }
+        compose.runOnIdle { assertEquals("See you there" to 1, sent.single().replace("\n", "") to sent.single().count { it == '\n' }) }
         // Nothing to send: no empty message, and no empty line either.
         field.performKeyInput { pressKey(Key.Enter) }
         compose.runOnIdle { assertEquals(1 to "", sent.size to draft) }
