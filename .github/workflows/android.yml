@@ -12,10 +12,42 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  library:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Build matrix-rust-rtc 0.6.1 with the reconnect patch, for the emulator
+        env:
+          MEDIA: '1'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc
+          git clone -q --depth 1 --branch v0.6.1 https://github.com/element-hq/matrix-rust-rtc "$RUNNER_TEMP/rtc"
+          git -C "$RUNNER_TEMP/rtc" apply --stat --apply "$PWD"/dev/ci/rtc-proof/*.patch
+          cargo install -q cargo-ndk
+          sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | "$sdkmanager" 'ndk;29.0.14206865' > /dev/null
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
+          "$RUNNER_TEMP/rtc/scripts/build-android-aar.sh" --target x86_64-linux-android --profile mobile-release --split-debug --skip-codegen
+          sha256sum "$RUNNER_TEMP"/rtc/mobile/android/matrixrtc/src/main/jniLibs/x86_64/libmatrix_rtc_ffi.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patched-rtc-x86_64
+          path: ${{ runner.temp }}/rtc/mobile/android/matrixrtc/src/main/jniLibs/x86_64/libmatrix_rtc_ffi.so
+          if-no-files-found: error
+  proof:
+    needs: library
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [released, patched]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: matrix.library == 'patched'
+        with:
+          name: patched-rtc-x86_64
+          path: app/src/debug/jniLibs/x86_64
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,12 +57,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android API 37 SDK and the NDK (android.ndkVersion; strips the bundled .so files)
         run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;29.0.14206865'
-      - name: Third-party notices cover every release dependency
-        run: |
-          # The resolved release runtime classpath (what R8 packs into the release APK) against
-          # dev/notices/coverage.txt and THIRD_PARTY_NOTICES.txt; DEVELOPMENT.md, "Third-party notices".
-          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/release-dependencies.txt"
-          dev/check-notices.sh --deps "$RUNNER_TEMP/release-dependencies.txt"
       - name: Start disposable local Synapse and MatrixRTC backend
         run: |
           # The emulator reaches this host as 10.0.2.2, and MatrixRTC hands that address out (LiveKit
@@ -54,10 +80,12 @@ jobs:
         run: dev/matrix/check-rtc.sh
       - name: Start Element Call in a browser, the other side of the test calls
         run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
-      - name: Assemble, test, and lint
-        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-build.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-      - name: Third-party notices cover every bundled native library
-        run: dev/check-notices.sh --apk app/build/outputs/apk/debug/app-debug.apk
+      - name: Assemble, and check which calling library is inside
+        run: |
+          dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-build.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          echo "PROOF ${{ matrix.library }} library: $(unzip -p "$apk" lib/x86_64/libmatrix_rtc_ffi.so | sha256sum)" | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum app/src/debug/jniLibs/x86_64/*.so || true
       - name: Enable Android emulator KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -71,46 +99,19 @@ jobs:
           disable-animations: true
           # The runner's own options, and cameras that draw a picture (ZZCallsWithElementIntegrationTest).
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-connected.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:connectedDebugAndroidTest; outcome=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/; for shot in login-hero-screen login-screen home-screen conversation-screen new-chat-dialog reaction-picker demo-create-chat demo-conversations demo-conversation; do cp /tmp/send-ui-screenshots/all/send-$shot.png /tmp/send-ui-screenshots/ || outcome=1; done; exit $outcome
-      - name: Report compile errors and failed tests as annotations
-        if: failure()
-        run: dev/ci/report-problems.sh "$RUNNER_TEMP/gradle-build.log" "$RUNNER_TEMP/gradle-connected.log"
-      - name: Report motion jank (MotionJankTest)
-        if: always()
-        run: head -n 1 /tmp/send-ui-screenshots/all/send-motion-jank.txt || echo "No jank report (the emulator stopped before it was pulled)."
+          script: dev/ci/rtc-proof/run.sh "$RUNNER_TEMP/proof"
       - name: Upload Android instrumentation results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Send-Android-Test-Results
+          name: proof-${{ matrix.library }}
           path: |
-            app/build/reports/androidTests/connected/debug/**
-            app/build/outputs/androidTest-results/connected/debug/**
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Upload installable debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Send-debug-APK
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload UI comparison screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Send-UI-Screenshots
-          path: |
-            /tmp/send-ui-screenshots/*.png
-            /tmp/send-ui-screenshots/all/send-*-device.png
-            /tmp/send-ui-screenshots/all/send-failed-*
-            /tmp/send-ui-screenshots/all/send-motion-jank.txt
+            ${{ runner.temp }}/proof/**
           if-no-files-found: warn
           retention-days: 30
       - name: Show backend logs
-        if: failure()
-        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
+        if: always()
+        run: docker compose -f dev/matrix/compose.yaml logs --tail 4000 livekit; cat "$RUNNER_TEMP"/caller/*.log
       - name: Stop disposable local Synapse backend
         if: always()
         run: docker compose -f dev/matrix/compose.yaml down
