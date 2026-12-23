@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import dev.send.matrix.calls.CallActivity
 import dev.send.matrix.calls.CallAudio
 import dev.send.matrix.calls.CallAudioFocus
+import dev.send.matrix.calls.CallHeadStart
 import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
@@ -33,7 +34,9 @@ import io.element.android.call.impl.ElementCallStack
 import io.element.android.call.impl.audio.DefaultAudioFocus
 import io.element.android.call.impl.audio.DefaultCallAudioDeviceController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -78,8 +81,14 @@ class NativeMatrixCallSession(
     private val ownUserId = client.userId()
     private val lifecycle = Lifecycle()
     private val telecom = TelecomCalls.get(appContext)
-    /** Telecom's side of the call being started or running; read when Element Call starts audio. */
-    private fun systemAudio() = (activeRoomId ?: _starting.value?.roomId)?.let { telecom.audio(account.accountKey(it)) }
+    /** Telecom taking the call that was started last; false when it has no part in it. */
+    private var telecomStart: Deferred<Boolean>? = null
+
+    /** Telecom's side of the call being started or running, once Telecom has it: Element Call's audio waits for that. */
+    private suspend fun systemAudio(): TelecomCalls.Audio? {
+        telecomStart?.await()
+        return (activeRoomId ?: _starting.value?.roomId)?.let { telecom.audio(account.accountKey(it)) }
+    }
 
     private val _starting = MutableStateFlow<PendingCall?>(null)
     /** The call asked for but not yet in [controller]'s state: the call screen shows it at once. */
@@ -88,7 +97,7 @@ class NativeMatrixCallSession(
     /** Whether the call screen is up (including picture-in-picture): the proximity sensor follows it. */
     val screenVisible = MutableStateFlow(false)
 
-    private val backend = SdkMatrixBackend(client, sessionScope)
+    private val backend = CallHeadStart(SdkMatrixBackend(client, sessionScope), sessionScope)
     private val stack = ElementCallStack.Builder(context, backend)
         .rtcClient(LeavingRtcClient.create(appContext, backend, sessionScope))
         .roomContext(QuietRoomContext(account, SdkElementCallRoomContext(client)))
@@ -96,7 +105,7 @@ class NativeMatrixCallSession(
         .audioDeviceController(
             CallAudio(::systemAudio, DefaultCallAudioDeviceController(appContext), ScreenOffByEar.of(appContext), sessionScope),
         )
-        .audioFocus(CallAudioFocus(::systemAudio, DefaultAudioFocus(appContext)))
+        .audioFocus(CallAudioFocus(::systemAudio, DefaultAudioFocus(appContext), sessionScope))
         .options(
             ElementCallOptions(
                 notification = ElementCallNotificationConfig(
@@ -123,6 +132,7 @@ class NativeMatrixCallSession(
                 if (call == null) return@collect
                 clearStarting(call.callData.roomId.value)
                 noteTimings(call)
+                if (call.connection is ElementCallConnection.Failed) backend.forget()
                 if (call.connection == ElementCallConnection.RequestingPermission && granted(Manifest.permission.RECORD_AUDIO)) {
                     controller.setMicrophonePermissionGranted(true)
                 }
@@ -164,6 +174,12 @@ class NativeMatrixCallSession(
 
     fun hangUp() = controller.hangUp()
 
+    /** Gets ready for a call that may come: a conversation is open where one can be started. */
+    fun prepare() = backend.prepare()
+
+    /** Gets ready to be answered: someone rings. */
+    fun expectCall() = backend.expectCall()
+
     /** No microphone, no call. */
     fun microphoneRefused() {
         controller.hangUp()
@@ -177,6 +193,7 @@ class NativeMatrixCallSession(
         }
         val other = CallInProgress.session.value?.takeIf { it !== this }
         CallInProgress.session.value = this
+        backend.expectCall()
         sessionScope.launch {
             // Nor do two accounts talk at once.
             other?.leave()
@@ -192,8 +209,13 @@ class NativeMatrixCallSession(
             answeringRoomId = if (answering) roomId else null
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
             CallTimings.shared.reached("room read")
-            telecom.start(systemCall(roomId, video))
-            CallTimings.shared.reached("Telecom has it")
+            // Beside the rest, which takes longer; only the audio has to wait for Telecom.
+            telecomStart = sessionScope.async {
+                val call = systemCall(roomId, video)
+                // Hung up already: Telecom would keep it.
+                if (activeRoomId != roomId && _starting.value?.roomId != roomId) return@async false
+                telecom.start(call).also { CallTimings.shared.reached("Telecom has it") }
+            }
             controller.startCall(
                 ElementCallData(
                     RoomId(roomId),
@@ -252,6 +274,7 @@ class NativeMatrixCallSession(
 
         override fun onCallEnded(callData: ElementCallData?, reason: ElementCallEndReason) {
             answeringRoomId = null
+            if (reason == ElementCallEndReason.CONNECTION_CLOSED) backend.forget()
             clearStarting(callData?.roomId?.value)
             callEndNotice(reason)?.let(_notices::tryEmit)
             callData?.let { telecom.end(account.accountKey(it.roomId.value), if (reason == ElementCallEndReason.LEFT) SystemCallEnd.Local else SystemCallEnd.Remote) }

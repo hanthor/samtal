@@ -97,10 +97,13 @@ class CallActivity : ComponentActivity(), AccountWindow {
             }
             if (session == null) {
                 if (!repository.restore()) return finish()
-                if (answer != null) repository.startSync()
                 session = repository.callSession()
             }
-            if (answer != null) session?.answer(answer, intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false))
+            if (answer != null) {
+                session?.answer(answer, intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false))
+                // Mostly running since the ring; the others' media keys come with it.
+                repository.startSync()
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

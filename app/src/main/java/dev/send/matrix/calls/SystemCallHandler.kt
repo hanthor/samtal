@@ -25,10 +25,11 @@ internal class SystemCallHandler(private val context: Context) : SystemCallReque
             try {
                 val repository = MatrixRepository.get(context)
                 check(repository.restore()) { "Signed out" }
-                repository.startSync()
                 repository.callSession().answer(call.roomId, call.video)
                 // The call runs without its screen where Android won't open it from here (answered on a watch, say).
                 context.startActivity(CallActivity.intent(context).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                // Mostly running since the ring; the others' media keys come with it.
+                repository.startSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
