@@ -166,14 +166,16 @@ class ConversationActionsUiTest {
         val draft = mutableStateOf("Happy birthday!")
         val scheduled = mutableStateOf(emptyList<ScheduledMessage>())
         val callbacks = show(chat, draft = draft, scheduled = scheduled)
-        val tomorrowEight = scheduleOptions(androidx.test.core.app.ApplicationProvider.getApplicationContext()).first { it.label == "Tomorrow, 8:00 AM" }.sendAtMillis
+        // Its label is Android's own time, with the space of its choice before AM.
+        val option = scheduleOptions(context).first { it.label.startsWith("Tomorrow, 8:00") }
+        val tomorrowEight = option.sendAtMillis
 
         // Hold Send: Messages' Schedule send sheet with quick times and a date/time picker.
         composeRule.onNodeWithContentDescription("Send").performTouchInput { longClick() }
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Schedule send").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("Pick date and time").assertIsDisplayed()
         composeRule.auditShot("schedule-send")
-        composeRule.onNodeWithText("Tomorrow, 8:00 AM").performClick()
+        composeRule.onNodeWithText(option.label).performClick()
         composeRule.waitUntil(5_000) { callbacks.scheduledAt != null }
         assertEquals("Happy birthday!" to tomorrowEight, callbacks.scheduledAt)
         composeRule.runOnIdle { assertEquals("", draft.value) }
