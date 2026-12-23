@@ -7,6 +7,7 @@
 
 package dev.send.matrix.calls.backend
 
+import dev.send.matrix.calls.CallTimings
 import io.element.android.call.api.ElementCallDispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -103,7 +104,7 @@ class SdkMatrixBackend(
         recipients: List<FfiToDeviceRecipient>,
         messageType: String,
         contentJson: String,
-    ): List<FfiToDeviceDelivery> = send("sendToDeviceMessage($messageType to [${recipients.joinToString { "${it.userId}/${it.deviceId}" }}])") {
+    ): List<FfiToDeviceDelivery> = send("sendToDeviceMessage($messageType)", detail = " to [${recipients.joinToString { "${it.userId}/${it.deviceId}" }}]") {
         val devices = recipients.groupBy(keySelector = { it.userId }, valueTransform = { it.deviceId })
         val failures = client.sendEncryptedToDeviceMessage(messageType, devices, contentJson).failures
         if (failures.isNotEmpty()) Timber.w("MatrixRTC: to-device $messageType not delivered to $failures")
@@ -161,7 +162,7 @@ class SdkMatrixBackend(
      * alone; a transport with a `livekit_service_url` takes its token from that service and never asks. A homeserver
      * without the endpoint answers `M_UNRECOGNIZED`.
      */
-    override suspend fun livekitToken(request: FfiLiveKitTokenRequest): String = send("livekitToken(${request.url})") {
+    override suspend fun livekitToken(request: FfiLiveKitTokenRequest): String = send("livekitToken", detail = "(${request.url})") {
         client.rtcLivekitGetToken(
             url = request.url,
             roomId = request.roomId,
@@ -182,10 +183,12 @@ class SdkMatrixBackend(
     }
 
     /** Off uniffi's thread, logged on entry, and failing as the core reads failures. */
-    private suspend fun <T> send(description: String, block: suspend () -> T): T {
+    private suspend fun <T> send(request: String, detail: String = "", block: suspend () -> T): T {
+        val description = request + detail
         Timber.i("MatrixRTC backend: $description")
+        CallTimings.shared.reached("$request asked")
         return try {
-            withContext(dispatchers.io) { block() }
+            withContext(dispatchers.io) { block() }.also { CallTimings.shared.reached("$request answered") }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {

@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import dev.send.matrix.calls.CallActivity
 import dev.send.matrix.calls.CallAudio
 import dev.send.matrix.calls.CallAudioFocus
+import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.calls.CallServiceContext
 import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
@@ -27,6 +28,9 @@ import io.element.android.call.api.ElementCallNotificationConfig
 import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
+import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
+import io.element.android.call.api.rtc.MatrixRtcLogLevel
+import io.element.android.call.api.rtc.MatrixRtcLoggingConfiguration
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.impl.ElementCallStack
 import io.element.android.call.impl.audio.DefaultAudioFocus
@@ -103,6 +107,8 @@ class NativeMatrixCallSession(
                     contentIntent = { CallActivity.pendingIntent(account) },
                 ),
                 isScreenSharingEnabled = true,
+                // Where the seconds go once the call is signalled, which the steps don't tell: ICE, encryption, tracks.
+                logging = if (CallTimings.isDetailed) MatrixRtcLoggingConfiguration(MatrixRtcLogLevel.INFO, writesToLogcat = true, filter = CallTimings.MEDIA_LOG) else null,
             ),
         )
         .build(sessionScope)
@@ -121,6 +127,7 @@ class NativeMatrixCallSession(
             controller.state.collect { call ->
                 if (call == null) return@collect
                 clearStarting(call.callData.roomId.value)
+                noteTimings(call)
                 if (call.connection == ElementCallConnection.RequestingPermission && granted(Manifest.permission.RECORD_AUDIO)) {
                     controller.setMicrophonePermissionGranted(true)
                 }
@@ -131,6 +138,17 @@ class NativeMatrixCallSession(
                 }
             }
         }
+    }
+
+    private fun noteTimings(call: ElementCallSnapshot) {
+        val timings = CallTimings.shared
+        when (val connection = call.connection) {
+            ElementCallConnection.Joining -> timings.reached("joining")
+            is ElementCallConnection.Calling -> if (connection.isRinging) timings.reached("ring sent")
+            ElementCallConnection.Connected -> timings.reached("connected")
+            else -> Unit
+        }
+        if (call.frameEncryption.any { (member, state) -> state == MatrixRtcFrameEncryptionState.OK && member != call.ownTile?.id?.memberId }) timings.reached("others' media decrypted")
     }
 
     /** The call in [roomId] is there or over; another one, answered meanwhile, is still being started. */
@@ -156,7 +174,10 @@ class NativeMatrixCallSession(
     }
 
     private fun start(roomId: String, video: Boolean, answering: Boolean) {
-        if (activeRoomId != roomId) _starting.value = PendingCall(roomId, video, outgoing = !answering)
+        if (activeRoomId != roomId) {
+            _starting.value = PendingCall(roomId, video, outgoing = !answering)
+            CallTimings.shared.started(if (answering) "answer" else "call")
+        }
         val other = CallInProgress.session.value?.takeIf { it !== this }
         CallInProgress.session.value = this
         sessionScope.launch {
@@ -173,7 +194,9 @@ class NativeMatrixCallSession(
             }
             answeringRoomId = if (answering) roomId else null
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
+            CallTimings.shared.reached("room read")
             telecom.start(systemCall(roomId, video))
+            CallTimings.shared.reached("Telecom has it")
             controller.startCall(
                 ElementCallData(
                     RoomId(roomId),

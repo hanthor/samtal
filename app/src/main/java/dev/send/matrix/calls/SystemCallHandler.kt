@@ -19,6 +19,7 @@ internal class SystemCallHandler(private val context: Context) : SystemCallReque
 
     override fun onAnswer(call: SystemCall) {
         val context = account(call)
+        CallTimings.shared.begin("answer")
         IncomingCalls.stop(context, call.roomId, end = null)
         scope.launch {
             try {

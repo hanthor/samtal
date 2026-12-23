@@ -10,6 +10,7 @@ import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.QuietHoursStore
 import dev.send.matrix.accountId
+import dev.send.matrix.calls.CallTimings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,8 @@ internal object NotificationRouter {
     fun onSyncNotification(context: Context, item: NotificationItem, roomId: String) {
         val parsed = parseNotification(item, roomId) ?: return
         val account = AccountContext.of(context)
+        (parsed as? ParsedNotification.IncomingCall)?.let { CallTimings.shared.arrived(it.eventId, "sync") }
+        (parsed as? ParsedNotification.Encrypted)?.let { CallTimings.shared.arrived(it.eventId, "sync, before its key") }
         scope.launch { route(account, parsed) }
     }
 
@@ -63,9 +66,11 @@ internal object NotificationRouter {
     suspend fun fetchAndRoute(context: Context, roomId: String, eventId: String): Boolean {
         val repository = MatrixRepository.get(context)
         if (!repository.restore()) return false
+        CallTimings.shared.arrival(eventId, "session open")
         if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
         val item = repository.fetchNotification(roomId, eventId) ?: return true
+        CallTimings.shared.arrival(eventId, "event read")
         parseNotification(item, roomId)?.let { route(context, it) }
         return true
     }

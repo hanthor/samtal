@@ -486,6 +486,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
             return true
         }
         showAccount(account)
+        dev.send.matrix.calls.CallTimings.shared.begin(if (callBack) "call" else "answer")
         // For Android's call system the answered call goes on: it is the one that is joined next.
         if (callBack) IncomingCalls.cancelMissed(this, roomId) else IncomingCalls.stop(this, roomId, end = null)
         pendingCall.value = PendingCall(roomId, video = intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false), outgoing = callBack)
