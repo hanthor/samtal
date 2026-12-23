@@ -33,6 +33,7 @@ for turn in $(seq 1 "${TURNS:-2}"); do
         adb logcat -d -v epoch > "$results/$name-$delay-$turn-$test.log"
         # The same calls as phones.py sees them from outside.
         "$here/phones.py" events > "$results/$name-$delay-$turn-$test.events" || true
+        adb shell dumpsys audio | grep -E 'piid:|riid:' > "$results/$name-$delay-$turn-$test.audio" || true
         case $turn-$test in 1-calling | 1-answering)
           # The first call, for a look at what lies between two steps without downloading the results.
           echo "::group::$name, $delay ms: how $test connected"
