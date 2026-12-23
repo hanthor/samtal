@@ -43,6 +43,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.unifiedpush.android.connector.data.PublicKeySet
 import org.unifiedpush.android.connector.keys.KeyManager
+import org.unifiedpush.android.embedded_fcm_distributor.EmbeddedDistributorReceiver
 
 /** Push through Google Play services: when it is offered and picked, and what it is registered with. */
 @RunWith(RobolectricTestRunner::class)
@@ -61,7 +62,15 @@ class GooglePushTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         PushRegistration.keys = { Keys }
         GooglePush.gateway = PushGateway("https://push.example.org/_matrix/push/v1/notify", VAPID)
+        silenceEmbeddedDistributor()
     }
+
+    /**
+     * The receiver answers from a coroutine that nothing can wait for, which would outlive the test and fail a later one.
+     * The package manager still lists it, and [registrations] still has what it was asked.
+     */
+    private fun silenceEmbeddedDistributor() =
+        shadowOf(app).registeredReceivers.map { it.broadcastReceiver }.filterIsInstance<EmbeddedDistributorReceiver>().forEach(app::unregisterReceiver)
 
     /** Robolectric has no Android keystore. */
     private object Keys : KeyManager {
@@ -100,6 +109,14 @@ class GooglePushTest {
         assertNull(automaticDistributor(emptyList(), own, backgroundChosen = false))
         assertNull("background sync was chosen", automaticDistributor(listOf(own), own, backgroundChosen = true))
         assertNull(automaticDistributor(listOf(NTFY), own, backgroundChosen = true))
+    }
+
+    @Test
+    fun noRegistrationReachesTheEmbeddedDistributor() {
+        installPlayServices()
+        PushRegistration.useDistributor(app, own)
+        assertEquals("asked", own, registrations().last().`package`)
+        listOf(REGISTER, UNREGISTER).forEach { assertFalse("nobody answers $it on a thread of their own", shadowOf(app).hasReceiverForIntent(Intent(it).setPackage(own))) }
     }
 
     @Test
@@ -166,6 +183,7 @@ class GooglePushTest {
     private companion object {
         const val NTFY = "io.heckel.ntfy"
         const val REGISTER = "org.unifiedpush.android.distributor.REGISTER"
+        const val UNREGISTER = "org.unifiedpush.android.distributor.UNREGISTER"
         const val VAPID = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
     }
 }
