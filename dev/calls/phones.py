@@ -62,6 +62,7 @@ class Touch:
 
 _LOGGED = re.compile(r"^\s*(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d):(\d{3}) (.*)$")
 _NEW_PLAYER = re.compile(r"new player piid:(\d+) uid/pid:\d+/\d+(?: package:(\S+))? .*?usage=(\w+)")
+_USED_FOR = re.compile(r"player piid:(\d+) new AudioAttributes:.*?usage=(\w+)")
 _PLAYER = re.compile(r"player piid:(\d+) event:started")
 _RECORDING = re.compile(r"rec (start|stop|release) riid:(-?\d+) uid:(-?\d+).*?(?: pack:(\S+))?$")
 _NOTIFICATION = re.compile(r"^\s*(\d+\.\d+)\s.*?notification_enqueue\s*: \[\d+,\d+,([\w.]+),.*category=call\b")
@@ -82,6 +83,9 @@ def audio_events(dump, year, zone):
         text = logged.group(7)
         if new := _NEW_PLAYER.search(text):
             usages[new.group(1)] = (new.group(3), new.group(2) or "")
+        elif changed := _USED_FOR.search(text):
+            # Android's own ringtone player says only afterwards what it is for.
+            usages[changed.group(1)] = (changed.group(2), usages.get(changed.group(1), ("", ""))[1])
         elif started := _PLAYER.search(text):
             usage, package = usages.get(started.group(1), ("", ""))
             if usage == "USAGE_NOTIFICATION_RINGTONE":

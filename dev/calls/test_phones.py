@@ -15,11 +15,13 @@ import sound  # noqa: E402
 
 CENTRAL = datetime.timezone(datetime.timedelta(hours=-6))
 
-# As AudioService writes it (PlaybackActivityMonitor, RecordingActivityMonitor), before and after it named packages.
+# As Android 15 and later write it (PlaybackActivityMonitor, RecordingActivityMonitor); newer ones name the package.
 DUMP = """
 Events log: playback activity as reported through PlayerBase
-12-23 12:00:01:250 new player piid:31 uid/pid:10133/2211 package:com.android.systemui type:android.media.MediaPlayer attr:AudioAttributes: usage=USAGE_NOTIFICATION_RINGTONE content=CONTENT_TYPE_SONIFICATION flags=0x800 tags= bundle=null session:81
+12-23 12:00:00:590 new player piid:31 uid/pid:10133/2211 package:com.android.systemui type:android.media.MediaPlayer attr:AudioAttributes: usage=USAGE_UNKNOWN content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null session:81
+12-23 12:00:00:591 player piid:31 new AudioAttributes:AudioAttributes: usage=USAGE_NOTIFICATION_RINGTONE content=CONTENT_TYPE_SONIFICATION flags=0x800 tags= bundle=null
 12-23 12:00:01:300 player piid:31 event:started
+12-23 12:00:01:320 port updated portId:226 mapped to player piid:31
 12-23 12:00:04:000 new player piid:39 uid/pid:10201/4711 type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_VOICE_COMMUNICATION content=CONTENT_TYPE_SPEECH flags=0x0 tags= bundle=null
 12-23 12:00:04:100 player piid:39 event:started
 12-23 12:00:04:120 player piid:31 event:stopped
