@@ -17,6 +17,11 @@ import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTile
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,8 +86,7 @@ class ZZCallsWithElementIntegrationTest {
         // Frank reaches Alice.
         composeRule.waitUntilShown("Frank's beeps", ::state) { hearsFrank() }
         composeRule.waitUntilShown("Frank's camera", ::state) { franksTile()?.hasVideo == true }
-        val picture = checkNotNull(franksPicture()) { "No picture of Frank: ${state()}" }
-        assertTrue("only one shade in ${picture.width}x${picture.height}", shades(picture) > 32)
+        seeFrank()
 
         // Alice reaches Frank: Element Call's test tone in place of the emulator's silent microphone.
         steer { setAudioTestToneEnabled(true); setCameraEnabled(true) }
@@ -153,9 +157,21 @@ class ZZCallsWithElementIntegrationTest {
         } != null
     }
 
-    private fun franksPicture(): MatrixRtcVideoFrame? = runBlocking {
-        val member = franksTile()?.id?.memberId ?: return@runBlocking null
-        withTimeoutOrNull(30_000) { controller.videoFrames(member, MatrixRtcStreamKind.CAMERA).first { shades(it) > 32 } }
+    /** Waits for a picture of Frank with something in it, while Send's screen goes on: it says which pictures the call has to fetch. */
+    private fun seeFrank() {
+        val member = checkNotNull(franksTile()).id.memberId
+        val seen = AtomicReference("none")
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val picture = scope.async {
+                controller.videoFrames(member, MatrixRtcStreamKind.CAMERA).first { frame ->
+                    shades(frame).also { seen.set("${frame.width}x${frame.height} with $it shades") } > 32
+                }
+            }
+            composeRule.waitUntilShown("a picture of Frank", { "last=${seen.get()} ${state()}" }) { picture.isCompleted }
+        } finally {
+            scope.cancel()
+        }
     }
 
     /** Between the darkest and the lightest point: nothing in a black or grey picture, much in the browser's test picture. */
