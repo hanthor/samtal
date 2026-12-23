@@ -660,7 +660,7 @@ internal fun DevicesScreen(
         }
         val list = devices
         when {
-            list == null && loadError.isBlank() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null && loadError.isBlank() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingShapes() }
             list == null -> Text(loadError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 28.dp))
             else -> {
                 SectionLabel("This device")

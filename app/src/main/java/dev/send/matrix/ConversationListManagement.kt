@@ -115,16 +115,17 @@ private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserI
 /**
  * The main list: not archived or snoozed, no blocked person's DM; pinned first, otherwise the SDK's recency order.
  * What a label hides is left out unless [withHidden], and what is snoozed unless [withSnoozed], for search and filters.
+ * Of a conversation that moved only the new one is listed; a search finds the old one [withMoved].
  */
 internal fun inboxConversations(
-    rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet(), withHidden: Boolean = false, withSnoozed: Boolean = false,
+    rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet(), withHidden: Boolean = false, withSnoozed: Boolean = false, withMoved: Boolean = false,
 ): List<MatrixRoom> = rooms.filter {
-    !it.archived && (withHidden || !it.hiddenByLabel) && (withSnoozed || it.snoozedUntilMillis == null) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds
+    !it.archived && (withMoved || !it.replaced) && (withHidden || !it.hiddenByLabel) && (withSnoozed || it.snoozedUntilMillis == null) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds
 }.sortedByDescending { it.pinned }
 
 /** The Archived screen's list, in the SDK's recency order. */
 internal fun archivedConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =
-    rooms.filter { it.archived && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }
+    rooms.filter { it.archived && !it.replaced && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds }
 
 /** The Trash screen's list: most recently trashed first. */
 internal fun trashedConversations(rooms: List<MatrixRoom>, trashed: Map<String, TrashEntry>): List<MatrixRoom> =

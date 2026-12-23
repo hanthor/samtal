@@ -1,5 +1,7 @@
 package dev.send.matrix.notifications
 
+import dev.send.matrix.AccountContext
+import dev.send.matrix.AccountRegistry
 import dev.send.matrix.PhoneContacts
 import android.Manifest
 import android.app.NotificationChannel
@@ -218,6 +220,13 @@ internal object MessageNotifier {
         NotificationManagerCompat.from(context).cancel(tag, NOTIFICATION_ID)
         AccountGroups.cancelled(context, listOf(tag), NOTIFICATION_ID)
     }
+
+    /** As [cancelThread] for every account in the room: what was read in one is read. */
+    fun cancelInAllAccounts(context: Context, roomId: String, threadRoot: String?) =
+        AccountRegistry.get(context).state.value.accounts.forEach { cancelThread(AccountContext(context, it.id), roomId, threadRoot) }
+
+    /** Whether a notification for [roomId], or its thread [threadRoot], is there now. */
+    fun shows(context: Context, roomId: String, threadRoot: String?): Boolean = activeNotification(context, tag(roomId, threadRoot)) != null
 
     /** The tag of the notification for [roomId], or for one of its threads, within its account; see [accountKey]. */
     internal fun tag(roomId: String, threadRoot: String?): String = if (threadRoot == null) roomId else "$roomId thread $threadRoot"

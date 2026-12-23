@@ -183,6 +183,12 @@ data class MatrixRoom(
     val nudge: Nudge? = null,
     /** [lastMessage] is a draft ([withDrafts]). */
     val hasDraft: Boolean = false,
+    /** The room was closed and points to this one, which takes its place. */
+    val movedTo: String? = null,
+    /** The room this one says it took the place of. */
+    val movedFrom: String? = null,
+    /** The list shows the room it moved to instead ([withReplaced]). */
+    val replaced: Boolean = false,
     /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
     val alsoIn: List<MatrixRoom> = emptyList(),
 )
@@ -2030,6 +2036,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
             dmUserId = person?.userId,
             avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
+            movedTo = info?.successorRoom?.roomId,
+            movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
         return matrixRoom
@@ -2137,7 +2145,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.map(marks::applyTo)
+        }.map(marks::applyTo).let(::withReplaced)
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -2586,6 +2594,75 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return roomId
     }
 
+    /**
+     * Goes along to the room that took the place of [oldRoomId], which was closed: joins it if this account isn't there
+     * yet, with what was set for the old one, and returns its ID. Only when asked to: whoever may close a room chooses
+     * where it points. Where the old one was encrypted and the new one isn't, that is an error, and the draft stays.
+     */
+    suspend fun followMove(oldRoomId: String): String = withContext(Dispatchers.IO) {
+        val sdk = requireClient()
+        val old = sdk.getRoom(oldRoomId) ?: error("Conversation is unavailable.")
+        val (newRoomId, private) = old.use { (it.successorRoom()?.roomId ?: error("This conversation doesn't say where it went.")) to it.isEncrypted() }
+        fun joined() = sdk.getRoom(newRoomId)?.use { it.membership() == Membership.JOINED } == true
+        if (!joined()) {
+            val lock = AppLock.get(appContext)
+            val newKey = accountKey(accountId, newRoomId)
+            val locks = accountKey(accountId, oldRoomId) in lock.rules.value.lockedRooms && newKey !in lock.rules.value.lockedRooms
+            // Before anything of it can show.
+            if (locks) lock.setConversationLocked(newKey, true)
+            try {
+                if (_messageRequests.value.any { it.roomId == newRoomId }) acceptRequest(newRoomId)
+                else sdk.joinRoomByIdOrAlias(newRoomId, serversToAsk(oldRoomId, newRoomId)).close()
+            } catch (failure: Throwable) {
+                if (locks) lock.setConversationLocked(newKey, false)
+                if (failure is Exception && "M_FORBIDDEN" in failure.toString()) error("You need an invitation to the new conversation. Ask someone who is in it.")
+                throw failure
+            }
+            carryOver(oldRoomId, newRoomId)
+        }
+        val stillPrivate = !private || (sdk.getRoom(newRoomId) ?: error("The new conversation isn't here yet. Try again in a moment.")).use { it.isEncrypted() }
+        check(stillPrivate) { "The new conversation isn't encrypted, so it wasn't opened. You find it in your list." }
+        loadDrafts()
+        val draft = drafts.value[oldRoomId].orEmpty()
+        if (draft.isNotBlank() && drafts.value[newRoomId].isNullOrBlank()) {
+            setDraft(newRoomId, draft)
+            setDraft(oldRoomId, "")
+        }
+        newRoomId
+    }
+
+    private suspend fun serversToAsk(oldRoomId: String, newRoomId: String): List<String> {
+        val people = try {
+            requireClient().getRoom(oldRoomId)?.use { room -> room.membersNoSync().use { it.nextChunk(500u) } }.orEmpty().map { it.userId }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Members of $oldRoomId unavailable", error)
+            emptyList()
+        }
+        return serversOf(listOf(newRoomId, oldRoomId), people)
+    }
+
+    /** Pin, labels, mute, colours and wallpaper of [from] for [to] as well. What fails is left out: the conversation is there. */
+    private suspend fun carryOver(from: String, to: String) {
+        suspend fun carry(what: String, action: suspend () -> Unit) {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "The $what of $from didn't come along", error)
+            }
+        }
+        carry("mute") { if (isRoomMuted(from)) setRoomMuted(to, true) }
+        carry("labels") { roomMarks.current().labels[from]?.takeIf { it.isNotEmpty() }?.let { roomMarks.setLabels(listOf(to), it, emptySet()) } }
+        carry("pin") { if (_joinedRooms.value.any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
+        carry("look") {
+            val chat = _chatSettings.value?.get(from)?.copy(snooze = null)
+            if (chat != null && chat != ChatSettings()) updateChatSettings(listOf(to)) { _, kept -> chat.copy(snooze = kept.snooze) }
+        }
+    }
+
     suspend fun openRoom(roomId: String): Room = withContext(Dispatchers.IO) {
         val room = requireClient().getRoom(roomId) ?: error("Conversation is unavailable.")
         room
@@ -2655,7 +2732,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun threadRead(roomId: String, rootId: String, upToMillis: Long) {
         threadReads.markRead(roomId, rootId, upToMillis)
-        MessageNotifier.cancelThread(appContext, roomId, rootId)
+        MessageNotifier.cancelInAllAccounts(appContext, roomId, rootId)
         refreshRoom(roomId)
     }
 

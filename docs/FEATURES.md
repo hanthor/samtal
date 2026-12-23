@@ -62,6 +62,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   are encrypted to the bridge and not all the way to the person.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
+- A conversation that moved to a new room says so, and "Go to the new one" joins
+  it with your pin, labels, mute, colors and draft. The list then shows only the
+  new one, which leads back to the earlier messages.
 - Unsent text is kept as a draft, also after a restart, and shows in the list as
   "Draft: …".
 - Long-press a message → Remind me, for a notification about it later.
@@ -155,7 +158,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   include every account, and a conversation says which one you write from. A
   room that several of them are in is one row, read once it is read in one.
 - In such a room your picture in the composer says who writes; tap it to write as
-  another account. What you typed goes along, and Send remembers the choice.
+  another account. What you typed goes along, and Send remembers the choice. A message there
+  notifies once, not once for each account.
   Labels, spaces and networks filter all of them at once; what a label hides
   or silences stays each account's own.
 - Key backup with a recovery key, emoji verification of new devices,

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.RotateRight
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -263,7 +262,7 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
             Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 val shown = preview
                 if (shown == null) {
-                    if (problem.isEmpty()) CircularProgressIndicator(color = Color.White)
+                    if (problem.isEmpty()) LoadingShapes(color = Color.White)
                 } else {
                     val image = remember(shown) { shown.photo.asImageBitmap() }
                     var box by remember { mutableStateOf(IntSize.Zero) }

@@ -7,7 +7,7 @@ isn't known yet.
 | RFC | Idea | Size | Status |
 |---|---|---|---|
 | [0001](0001-albums.md) | Albums: several photos in one message | M | Proposed |
-| [0002](0002-moved-conversations.md) | Follow a conversation that moved | S | Proposed |
+| [0002](0002-moved-conversations.md) | Follow a conversation that moved | S | Built |
 | [0003](0003-disappearing-messages.md) | Messages that don't stay | L | Proposed |
 | [0004](0004-status.md) | A status by your name | S | Proposed |
 | [0005](0005-car-conversations.md) | Conversations on the car's screen | L | Proposed, waiting for Google Play |

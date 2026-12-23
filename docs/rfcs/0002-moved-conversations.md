@@ -1,6 +1,6 @@
 # RFC 0002: Follow a conversation that moved
 
-**Status:** Proposed · **Size:** S · **Needs:** nothing
+**Status:** Built (`MovedRooms.kt`) · **Size:** S · **Needs:** nothing
 
 ## The problem
 Matrix rooms get "upgraded": the old room closes and a new one takes its place.
@@ -23,7 +23,8 @@ goes through `joinRoomByIdOrAlias` with the old room's servers.
 
 ## Privacy and safety
 Whoever may close a room chooses where it points. So Send never joins by itself,
-and doesn't open the new conversation if it isn't encrypted.
+and doesn't open the new conversation if it isn't encrypted while the old one
+was. The old one leaves the list only if the new one names it as its predecessor.
 
 ## Testing
 - Unit: which of the two the list shows, what is carried over, chains of moves.
@@ -38,3 +39,4 @@ one.
 
 ## Open questions
 - What if the new room can only be joined by invitation, and none has come?
+  Built: Send says that an invitation is needed. One that came is accepted.

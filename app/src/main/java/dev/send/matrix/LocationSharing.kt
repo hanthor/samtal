@@ -66,7 +66,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -608,7 +607,7 @@ internal fun ShareLocationContent(
                 Spacer(Modifier.height(mapHeight() - 40.dp))
                 Surface(shape = RoundedCornerShape(24.dp), color = colors.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (search is LocationSearch.Looking) CircularProgressIndicator(Modifier.size(40.dp), strokeWidth = 3.dp) else Avatar(name = me.displayName ?: "You", size = 40.dp, url = me.avatarUrl)
+                        if (search is LocationSearch.Looking) LoadingShapes(size = 40.dp) else Avatar(name = me.displayName ?: "You", size = 40.dp, url = me.avatarUrl)
                         Column(Modifier.weight(1f).animateContentSize(SendMotion.sizeChange())) {
                             Text("Your location", style = MaterialTheme.typography.titleMedium)
                             Text(

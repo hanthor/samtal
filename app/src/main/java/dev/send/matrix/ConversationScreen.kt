@@ -164,6 +164,8 @@ internal const val TIMELINE_TAG = "conversation-timeline"
 private const val OLDER_PREFETCH_ROWS = 8
 /** A page that changed nothing visible may be followed by another request after this long at the top. */
 private const val OLDER_RETRY_MILLIS = 4_000L
+/** How long an open conversation may stay empty before older messages are asked for. */
+private const val FIRST_MESSAGES_MILLIS = 500L
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -296,6 +298,10 @@ internal fun ConversationScreen(
     encrypted: Boolean = true,
     /** The accounts in this room to write from; null with only one, or where it can't be changed. */
     senders: SenderChoice? = null,
+    /** Set when the conversation has moved: nothing can be written here, and this leads to the new one. */
+    moved: MovedActions? = null,
+    /** Opens the conversation this one took the place of; null when there was none, or this account isn't in it. */
+    onEarlier: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -595,6 +601,23 @@ internal fun ConversationScreen(
             }
         }
     }
+    // The newest page may hold nothing that shows, only replies in threads or changes to the room, as where a
+    // conversation moved: there is nothing to scroll then, and older pages are asked for until something does.
+    val nothingYet = hasOlder && messages.isEmpty()
+    var waitingForFirst by remember { mutableStateOf(false) }
+    LaunchedEffect(nothingYet) {
+        waitingForFirst = false
+        if (!nothingYet) return@LaunchedEffect
+        // Most conversations are there at once.
+        delay(FIRST_MESSAGES_MILLIS)
+        waitingForFirst = true
+        var pause = OLDER_RETRY_MILLIS
+        while (true) {
+            requestOlder()
+            delay(pause)
+            pause = (pause * 2).coerceAtMost(60_000L)
+        }
+    }
     // Messages' round "jump to newest" button: shows once the newest message scrolls out of view, counting
     // the messages that arrive meanwhile. Sending a message yourself returns to the newest, as in Messages.
     val awayFromNewest by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
@@ -850,7 +873,7 @@ internal fun ConversationScreen(
         MessageActionsOverlay(
             bubbles = selectedBubbles,
             alignEnd = selected.own,
-            actions = actionsFor(selected).let { it.copy(star = it.star && onToggleStar != null) },
+            actions = actionsFor(selected).let { it.copy(star = it.star && onToggleStar != null, reply = it.reply && moved == null, edit = it.edit && moved == null, react = it.react && moved == null) },
             onDismiss = { selectedId = null },
             onReact = { emoji ->
                 selectedId = null
@@ -917,7 +940,7 @@ internal fun ConversationScreen(
     val backdropBlur by animateDpAsState(if (selected != null) 6.dp else 0.dp, SendMotion.effectsDefault(), label = "backdropBlur")
     val backdrop = if (backdropBlur > 0.dp) Modifier.blur(backdropBlur) else Modifier
     Scaffold(
-        modifier = Modifier.predictiveBack(leaving).takesDrops(enabled = editing == null && !recording && !recordingLocked) { what, done ->
+        modifier = Modifier.predictiveBack(leaving).takesDrops(enabled = moved == null && editing == null && !recording && !recordingLocked) { what, done ->
             what.text?.let { compose(field.typed(it)) }
             if (what.files.isEmpty()) done() else stage(what.files, done)
             if (what.refused > 0) composerHint = "Some of this can't be added here."
@@ -1001,10 +1024,10 @@ internal fun ConversationScreen(
                             }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
-                        if (threadOf == null && encrypted) IconButton(onClick = { onCall(true) }) {
+                        if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(true) }) {
                             Icon(imageVector = Icons.Outlined.Videocam, contentDescription = "Video call")
                         }
-                        if (threadOf == null && encrypted) IconButton(onClick = { onCall(false) }) {
+                        if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(false) }) {
                             Icon(imageVector = Icons.Outlined.Call, contentDescription = "Voice call")
                         }
                         Box {
@@ -1056,6 +1079,10 @@ internal fun ConversationScreen(
                     ) {
                         if (error.isNotBlank()) {
                             Text(error, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp))
+                        }
+                        if (moved != null) {
+                            MovedCard(moved)
+                            return@Column
                         }
                         val status = if (uploading) "Sending attachment…" else if (staging > 0) "Adding attachment…" else composerHint
                         if (status.isNotBlank()) {
@@ -1436,6 +1463,7 @@ internal fun ConversationScreen(
                         onEnd = { onTextZoom?.invoke(zoom) },
                     ),
                 ) {
+                if (waitingForFirst && messages.isEmpty()) LoadingShapes(Modifier.align(Alignment.Center).semantics { contentDescription = "Loading messages" })
                 CompositionLocalProvider(LocalDensity provides if (zoom == 1f) density else ZoomedTextDensity(density, zoom)) { LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(TIMELINE_TAG),
@@ -1521,7 +1549,7 @@ internal fun ConversationScreen(
                                             isLastInGroup = isLastInGroup,
                                             selected = selectedId == message.id,
                                             highlighted = flashId == message.id || currentMatch == message.id || readAloud?.reading?.messageId == message.id,
-                                            swipeEnabled = selectedId == null && multiSelected.isEmpty() && editing == null && !recordingLocked,
+                                            swipeEnabled = moved == null && selectedId == null && multiSelected.isEmpty() && editing == null && !recordingLocked,
                                             query = if (searching) query else "",
                                             loadMedia = loadMedia,
                                             playback = playback,
@@ -1626,6 +1654,7 @@ internal fun ConversationScreen(
                             }
                         }
                     }
+                    if (onEarlier != null && !hasOlder) item(key = "earlier") { EarlierMessagesRow(onEarlier, backdrop) }
                 }
                 }
                 ScreenEffects(messages, enabled = expressive)

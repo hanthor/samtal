@@ -87,7 +87,6 @@ import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -380,7 +379,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     /** The user sees [roomId]: its notification goes, and the system ties its shortcut/notification to this screen. */
     private fun conversationVisible(roomId: String?) {
         if (roomId != null) {
-            MessageNotifier.cancelThread(this, roomId, NotificationRouter.openThreadRoot)
+            // Read as one account is read; the notification may be another's.
+            MessageNotifier.cancelInAllAccounts(this, roomId, NotificationRouter.openThreadRoot)
             IncomingCalls.cancelMissed(this, roomId)
         }
         setLocusContext(roomId?.let { android.content.LocusId(accountKey(it)) }, null)
@@ -1323,6 +1323,25 @@ private fun SendApp(
                 activity.openConversationOf(accountId, roomId)
             }
         }
+        var following by remember { mutableStateOf<String?>(null) }
+        val moved = if (rooms.firstOrNull { it.id == shownRoomId }?.movedTo == null) null else MovedActions(going = following == shownRoomId) {
+            val from = shownRoomId
+            following = from
+            error = ""
+            scope.launch {
+                try {
+                    val to = repository.followMove(from)
+                    // Unless they went elsewhere while it was joining.
+                    if (activeRoomId == from) openConversation(to, rooms.firstOrNull { it.id == to }?.name, null)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    error = failure.message ?: "The new conversation could not be opened."
+                } finally {
+                    if (following == from) following = null
+                }
+            }
+        }
         // The conversation list: the list screen on one pane, the start pane beside the conversation on two.
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
@@ -1465,6 +1484,8 @@ private fun SendApp(
                     if (currentRoom != null) listAction("Message could not be sent.") { repository.resend(currentRoom, message.id) }
                 },
                 senders = senders?.takeIf { shownRoomId == activeRoomId },
+                moved = moved,
+                onEarlier = rooms.firstOrNull { it.id == shownRoomId }?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } }?.let { old -> { openFromList(old) } },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },
                 onKeepDraft = { value -> if (shownRoomId == activeRoomId) repository.setDraft(shownRoomId, value) },
@@ -1756,6 +1777,7 @@ private fun SendApp(
                 ),
             )
             ThreadOverlay(
+                moved = moved,
                 rootId = openThread,
                 repository = repository,
                 room = room,
@@ -2285,7 +2307,7 @@ internal fun HomeScreen(
     val searchScope = rememberCoroutineScope()
     fun matchesFilter(room: MatrixRoom) = room.copies.any { filter.matches(it, groups, starredRoomIds) }
     val sendAs = LocalRowAccounts.current?.sendAs.orEmpty()
-    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty)
+    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty, withMoved = query.isNotBlank())
         .let { if (severalAccounts) oneRowPerRoom(it, sendAs, openRoomId) else it }
     val visibleRooms = inboxRooms.filter { room ->
         (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
@@ -2549,7 +2571,7 @@ private fun BubbleOpeningPane(error: String, onClose: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (error.isBlank()) {
-            CircularProgressIndicator()
+            LoadingShapes()
             Spacer(Modifier.height(16.dp))
             Text("Opening conversation…", color = colors.onSurfaceVariant)
         } else {
