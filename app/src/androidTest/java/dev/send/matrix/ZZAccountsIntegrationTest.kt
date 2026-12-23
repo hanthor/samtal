@@ -294,7 +294,9 @@ class ZZAccountsIntegrationTest {
         composeRule.runOnUiThread { composeRule.activity.showAccount(checkNotNull(bobId)) }
         waitForUi("Bob shown", 30_000) { composeRule.onAllNodesWithContentDescription("Account").fetchSemanticsNodes().isNotEmpty() && registry.state.value.activeId == bobId }
         composeRule.onNodeWithContentDescription("Account").performClick()
-        composeRule.onNodeWithContentDescription("Options for bob").performScrollTo().performClick()
+        // "bob" until his profile, with his name "Bob", has come.
+        waitForUi("Bob's options", 30_000) { composeRule.onAllNodesWithContentDescription("Options for bob", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithContentDescription("Options for bob", ignoreCase = true).performScrollTo().performClick()
         composeRule.onNodeWithText("Sign out").performClick()
         waitForUi("the question", 30_000) { has("Sign out anyway") || has("Sign out?") }
         composeRule.onNodeWithText(if (has("Sign out anyway")) "Sign out anyway" else "Sign out").performClick()
