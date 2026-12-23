@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
@@ -448,7 +449,15 @@ internal fun rememberAccountChoice(activity: MainActivity, accountId: String): A
             onAll = { registry.setUnified(true) },
             onOnly = { id -> registry.setUnified(false); activity.showAccount(id) },
             takeTyped = { activity.pendingNewChatText.also { activity.pendingNewChatText = null } },
-            loader = { id -> MatrixRepository.forAccount(activity, id).let { repository -> if (repository.account.value != null) repository::avatarBitmap else null } },
+            loader = { id ->
+                val repository = MatrixRepository.forAccount(activity, id)
+                // An account that isn't on screen may still be opening: its pictures come once it is.
+                val load: AvatarLoader = { url, sizePx ->
+                    repository.account.first { it != null }
+                    repository.avatarBitmap(url, sizePx)
+                }
+                load
+            },
             sendAs = sendAs,
         )
     }

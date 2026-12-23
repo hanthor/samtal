@@ -1218,9 +1218,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (ownProfileHandle == null) {
             ownProfileHandle = sdk.subscribeToOwnProfile(object : ProfileListener {
                 override fun onUpdate(profile: UserProfile) {
-                    if (client !== sdk) return
-                    _ownProfile.value = OwnProfile(profile.displayName, profile.avatarUrl)
-                    AccountRegistry.get(appContext).setProfile(accountId, profile.displayName, profile.avatarUrl)
+                    // Where the homeserver doesn't sync profiles, all that ever comes is one empty profile: not what the
+                    // account is called. [refreshOwnProfile] asks for the real one.
+                    if (profile.displayName == null && profile.avatarUrl == null) return
+                    keepOwnProfile(sdk, OwnProfile(profile.displayName, profile.avatarUrl))
                 }
             })
         }
@@ -3964,7 +3965,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun refreshOwnProfile(): OwnProfile = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         val profile = sdk.getProfile(sdk.userId())
-        OwnProfile(profile.displayName, profile.avatarUrl).also { if (client === sdk) _ownProfile.value = it }
+        OwnProfile(profile.displayName, profile.avatarUrl).also { keepOwnProfile(sdk, it) }
+    }
+
+    /** Also for the list of accounts, which shows name and picture before the session is open. */
+    private fun keepOwnProfile(sdk: Client, profile: OwnProfile) {
+        if (client !== sdk) return
+        _ownProfile.value = profile
+        AccountRegistry.get(appContext).setProfile(accountId, profile.displayName, profile.avatarUrl)
     }
 
     /** Sets this account's display name (it also updates the account's membership in every room). */

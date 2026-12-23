@@ -226,6 +226,9 @@ internal class RestDevice(private val user: String) : AutoCloseable {
 
     private fun request(method: String, path: String, body: JSONObject? = null) = httpJson(method, "$SYNAPSE_URL/_matrix/client/v3$path", token, body)
 
+    /** Sets [user]'s picture; an empty [url] takes it away. */
+    fun setAvatar(url: String) { request("PUT", "/profile/${user.encoded()}/avatar_url", JSONObject().put("avatar_url", url)) }
+
     /** The event as the homeserver has it. */
     fun event(roomId: String, eventId: String): JSONObject = request("GET", "/rooms/${roomId.encoded()}/event/${eventId.encoded()}")
 
