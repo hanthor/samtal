@@ -3,10 +3,12 @@ package dev.send.matrix.calls.backend
 import android.content.Context
 import dev.send.matrix.calls.CallTimings
 import io.element.android.call.api.rtc.MatrixRtcCall
+import io.element.android.call.api.rtc.MatrixRtcCallEvent
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcClient
+import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcLocalCamera
 import io.element.android.call.api.rtc.MatrixRtcMediaPhase
@@ -20,6 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +30,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -75,6 +79,7 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
         // Seen through even if the call ends meanwhile, or nobody would have the session to disconnect.
         val connected = withContext(NonCancellable) {
             call.connectMedia(camera, isSfuFallbackEnabled, videoCodec, allowsLivekitGetToken).map { session ->
+                noteFirstSound(session)
                 LeavingMedia(session, scope).also { made -> if (synchronized(lock) { media = made; over }) made.release() }
             }
         }
@@ -82,6 +87,15 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
         // The core connects to the media server behind the call's back, and says here when it is there.
         scope.launch { withTimeoutOrNull(1.minutes) { call.status.first { it.isMediaUp } }?.let { CallTimings.shared.reached("media server connected") } }
         return connected
+    }
+
+    /** Listens from the start: Element Call does so once the microphone is published, and by then the others may be heard already. */
+    private fun noteFirstSound(session: MatrixRtcMediaSession) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(1.minutes) {
+                session.events.firstOrNull { it is MatrixRtcCallEvent.FrameEncryption && it.state == MatrixRtcFrameEncryptionState.OK && it.memberId != session.localMemberId }
+            }?.let { CallTimings.shared.reached("others' media decrypted") }
+        }
     }
 
     override suspend fun leave(reason: MatrixRtcLeaveReason?): Result<Unit> = call.leave(reason).also { release() }

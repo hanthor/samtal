@@ -105,6 +105,7 @@ class ZZCallSpeedTest {
                 CallTimings.shared.callSince() >= tapped && reached("connected") && reached("others' media decrypted") && reached("media server connected")
             }
             report("answering", round, CallTimings.shared.callSteps(), CallTimings.shared.callSince() - tapped)
+            composeRule.waitUntilShown("Frank's beep to come out", ::state, 10_000) { hearsSomebody() }
             endCall()
         }
     }
@@ -182,6 +183,10 @@ class ZZCallSpeedTest {
     private fun hangUp() = instrumentation.runOnMainSync {
         repository.runningCallSession()?.takeIf { it.activeRoomId != null || it.starting.value != null }?.hangUp()
     }
+
+    /** He beeps once a second, so this isn't measured. */
+    private fun hearsSomebody() = repository.runningCallSession()?.controller?.state?.value
+        ?.let { call -> call.audioLevels.any { (member, sound) -> member != call.ownTile?.id?.memberId && sound.level > 0.001f } } == true
 
     private fun reached(step: String) = CallTimings.shared.callSteps().any { it.name == step }
 

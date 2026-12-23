@@ -32,7 +32,6 @@ import io.element.android.call.api.ElementCallNotificationConfig
 import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
-import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcLogLevel
 import io.element.android.call.api.rtc.MatrixRtcLoggingConfiguration
 import io.element.android.call.api.rtc.id.RoomId
@@ -162,7 +161,6 @@ class NativeMatrixCallSession(
             ElementCallConnection.Connected -> timings.reached("connected")
             else -> Unit
         }
-        if (call.frameEncryption.any { (member, state) -> state == MatrixRtcFrameEncryptionState.OK && member != call.ownTile?.id?.memberId }) timings.reached("others' media decrypted")
     }
 
     /** The call in [roomId] is there or over; another one, answered meanwhile, is still being started. */

@@ -2,6 +2,7 @@ package dev.send.matrix
 
 import dev.send.matrix.calls.backend.LeavingRtcClient
 import io.element.android.call.api.rtc.MatrixRtcCall
+import io.element.android.call.api.rtc.MatrixRtcCallEvent
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
@@ -21,6 +22,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -84,6 +86,7 @@ class LeavingRtcClientTest {
         val asked = CompletableDeferred<Unit>()
 
         private val media = object : MatrixRtcMediaSession by unused() {
+            override val events = emptyFlow<MatrixRtcCallEvent>()
             override suspend fun disconnect(): Result<Unit> = Result.success(Unit).also { connected = false }
         }
         private val call = object : MatrixRtcCall by unused() {
