@@ -4,6 +4,7 @@ import dev.send.matrix.calls.backend.LeavingRtcClient
 import io.element.android.call.api.rtc.MatrixRtcCall
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
+import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcLocalCamera
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -85,6 +87,8 @@ class LeavingRtcClientTest {
             override suspend fun disconnect(): Result<Unit> = Result.success(Unit).also { connected = false }
         }
         private val call = object : MatrixRtcCall by unused() {
+            override val status = MutableStateFlow<MatrixRtcCallStatus>(MatrixRtcCallStatus.Connecting)
+
             override suspend fun connectMedia(
                 camera: MatrixRtcLocalCamera,
                 isSfuFallbackEnabled: Boolean,

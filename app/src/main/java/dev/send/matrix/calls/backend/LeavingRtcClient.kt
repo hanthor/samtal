@@ -1,12 +1,15 @@
 package dev.send.matrix.calls.backend
 
 import android.content.Context
+import dev.send.matrix.calls.CallTimings
 import io.element.android.call.api.rtc.MatrixRtcCall
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
+import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcLocalCamera
+import io.element.android.call.api.rtc.MatrixRtcMediaPhase
 import io.element.android.call.api.rtc.MatrixRtcMediaSession
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcRoom
@@ -14,6 +17,7 @@ import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.id.RoomId
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +26,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rtc.MatrixBackend
 
 /**
@@ -73,6 +79,8 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
             }
         }
         currentCoroutineContext().ensureActive()
+        // The core connects to the media server behind the call's back, and says here when it is there.
+        scope.launch { withTimeoutOrNull(1.minutes) { call.status.first { it.isMediaUp } }?.let { CallTimings.shared.reached("media server connected") } }
         return connected
     }
 
@@ -85,6 +93,9 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
 
     private fun release() = synchronized(lock) { over = true; media }?.release()
 }
+
+private val MatrixRtcCallStatus.isMediaUp: Boolean
+    get() = this is MatrixRtcCallStatus.Connected || (this as? MatrixRtcCallStatus.Calling)?.media is MatrixRtcMediaPhase.Connected
 
 private class LeavingMedia(private val session: MatrixRtcMediaSession, private val scope: CoroutineScope) : MatrixRtcMediaSession by session {
     private val released = AtomicBoolean(false)
