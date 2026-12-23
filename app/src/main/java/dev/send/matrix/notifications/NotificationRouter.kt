@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.matrix.rustcomponents.sdk.NotificationItem
 
@@ -69,10 +70,16 @@ internal object NotificationRouter {
         CallTimings.shared.arrival(eventId, "session open")
         if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
-        val item = repository.fetchNotification(roomId, eventId) ?: return true
-        CallTimings.shared.arrival(eventId, "event read")
-        parseNotification(item, roomId)?.let { route(context, it) }
-        return true
+        return coroutineScope {
+            // The notification client syncs before it answers. That suits messages; a ring can't wait for it, and mostly needn't.
+            val ring = launch { repository.readRing(roomId, eventId)?.let { CallTimings.shared.arrival(eventId, "ring read"); route(context, it) } }
+            val item = repository.fetchNotification(roomId, eventId)
+            CallTimings.shared.arrival(eventId, "event read")
+            // Whichever comes second finds the ring claimed.
+            item?.let { parseNotification(it, roomId) }?.let { route(context, it) }
+            ring.cancel()
+            true
+        }
     }
 
     internal suspend fun route(context: Context, parsed: ParsedNotification) {

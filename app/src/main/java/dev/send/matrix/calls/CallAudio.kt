@@ -20,10 +20,11 @@ import kotlinx.coroutines.launch
 /**
  * Where a call plays. While Telecom runs the call ([system]), it owns routing: the devices are the call's endpoints
  * (each Bluetooth device by name) and choosing one asks Telecom, so that Send, the headset and the system agree.
- * Otherwise Element Call's own controller ([fallback]) routes with `AudioManager`.
+ * Otherwise Element Call's own controller ([fallback]) routes with `AudioManager`. Which of the two it is, [system] may
+ * take a moment to say.
  */
 internal class CallAudio(
-    private val system: () -> TelecomCalls.Audio?,
+    private val system: suspend () -> TelecomCalls.Audio?,
     private val fallback: CallAudioDeviceController,
     private val proximity: ScreenOffByEar,
     private val scope: CoroutineScope,
@@ -34,24 +35,26 @@ internal class CallAudio(
     override val selectedDevice: StateFlow<CallAudioDevice?> = _selectedDevice.asStateFlow()
 
     private var telecom: TelecomCalls.Audio? = null
+    /** [fallback] routes this call. */
+    private var own = false
     private var following: Job? = null
     private var byEarAllowed = false
 
     override fun start(preferLoudspeaker: Boolean) {
         if (following != null) return
-        val audio = system()
-        telecom = audio
-        if (audio == null) {
-            fallback.start(preferLoudspeaker)
-            following = scope.launch {
+        following = scope.launch {
+            val audio = system()
+            if (audio == null) {
+                own = true
+                fallback.start(preferLoudspeaker)
+                if (byEarAllowed) fallback.setProximityBlankingAllowed(true)
                 combine(fallback.devices, fallback.selectedDevice, ::Pair).collect { (devices, selected) ->
                     _devices.value = devices
                     _selectedDevice.value = selected
                 }
+                return@launch
             }
-            return
-        }
-        following = scope.launch {
+            telecom = audio
             launch {
                 combine(audio.endpoints, audio.current, ::Pair).collect { (endpoints, current) ->
                     _devices.value = endpoints.mapNotNull(::callAudioDevice)
@@ -70,24 +73,22 @@ internal class CallAudio(
     }
 
     override fun select(device: CallAudioDevice) {
-        val audio = telecom
-        if (audio == null) {
-            fallback.select(device)
-            return
-        }
+        if (own) fallback.select(device)
+        val audio = telecom ?: return
         audio.endpoints.value.firstOrNull { callAudioDevice(it)?.id == device.id }?.let(audio.request)
     }
 
     override fun setProximityBlankingAllowed(allowed: Boolean) {
         byEarAllowed = allowed
-        fallback.setProximityBlankingAllowed(allowed && telecom == null)
+        fallback.setProximityBlankingAllowed(allowed && own)
         updateProximity()
     }
 
     override fun stop() {
         following?.cancel()
         following = null
-        if (telecom == null) fallback.stop()
+        if (own) fallback.stop()
+        own = false
         telecom = null
         byEarAllowed = false
         updateProximity()
@@ -112,17 +113,27 @@ internal fun callAudioDevice(endpoint: CallEndpointCompat): CallAudioDevice? {
     return CallAudioDevice(endpoint.identifier.hashCode(), type, endpoint.name.toString())
 }
 
-/** Audio focus for a call: Telecom takes it for the calls it runs. */
-internal class CallAudioFocus(private val system: () -> TelecomCalls.Audio?, private val fallback: AudioFocus) : AudioFocus {
+/** Audio focus for a call: Telecom takes it for the calls it runs, which [system] tells once it is settled. */
+internal class CallAudioFocus(
+    private val system: suspend () -> TelecomCalls.Audio?,
+    private val fallback: AudioFocus,
+    private val scope: CoroutineScope,
+) : AudioFocus {
     private var requested = false
+    private var asking: Job? = null
 
     override fun requestAudioFocus(onFocusLost: () -> Unit) {
-        if (system() != null) return
-        requested = true
-        fallback.requestAudioFocus(onFocusLost)
+        asking?.cancel()
+        asking = scope.launch {
+            if (system() != null) return@launch
+            requested = true
+            fallback.requestAudioFocus(onFocusLost)
+        }
     }
 
     override fun releaseAudioFocus() {
+        asking?.cancel()
+        asking = null
         if (requested) fallback.releaseAudioFocus()
         requested = false
     }

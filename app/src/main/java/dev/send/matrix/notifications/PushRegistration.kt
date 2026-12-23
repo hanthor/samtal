@@ -28,6 +28,7 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -343,17 +344,39 @@ class SendPushService : PushService() {
 /** A push says that [event] waits at the homeserver. */
 internal fun onPushed(context: Context, event: PushedEvent) {
     CallTimings.shared.arrived(event.eventId, "push")
+    PushedEvents.fetch(context, event)
     PushEventWorker.enqueue(context, event)
 }
 
-/** Fetches, decrypts and shows one pushed event; expedited so it runs right away even from a cold start. */
+/**
+ * Fetches, decrypts and shows pushed events. That begins the moment a push arrives, since a caller is waiting;
+ * [PushEventWorker] only keeps the process alive until it is done, and tries again when it failed.
+ */
+internal object PushedEvents {
+    private const val KEPT = 50
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** The latest ones, by account and event: at work or done. */
+    private val fetches = object : LinkedHashMap<String, Deferred<Unit>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Deferred<Unit>>) = size > KEPT
+    }
+
+    /** The one fetch of [event], begun now unless it was before; one that failed is begun again. */
+    fun fetch(context: Context, event: PushedEvent): Deferred<Unit> = synchronized(fetches) {
+        val key = context.accountKey(event.eventId)
+        fetches[key]?.takeUnless { it.isCancelled } ?: scope.async {
+            NotificationRouter.fetchAndRoute(context, event.roomId, event.eventId)
+            Unit
+        }.also { fetches[key] = it }
+    }
+}
+
+/** Sees one of [PushedEvents] through; expedited so that Android lets the process go on even from a cold start. */
 class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val roomId = inputData.getString(KEY_ROOM_ID) ?: return Result.failure()
         val eventId = inputData.getString(KEY_EVENT_ID) ?: return Result.failure()
-        CallTimings.shared.arrival(eventId, "work started")
         return try {
-            NotificationRouter.fetchAndRoute(applicationContext.forWork(inputData), roomId, eventId)
+            PushedEvents.fetch(applicationContext.forWork(inputData), PushedEvent(roomId, eventId)).await()
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

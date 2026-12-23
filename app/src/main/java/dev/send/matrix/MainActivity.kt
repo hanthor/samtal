@@ -692,8 +692,8 @@ private fun SendApp(
     val sessionLive = account != null
     LaunchedEffect(sessionLive) {
         if (sessionLive) {
-            repository.loadDrafts()
             callSession = repository.callSession()
+            repository.loadDrafts()
         } else callSession = null
     }
     // Answer from the call notification or the incoming-call screen: join once the session is live.
@@ -706,6 +706,12 @@ private fun SendApp(
         if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
         activity.showCall()
         activity.pendingCall.value = null
+    }
+    LaunchedEffect(callSession, activeRoomId, activeRoomIsDirect) {
+        // Long enough to have come here for a while, not only past it.
+        if (activeRoomId.isBlank() || !activeRoomIsDirect) return@LaunchedEffect
+        delay(500)
+        callSession?.prepare()
     }
     // Whichever account it is with: the way back to it stays when another one is shown.
     val callInProgress by CallInProgress.session.collectAsState()
