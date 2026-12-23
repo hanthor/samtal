@@ -36,7 +36,9 @@ import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -98,19 +100,19 @@ class IncomingCallActivity : ComponentActivity() {
                     delay(call.expiresAtMillis - System.currentTimeMillis())
                     finish()
                 }
+                fun answer(video: Boolean) {
+                    // Over the lock screen, or with the app or the conversation locked, the call opens by itself; otherwise with its conversation behind it.
+                    val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked || AppLock.rules(account).answersAlone(call.roomId)
+                    startActivity(if (locked) CallActivity.answerIntent(account, call.roomId, video) else IncomingCalls.answerIntent(account, call, video))
+                    finish()
+                }
                 IncomingCallScreen(
                     callerName = call.callerName,
                     roomName = call.roomName.takeIf { it != call.callerName },
                     video = call.video,
                     account = account.accountLabel(),
-                    onAnswer = {
-                        // Over the lock screen, or with the app or the conversation locked, the call opens by itself; otherwise with its conversation behind it.
-                        val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked || AppLock.rules(account).answersAlone(call.roomId)
-                        startActivity(
-                            if (locked) CallActivity.answerIntent(account, call.roomId, call.video) else IncomingCalls.answerIntent(account, call),
-                        )
-                        finish()
-                    },
+                    onAnswer = { answer(call.video) },
+                    onAnswerWithoutVideo = { answer(video = false) },
                     onDecline = {
                         IncomingCalls.decline(account, call.roomId, call.eventId)
                         finish()
@@ -138,6 +140,8 @@ internal fun IncomingCallScreen(
     video: Boolean,
     onAnswer: () -> Unit,
     onDecline: () -> Unit,
+    /** For a video call: to be seen or not is the answering one's choice. */
+    onAnswerWithoutVideo: () -> Unit = {},
     /** Which account is called, where there are several. */
     account: String? = null,
 ) {
@@ -170,6 +174,14 @@ internal fun IncomingCallScreen(
                 Text("To $account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.weight(1f))
+            if (video) {
+                FilledTonalButton(onClick = onAnswerWithoutVideo, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Filled.VideocamOff, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Answer without video")
+                }
+                Spacer(Modifier.height(40.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 64.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,

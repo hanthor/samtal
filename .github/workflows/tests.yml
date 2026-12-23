@@ -27,6 +27,8 @@ jobs:
         working-directory: push-gateway
       - name: dev/ci tests
         run: python -m unittest discover -s dev/ci -p 'test_*.py' -v
+      - name: dev/calls tests
+        run: python -m unittest discover -s dev/calls -p 'test_*.py' -v
       - name: dev/compare tests
         run: python -m unittest discover -s dev/compare -p 'test_*.py' -v
       - name: dev/notices tests

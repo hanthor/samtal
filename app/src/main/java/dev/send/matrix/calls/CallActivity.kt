@@ -91,7 +91,10 @@ class CallActivity : ComponentActivity(), AccountWindow {
                 session = null
                 shownAccountId = account
             }
-            if (answer != null) IncomingCalls.stop(this, answer, end = null)
+            if (answer != null) {
+                CallTimings.shared.begin("answer")
+                IncomingCalls.stop(this, answer, end = null)
+            }
             if (session == null) {
                 if (!repository.restore()) return finish()
                 if (answer != null) repository.startSync()
