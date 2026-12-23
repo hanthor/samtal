@@ -121,4 +121,49 @@ class MediaFilesTest {
         assertNotEquals(first, second)
         assertArrayEquals(byteArrayOf(1), first.readBytes())
     }
+
+    @Test
+    fun anAvatarIsFetchedOnceForEachSize() = run {
+        val fetches = AtomicInteger()
+        val release = CompletableDeferred<Unit>()
+        val fetch: suspend () -> ByteArray = { fetches.incrementAndGet(); release.await(); photo }
+        val callers = List(8) { async(start = CoroutineStart.UNDISPATCHED) { files.avatar("mxc://example.org/ada", 96, fetch) } }
+        release.complete(Unit)
+        callers.awaitAll().forEach { assertArrayEquals(photo, it.readBytes()) }
+        assertEquals(1, fetches.get())
+        // A new cache over the folder is what a restart of the app makes.
+        assertArrayEquals(photo, MediaFiles(dir).avatar("mxc://example.org/ada", 96, fetch).readBytes())
+        assertEquals(1, fetches.get())
+        files.avatar("mxc://example.org/ada", 256, fetch)
+        files.avatar("mxc://example.org/grace", 96, fetch)
+        assertEquals(3, fetches.get())
+    }
+
+    @Test
+    fun clearingDeletesTheAvatars() = run {
+        val avatar = files.avatar("mxc://example.org/ada", 96) { photo }
+        assertTrue(avatar.isFile)
+        files.clear()
+        assertFalse(dir.exists())
+        val fetches = AtomicInteger()
+        files.avatar("mxc://example.org/ada", 96) { fetches.incrementAndGet(); photo }
+        assertEquals(1, fetches.get())
+    }
+
+    @Test
+    fun aBoundedCacheDropsWhatWasUsedLongestAgo() = run {
+        val bounded = MediaFiles(dir, maxBytes = 450)
+        suspend fun add(name: String) = bounded.get(name, "avatar") { ByteArray(100) }
+        val old = listOf("a", "b", "c", "d").mapIndexed { index, name -> add(name).also { it.setLastModified(1_000_000L * (index + 1)) } }
+        // Looking at the oldest makes it the newest.
+        bounded.get("a", "avatar") { error("fetched again") }
+        // The fifth is too much: it goes down to three quarters of the limit.
+        val new = add("e")
+        assertEquals(listOf(true, false, false, true), old.map { it.isFile })
+        assertTrue(new.isFile)
+        // What an earlier run left counts as well.
+        val next = MediaFiles(dir, maxBytes = 300).get("f", "avatar") { ByteArray(100) }
+        assertTrue(next.isFile)
+        assertEquals(200L, dir.walk().filter { it.isFile }.sumOf { it.length() })
+    }
 }

@@ -1,6 +1,6 @@
 # Send privacy policy
 
-Last updated: 2026-12-22. Applies to Send for Android (`dev.send.matrix`).
+Last updated: 2026-12-23. Applies to Send for Android (`dev.send.matrix`).
 
 Send is a Matrix client. It has no servers of its own and no account system of
 its own: you sign in to a Matrix homeserver that you choose, and almost all of
@@ -220,7 +220,9 @@ read-only copy to the app you pick. Those apps have their own policies.
   phone and tells no server. It keeps which nudges you dismissed (the
   conversation and the time of its message), here only.
 - **Media cache.** Media you open is cached, decrypted, in Send's private cache
-  folder so it can be shown and handed to viewer apps.
+  folder so it can be shown and handed to viewer apps. Profile and group
+  pictures you have seen are kept there too, up to 32 MB for each account; the
+  ones not shown for longest go first.
 - **Preferences.** Theme, sounds, link previews, recent emoji, the push
   endpoint and gateway, and which notifications were already shown. How Send
   looks and behaves, such as the theme, Undo send and whether nudges show, is
@@ -239,8 +241,8 @@ read-only copy to the app you pick. Those apps have their own policies.
   widget shows no conversations. Calls still ring and can be answered.
 - **No backups.** Send sets `android:allowBackup="false"`, so Android does not
   copy any of this into cloud or device-transfer backups.
-- **Sign out** deletes the Matrix database, the media cache, the saved session,
-  drafts, reminders, scheduled messages, quiet hours, dismissed nudges, what
+- **Sign out** deletes the Matrix database, the media cache (with its
+  profile pictures), the saved session, drafts, reminders, scheduled messages, quiet hours, dismissed nudges, what
   the widget showed, which conversations were locked, and the Keystore key.
   Another account on the same phone has its own of each of these and keeps
   them. Uninstalling Send deletes everything.

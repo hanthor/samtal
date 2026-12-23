@@ -1733,6 +1733,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun wipeLocalSession() {
         appContext.filesDir.resolve(STORE_DIR).deleteRecursively()
+        avatarFiles.clear()
         mediaFiles.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
@@ -3670,6 +3671,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))
 
+    /** Avatars as the homeserver scaled them; in the media folder, so they go wherever that goes. */
+    private val avatarFiles = MediaFiles(accountMediaDir(appContext, accountId).resolve("avatars"), maxBytes = AVATAR_CACHE_BYTES)
+
     /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
     suspend fun markAsRead(timeline: Timeline, roomId: String) = withContext(Dispatchers.IO) {
         timeline.markAsRead(readReceipt())
@@ -3879,11 +3883,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     // ---- Conversation details, profile and sessions (phase 6) ----
 
-    /** An avatar (`mxc://`) as a homeserver thumbnail about [sizePx] square, decoded for display. */
+    /** An avatar (`mxc://`) as a homeserver thumbnail about [sizePx] square, decoded for display; fetched once, then from disk. */
     suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
-        val side = sizePx.coerceIn(32, 512).toULong()
-        val bytes = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side, side) }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val side = sizePx.coerceIn(32, 512)
+        val file = avatarFiles.avatar(url, side) {
+            MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side.toULong(), side.toULong()) }
+        }
+        // What isn't a picture must not stay in the way of the next try.
+        BitmapFactory.decodeFile(file.path) ?: null.also { file.delete() }
     }
 
     /** Everything conversation details shows: name, topic, people, notification level, what this account may change. */
@@ -4316,6 +4323,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         internal const val STORE_SEARCH_DIR = "search-index"
         internal const val LEGACY_UNENCRYPTED_STORE_DIR = "crypto-store"
         internal const val STORE_KEY_ALIAS = "send.matrix.store-key"
+        /** Room for the avatars of an account; a thumbnail takes a few to some tens of KB. */
+        private const val AVATAR_CACHE_BYTES = 32L * 1024 * 1024
+
         private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
         private const val REPLY_SEND_TIMEOUT_MS = 30_000L
         /** Extra wait per attachment of a scheduled message (upload and send). */
