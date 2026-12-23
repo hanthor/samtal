@@ -29,6 +29,8 @@ for turn in $(seq 1 "${TURNS:-2}"); do
           dev.send.matrix.test/androidx.test.runner.AndroidJUnitRunner | tee "$results/$name-$delay-$turn-$test.txt"
         echo '::endgroup::'
         adb logcat -d -v epoch > "$results/$name-$delay-$turn-$test.log"
+        # The same calls as phones.py sees them from outside.
+        "$here/phones.py" events > "$results/$name-$delay-$turn-$test.events" || true
         grep -q '^OK' "$results/$name-$delay-$turn-$test.txt" || echo "::warning::$name, $delay ms, $test didn't finish"
       done
     done

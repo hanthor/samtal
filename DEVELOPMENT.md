@@ -112,7 +112,9 @@ How fast calls ring and connect is measured by `dev/calls/speed.sh`, which runs
 (`dev/calls/network.sh`: 40 and 120 ms there and back). The "Call speed"
 workflow does so for every pull request that touches calls, against the branch
 it goes to, and puts the comparison in its summary. On a phone, any build tells
-the steps of each call and ring: `adb logcat -s SendCallTiming`.
+the steps of each call and ring: `adb logcat -s SendCallTiming`. Two phones
+plugged into a computer compare Send with Element X, Signal, WhatsApp and
+others, on several networks and servers: [dev/calls/README.md](dev/calls/README.md).
 
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.
