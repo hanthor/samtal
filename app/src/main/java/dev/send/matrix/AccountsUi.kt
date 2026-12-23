@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Badge
@@ -288,9 +289,9 @@ private fun AllAccountsPicture(size: androidx.compose.ui.unit.Dp) {
 
 private fun unreadText(count: Int) = if (count == 1) "1 unread conversation" else "$count unread conversations"
 
-/** All accounts at once, the other accounts and Add account, on the account page under the current one. [onLeave] closes the page. */
+/** All accounts at once, each of them, and Add account, on the account page. [onLeave] closes the page; [onPlace] opens a page of one account. */
 @Composable
-internal fun OtherAccounts(onLeave: () -> Unit) {
+internal fun AccountList(onLeave: () -> Unit, onPlace: (accountId: String, place: Place) -> Unit) {
     val choice = LocalAccountChoice.current ?: return
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -310,18 +311,20 @@ internal fun OtherAccounts(onLeave: () -> Unit) {
                 if (choice.unified) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) else UnreadBadge(choice.entries.sumOf { it.unread })
             }
         }
-        // From the one list, the account the page is about can be shown alone too.
-        choice.entries.filter { choice.unified || it.id != choice.currentId }.forEach { entry ->
+        // Always in the same order, whichever is on screen.
+        if (choice.several) choice.entries.forEach { entry ->
+            val alone = !choice.unified && entry.id == choice.currentId
             Row(
                 Modifier.fillMaxWidth().background(colors.surfaceContainerLowest)
-                    .clickable(onClickLabel = "Switch account") { onLeave(); choice.onOnly(entry.id) }
-                    .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    .selectable(alone) { onLeave(); choice.onOnly(entry.id) }
+                    .heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { AccountAvatar(entry, 36.dp) }
                 Spacer(Modifier.width(16.dp))
                 AccountNames(entry, Modifier.weight(1f))
-                UnreadBadge(entry.unread)
+                if (alone) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) else UnreadBadge(entry.unread)
+                AccountMenu(choice.labelOf(entry.id)) { onLeave(); onPlace(entry.id, it) }
             }
         }
         if (choice.onAdd != null) {
@@ -333,6 +336,20 @@ internal fun OtherAccounts(onLeave: () -> Unit) {
                 Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PersonAdd, contentDescription = null, tint = colors.onSurfaceVariant) }
                 Spacer(Modifier.width(16.dp))
                 Text(if (choice.several) "Add another account" else "Add account", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** What belongs to one account alone. */
+@Composable
+private fun AccountMenu(label: String, onPlace: (Place) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for $label", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((text, place) in listOf("Profile" to Place.Profile, "Security" to Place.Security, "Sign out" to Place.SignOut)) {
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onPlace(place) })
             }
         }
     }
@@ -386,8 +403,6 @@ internal fun AccountPicker(
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    /** Nothing says which account is meant: none is shown as chosen. */
-    asking: Boolean = false,
 ) {
     val choice = LocalAccountChoice.current?.takeIf { it.several } ?: return
     val current = choice.current ?: return
@@ -401,13 +416,9 @@ internal fun AccountPicker(
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("From:", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.width(12.dp))
-                if (asking) {
-                    Text("Choose an account", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                } else {
-                    AccountAvatar(current, 32.dp)
-                    Spacer(Modifier.width(12.dp))
-                    AccountNames(current, Modifier.weight(1f))
-                }
+                AccountAvatar(current, 32.dp)
+                Spacer(Modifier.width(12.dp))
+                AccountNames(current, Modifier.weight(1f))
                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
             }
         }
@@ -418,7 +429,7 @@ internal fun AccountPicker(
                     leadingIcon = { AccountAvatar(entry, 32.dp) },
                     onClick = {
                         open = false
-                        if (asking || entry.id != choice.currentId) onPick(entry.id)
+                        if (entry.id != choice.currentId) onPick(entry.id)
                     },
                 )
             }

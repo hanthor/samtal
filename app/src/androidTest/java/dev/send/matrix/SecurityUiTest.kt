@@ -278,8 +278,8 @@ class SecurityUiTest {
                     error = "",
                     notice = "",
                     creatingDirectRoom = false,
-                    onCreateDirectRoom = {},
-                    onCreateGroup = { _, _ -> },
+                    onCreateDirectRoom = { _, _ -> },
+                    onCreateGroup = { _, _, _ -> },
                     onAccount = {},
                     onVerifyDevice = { verify = true },
                 )

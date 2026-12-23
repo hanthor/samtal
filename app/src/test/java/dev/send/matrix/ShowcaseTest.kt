@@ -168,7 +168,7 @@ class ShowcaseTest {
 
     @Composable
     private fun Home(open: String? = null) = HomeScreen(
-        rooms = rooms(), onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+        rooms = rooms(), onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
         onAccount = {}, onVerifyDevice = null, openRoomId = open,
     )
 

@@ -67,13 +67,13 @@ class AccountsUiTest {
     @Composable
     private fun Page() = AccountSheet(
         userId = "@alice:example.org", profile = OwnProfile("Alice Moreau", null), securitySummary = "Device verified · recovery on",
-        onSecurity = {}, onSignOut = {}, onDismiss = { calls += "close" }, onSettings = {}, onProfile = {}, onArchived = {}, onBlocked = {}, onTrash = {},
+        onSecurity = {}, onSignOut = {}, onDismiss = { calls += "close" }, onSettings = {}, onProfile = {}, onArchived = {}, onBlocked = {}, onTrash = {}, onAccountPlace = { id, place -> calls += "$place $id" },
     )
 
     @Composable
     private fun List(newChat: Boolean = false) = HomeScreen(
         rooms = listOf(MatrixRoom("!a:example.org", "Maya", encrypted = true, direct = true, lastMessage = "See you there")),
-        onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { calls += "create $it" }, onCreateGroup = { _, _ -> },
+        onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { id, account -> calls += "create $id" + (account?.let { " from $it" }.orEmpty()) }, onCreateGroup = { _, _, _ -> },
         onAccount = { calls += "account" }, onVerifyDevice = null, newChatRequested = newChat,
     )
 
@@ -90,6 +90,19 @@ class AccountsUiTest {
     }
 
     @Test
+    fun everyAccountHasItsOwnOptions() {
+        show { Page() }
+        assertEquals("no account stands above the others", 1, compose.onAllNodesWithText("@alice:example.org").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Options for Alice (Volunteer coordination)").performClick()
+        shot("accounts-page-options")
+        compose.onNodeWithText("Security").performClick()
+        compose.onNodeWithContentDescription("Options for Alice Moreau").performClick()
+        compose.onNodeWithText("Sign out").performClick()
+        assertEquals(listOf("close", "Security ${work.id}", "close", "SignOut $FIRST_ACCOUNT"), calls)
+    }
+
+    @Test
     fun oneAccountOnlyOffersToAddAnother() {
         show(listOf(alice)) { Page() }
         shot("accounts-page-one")
@@ -103,7 +116,7 @@ class AccountsUiTest {
         show(dark = true) { Page() }
         shot("accounts-page-large-dark")
         compose.onNodeWithText("Add another account").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Sign out").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Settings").performScrollTo().assertIsDisplayed()
     }
 
     @Test

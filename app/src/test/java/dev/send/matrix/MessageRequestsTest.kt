@@ -69,7 +69,7 @@ class MessageRequestsTest {
             SendTheme(ThemeChoice.Light) {
                 HomeScreen(
                     rooms = listOf(MatrixRoom("!a:example.org", "Alex", encrypted = true, direct = true, lastMessage = "See you there")),
-                    onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+                    onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
                     onAccount = {}, onVerifyDevice = null,
                     messageRequests = listOf(request("Maya"), request("Sam", direct = false)), onMessageRequests = { opened++ },
                 )

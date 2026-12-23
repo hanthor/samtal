@@ -152,7 +152,11 @@ The short version is in the [README](../README.md); what is still missing is in 
   found via `.well-known`, and password managers can fill the Matrix ID alone.
 - Several accounts (up to five) in one Send, each with its own data and keys:
   add one on the account page, switch there or by swiping the picture at the
-  top, and choose whose conversation a new chat or a share becomes.
+  top, and choose whose conversation a share becomes. The page lists them all
+  alike, each with its own profile, security and sign-out.
+- New chat lists everyone your accounts share a room with and searches your servers' user
+  directories by name. It opens the conversation you already have with someone, from the
+  account that has it, and asks which account only when several would do.
 - All accounts in one list, until you pick one of them: by time, each picture marked with its
   account; search, Archived, Snoozed, Trash, message requests and the widget
   include every account, and a conversation says which one you write from. A
