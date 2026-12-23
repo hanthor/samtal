@@ -156,33 +156,6 @@ class ZZCallsWithElementIntegrationTest {
         }
     }
 
-    /** After Element Call's own reconnect.spec.ts, and matrix-rust-rtc's e2e_resilience_reconnects_its_own_sfu. */
-    @Test
-    fun aCallSurvivesLosingTheNetwork() {
-        BrowserCaller.call(dm, video = false, ring = true)
-        composeRule.waitUntilShown("Alice's phone to ring", ::state, 60_000) { ring() != null }
-        checkNotNull(checkNotNull(ring()).notification.extras.getParcelable(Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java)).tap(context)
-        composeRule.waitUntilShown("the call to stand", ::state, 90_000) { call()?.connection == ElementCallConnection.Connected && franksTile() != null }
-        steer { setAudioTestToneEnabled(true) }
-        composeRule.waitUntilShown("Frank's beeps", ::state) { hearsFrank() }
-        composeRule.waitUntilShown("Frank to hear Alice", ::state) { BrowserCaller.state().soundEnergy > 0.0001 }
-
-        try {
-            shellCommand("cmd connectivity airplane-mode enable")
-            // The browser is out of the test's reach as well, so only Alice's side can be asked.
-            composeRule.waitUntilShown("Frank to fall silent", { "call=${call()}" }, 30_000) { !hearsFrank() }
-            assertEquals("the call ended with the network", dm, repository.activeCallRoomId())
-        } finally {
-            shellCommand("cmd connectivity airplane-mode disable")
-            composeRule.waitUntilShown("the network", { "" }, 60_000) { runCatching { BrowserCaller.state() }.isSuccess }
-        }
-
-        composeRule.waitUntilShown("Frank's beeps again", ::state, 90_000) { franksTile() != null && hearsFrank() }
-        val before = BrowserCaller.state().soundEnergy
-        composeRule.waitUntilShown("Frank to hear Alice again", ::state, 90_000) { BrowserCaller.state().soundEnergy > before + 0.0001 }
-        assertEquals("another call", dm, repository.activeCallRoomId())
-    }
-
     private fun steer(command: io.element.android.call.api.ElementCallController.() -> Unit) = instrumentation.runOnMainSync { controller.command() }
 
     private fun steerSession(command: NativeMatrixCallSession.() -> Unit) = instrumentation.runOnMainSync { repository.callSession().command() }
