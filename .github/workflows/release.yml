@@ -18,10 +18,9 @@ env:
   BUILD_TOOLS: '37.0.0'
   # Keep in sync with android.ndkVersion in app/build.gradle.kts.
   NDK_VERSION: '29.0.14206865'
-  # Push through Google Play services (push-gateway/README.md): the gateway's address and public key. Not secret; a
-  # build without them doesn't offer it.
+  # Push through Google Play services (push-gateway/README.md): the gateway's address, which push-key.sh asks for its
+  # public key. Not secret; a build without it doesn't offer it.
   SEND_PUSH_GATEWAY: ${{ vars.SEND_PUSH_GATEWAY }}
-  SEND_PUSH_VAPID: ${{ vars.SEND_PUSH_VAPID }}
 
 defaults:
   run:
@@ -89,6 +88,8 @@ jobs:
             echo "::warning::No release signing secrets are set; signing with a throwaway CI key. These builds are UNOFFICIAL and NOT FOR DISTRIBUTION."
           fi
           echo "SEND_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+      - name: Ask the push gateway for its public key
+        run: dev/release/push-key.sh
       - name: Build release APKs and AAB (R8)
         run: |
           version_arg=()
@@ -286,6 +287,8 @@ jobs:
         run: dev/matrix/check-rtc.sh
       - name: Start Element Call in a browser, the other side of the test calls
         run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
+      - name: Ask the push gateway for its public key
+        run: dev/release/push-key.sh
       - name: Assemble the minified app and its tests (R8, release rules, ABI splits)
         # Same packaging as the release APKs; the connected task installs the split matching the emulator (x86_64).
         run: ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:assembleMinified :app:assembleMinifiedAndroidTest
