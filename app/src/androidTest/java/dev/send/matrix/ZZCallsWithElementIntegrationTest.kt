@@ -77,6 +77,7 @@ class ZZCallsWithElementIntegrationTest {
         LiveKitServer.waitUntilAliceLeft(settle = 2_000)
     }
 
+    /** The browser's ring doesn't say that it is for video, so Alice answers as one does "without video": she sees Frank with her camera off. */
     @Test
     fun aVideoCallFromElementIsHeardAndSeenOnBothSides() {
         BrowserCaller.call(dm, video = true, ring = true)
@@ -88,6 +89,8 @@ class ZZCallsWithElementIntegrationTest {
         composeRule.waitUntilShown("Frank's beeps", ::state) { hearsFrank() }
         composeRule.waitUntilShown("Frank's camera", ::state) { franksTile()?.hasVideo == true }
         seeFrank()
+        assertEquals(state(), false, call()?.isCameraEnabled)
+        assertEquals("Frank sees Alice", 0L, BrowserCaller.state().pictures)
 
         // Alice reaches Frank: Element Call's test tone in place of the emulator's silent microphone.
         steer { setAudioTestToneEnabled(true); setCameraEnabled(true) }
@@ -124,19 +127,6 @@ class ZZCallsWithElementIntegrationTest {
         // Frank hangs up, which ends a call between two.
         BrowserCaller.hangUp()
         composeRule.waitUntilShown("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
-    }
-
-    /** Alice sees Frank, and he doesn't see her. */
-    @Test
-    fun aVideoCallAnsweredWithoutVideoShowsOnlyTheCaller() {
-        BrowserCaller.call(dm, video = true, ring = true)
-        composeRule.waitUntilShown("Alice's phone to ring", ::state, 60_000) { ring() != null }
-        checkNotNull(ring()).notification.actions.single { it.title.toString() == "Without video" }.actionIntent.tap(context)
-        composeRule.waitUntilShown("the call to stand", ::state, 90_000) { call()?.connection == ElementCallConnection.Connected && franksTile() != null }
-        composeRule.waitUntilShown("Frank's camera", ::state) { franksTile()?.hasVideo == true }
-        seeFrank()
-        assertEquals(state(), false, call()?.isCameraEnabled)
-        assertEquals("Frank sees Alice", 0L, BrowserCaller.state().pictures)
     }
 
     @Test
