@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The calls with Element once, then the network-loss test twice more; each run's outcome goes to $1.
+# The calls with Element once, then the network-loss test four times more; each run's outcome goes to $1.
 set -u
 out=$1; mkdir -p "$out"; failed=0
 class=dev.send.matrix.ZZCallsWithElementIntegrationTest
-for run in "1 $class" "2 $class#aCallSurvivesLosingTheNetwork" "3 $class#aCallSurvivesLosingTheNetwork"; do
+for run in "1 $class" "2 $class#aCallSurvivesLosingTheNetwork" "3 $class#aCallSurvivesLosingTheNetwork" "4 $class#aCallSurvivesLosingTheNetwork" "5 $class#aCallSurvivesLosingTheNetwork"; do
   n=${run%% *}
   dev/ci/gradle-log.sh "$out/gradle-$n.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:connectedDebugAndroidTest --rerun "-Pandroid.testInstrumentationRunnerArguments.class=${run#* }" || failed=1
   cp -r app/build/outputs/androidTest-results/connected/debug "$out/results-$n"

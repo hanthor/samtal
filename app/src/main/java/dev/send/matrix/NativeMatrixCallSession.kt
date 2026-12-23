@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import dev.send.matrix.calls.CallActivity
 import dev.send.matrix.calls.CallAudio
 import dev.send.matrix.calls.CallAudioFocus
+import dev.send.matrix.calls.CallServiceContext
 import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
@@ -87,7 +88,7 @@ class NativeMatrixCallSession(
     val screenVisible = MutableStateFlow(false)
 
     private val backend = SdkMatrixBackend(client, sessionScope)
-    private val stack = ElementCallStack.Builder(context, backend)
+    private val stack = ElementCallStack.Builder(CallServiceContext(context), backend)
         .rtcClient(LeavingRtcClient.create(appContext, backend, sessionScope))
         .roomContext(QuietRoomContext(account, SdkElementCallRoomContext(client)))
         .lifecycleListener(lifecycle)

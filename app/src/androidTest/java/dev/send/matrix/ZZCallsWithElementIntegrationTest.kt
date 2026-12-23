@@ -22,7 +22,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -183,6 +186,23 @@ class ZZCallsWithElementIntegrationTest {
         assertEquals("another call", dm, repository.activeCallRoomId())
     }
 
+    /** Element Call stops its foreground service before that is up, which Android answers by ending the app. */
+    @Test
+    fun hangingUpAtOnceDoesNotEndSend() {
+        repeat(8) {
+            steerSession { startCall(dm, video = false) }
+            runBlocking { withTimeoutOrNull(30_000) { controller.state.first { it != null } } }
+            steer { hangUp() }
+            composeRule.waitUntilShown("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
+        }
+        // The exception comes from the system a moment after.
+        Thread.sleep(2_000)
+        @Suppress("DEPRECATION")
+        val left = context.getSystemService(android.app.ActivityManager::class.java).getRunningServices(Int.MAX_VALUE).filter { "ElementCall" in it.service.className }
+        assertTrue("still running: $left", left.isEmpty())
+        LiveKitServer.waitUntilAliceLeft(settle = 3_000)
+    }
+
     private fun steer(command: io.element.android.call.api.ElementCallController.() -> Unit) = instrumentation.runOnMainSync { controller.command() }
 
     private fun steerSession(command: NativeMatrixCallSession.() -> Unit) = instrumentation.runOnMainSync { repository.callSession().command() }
@@ -191,10 +211,14 @@ class ZZCallsWithElementIntegrationTest {
 
     private fun franksTile(): MatrixRtcTile? = call()?.roster?.detail?.values?.firstOrNull { it.userId.value == FRANK }
 
-    /** Sound comes out of Frank's stream at this moment or within the next two seconds: he beeps once in each. */
+    /**
+     * Sound comes out of Frank's stream at this moment or within the next two seconds: he beeps once in each.
+     * A level is counted once it changes: the last one stays when the stream stops in the middle of a beep.
+     */
     private fun hearsFrank(): Boolean = runBlocking {
         withTimeoutOrNull(2_000) {
-            controller.state.first { call -> franksTile()?.let { (call?.audioLevels?.get(it.id.memberId)?.level ?: 0f) > 0.001f } == true }
+            controller.state.map { call -> franksTile()?.let { call?.audioLevels?.get(it.id.memberId)?.level } ?: 0f }
+                .distinctUntilChanged().drop(1).first { it > 0.001f }
         } != null
     }
 
