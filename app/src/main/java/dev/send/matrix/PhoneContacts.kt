@@ -49,8 +49,8 @@ internal data class PhoneContact(val userId: String, val name: String, val looku
 
 /**
  * The phone's own contacts, where one has a Matrix address: kept as the plain Matrix ID in a chat (IM) field
- * named "Matrix". Matrix links saved as a website, as Send did before, are found too. Adding someone needs no
- * permission (the contacts app does it); finding them asks for it first.
+ * named "Matrix", which the contacts app opens in Send (imto://matrix/…). Matrix links saved as a website, as Send
+ * did before, are found too. Adding someone needs no permission (the contacts app does it); finding them asks for it first.
  * What is read stays in memory on the phone.
  */
 internal object PhoneContacts {
@@ -104,19 +104,21 @@ internal object PhoneContacts {
                         put(ContactsContract.Data.MIMETYPE, Im.CONTENT_ITEM_TYPE)
                         put(Im.DATA, userId)
                         put(Im.PROTOCOL, Im.PROTOCOL_CUSTOM)
+                        // Lower-cased, the host of the imto: address that the manifest has Send open.
                         put(Im.CUSTOM_PROTOCOL, "Matrix")
                     },
                 ),
             )
 }
 
-/** The Matrix ID that a contact's field or a link holds: plain, as a matrix.to link or as a matrix: address. */
+/** The Matrix ID that a contact's field or a link holds: plain, or as a matrix.to, matrix: or imto://matrix/ address. */
 internal fun matrixIdIn(text: String?): String? {
     val value = text?.trim().orEmpty()
     val lower = value.lowercase()
     val id = when {
         value.startsWith("@") -> value
         lower.startsWith("matrix:u/") -> "@" + Uri.decode(value.substring("matrix:u/".length).substringBefore('?').substringBefore('/'))
+        lower.startsWith("imto://matrix/") -> Uri.decode(value.substring("imto://matrix/".length).substringBefore('?'))
         else -> Regex("^(https?://)?(www\\.)?matrix\\.to/#/").find(lower)?.let { Uri.decode(value.substring(it.range.last + 1).substringBefore('?')) }
     }
     return id?.takeIf(::isMatrixUserId)

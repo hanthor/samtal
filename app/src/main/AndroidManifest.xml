@@ -96,7 +96,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.NOTIFICATION_PREFERENCES" />
             </intent-filter>
-            <!-- Someone's Matrix address, for one from a contact that Send added. -->
+            <!-- The Matrix field of a contact that Send added: Android's contacts app opens a chat address as imto://<its name>/<address>. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="imto" android:host="matrix" />
+            </intent-filter>
+            <!-- Links to someone on Matrix: from other apps, and from contacts that Send saved before as a matrix.to website. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
