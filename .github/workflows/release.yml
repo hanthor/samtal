@@ -286,7 +286,8 @@ jobs:
         run: dev/matrix/check-rtc.sh
       - name: Assemble the minified app and its tests (R8, release rules, ABI splits)
         # Same packaging as the release APKs; the connected task installs the split matching the emulator (x86_64).
-        run: ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:assembleMinified :app:assembleMinifiedAndroidTest
+        # Two workers: packaging all four APKs at once, beside R8 for the tests, ran out of heap.
+        run: ./gradlew --no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:assembleMinified :app:assembleMinifiedAndroidTest
       - name: Enable Android emulator KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -298,7 +299,10 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:connectedMinifiedAndroidTest; status=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/ || true; exit $status
+          script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-minified.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:connectedMinifiedAndroidTest; status=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/ || true; exit $status
+      - name: Report failed tests as annotations
+        if: failure()
+        run: dev/ci/report-problems.sh "$RUNNER_TEMP/gradle-minified.log"
       - name: Upload instrumentation results
         if: always()
         uses: actions/upload-artifact@v4
