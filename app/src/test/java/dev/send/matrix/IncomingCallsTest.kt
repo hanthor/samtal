@@ -81,6 +81,15 @@ class IncomingCallsTest {
         val intent = shadowOf(answer).savedIntent
         assertEquals(ROOM, intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
         assertTrue("answered as a video call", intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false))
+        val unseen = shadowOf(notification.actions.single { it.title.toString() == "Without video" }.actionIntent).savedIntent
+        assertEquals(ROOM, unseen.getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
+        assertFalse("answered without the camera", unseen.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, true))
+    }
+
+    @Test
+    fun aVoiceCallHasNoVideoToLeaveOut() {
+        IncomingCalls.onIncomingCall(context, call(video = false))
+        assertTrue(checkNotNull(ring()).actions.orEmpty().none { it.title.toString() == "Without video" })
     }
 
     @Test
