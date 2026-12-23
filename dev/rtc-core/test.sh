@@ -17,18 +17,23 @@ server=$(docker run -d --rm --network host -e LIVEKIT_CONFIG="{port: 7880, bind_
 trap 'docker logs --tail 60 "$server"; docker stop "$server" >/dev/null' EXIT
 
 token() {
-  python3 - "$1" "$secret" <<'P'
+  python3 - "$1" "$2" "$secret" <<'P'
 import base64, hashlib, hmac, json, sys, time
 part = lambda data: base64.urlsafe_b64encode(data).rstrip(b"=")
-claims = {"iss": "test", "sub": sys.argv[1], "exp": int(time.time()) + 3600, "video": {"roomJoin": True, "room": "test"}}
+claims = {"iss": "test", "sub": sys.argv[1], "exp": int(time.time()) + 3600, "video": {"roomJoin": True, "room": sys.argv[2]}}
 body = part(b'{"alg":"HS256","typ":"JWT"}') + b"." + part(json.dumps(claims).encode())
-print((body + b"." + part(hmac.new(sys.argv[2].encode(), body, hashlib.sha256).digest())).decode())
+print((body + b"." + part(hmac.new(sys.argv[3].encode(), body, hashlib.sha256).digest())).decode())
 P
 }
-LIVEKIT_TEST_ALICE=$(token alice)
-LIVEKIT_TEST_BOB=$(token bob)
-export LIVEKIT_TEST_URL=ws://127.0.0.1:7880 LIVEKIT_TEST_ALICE LIVEKIT_TEST_BOB
+# The tests that need the server share its two people, so each has a room to itself.
+live() {
+  LIVEKIT_TEST_URL=ws://127.0.0.1:7880 LIVEKIT_TEST_ALICE=$(token alice "$1") LIVEKIT_TEST_BOB=$(token bob "$1") \
+    cargo test -p matrix-rtc-livekit "$1" -- --ignored --nocapture | tee "$source/$1.log"
+  # A name that matches nothing passes too.
+  grep -q "$1 ... ok\|test result: ok. 1 passed" "$source/$1.log"
+}
 
 cd "$source"
 cargo test -p matrix-rtc-livekit
-cargo test -p matrix-rtc-livekit ahead -- --ignored --nocapture
+live a_call_takes_the_connection_made_while_it_rang
+live a_wanted_track_is_received_again_after_a_full_reconnect

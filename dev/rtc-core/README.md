@@ -10,7 +10,12 @@ connection made while the phone rings (`MediaAhead.kt`), or as soon as Call is t
 Until then nothing is sent or received on it, and nobody is told: who is in a call is said by the Matrix room, not by
 the media server. Only the own homeserver's media server is connected to ahead, so a stranger who rings learns nothing.
 
-A build without this copy works too. `MediaAhead` notices, and calls connect after Answer as before; so an ordinary
+**0002 and 0003, sound after losing the network.** When the network is gone for a while in a call, the connection is made
+anew, and as released the core then never asks for the others' sound again: the call says it is connected and stays
+silent. 0003 asks again, 0002 is its test. Reported as
+[matrix-rust-rtc #101](https://github.com/element-hq/matrix-rust-rtc/issues/101); both can go once a release has a fix.
+
+A build without this copy works too, without these changes. `MediaAhead` notices, and calls connect after Answer as before; so an ordinary
 `./gradlew assembleDebug` needs no Rust.
 
 | | |
