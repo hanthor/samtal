@@ -177,8 +177,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   motion (screen transitions, springs, shared avatar, predictive back,
   collapsing Start chat button), two-pane layout on tablets and foldables,
   TalkBack labels and 200% font support.
-- Settings → Wallpaper colors takes Send's colors from your phone's wallpaper, as
-  Android's own apps do; off by default.
+- Send takes its colors from your phone's wallpaper, as Android's own apps do;
+  turn off Settings → Wallpaper colors for the Google Messages palette.
 - Switches, sending, reactions and selecting answer with Android's own touch
   feedback, times follow the phone's 12- or 24-hour setting, and the launch
   screen has the theme you chose in Send.

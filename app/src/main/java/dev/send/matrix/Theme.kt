@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 // Static palette measured from Google Messages on the comparison emulator (cool neutral surfaces, periwinkle accents,
-// pink voice button). Messages does not follow the wallpaper there, so Send does so only when asked (Settings →
-// Wallpaper colors). Tokens Messages doesn't show
+// pink voice button). Messages does not follow the wallpaper there; Send does, as Android's own apps do, and uses this
+// palette once Settings → Wallpaper colors is off. Tokens Messages doesn't show
 // come from the same tonal scheme (seed #495D92) instead of M3's purple baseline, so dark and light stay one family;
 // docs/accessibility.md lists the contrast of every text pair and ThemeContrastTest checks them.
 internal val GoogleLightColors = lightColorScheme(
@@ -143,7 +143,7 @@ internal fun sendDarkTheme(theme: ThemeChoice? = null): Boolean {
     }
 }
 
-/** Send's own palette, or the phone's (Material You) where Settings → Wallpaper colors is on. */
+/** The phone's palette (Material You), or Send's own where Settings → Wallpaper colors is off. */
 @Composable
 internal fun sendColors(dark: Boolean): ColorScheme {
     val context = LocalContext.current

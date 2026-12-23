@@ -240,7 +240,7 @@ internal fun SettingsScreen(
     onSounds: (Boolean) -> Unit,
     theme: ThemeChoice,
     onTheme: (ThemeChoice) -> Unit,
-    wallpaperColors: Boolean = false,
+    wallpaperColors: Boolean = true,
     onWallpaperColors: (Boolean) -> Unit = {},
     linkPreviews: Boolean,
     onLinkPreviews: (Boolean) -> Unit,

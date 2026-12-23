@@ -66,7 +66,7 @@ class PixelExperienceTest {
 
     @After
     fun back() {
-        settings.setWallpaperColors(false)
+        settings.setWallpaperColors(true)
         settings.setTheme(ThemeChoice.System)
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
     }
@@ -75,8 +75,7 @@ class PixelExperienceTest {
     fun wallpaperColorsReplaceThePaletteAtOnce() {
         lateinit var colors: ColorScheme
         compose.setContent { SendTheme(ThemeChoice.Light) { colors = MaterialTheme.colorScheme } }
-        compose.runOnIdle { assertEquals(GoogleLightColors.primary, colors.primary) }
-        settings.setWallpaperColors(true)
+        // On from the start.
         // Some of the default wallpaper's colors are Send's own; its primary isn't.
         val phone = androidx.compose.material3.dynamicLightColorScheme(context)
         assertNotEquals(GoogleLightColors.primary, phone.primary)
@@ -92,7 +91,7 @@ class PixelExperienceTest {
             listOf(ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark).map(LaunchLook::nightMode),
         )
         val activity = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
-        assertEquals(R.style.Theme_Send, activity.themeResource)
+        assertEquals(R.style.Theme_Send_Wallpaper, activity.themeResource)
     }
 
     @Test

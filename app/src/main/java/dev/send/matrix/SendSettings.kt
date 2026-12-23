@@ -45,7 +45,7 @@ class SendSettings private constructor(context: Context) {
     )
     val theme: StateFlow<ThemeChoice> = _theme.asStateFlow()
 
-    private val _wallpaperColors = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER_COLORS, false))
+    private val _wallpaperColors = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER_COLORS, true))
     /** Material You: the phone's own palette, made from its wallpaper, in place of Send's. */
     val wallpaperColors: StateFlow<Boolean> = _wallpaperColors.asStateFlow()
 
