@@ -497,6 +497,15 @@ internal object LiveKitServer {
     /** Those whose microphone reaches the server. */
     fun speaking(): List<JSONObject> = participants().filter { it.optString("state") == "ACTIVE" && it.objects("tracks").any { track -> track.optString("type") == "AUDIO" } }
 
+    /**
+     * Waits until Alice is in no call as the server sees it, which a call left on her phone alone wouldn't show.
+     * [settle] gives a connection still being made when she hung up the time to come up first.
+     */
+    fun waitUntilAliceLeft(settle: Long = 0) {
+        Thread.sleep(settle)
+        waitUntil("Alice to leave the media server", ::state, 30_000) { participants().none { it.optString("identity").startsWith(ALICE) } }
+    }
+
     /** Every microphone and camera in any call; `encryption` is what its sender declares ("NONE" when absent). */
     fun tracks(): List<JSONObject> = participants().flatMap { it.objects("tracks") }
 
