@@ -49,6 +49,7 @@ class ZZAccountsIntegrationTest {
 
     @After
     fun cleanUp() {
+        runCatching { runBlocking(Dispatchers.IO) { RestDevice(BOB).use { it.setAvatar("") } } }
         // Later suites expect Alice alone.
         registry.setUnified(false)
         bobId?.let { id ->
@@ -72,6 +73,7 @@ class ZZAccountsIntegrationTest {
         val id = registry.prepare().also { bobId = it }
         val bob = MatrixRepository.forAccount(context, id)
         runBlocking(Dispatchers.IO) {
+            RestDevice(BOB).use { it.setAvatar(BOB_PICTURE) }
             bob.passwordLogin(SYNAPSE_URL, BOB, DEMO_PASSWORD)
             bob.startSync()
         }
@@ -80,6 +82,8 @@ class ZZAccountsIntegrationTest {
         assertEquals(ALICE, alice.account.value?.userId)
         assertTrue(alice.isSyncStarted && bob.isSyncStarted)
         assertTrue(context.filesDir.resolve("accounts/$id/${MatrixRepository.STORE_DIR}").exists())
+        // The list of accounts has the picture Bob set on another device.
+        waitForUi("Bob's picture", 30_000) { registry.account(id)?.avatarUrl == BOB_PICTURE && bob.ownProfile.value?.avatarUrl == BOB_PICTURE }
 
         // Each has a group the other is only invited to, and a draft in it.
         val stamp = System.currentTimeMillis()
@@ -304,3 +308,5 @@ class ZZAccountsIntegrationTest {
         }
     }
 }
+
+private const val BOB_PICTURE = "mxc://send.test/bobspicture"
