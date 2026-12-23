@@ -258,10 +258,10 @@ internal fun LazyListScope.managedConversationRows(
             ) { lifted ->
                 ConversationRow(
                     room = room,
-                    muted = room.id in mutedRoomIds,
+                    muted = room.allIn(mutedRoomIds),
                     selected = room.id in state.selectedIds,
                     open = room.id == openRoomId,
-                    mutedForNow = room.id in mutedForNowIds,
+                    mutedForNow = room.allIn(mutedForNowIds),
                     lifted = lifted,
                     onDismissNudge = if (actions != null && !selecting && room.nudge != null) ({ actions.dismissNudge(room) }) else null,
                     onClick = { if (selecting) state.toggle(room) else onOpen(room) },
@@ -443,11 +443,11 @@ internal fun ConversationSelectionBar(
                 SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     val markRead = selected.any { it.isUnread }
                     SendMenuItem(if (markRead) "Mark as read" else "Mark as unread") { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() }
-                    val unmute = selected.isNotEmpty() && selected.all { it.id in mutedRoomIds }
+                    val unmute = selected.isNotEmpty() && selected.all { it.allIn(mutedRoomIds) }
                     SendMenuItem(if (unmute) "Unmute" else "Mute") { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() }
                     if (actions.labels != null && !archivedView) SendMenuItem("Labels") { showMenu = false; state.labelling = selected }
                     if (!archivedView) {
-                        val mutedForNow = selected.isNotEmpty() && selected.all { it.id in mutedForNowIds }
+                        val mutedForNow = selected.isNotEmpty() && selected.all { it.allIn(mutedForNowIds) }
                         SendMenuItem(if (mutedForNow) "Turn notifications back on" else "Mute for…") {
                             showMenu = false
                             if (mutedForNow) { actions.setMutedUntil(selected, null); state.clearSelection() } else state.mutingFor = selected
@@ -632,7 +632,7 @@ internal fun TrashScreen(
                     Column(sendItemPlacement()) {
                         ConversationRow(
                             room = room,
-                            muted = room.id in mutedRoomIds,
+                            muted = room.allIn(mutedRoomIds),
                             selected = room.id in state.selectedIds,
                             onClick = { if (selecting) state.toggle(room) else onRestore(listOf(room)) },
                             onLongClick = { state.toggle(room) },

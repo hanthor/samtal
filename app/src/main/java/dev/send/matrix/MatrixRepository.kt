@@ -181,6 +181,10 @@ data class MatrixRoom(
     val snoozedUntilMillis: Long? = null,
     /** A question left open here ([withNudges]). */
     val nudge: Nudge? = null,
+    /** [lastMessage] is a draft ([withDrafts]). */
+    val hasDraft: Boolean = false,
+    /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
+    val alsoIn: List<MatrixRoom> = emptyList(),
 )
 
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
@@ -1695,6 +1699,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         QuietHoursStore.get(appContext).clear()
         NudgeStore.get(appContext).clearDismissed()
         AppLock.get(appContext).onSignedOut(accountId)
+        SendSettings.get(appContext).forgetSender(accountId)
         // Saved session, store key and anything older builds kept here.
         check(prefs().edit().clear().commit()) { "The signed-out session could not be cleared." }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(storeKeyAlias(accountId))

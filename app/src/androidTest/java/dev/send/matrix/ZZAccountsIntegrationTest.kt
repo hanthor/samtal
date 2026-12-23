@@ -7,7 +7,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -211,16 +213,35 @@ class ZZAccountsIntegrationTest {
         waitForUi("Bob in the group", 60_000) { bob.joinedRooms.value.any { it.id == roomId } }
 
         composeRule.runOnUiThread { registry.setUnified(true) }
-        waitForUi("the group once for each", 60_000) { composeRule.onAllNodesWithText("Shared $stamp").fetchSemanticsNodes().size == 2 }
+        /** One row for the group, which says whether both accounts are in it. */
+        fun listed(both: Boolean): Boolean {
+            val rows = composeRule.onAllNodes(hasText("Shared $stamp")).fetchSemanticsNodes().size
+            val shared = composeRule.onAllNodes(hasText("Shared $stamp") and hasContentDescription(" and ", substring = true)).fetchSemanticsNodes().size
+            return rows == 1 && shared == (if (both) 1 else 0)
+        }
+        waitForUi("one row for both", 60_000) { listed(both = true) }
         runBlocking(Dispatchers.IO) {
             bob.snooze(listOf(roomId), SnoozeFor(System.currentTimeMillis() + 3_600_000))
             bob.roomMarks.setLabels(listOf(roomId), setOf("u.Bobs"), emptySet())
         }
-        waitForUi("the group for Alice only", 60_000) { composeRule.onAllNodesWithText("Shared $stamp").fetchSemanticsNodes().size == 1 }
+        waitForUi("the group for Alice only", 60_000) { listed(both = false) }
         assertTrue(alice.chatSettings.value?.get(roomId)?.snooze == null)
         assertTrue(alice.roomMarks.current().labels[roomId].orEmpty().isEmpty())
         runBlocking(Dispatchers.IO) { bob.snooze(listOf(roomId), null) }
-        waitForUi("the group for both again", 60_000) { composeRule.onAllNodesWithText("Shared $stamp").fetchSemanticsNodes().size == 2 }
+        waitForUi("the group for both again", 60_000) { listed(both = true) }
+
+        // Written by Alice, sent by Bob: the picture in the composer changes the account and the text goes along.
+        composeRule.onNodeWithText("Shared $stamp").performClick()
+        waitForUi("the group open for Alice", 60_000) { composeRule.activity.shownAccountId == aliceId && composeRule.onAllNodesWithContentDescription("Change account", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(hasSetTextAction()).performTextInput("From whom $stamp")
+        composeRule.onNodeWithContentDescription("Change account", substring = true).performClick()
+        waitForUi("Bob in the menu", 30_000) { has(BOB) }
+        composeRule.onNodeWithText(BOB).performClick()
+        waitForUi("the group open for Bob", 60_000) { composeRule.activity.shownAccountId == id && has("From whom $stamp") && composeRule.onAllNodesWithContentDescription("Send").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.auditShot("live-sender")
+        composeRule.onNodeWithContentDescription("Send").performClick()
+        waitForUi("the message as Bob's", 60_000) { bob.joinedRooms.value.first { it.id == roomId }.run { lastMessageOwn && "From whom $stamp" in lastMessage.orEmpty() } }
+        assertTrue("nothing stays behind", alice.drafts.value[roomId].isNullOrEmpty())
     }
 
     private fun notification(tag: String): StatusBarNotification? =

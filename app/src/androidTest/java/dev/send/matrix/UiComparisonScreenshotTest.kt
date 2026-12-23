@@ -34,6 +34,13 @@ class UiComparisonScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Compared with Google Messages in the palette measured from it. */
+    @org.junit.Before
+    fun measuredPalette() = SendSettings.get(InstrumentationRegistry.getInstrumentation().targetContext).setWallpaperColors(false)
+
+    @org.junit.After
+    fun wallpaperAgain() = SendSettings.get(InstrumentationRegistry.getInstrumentation().targetContext).setWallpaperColors(true)
+
     @Test
     fun capturesMaterialSignInScreen() {
         var homeserver by mutableStateOf("")

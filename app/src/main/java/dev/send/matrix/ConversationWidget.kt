@@ -35,14 +35,18 @@ internal fun widgetConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<St
         WidgetConversation(it.id, it.name, it.lastMessage.orEmpty(), it.lastTimestampMillis, if (it.unreadCount == 0 && it.markedUnread) 1 else it.unreadCount, it.pinned)
     }
 
-/** The newest of every account's rows, by account; pinned ones first, as in the list. */
-internal fun mergeWidgetRows(accounts: Map<String, List<WidgetConversation>>): List<WidgetConversation> = accounts.flatMap { (id, rows) ->
+/** The newest of every account's rows, by account; pinned ones first and each room once, as in the list. */
+internal fun mergeWidgetRows(accounts: Map<String, List<WidgetConversation>>, sendAs: Map<String, String> = emptyMap()): List<WidgetConversation> = accounts.flatMap { (id, rows) ->
     // Each account's rows keep their order: one that came back from a snooze stands above newer messages.
     rows.groupBy { it.pinned }.values.flatMap { group ->
         var newest = 0L
         group.asReversed().map { row -> newest = maxOf(newest, row.timestampMillis ?: 0L); newest to row.copy(accountId = id) }.asReversed()
     }
-}.sortedWith(compareByDescending<Pair<Long, WidgetConversation>> { it.second.pinned }.thenByDescending { it.first }).map { it.second }.take(MAX_WIDGET_ROWS)
+}.sortedWith(compareByDescending<Pair<Long, WidgetConversation>> { it.second.pinned }.thenByDescending { it.first }).map { it.second }.groupBy { it.roomId }.values.map { same ->
+    // As [oneRowPerRoom]: read in one account is read.
+    val shown = same.firstOrNull { it.accountId == sendAs[it.roomId] } ?: same.minBy { it.accountId != FIRST_ACCOUNT }
+    same.first().copy(accountId = shown.accountId, name = shown.name, unread = same.minOf { it.unread })
+}.take(MAX_WIDGET_ROWS)
 
 internal fun widgetJson(rows: List<WidgetConversation>): String = JSONArray().also { array ->
     rows.forEach { array.put(JSONObject().put("room", it.roomId).put("name", it.name).put("snippet", it.snippet).put("at", it.timestampMillis ?: 0L).put("unread", it.unread).put("pinned", it.pinned)) }
@@ -96,7 +100,7 @@ class ConversationWidget : AppWidgetProvider() {
 
         private fun currentRows(context: Context, ids: List<String>): List<WidgetConversation> =
             ids.singleOrNull()?.let { currentRows(MatrixRepository.forAccount(context, it)) }
-                ?: mergeWidgetRows(ids.associateWith { currentRows(MatrixRepository.forAccount(context, it)) })
+                ?: mergeWidgetRows(ids.associateWith { currentRows(MatrixRepository.forAccount(context, it)) }, SendSettings.get(context).sendAs.value)
 
         /** Every account in one widget. Each one's rows are kept with its own session, and go with it. */
         @OptIn(FlowPreview::class)
@@ -107,7 +111,7 @@ class ConversationWidget : AppWidgetProvider() {
                     val manager = AppWidgetManager.getInstance(context) ?: return@collect
                     if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return@collect
                     try {
-                        draw(context, mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }))
+                        draw(context, mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }, SendSettings.get(context).sendAs.value))
                     } catch (error: Exception) {
                         android.util.Log.w("SendWidget", "The widget could not be updated", error)
                     }

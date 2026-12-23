@@ -333,7 +333,7 @@ internal fun LockedConversationsScreen(
                     Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText("Conversations you lock appear here") }
                 }
                 items(kept, key = { it.id }) { room ->
-                    ConversationRow(room = room, muted = room.id in mutedRoomIds, onClick = { onOpen(room) })
+                    ConversationRow(room = room, muted = room.allIn(mutedRoomIds), onClick = { onOpen(room) })
                 }
                 if (deleted.isNotEmpty()) item(key = "deleted") {
                     Text(

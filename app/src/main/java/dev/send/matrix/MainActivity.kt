@@ -546,7 +546,7 @@ internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, op
     if (drafts.isEmpty()) rooms else rooms.map { room ->
         val draft = drafts[room.id]
         if (draft.isNullOrBlank() || room.id == openRoomId) room
-        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageSpans = emptyList(), lastMessageFailed = false)
+        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageSpans = emptyList(), lastMessageFailed = false, hasDraft = true)
     }
 
 @Composable
@@ -1068,12 +1068,15 @@ private fun SendApp(
         val (accountId, roomId) = if (unified == null) repository.accountId to selected.id else splitAccountKey(selected.id)
         if (accountId == repository.accountId) {
             if (eventId != null) jumpTarget = roomId to eventId
-            openFromList(selected.copy(id = roomId))
+            // A row for several accounts says what all of them have; this is the one it opens in.
+            openFromList((rooms.firstOrNull { it.id == roomId } ?: selected).copy(id = roomId, alsoIn = emptyList()))
         } else {
             showArchived = false; showRequests = false; showTrash = false; showSnoozed = false; showLockedList = false
             activity.openConversationOf(accountId, roomId, eventId)
         }
     }
+    /** One row for a room that several accounts are in, in the lists of all accounts. */
+    fun together(listed: List<MatrixRoom>) = if (rowAccounts == null) listed else oneRowPerRoom(listed, rowAccounts.sendAs)
     val inboxRequestActions = if (unified == null) requestActions else remember(repository) {
         /** The account a request was sent to, and the request as it knows it. */
         fun MessageRequest.own() = splitAccountKey(roomId).let { (id, room) -> MatrixRepository.forAccount(activity, id) to copy(roomId = room) }
@@ -1301,6 +1304,25 @@ private fun SendApp(
         // element keys through the close transition.
         val shownRoomId = remember { mutableStateOf(activeRoomId) }.apply { if (activeRoomId.isNotBlank()) value = activeRoomId }.value
         val shownTitle = remember { mutableStateOf(roomTitle) }.apply { if (roomTitle.isNotBlank()) value = roomTitle }.value
+        val accountChoice = LocalAccountChoice.current
+        val signedInIds = accountChoice?.takeIf { it.several && !activity.bubble }?.entries.orEmpty().map { it.id }
+        val inThisRoom by remember(signedInIds, shownRoomId, lockRules.lockedRooms) {
+            accountsInRoom(signedInIds.map { MatrixRepository.forAccount(activity, it) }, shownRoomId, lockRules.lockedRooms, current = repository.accountId)
+        }.collectAsState(emptyList())
+        val senders = if (inThisRoom.size < 2) null else SenderChoice(inThisRoom) { accountId, typed ->
+            val roomId = shownRoomId
+            settings.setSendAs(roomId, accountId)
+            scope.launch {
+                // What was typed goes along, over a draft that waits there; it doesn't stay here as well.
+                val other = MatrixRepository.forAccount(activity, accountId)
+                other.loadDrafts()
+                if (typed.isNotBlank()) other.setDraft(roomId, typed)
+                repository.setDraft(roomId, "")
+                drafts = drafts + (roomId to "")
+                closeConversation()
+                activity.openConversationOf(accountId, roomId)
+            }
+        }
         // The conversation list: the list screen on one pane, the start pane beside the conversation on two.
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
@@ -1442,6 +1464,7 @@ private fun SendApp(
                     val currentRoom = room
                     if (currentRoom != null) listAction("Message could not be sent.") { repository.resend(currentRoom, message.id) }
                 },
+                senders = senders?.takeIf { shownRoomId == activeRoomId },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },
                 onKeepDraft = { value -> if (shownRoomId == activeRoomId) repository.setDraft(shownRoomId, value) },
@@ -1900,7 +1923,7 @@ private fun SendApp(
             }
             AnimatedVisibility(visible = lockedListOpen && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { LockedConversationsScreen(
-                    rooms = withSnoozes(lockedConversations(unified?.locked ?: rooms, lockedInLists, blockedInLists), listSettings, chatClock),
+                    rooms = together(withSnoozes(lockedConversations(unified?.locked ?: rooms, lockedInLists, blockedInLists), listSettings, chatClock)),
                     trashedRoomIds = (unified?.trashed ?: trashed).keys,
                     onRestore = { picked -> forEachAccount(listOf(picked), "Conversation could not be restored.") { restoreFromTrash(it) } },
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
@@ -1953,7 +1976,7 @@ private fun SendApp(
             // Account menu → Archived; on one pane hidden (not closed) while a conversation opened from it is on screen.
             AnimatedVisibility(visible = showArchived && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { ArchivedScreen(
-                    rooms = archivedConversations(allRooms, blockedInLists, (unified?.trashed ?: trashed).keys),
+                    rooms = together(archivedConversations(allRooms, blockedInLists, (unified?.trashed ?: trashed).keys)),
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     actions = inboxActions,
                     onOpen = { openFromInbox(it) },
@@ -1963,7 +1986,7 @@ private fun SendApp(
             // Account menu → Snoozed: conversations out of the list until later.
             AnimatedVisibility(visible = showSnoozed && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { SnoozedScreen(
-                    rooms = snoozedConversations(listedRooms, blockedInLists, (unified?.trashed ?: trashed).keys),
+                    rooms = together(snoozedConversations(listedRooms, blockedInLists, (unified?.trashed ?: trashed).keys)),
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     snooze = { picked, choice -> inboxActions.snooze(listOf(picked), choice) },
                     onOpen = { openFromInbox(it) },
@@ -1973,7 +1996,7 @@ private fun SendApp(
             // Account menu → Trash: deleted conversations for 30 days, with Restore and Delete forever.
             AnimatedVisibility(visible = showTrash && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { TrashScreen(
-                    rooms = trashedConversations(allRooms, unified?.trashed ?: trashed),
+                    rooms = together(trashedConversations(allRooms, unified?.trashed ?: trashed)),
                     trashed = unified?.trashed ?: trashed,
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     onRestore = { picked -> forEachAccount(picked, "Conversation could not be restored.") { restoreFromTrash(it) } },
@@ -2260,8 +2283,10 @@ internal fun HomeScreen(
     var searchSelection by rememberFilterSelection()
     val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
-    fun matchesFilter(room: MatrixRoom) = filter.matches(room, groups, starredRoomIds)
+    fun matchesFilter(room: MatrixRoom) = room.copies.any { filter.matches(it, groups, starredRoomIds) }
+    val sendAs = LocalRowAccounts.current?.sendAs.orEmpty()
     val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty)
+        .let { if (severalAccounts) oneRowPerRoom(it, sendAs, openRoomId) else it }
     val visibleRooms = inboxRooms.filter { room ->
         (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
     }

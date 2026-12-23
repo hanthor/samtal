@@ -294,6 +294,8 @@ internal fun ConversationScreen(
     undoSend: UndoSendActions? = null,
     /** Whether what is written here is end-to-end encrypted; the composer says so when it isn't, and no call is started. */
     encrypted: Boolean = true,
+    /** The accounts in this room to write from; null with only one, or where it can't be changed. */
+    senders: SenderChoice? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -1139,6 +1141,14 @@ internal fun ConversationScreen(
                                             )
                                         }
                                     }
+                                    val senderPicker = @Composable {
+                                        if (senders != null && editing == null && updatingScheduled == null) SenderPicker(senders, typed = draft, mayPick = {
+                                            // They are kept with this account's conversation and would be lost.
+                                            val stuck = attachments.isNotEmpty() || staging > 0 || replyingTo != null
+                                            if (stuck) composerHint = "Send this first, or remove the ${if (replyingTo != null) "reply" else "attachments"}, to change the account."
+                                            !stuck
+                                        })
+                                    }
                                     // Same decoration as TextField but with Messages' tight inner padding so the
                                     // placeholder stays on one line next to three inline actions.
                                     val composerInteraction = remember { MutableInteractionSource() }
@@ -1218,6 +1228,7 @@ internal fun ConversationScreen(
                                             textField(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 attachButton()
+                                                senderPicker()
                                                 Spacer(Modifier.weight(1f))
                                                 emojiButton()
                                                 galleryButton()
@@ -1225,6 +1236,7 @@ internal fun ConversationScreen(
                                         }
                                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         attachButton()
+                                        senderPicker()
                                         textField(Modifier.weight(1f))
                                         emojiButton()
                                         galleryButton()

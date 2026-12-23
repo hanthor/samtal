@@ -106,7 +106,7 @@ class UnifiedInboxTest {
     private fun request(roomId: String, from: String) = MessageRequest(roomId, "Someone", direct = true, encrypted = true, inviterId = from, inviterName = from)
 
     private fun fullHouse() = listOf(FIRST_ACCOUNT, WORK).mapIndexed { n, account ->
-        AccountInbox(account, List(500) { i -> room("!$i:x", "Room $i of ${n + 1}", 1_000_000L - i * 2 - n, unread = i % 3) }, muted = List(100) { "!$it:x" }.toSet())
+        AccountInbox(account, List(500) { i -> room("!$i-$n:x", "Room $i of ${n + 1}", 1_000_000L - i * 2 - n, unread = i % 3) }, muted = List(100) { "!$it-$n:x" }.toSet())
     }
 
     @Test
@@ -180,6 +180,98 @@ class UnifiedInboxTest {
         assertEquals(listOf("Conversation could not be deleted."), failures)
     }
 
+    // --- One row for a room that several accounts are in
+
+    @Test
+    fun aRoomOfSeveralAccountsIsOneRow() {
+        val mine = room("!a", "Support", 50, unread = 2).copy(lastMessage = "Hi", labels = setOf("u.Work"))
+        val works = room("$WORK|!a", "Support", 60, unread = 3, pinned = true).copy(lastMessage = "You: Hello", lastMessageOwn = true)
+        val rows = oneRowPerRoom(listOf(works, room("$WORK|!b", "Maya", 55, dm = "@maya:x"), mine, room("!c", "Maya", 10, dm = "@maya:x")))
+        assertEquals("in the place of the first; one person in two rooms stays two", listOf("!a", "$WORK|!b", "!c"), rows.map { it.id })
+        val row = rows.first()
+        assertEquals(listOf("You: Hello", 60L, 2, true, setOf("u.Work")), listOf(row.lastMessage, row.lastTimestampMillis, row.unreadCount, row.pinned, row.labels))
+        assertEquals(listOf("$WORK|!a"), row.alsoIn.map { it.id })
+        assertEquals("read in one account is read", false, oneRowPerRoom(listOf(works, mine.copy(unreadCount = 0))).single().isUnread)
+        assertTrue(oneRowPerRoom(listOf(works, mine.copy(unreadCount = 0, markedUnread = true))).single().isUnread)
+        // Muted only where nobody is told any more.
+        assertFalse(row.allIn(setOf("!a")))
+        assertTrue(row.allIn(setOf("!a", "$WORK|!a")))
+    }
+
+    @Test
+    fun theRowOpensWhereItIsWrittenFrom() {
+        val both = listOf(room("$WORK|!a", "Support", 60), room("!a", "Support", 50))
+        fun opens(rooms: List<MatrixRoom> = both, sendAs: Map<String, String> = emptyMap(), open: String? = null) = oneRowPerRoom(rooms, sendAs, open).single().id
+        assertEquals("!a", opens())
+        assertEquals("$WORK|!a", opens(sendAs = mapOf("!a" to WORK)))
+        assertEquals("a signed-out account", "!a", opens(sendAs = mapOf("!a" to "gone")))
+        val drafted = withDrafts(both, mapOf("!a" to "Well"), openRoomId = "")
+        assertEquals("!a", opens(drafted, sendAs = mapOf("!a" to WORK)))
+        assertEquals("Draft: Well", oneRowPerRoom(drafted).single().lastMessage)
+        assertEquals("$WORK|!a", opens(drafted, open = "$WORK|!a"))
+    }
+
+    @Test
+    fun whatIsDoneToTheRowIsDoneInEachAccount() {
+        val row = oneRowPerRoom(listOf(room("!a", "A", 1), room("$WORK|!a", "A", 1)))
+        done.clear()
+        actions.setArchived(row, true)
+        actions.dismissNudge(row.single())
+        assertEquals(listOf("own archive [!a] true", "$WORK archive [!a] true", "own dismiss !a", "$WORK dismiss !a"), done)
+        // A person is blocked by the account that was asked.
+        done.clear()
+        actions.blockIn!!(row.single(), "@maya:x")
+        actions.reportSpam(row.single().copy(dmUserId = "@maya:x"))
+        assertEquals(1, done.count { "block" in it })
+        assertTrue(done.none { it.startsWith(WORK) })
+    }
+
+    @Test
+    fun oneRowShowsBothAccounts() {
+        show { Inbox(listOf(room("$WORK|!s", "Support team", System.currentTimeMillis() - 60_000, unread = 1), room("!s", "Support team", System.currentTimeMillis() - 60_000, unread = 1), room("!3", "Climbing", System.currentTimeMillis() - 90_000_000))) }
+        shot("unified-one-row")
+        compose.onNode(hasText("Support team") and hasContentDescription("In Alice Moreau and Alice at work")).performClick()
+        assertEquals(listOf("open !s"), calls)
+    }
+
+    @Test
+    fun theSenderKeepsTheAccountChosenLast() {
+        val settings = SendSettings.get(RuntimeEnvironment.getApplication())
+        settings.setSendAs("!a", WORK)
+        settings.setSendAs("!b", FIRST_ACCOUNT)
+        settings.forgetSender(WORK)
+        assertEquals(mapOf("!b" to FIRST_ACCOUNT), settings.sendAs.value)
+        settings.forgetSender(FIRST_ACCOUNT)
+        assertTrue(settings.sendAs.value.isEmpty())
+    }
+
+    @Composable
+    private fun Chat(draft: String = "", senders: SenderChoice?) = ConversationScreen(
+        title = "Support team", isDirect = false, draft = draft, onDraft = {}, messages = emptyList(), onBack = {}, onSend = {}, onCall = {}, decryptionActionLabel = null, onDecryptionAction = {},
+        onOlder = {}, onReact = { _, _ -> }, onSendAttachment = {}, onSendVoice = {}, loadMedia = { _, _ -> java.io.File("") }, uploading = false, error = "", senders = senders,
+    )
+
+    @Test
+    fun theComposerChangesWhoWrites() {
+        show { Chat("Half a sentence", SenderChoice(listOf(FIRST_ACCOUNT, WORK)) { id, typed -> calls += "as $id: $typed" }) }
+        shot("composer-sender")
+        val button = compose.onNodeWithContentDescription("Send as Alice Moreau. Change account")
+        button.performClick()
+        shot("composer-sender-menu")
+        // The one that writes already changes nothing.
+        compose.onNodeWithText("Alice Moreau").performClick()
+        assertTrue(calls.isEmpty())
+        button.performClick()
+        compose.onNodeWithText("Alice at work").performClick()
+        assertEquals(listOf("as $WORK: Half a sentence"), calls)
+    }
+
+    @Test
+    fun aRoomOfOneAccountHasNoSenderToChoose() {
+        show { Chat(senders = SenderChoice(listOf(FIRST_ACCOUNT)) { _, _ -> }) }
+        compose.onNodeWithContentDescription("Send as Alice Moreau. Change account").assertDoesNotExist()
+    }
+
     // --- What is found in it
 
     private class FakeSearch(private val pages: List<List<MessageHit>>, private val fails: Boolean = false) : MessageSearch {
@@ -246,7 +338,10 @@ class UnifiedInboxTest {
         val mine = widgetConversations(listOf(room("!a", "A", 50), room("!p", "Pinned", 1, pinned = true)), emptySet(), emptySet())
         val theirs = widgetConversations(listOf(room("!a", "A", 60, unread = 2)), emptySet(), emptySet())
         val rows = mergeWidgetRows(mapOf(FIRST_ACCOUNT to parseWidget(widgetJson(mine)), WORK to parseWidget(widgetJson(theirs))))
-        assertEquals(listOf(FIRST_ACCOUNT to "!p", WORK to "!a", FIRST_ACCOUNT to "!a"), rows.map { it.accountId to it.roomId })
+        assertEquals(listOf(FIRST_ACCOUNT to "!p", FIRST_ACCOUNT to "!a"), rows.map { it.accountId to it.roomId })
+        // Both are in it: read in one, it is read. It opens where it was written from last.
+        assertEquals(0, rows[1].unread)
+        assertEquals(WORK, mergeWidgetRows(mapOf(FIRST_ACCOUNT to mine, WORK to theirs), sendAs = mapOf("!a" to WORK))[1].accountId)
         assertEquals(12, mergeWidgetRows(fullHouse().associate { it.accountId to widgetConversations(it.rooms, emptySet(), emptySet()) }).size)
         assertTrue(mergeWidgetRows(emptyMap()).isEmpty())
         // Drawn without a crash, whichever account the widget itself follows.
@@ -295,7 +390,7 @@ class UnifiedInboxTest {
     )
 
     private val few = listOf(
-        room("$WORK|!1", "Release planning", System.currentTimeMillis() - 60_000, unread = 3), room("!1", "Maya", System.currentTimeMillis() - 600_000, dm = "@maya:x"),
+        room("$WORK|!r", "Release planning", System.currentTimeMillis() - 60_000, unread = 3), room("!1", "Maya", System.currentTimeMillis() - 600_000, dm = "@maya:x"),
         room("$WORK|!2", "Maya", System.currentTimeMillis() - 7_200_000, dm = "@maya:x"), room("!3", "Climbing", System.currentTimeMillis() - 90_000_000, unread = 1),
     )
 
@@ -307,7 +402,7 @@ class UnifiedInboxTest {
         compose.onNode(hasText("Climbing") and hasContentDescription("In Alice Moreau")).assertIsDisplayed()
         assertEquals("the same person in two accounts", 2, compose.onAllNodesWithText("Maya").fetchSemanticsNodes().size)
         compose.onNodeWithText("Release planning").performClick()
-        assertEquals(listOf("open $WORK|!1"), calls)
+        assertEquals(listOf("open $WORK|!r"), calls)
         assertEquals("All accounts", compose.onNodeWithContentDescription("Account").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
     }
 
@@ -326,13 +421,13 @@ class UnifiedInboxTest {
         compose.onNodeWithText("Climbing").performClick()
         compose.onNodeWithContentDescription("Archive").performClick()
         compose.waitForIdle()
-        assertEquals(setOf("own archive [!3] true", "$WORK archive [!1] true"), done.toSet())
+        assertEquals(setOf("own archive [!3] true", "$WORK archive [!r] true"), done.toSet())
     }
 
     @Test
     fun filtersAndSearchReachEveryAccount() {
         val found = FakeSearch(listOf(listOf(MessageHit("!3", "\$old", "Sam", "Hello there", 5))))
-        val theirs = FakeSearch(listOf(listOf(MessageHit("!1", "\$new", "Lena", "Hello team", 9))))
+        val theirs = FakeSearch(listOf(listOf(MessageHit("!r", "\$new", "Lena", "Hello team", 9))))
         show { Inbox(few, search = { UnifiedMessageSearch(linkedMapOf(FIRST_ACCOUNT to found, WORK to theirs)) }) }
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithText("Unread").performClick()
@@ -346,7 +441,7 @@ class UnifiedInboxTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Lena: Hello team").fetchSemanticsNodes().isNotEmpty() }
         shot("unified-search")
         compose.onNodeWithText("Lena: Hello team").performClick()
-        assertEquals("message $WORK|!1 \$new", calls.last())
+        assertEquals("message $WORK|!r \$new", calls.last())
     }
 
     @Test

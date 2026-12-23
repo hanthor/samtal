@@ -152,7 +152,10 @@ The short version is in the [README](../README.md); what is still missing is in 
   top, and choose whose conversation a new chat or a share becomes.
 - All accounts in one list, until you pick one of them: by time, each picture marked with its
   account; search, Archived, Snoozed, Trash, message requests and the widget
-  include every account, and a conversation says which one you write from.
+  include every account, and a conversation says which one you write from. A
+  room that several of them are in is one row, read once it is read in one.
+- In such a room your picture in the composer says who writes; tap it to write as
+  another account. What you typed goes along, and Send remembers the choice.
   Labels, spaces and networks filter all of them at once; what a label hides
   or silences stays each account's own.
 - Key backup with a recovery key, emoji verification of new devices,
