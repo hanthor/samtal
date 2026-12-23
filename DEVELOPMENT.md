@@ -59,7 +59,8 @@ dev/matrix/start-caller.sh                # for ZZCallsWithElementIntegrationTes
 
 This creates `@alice:send.test`, `@bob:send.test` and `@carol:send.test` (only
 ever invited, by the details test), `@dana:send.test` and `@erin:send.test`
-(only for the identity reset test, which replaces their keys) with password
+(only for the identity reset test, which replaces their keys),
+`@frank:send.test` and `@grace:send.test` (only for the browser calls) with password
 `local-dev-password` and sets Bob's display name. It also raises Synapse's
 login and message rate limits on this disposable server (and restarts it once),
 because the emulator tests sign in several devices within seconds. Sign into
@@ -96,10 +97,11 @@ client (`ZZRtcCallsIntegrationTest`, `ZZCallsFromTheSystemIntegrationTest`).
 
 `ZZCallsWithElementIntegrationTest` calls with somebody who really talks:
 `element-call` (port 8091) is Element's own web app, and `start-caller.sh` opens
-it in headless Chrome as Bob, with Chrome's made-up microphone (a beep each
+it in headless Chrome as Frank, on a device it verifies first (Send takes no
+media keys from an unverified one), with Chrome's made-up microphone (a beep each
 second) and camera (a moving picture). The tests steer that browser over HTTP on
 port 8092 (`caller/caller.mjs` lists the commands) and check both ends: Send
-plays Bob's beeps and draws his camera, and the browser decodes Send's test tone
+plays his beeps and draws his camera, and the browser decodes Send's test tone
 and camera. Undecryptable sound or video never gets that far, so this covers the
 encryption as well. Before the emulator starts, the script holds a call between
 two browsers, so a broken backend shows up there and not in Send's tests. It

@@ -60,6 +60,8 @@ internal const val BOB = "@bob:send.test"
 /** Only [ZZZZIdentityResetIntegrationTest]'s: their identities change. */
 internal const val DANA = "@dana:send.test"
 internal const val ERIN = "@erin:send.test"
+/** Only [BrowserCaller]'s. */
+internal const val FRANK = "@frank:send.test"
 internal const val DEMO_PASSWORD = "local-dev-password"
 
 internal typealias SendComposeRule<A> = AndroidComposeTestRule<ActivityScenarioRule<A>, A>
@@ -419,13 +421,18 @@ internal class TestBob(context: Context, storeName: String) : AutoCloseable {
 }
 
 /**
- * Bob in Element's own web app, in a browser beside the emulator (dev/matrix/caller/caller.mjs): somebody who really
+ * Frank in Element's own web app, in a browser beside the emulator (dev/matrix/caller/caller.mjs): somebody who really
  * sends sound (a beep each second) and a moving picture, and tells what reaches them.
  */
 internal object BrowserCaller {
     private const val URL = "http://10.0.2.2:8092"
 
-    /** Joins the call in [roomId], which Bob has to be in already; with [ring] the others' phones ring. */
+    /** Accepts the invitation to [roomId]. */
+    fun join(roomId: String) {
+        httpJson("POST", "$URL/join", null, JSONObject().put("room", roomId))
+    }
+
+    /** Joins the call in [roomId], which Frank has to be in already; with [ring] the others' phones ring. */
     fun call(roomId: String, video: Boolean, ring: Boolean) {
         httpJson("POST", "$URL/call", null, JSONObject().put("room", roomId).put("video", video).put("ring", ring), readTimeoutMillis = 120_000)
     }
@@ -447,7 +454,7 @@ internal object BrowserCaller {
     /** What the browser has received since the call began, all of it decrypted. */
     class State(private val json: JSONObject) {
         val inCall = json.optBoolean("inCall")
-        /** Everyone the call shows, Bob included. */
+        /** Everyone the call shows, Frank included. */
         val people = json.optInt("tiles")
         val soundEnergy = json.optDouble("soundEnergy", 0.0)
         val pictures = json.optLong("pictures")

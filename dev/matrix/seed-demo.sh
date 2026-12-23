@@ -61,7 +61,8 @@ fi
 
 # Carol only ever gets invited (conversation details → Add people).
 # Dana and Erin are only ZZZZIdentityResetIntegrationTest's: resetting identities there leaves Alice's and Bob's as they were.
-for user in alice bob carol dana erin; do
+# Frank calls from a browser, and Grace is whom he tries that with first (start-caller.sh).
+for user in alice bob carol dana erin frank grace; do
   "${compose[@]}" exec -T synapse register_new_matrix_user -c /data/homeserver.yaml \
     -u "$user" -p "$password" --no-admin http://localhost:8008
 done

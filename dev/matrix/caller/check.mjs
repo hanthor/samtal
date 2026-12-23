@@ -1,16 +1,16 @@
-// Checks the call backend with a whole call before the emulator needs it: Bob and Alice, both in Element Call, in an
-// encrypted conversation. Each has to hear and see the other. ../start-caller.sh runs it.
+// Checks the call backend with a whole call before the emulator needs it: Frank and Grace, both in Element Call, in an
+// encrypted conversation. Each has to hear and see the other. ../start-caller.sh runs it while both callers listen.
 const HOMESERVER = 'http://127.0.0.1:8008';
-const [bob, alice] = [8092, 8093].map((port) => async (command, body) => {
+const [frank, grace] = [8092, 8093].map((port) => async (command, body) => {
   const response = await fetch(`http://127.0.0.1:${port}/${command}`, body ? { method: 'POST', body: JSON.stringify(body) } : {});
   const answer = await response.json();
   if (!response.ok) throw new Error(`${command} on ${port}: ${JSON.stringify(answer, null, 1)}`);
   return answer;
 });
 
-async function matrix(token, method, path, body) {
+async function matrix(token, path, body) {
   const response = await fetch(`${HOMESERVER}/_matrix/client/v3/${path}`, {
-    method,
+    method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(body),
   });
@@ -18,40 +18,31 @@ async function matrix(token, method, path, body) {
   return response.json();
 }
 
-const signIn = async (user) =>
-  (await matrix(null, 'POST', 'login', { type: 'm.login.password', user, password: 'local-dev-password' })).access_token;
-
 async function until(what, condition) {
   let last;
   for (let attempt = 0; attempt < 40; attempt++) {
-    last = await Promise.all([bob('state'), alice('state')]);
+    last = await Promise.all([frank('state'), grace('state')]);
     if (condition(...last)) return last;
     await new Promise((next) => setTimeout(next, 500));
   }
   throw new Error(`Waiting for ${what}: ${JSON.stringify(last, null, 1)}`);
 }
 
-const [aliceToken, bobToken] = [await signIn('alice'), await signIn('bob')];
-const { room_id: room } = await matrix(aliceToken, 'POST', 'createRoom', {
+const { access_token: token } = await matrix(null, 'login', { type: 'm.login.password', user: 'grace', password: 'local-dev-password' });
+const { room_id: room } = await matrix(token, 'createRoom', {
   preset: 'trusted_private_chat',
   is_direct: true,
-  invite: ['@bob:send.test'],
-  power_level_content_override: { events: { 'org.matrix.msc3401.call.member': 0 } },
+  invite: ['@frank:send.test'],
   initial_state: [{ type: 'm.room.encryption', state_key: '', content: { algorithm: 'm.megolm.v1.aes-sha2' } }],
 });
-await matrix(bobToken, 'POST', `join/${encodeURIComponent(room)}`, {});
+await matrix(token, 'logout', {});
+await frank('join', { room });
 
-await bob('call', { room, user: 'bob', video: true });
-await alice('call', { room, user: 'alice', video: true, ring: false });
-const heard = (now, before) => now.soundEnergy > (before?.soundEnergy ?? 0) + 0.001;
-const seen = (now, before) => now.pictures > (before?.pictures ?? 0) + 10;
-const first = await until('sound and pictures both ways', (b, a) => [b, a].every((side) => heard(side) && seen(side)));
-await alice('hangup', {});
-await until('Bob to be alone', (b) => b.tiles === 1);
-await bob('hangup', {});
-// Whoever is in the test accounts' list later finds no leftover conversation.
-for (const token of [aliceToken, bobToken]) {
-  await matrix(token, 'POST', `rooms/${encodeURIComponent(room)}/leave`, {});
-  await matrix(token, 'POST', 'logout', {});
-}
-console.log(`A call between two browsers works: ${JSON.stringify(first.map(({ soundEnergy, pictures, width, height }) => ({ soundEnergy, pictures, width, height })))}`);
+await frank('call', { room, video: true });
+await grace('call', { room, video: true, ring: false });
+const [toFrank, toGrace] = await until('sound and pictures both ways', (...sides) => sides.every((side) => side.soundEnergy > 0.001 && side.pictures > 10));
+await grace('hangup', {});
+await until('Frank to be alone', (side) => side.tiles === 1);
+await frank('hangup', {});
+const got = ({ soundEnergy, pictures, width, height }) => `sound ${soundEnergy.toFixed(3)}, ${pictures} pictures of ${width}x${height}`;
+console.log(`A call between two browsers works. Frank got ${got(toFrank)}; Grace got ${got(toGrace)}.`);
