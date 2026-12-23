@@ -112,7 +112,10 @@ How fast calls ring and connect is measured by `dev/calls/speed.sh`, which runs
 (`dev/calls/network.sh`: 40 and 120 ms there and back). The "Call speed"
 workflow does so for every pull request that touches calls, against the branch
 it goes to, and puts the comparison in its summary. On a phone, any build tells
-the steps of each call and ring: `adb logcat -s SendCallTiming`.
+the steps of each call and ring: `adb logcat -s SendCallTiming`. After
+`adb shell setprop log.tag.SendCallTiming DEBUG` and a restart of Send,
+Element Call's core also tells how it connects to the media server
+(`dev/calls/connecting.sh` picks both out of a log).
 
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.

@@ -10,6 +10,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 results=${1:?a directory for the results}
 shift
 mkdir -p "$results"
+# Element Call's core tells how it connects to the media server.
+adb shell setprop log.tag.SendCallTiming DEBUG
 read -ra delays <<<"${DELAYS:-40 120}"
 trap '"$here/network.sh" off' EXIT
 
@@ -29,6 +31,12 @@ for turn in $(seq 1 "${TURNS:-2}"); do
           dev.send.matrix.test/androidx.test.runner.AndroidJUnitRunner | tee "$results/$name-$delay-$turn-$test.txt"
         echo '::endgroup::'
         adb logcat -d -v epoch > "$results/$name-$delay-$turn-$test.log"
+        case $turn-$test in 1-calling | 1-answering)
+          # The first call, for a look at what lies between two steps without downloading the results.
+          echo "::group::$name, $delay ms: how $test connected"
+          "$here/connecting.sh" "$results/$name-$delay-$turn-$test.log" || true
+          echo '::endgroup::' ;;
+        esac
         grep -q '^OK' "$results/$name-$delay-$turn-$test.txt" || echo "::warning::$name, $delay ms, $test didn't finish"
       done
     done
