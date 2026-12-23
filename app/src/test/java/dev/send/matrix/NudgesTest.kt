@@ -167,7 +167,7 @@ class NudgesTest {
         val actions = ConversationListActions({ _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, dismissNudge = store::dismiss)
         SendTheme(if (dark) ThemeChoice.Dark else ThemeChoice.Light) {
             HomeScreen(
-                rooms = rooms, onOpen = { calls += it.name }, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+                rooms = rooms, onOpen = { calls += it.name }, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
                 onAccount = {}, onVerifyDevice = null, listActions = actions,
             )
         }

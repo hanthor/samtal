@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
@@ -134,16 +134,16 @@ internal fun openContact(context: Context, userId: String, name: String, known: 
     false
 }
 
-/** New chat: contacts with a Matrix address, or the offer to look for them. */
+/** New chat: contacts with a Matrix address, or the offer to look for them; [others] come below. */
 @Composable
-internal fun PhoneContactPicker(typed: String, leaveOut: Collection<String>, enabled: Boolean, onPick: (PhoneContact) -> Unit, modifier: Modifier = Modifier) {
+internal fun PhoneContactPicker(typed: String, leaveOut: Collection<String>, enabled: Boolean, onPick: (PhoneContact) -> Unit, modifier: Modifier = Modifier, others: LazyListScope.() -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val people by PhoneContacts.people.collectAsState()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch { PhoneContacts.refresh(context) }
     }
-    PhoneContactList(people?.values?.toList(), typed, leaveOut, enabled, onPick, onAllow = { permission.launch(Manifest.permission.READ_CONTACTS) }, modifier)
+    PhoneContactList(people?.values?.toList(), typed, leaveOut, enabled, onPick, onAllow = { permission.launch(Manifest.permission.READ_CONTACTS) }, modifier, others)
 }
 
 @Composable
@@ -156,44 +156,36 @@ internal fun PhoneContactList(
     onPick: (PhoneContact) -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
+    others: LazyListScope.() -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
-    val row = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-    if (people == null) {
-        if (typed.isBlank()) Row(
-            modifier.then(row).clickable(enabled = enabled, onClick = onAllow).padding(horizontal = 4.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(Icons.Outlined.Contacts, contentDescription = null, tint = colors.primary, modifier = Modifier.padding(12.dp))
-            Column {
-                Text("Find people in your contacts", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                Text("Shows contacts with a Matrix address. Your contacts stay on this phone.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            }
-        }
-        return
-    }
-    val shown = people.filter { it.userId !in leaveOut && it.userId != typed.trim() && matchesContact(it, typed) }
-    if (people.isEmpty() && typed.isBlank()) Text(
-        "None of your contacts has a Matrix address yet. Tap someone's picture in a chat to add them.",
-        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = modifier.padding(vertical = 12.dp),
-    )
+    val shown = people.orEmpty().filter { it.userId !in leaveOut && it.userId != typed.trim() && matchesContact(it, typed) }
     LazyColumn(modifier) {
-        if (shown.isNotEmpty()) item(key = "header") {
-            Text("Contacts", style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
-        }
-        items(shown, key = { it.userId }) { contact ->
+        if (people == null && typed.isBlank()) item(key = "allow contacts") {
+            val colors = MaterialTheme.colorScheme
             Row(
-                row.clickable(enabled = enabled) { onPick(contact) }.padding(horizontal = 4.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onAllow).padding(horizontal = 4.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Avatar(name = contact.name, size = 48.dp)
+                Icon(Icons.Outlined.Contacts, contentDescription = null, tint = colors.primary, modifier = Modifier.padding(12.dp))
                 Column {
-                    Text(contact.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(contact.userId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Find people in your contacts", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text("Shows contacts with a Matrix address. Your contacts stay on this phone.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
         }
+        if (people?.isEmpty() == true && typed.isBlank()) item(key = "no contacts") {
+            Text(
+                "None of your contacts has a Matrix address yet. Tap someone's picture in a chat to add them.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp),
+            )
+        }
+        if (shown.isNotEmpty()) item(key = "header") {
+            Text("Contacts", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
+        }
+        items(shown, key = { it.userId }) { contact ->
+            PersonRow(contact.name, contact.userId, enabled, onClick = { onPick(contact) }) { Avatar(name = contact.name, size = 48.dp) }
+        }
+        others()
     }
 }

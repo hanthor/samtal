@@ -157,6 +157,8 @@ internal fun AccountSheet(
     onTrash: (() -> Unit)? = null,
     /** Marks every conversation read; null while none is unread, which leaves the row out. */
     onMarkAllRead: (() -> Unit)? = null,
+    /** Opens a page of one of several accounts. */
+    onAccountPlace: (accountId: String, place: Place) -> Unit = { _, _ -> },
 ) {
     val colors = MaterialTheme.colorScheme
     BackHandler(onBack = onDismiss)
@@ -174,7 +176,9 @@ internal fun AccountSheet(
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val name = profile?.displayName?.takeIf { it.isNotBlank() }
-                AccountCard {
+                // Several accounts are all alike: each has a row, with what is its own behind it.
+                val several = LocalAccountChoice.current?.several == true
+                if (!several) AccountCard {
                     Row(
                         Modifier.fillMaxWidth()
                             .background(colors.surfaceContainerLowest)
@@ -196,7 +200,7 @@ internal fun AccountSheet(
                         }
                     }
                 }
-                OtherAccounts(onLeave = onDismiss)
+                AccountList(onLeave = onDismiss, onPlace = onAccountPlace)
                 if (onArchived != null || onTrash != null || onBlocked != null || onMarkAllRead != null) AccountCard {
                     if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
                     if (onSnoozed != null) AccountMenuRow(Icons.Outlined.Snooze, "Snoozed", null, onSnoozed)
@@ -206,10 +210,10 @@ internal fun AccountSheet(
                     if (onMarkAllRead != null) AccountMenuRow(Icons.Outlined.MarkChatRead, "Mark all as read", null, onMarkAllRead)
                 }
                 AccountCard {
-                    AccountMenuRow(Icons.Outlined.Security, "Security", securitySummary, onSecurity)
+                    if (!several) AccountMenuRow(Icons.Outlined.Security, "Security", securitySummary, onSecurity)
                     AccountMenuRow(Icons.Outlined.Settings, "Settings", null, onSettings)
                 }
-                AccountCard { AccountMenuRow(Icons.AutoMirrored.Outlined.Logout, "Sign out", null, onSignOut) }
+                if (!several) AccountCard { AccountMenuRow(Icons.AutoMirrored.Outlined.Logout, "Sign out", null, onSignOut) }
             }
         }
     }
@@ -256,6 +260,7 @@ internal fun SignOutDialog(
         title = { Text(if (recoveryEnabled) "Sign out?" else "Sign out without recovery?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LocalAccountChoice.current?.takeIf { it.several }?.current?.let { Text(it.userId, style = MaterialTheme.typography.titleSmall) }
                 Text(
                     if (recoveryEnabled) {
                         "Your message keys are backed up. To read your history after signing in again, enter your recovery key."

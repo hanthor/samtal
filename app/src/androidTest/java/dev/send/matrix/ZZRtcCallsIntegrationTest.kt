@@ -26,7 +26,12 @@ import dev.send.matrix.calls.backend.toJson
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.NotificationRouter
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,8 +47,11 @@ import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
 import org.matrix.rustcomponents.sdk.MessageLikeEventContent
+import org.matrix.rustcomponents.sdk.NotificationClient
 import org.matrix.rustcomponents.sdk.NotificationEvent
 import org.matrix.rustcomponents.sdk.NotificationItem
+import org.matrix.rustcomponents.sdk.NotificationProcessSetup
+import org.matrix.rustcomponents.sdk.NotificationStatus
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RtcCallIntent
 import org.matrix.rustcomponents.sdk.RtcNotificationType
@@ -84,6 +92,8 @@ class ZZRtcCallsIntegrationTest {
 
     private var bobClient: Client? = null
     private var bobSync: SyncService? = null
+    private var bobNotifications: NotificationClient? = null
+    private val bobScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var bobRoom: Room? = null
     private var bobTimeline: Timeline? = null
     private val bobHandles = mutableListOf<TaskHandle>()
@@ -100,6 +110,9 @@ class ZZRtcCallsIntegrationTest {
         repository.activeCallRoomId()?.let { instrumentation.runOnMainSync { repository.callSession().hangUp() } }
         IncomingCalls.ringing.value.keys.forEach { IncomingCalls.stop(context, it) }
         runCatching { bobLeavesCall() }
+        // Before what it uses is closed.
+        runBlocking { bobScope.coroutineContext.job.cancelAndJoin() }
+        bobNotifications?.close()
         bobHandles.forEach { it.close() }
         bobTimeline?.close()
         bobRoom?.close()
@@ -276,6 +289,22 @@ class ZZRtcCallsIntegrationTest {
         assertTrue(rows.first { it.id == aliceRing }.call!!.let { it.declined && it.outgoing })
     }
 
+    /** Keeps the ring in [notification], if it is one; returns the event's ID when it is still encrypted. */
+    private fun noteRing(notification: NotificationItem): String? {
+        val event = (notification.event as? NotificationEvent.Timeline)?.event ?: return null
+        try {
+            val content = (event.content() as? TimelineEventContent.MessageLike)?.content
+            if (content is MessageLikeEventContent.RoomEncrypted) return event.eventId()
+            if (content !is MessageLikeEventContent.RtcNotification) return null
+            val type = if (content.notificationType == RtcNotificationType.RING) "RING" else "NOTIFICATION"
+            val intent = if (content.callIntent == RtcCallIntent.VIDEO) "VIDEO" else "AUDIO"
+            bobRung[event.eventId()] = "${event.senderId()} $type $intent"
+            return null
+        } finally {
+            event.close()
+        }
+    }
+
     private fun startBob(roomId: String) {
         val root = context.filesDir.resolve("matrix-calls-bob")
         root.deleteRecursively()
@@ -291,22 +320,22 @@ class ZZRtcCallsIntegrationTest {
         bobClient = client
         runBlocking(Dispatchers.IO) {
             client.login(BOB, DEMO_PASSWORD, "Send calls test", null)
-            // What would ring Bob's phone: the push-rule-filtered notifications of Bob's sync.
+            val sync = client.syncService().finish()
+            bobSync = sync
+            val notifications = client.notificationClient(NotificationProcessSetup.SingleProcess(sync))
+            bobNotifications = notifications
+            // What would ring Bob's phone: the push-rule-filtered notifications of Bob's sync. A ring can come before
+            // its room key; then it is asked for again, which waits for the key, as Send and other clients do.
             client.registerNotificationHandler(object : SyncNotificationListener {
                 override fun onNotification(notification: NotificationItem, roomId: String) {
-                    val event = (notification.event as? NotificationEvent.Timeline)?.event ?: return
-                    try {
-                        val content = (event.content() as? TimelineEventContent.MessageLike)?.content as? MessageLikeEventContent.RtcNotification ?: return
-                        val type = if (content.notificationType == RtcNotificationType.RING) "RING" else "NOTIFICATION"
-                        val intent = if (content.callIntent == RtcCallIntent.VIDEO) "VIDEO" else "AUDIO"
-                        bobRung[event.eventId()] = "${event.senderId()} $type $intent"
-                    } finally {
-                        event.close()
+                    val undecrypted = noteRing(notification) ?: return
+                    bobScope.launch {
+                        val status = runCatching { notifications.getNotification(roomId, undecrypted) }
+                            .onFailure { Log.w(TAG, "Bob couldn't read $undecrypted", it) }.getOrNull()
+                        (status as? NotificationStatus.Event)?.let { noteRing(it.item) }
                     }
                 }
             })
-            val sync = client.syncService().finish()
-            bobSync = sync
             sync.start()
             val room = client.joinWhenSynced(roomId)
             bobRoom = room

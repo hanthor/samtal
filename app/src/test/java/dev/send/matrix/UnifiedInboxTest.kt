@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -382,9 +384,10 @@ class UnifiedInboxTest {
     }
 
     @Composable
-    private fun Inbox(rooms: List<MatrixRoom>, requests: List<MessageRequest> = emptyList(), newChat: Boolean = false, search: (suspend () -> MessageSearch)? = null) = HomeScreen(
+    private fun Inbox(rooms: List<MatrixRoom>, requests: List<MessageRequest> = emptyList(), newChat: Boolean = false, search: (suspend () -> MessageSearch)? = null, people: PeopleSource? = null) = HomeScreen(
+        people = people,
         rooms = rooms, messageRequests = requests, onOpen = { calls += "open ${it.id}" }, error = "", notice = "", creatingDirectRoom = false,
-        onCreateDirectRoom = { calls += "create $it" }, onCreateGroup = { _, _ -> }, onAccount = {}, onVerifyDevice = null, newChatRequested = newChat,
+        onCreateDirectRoom = { id, account -> calls += "create $id" + (account?.let { " from $it" }.orEmpty()) }, onCreateGroup = { _, _, _ -> }, onAccount = {}, onVerifyDevice = null, newChatRequested = newChat,
         listActions = actions, starredRoomIds = setOf("$WORK|!2"), openMessageSearch = search,
         onOpenMessage = { room, hit -> calls += "message ${room.id} ${hit.eventId}" },
     )
@@ -472,28 +475,52 @@ class UnifiedInboxTest {
     }
 
     @Test
-    fun aNewChatAsksForTheAccountInTheOneList() {
+    fun aNewChatAsksForTheAccountOnlyWhenNothingTells() {
         show { Inbox(few, newChat = true) }
         compose.waitForIdle()
+        assertEquals("nothing to choose up front", 0, compose.onAllNodesWithTag("account-picker").fetchSemanticsNodes().size)
         compose.onNode(hasSetTextAction()).performTextInput("@bob:example.org")
-        shot("unified-new-chat")
-        compose.onNodeWithTag("account-picker").assertTextContains("Choose an account")
-        compose.onNodeWithText("Create").assertIsNotEnabled()
-        compose.onNodeWithText("Create group").assertIsNotEnabled()
-        compose.onNodeWithTag("account-picker").performClick()
-        compose.onNodeWithText("@alice:example.org").performClick()
         compose.onNodeWithText("Create").assertIsEnabled().performClick()
-        assertEquals("create @bob:example.org", calls.last())
+        compose.onNodeWithText("Which account?").assertIsDisplayed()
+        shot("unified-new-chat-which")
+        compose.onNodeWithText("@a.moreau:work.example.com").performClick()
+        assertEquals("create @bob:example.org from $WORK", calls.last())
     }
 
     @Test
-    fun aChatStartedFromAnotherAccountIsNotAskedAgain() {
-        compose.setContent {
-            val choice = AccountChoice(listOf(alice, work), WORK, onPick = {}, onAdd = {}, unified = true, takeTyped = { "@bob:example.org" })
-            SendTheme { CompositionLocalProvider(LocalAccountChoice provides choice, LocalRowAccounts provides choice) { Inbox(few, newChat = true) } }
-        }
-        compose.onNodeWithTag("account-picker").assertTextContains("Alice at work")
-        compose.onNodeWithText("Create").assertIsEnabled()
+    fun aNewChatWithSomeoneKnownOpensWhatIsThere() {
+        val people = listOf(
+            KnownPerson("@maya:x", "Maya", conversations = mapOf(WORK to "!2"), knownTo = setOf(WORK, FIRST_ACCOUNT), lastMillis = 9),
+            KnownPerson("@noor:x", "Noor", conversations = mapOf(FIRST_ACCOUNT to "!4", WORK to "!5"), knownTo = setOf(FIRST_ACCOUNT, WORK), lastMillis = 8),
+            KnownPerson("@sam:x", "Sam", knownTo = setOf(WORK)),
+        )
+        val source = PeopleSource(
+            flowOf(people), search = { emptyList() }, open = { account, room, name -> calls += "open $account $room $name" },
+        )
+        show { Inbox(few, newChat = true, people = source) }
+        shot("unified-new-chat")
+        compose.onNodeWithText("@maya:x").performClick()
+        compose.waitForIdle()
+        assertEquals("open $WORK !2 Maya", calls.last())
+    }
+
+    @Test
+    fun peopleAreFoundByNameAndInTheDirectory() {
+        val people = listOf(KnownPerson("@noor:x", "Noor", conversations = mapOf(FIRST_ACCOUNT to "!4", WORK to "!5"), knownTo = setOf(FIRST_ACCOUNT, WORK)), KnownPerson("@sam:x", "Sam", knownTo = setOf(WORK)))
+        val source = PeopleSource(flowOf(people), search = { listOf(KnownPerson("@samuel:y", "Samuel"), people[1]) }, open = { account, room, name -> calls += "open $account $room $name" })
+        show { Inbox(few, newChat = true, people = source) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Noor").performClick()
+        compose.onNodeWithText("Which account?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("sam")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Samuel").fetchSemanticsNodes().isNotEmpty() }
+        shot("unified-new-chat-search")
+        assertEquals(0, compose.onAllNodesWithText("Noor").fetchSemanticsNodes().size)
+        assertEquals("who is known isn't listed twice", 1, compose.onAllNodesWithText("@sam:x").fetchSemanticsNodes().size)
+        // Only the work account knows Sam: no question.
+        compose.onNodeWithText("@sam:x").performClick()
+        assertEquals("create @sam:x from $WORK", calls.last())
     }
 
     @Test
@@ -501,9 +528,12 @@ class UnifiedInboxTest {
         show { AccountSheet(userId = "@alice:example.org", securitySummary = "", onSecurity = {}, onSignOut = {}, onDismiss = {}, onSettings = {}, profile = OwnProfile("Alice Moreau", null)) }
         shot("unified-account-page")
         compose.onNodeWithText("All accounts").assertIsSelected()
+        // Every account once, and none above the others.
+        assertEquals(1, compose.onAllNodesWithText("@alice:example.org").fetchSemanticsNodes().size)
         compose.onNodeWithText("Alice at work").performClick()
         compose.waitForIdle()
         assertFalse(unified)
+        compose.onNodeWithText("Alice at work").assertIsSelected()
         shot("unified-account-page-off")
         compose.onNodeWithContentDescription("5 unread conversations", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("All accounts").performClick()

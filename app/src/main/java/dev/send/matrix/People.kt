@@ -1,0 +1,241 @@
+package dev.send.matrix
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transformLatest
+
+/** Someone who is in a room, as the room has them. */
+internal data class MetPerson(val userId: String, val name: String?, val avatarUrl: String?)
+
+/** Someone at least one account on this device shares a room with, or whom a homeserver's directory found. */
+internal data class KnownPerson(
+    val userId: String,
+    val name: String,
+    val avatarUrl: String? = null,
+    /** The conversation with them alone, by account; the one used last comes first. */
+    val conversations: Map<String, String> = emptyMap(),
+    /** The accounts that are in a room with them. */
+    val knownTo: Set<String> = emptySet(),
+    /** When something was last said in [conversations]. */
+    val lastMillis: Long = 0,
+    /** In how many rooms they were met. */
+    val shared: Int = 0,
+    /** On another network, through a bridge: there is the conversation, but they can't be invited to a group. */
+    val bridged: Boolean = false,
+    /** The account whose homeserver has [avatarUrl]. */
+    val pictureFrom: String? = null,
+) {
+    fun matches(typed: String): Boolean = typed.isBlank() || name.contains(typed.trim(), ignoreCase = true) || userId.contains(typed.trim(), ignoreCase = true)
+}
+
+/** What New chat knows about people, and how it opens a conversation that is there already. */
+internal class PeopleSource(
+    val known: Flow<List<KnownPerson>>,
+    /** Asks the homeservers' directories for a name. */
+    val search: suspend (typed: String) -> List<KnownPerson>,
+    val open: (accountId: String, roomId: String, name: String) -> Unit,
+)
+
+/** How a chat with someone starts. */
+internal sealed interface ChatStart {
+    data class Open(val accountId: String, val roomId: String) : ChatStart
+    data class Create(val accountId: String) : ChatStart
+    /** Several accounts would do. */
+    data class Ask(val accountIds: List<String>) : ChatStart
+}
+
+/** From the account that talks to [person] already, or else the one that shares a room with them. [accounts] are those to choose from. */
+internal fun startWith(person: KnownPerson?, accounts: List<String>): ChatStart {
+    val talking = person?.conversations.orEmpty().filterKeys { it in accounts }
+    talking.entries.singleOrNull()?.let { return ChatStart.Open(it.key, it.value) }
+    if (talking.isNotEmpty()) return ChatStart.Ask(talking.keys.toList())
+    val sharing = accounts.filter { it in person?.knownTo.orEmpty() }.ifEmpty { accounts }
+    return sharing.singleOrNull()?.let { ChatStart.Create(it) } ?: ChatStart.Ask(sharing)
+}
+
+/** The accounts a group with [members] can be from: those that know all of them, as far as anyone does. */
+internal fun accountsForGroup(members: List<KnownPerson>, accounts: List<String>): List<String> =
+    accounts.filter { account -> members.all { it.knownTo.isEmpty() || account in it.knownTo } }.ifEmpty { accounts }
+
+/** The people in [rooms] of one account; [members] are those of its groups, by room. Nobody in [hidden] is named. */
+internal fun peopleIn(accountId: String, ownId: String?, rooms: List<MatrixRoom>, members: Map<String, List<MetPerson>>, hidden: Set<String> = emptySet()): List<KnownPerson> {
+    val found = LinkedHashMap<String, KnownPerson>()
+    for (room in rooms.filter { it.dmUserId != null }.sortedByDescending { it.lastTimestampMillis ?: 0 }) {
+        val userId = room.dmUserId ?: continue
+        if (userId == ownId || userId in hidden || userId in found) continue
+        found[userId] = KnownPerson(
+            userId, room.name, room.avatarUrl, mapOf(accountId to room.id), setOf(accountId), room.lastTimestampMillis ?: 0, shared = 1, bridged = room.bridge != null, pictureFrom = accountId,
+        )
+    }
+    for (room in rooms) {
+        // Whoever a bridge brings into a group can't be written to on Matrix.
+        if (room.dmUserId != null || room.bridge != null) continue
+        for (member in members[room.id].orEmpty()) {
+            if (member.userId == ownId || member.userId in hidden) continue
+            val before = found[member.userId]
+            found[member.userId] = before?.copy(shared = before.shared + 1, avatarUrl = before.avatarUrl ?: member.avatarUrl)
+                ?: KnownPerson(member.userId, member.name?.ifBlank { null } ?: localPart(member.userId), member.avatarUrl, knownTo = setOf(accountId), shared = 1, pictureFrom = accountId)
+        }
+    }
+    return found.values.toList()
+}
+
+internal fun localPart(userId: String) = userId.removePrefix("@").substringBefore(':')
+
+/** One entry for each person of several accounts: whom one talks to first, the latest on top, then whom one meets most. */
+internal fun mergePeople(accounts: List<List<KnownPerson>>): List<KnownPerson> = accounts.flatten().groupBy { it.userId }.map { (_, same) ->
+    if (same.size == 1) return@map same.single()
+    val byUse = same.sortedByDescending { it.lastMillis }
+    val picture = byUse.firstOrNull { it.avatarUrl != null } ?: byUse.first()
+    byUse.first().copy(
+        avatarUrl = picture.avatarUrl, pictureFrom = picture.pictureFrom, conversations = byUse.fold(emptyMap()) { all, it -> all + it.conversations },
+        knownTo = same.flatMapTo(LinkedHashSet()) { it.knownTo }, shared = same.sumOf { it.shared }, bridged = same.any { it.bridged },
+    )
+}.sortedWith(compareByDescending<KnownPerson> { it.conversations.isNotEmpty() }.thenByDescending { it.lastMillis }.thenByDescending { it.shared }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+/** Everyone [repositories] share a room with. Conversations come at once, then who is in the groups. */
+internal fun knownPeople(context: Context, repositories: List<MatrixRepository>): Flow<List<KnownPerson>> =
+    if (repositories.isEmpty()) flowOf(emptyList()) else combine(repositories.map { peopleOf(context, it) }) { mergePeople(it.toList()) }.flowOn(Dispatchers.Default)
+
+private class PeopleRooms(val ownId: String?, val rooms: List<MatrixRoom>, val hidden: Set<String>)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<KnownPerson>> =
+    combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, AppLock.get(context).rules) { session, rooms, blocked, trashed, _ ->
+        // A locked conversation isn't named here either, nor the person it is with.
+        val locked = AppLock.rules(repository.accountContext).lockedRooms
+        PeopleRooms(session?.userId, rooms.filter { it.id !in locked && it.id !in trashed && !it.replaced }, blocked + rooms.filter { it.id in locked }.mapNotNull { it.dmUserId })
+    }
+        // Not again for every message.
+        .distinctUntilChangedBy { found -> Triple(found.ownId, found.hidden, found.rooms.mapTo(HashSet()) { it.id to it.dmUserId }) }
+        .transformLatest { found ->
+            val members = HashMap<String, List<MetPerson>>()
+            suspend fun show() = emit(peopleIn(repository.accountId, found.ownId, found.rooms, members, found.hidden))
+            show()
+            val groups = found.rooms.filter { it.dmUserId == null && it.bridge == null }
+            if (groups.isEmpty()) return@transformLatest
+            for (group in groups) members[group.id] = repository.peopleInRoom(group.id, ask = false)
+            show()
+            // The phone only has those it saw something of; the homeserver is asked for the rest of the smaller, livelier groups.
+            for (some in groups.sortedByDescending { it.lastTimestampMillis ?: 0 }.take(GROUPS_ASKED_FOR).chunked(5)) {
+                for (group in some) repository.peopleInRoom(group.id, ask = true).let { if (it.isNotEmpty()) members[group.id] = it }
+                show()
+            }
+        }.flowOn(Dispatchers.IO)
+
+private const val GROUPS_ASKED_FOR = 30
+private const val DIRECTORY_RESULTS = 10
+
+/** What the directories of all [repositories] find; one that can't be asked finds nobody. */
+internal suspend fun searchDirectories(repositories: List<MatrixRepository>, typed: String): List<KnownPerson> = coroutineScope {
+    mergePeople(
+        repositories.map { repository ->
+            async {
+                try {
+                    val blocked = repository.ignoredUsers.value
+                    val hidden = repository.joinedRooms.value.filter { it.id in AppLock.rules(repository.accountContext).lockedRooms }.mapNotNull { it.dmUserId }
+                    repository.searchPeople(typed, DIRECTORY_RESULTS).filter { it.userId !in blocked && it.userId !in hidden && it.userId != repository.account.value?.userId }
+                        .map { KnownPerson(it.userId, it.name?.ifBlank { null } ?: localPart(it.userId), it.avatarUrl, pictureFrom = repository.accountId) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.i("SendPeople", "A directory could not be searched: ${failure.message}")
+                    emptyList()
+                }
+            }
+        }.awaitAll(),
+    )
+}
+
+/** [people] under [title]; [from] is the account a chat with one of them would be from, where that is to be shown. */
+internal fun LazyListScope.peopleSection(title: String, people: List<KnownPerson>, enabled: Boolean, from: (KnownPerson) -> AccountEntry?, onPick: (KnownPerson) -> Unit) {
+    if (people.isEmpty()) return
+    item(key = "header $title") {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
+    }
+    items(people, key = { "$title ${it.userId}" }) { person ->
+        PersonRow(person.name, person.userId, enabled, onClick = { onPick(person) }, from = from(person)) {
+            val picture = @Composable { Avatar(name = person.name, size = 48.dp, url = person.avatarUrl) }
+            if (person.pictureFrom == null) picture() else OfAccount(person.pictureFrom, picture)
+        }
+    }
+}
+
+@Composable
+internal fun PersonRow(name: String, userId: String, enabled: Boolean, onClick: () -> Unit, from: AccountEntry? = null, picture: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        picture()
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(userId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (from != null) {
+            val label = LocalAccountChoice.current?.labelOf(from.id) ?: from.label
+            Box(Modifier.clearAndSetSemantics { contentDescription = "From $label" }) { AccountAvatar(from, 24.dp) }
+        }
+    }
+}
+
+/** Asks which of [accountIds] to write from. */
+@Composable
+internal fun ChooseAccountDialog(accountIds: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val choice = LocalAccountChoice.current ?: return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Which account?") },
+        text = {
+            Column {
+                choice.entries.filter { it.id in accountIds }.forEach { entry ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { onPick(entry.id) }.heightIn(min = 56.dp).padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        AccountAvatar(entry, 36.dp)
+                        AccountNames(entry, Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

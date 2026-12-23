@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -514,7 +515,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
 }
 
 /** Places in Send that Android can lead to. */
-internal enum class Place { Search, Settings, Notifications }
+internal enum class Place { Search, Settings, Notifications, Profile, Security, SignOut }
 
 /** The place [intent] asks for; null for any other intent. */
 internal fun placeIn(intent: android.content.Intent?): Place? = when {
@@ -956,7 +957,12 @@ private fun SendApp(
         if (!twoPane && timeline != null) closeConversation()
         // The list takes the search from here.
         if (placeRequested == Place.Search) return@LaunchedEffect
-        showSettings = true
+        when (placeRequested) {
+            Place.Profile -> showProfile = true
+            Place.Security -> showSecurity = true
+            Place.SignOut -> { signOutError = ""; showSignOut = true }
+            else -> showSettings = true
+        }
         showNotifications = placeRequested == Place.Notifications
         activity.pendingPlace.value = null
     }
@@ -1373,14 +1379,33 @@ private fun SendApp(
                 error = error,
                 notice = notice,
                 creatingDirectRoom = creatingRoom,
-                onCreateDirectRoom = { matrixUserId ->
+                people = remember(repository, unified == null) {
+                    // The list of one account keeps to whom that one knows.
+                    fun accounts() = if (unified == null) listOf(repository) else MatrixRepository.accountRepositories(activity)
+                    PeopleSource(
+                        known = knownPeople(activity.applicationContext, accounts()),
+                        search = { typed -> searchDirectories(accounts(), typed) },
+                        open = { accountId, roomId, name ->
+                            openFromInbox(MatrixRoom(if (unified == null) roomId else accountKey(accountId, roomId), name, encrypted = true, direct = true))
+                        },
+                    )
+                },
+                onCreateDirectRoom = { matrixUserId, accountId ->
                     error = ""
                     notice = "Creating encrypted conversation…"
                     creatingRoom = true
                     scope.launch {
                         try {
-                            repository.createEncryptedDirectRoom(matrixUserId)
-                            notice = "Encrypted conversation created."
+                            val from = accountId?.let { MatrixRepository.forAccount(activity, it) } ?: repository
+                            // Never a second conversation with someone, also one that is locked, archived or in the Trash.
+                            val existing = from.existingDirectRoom(matrixUserId.trim())
+                            if (existing != null) {
+                                notice = ""
+                                openFromInbox(MatrixRoom(if (unified == null) existing else accountKey(from.accountId, existing), localPart(matrixUserId.trim()), encrypted = true, direct = true))
+                            } else {
+                                from.createEncryptedDirectRoom(matrixUserId)
+                                notice = "Encrypted conversation created."
+                            }
                         } catch (failure: Exception) {
                             error = failure.message ?: "Conversation could not be created."
                         } finally {
@@ -1388,13 +1413,13 @@ private fun SendApp(
                         }
                     }
                 },
-                onCreateGroup = { name, members ->
+                onCreateGroup = { name, members, accountId ->
                     error = ""
                     notice = "Creating encrypted group…"
                     creatingRoom = true
                     scope.launch {
                         try {
-                            repository.createEncryptedGroup(name, members)
+                            (accountId?.let { MatrixRepository.forAccount(activity, it) } ?: repository).createEncryptedGroup(name, members)
                             notice = "Encrypted group created."
                         } catch (failure: Exception) {
                             error = failure.message ?: "Group could not be created."
@@ -2098,6 +2123,11 @@ private fun SendApp(
                     }),
                     onSignOut = { showAccount = false; signOutError = ""; showSignOut = true },
                     onDismiss = { showAccount = false },
+                    onAccountPlace = { id, place ->
+                        showAccount = false
+                        activity.pendingPlace.value = place
+                        activity.showAccount(id)
+                    },
                 )
             }
             if (showAbout) LegalNoticesDialog(onDismiss = { showAbout = false })
@@ -2240,8 +2270,9 @@ internal fun HomeScreen(
     error: String,
     notice: String,
     creatingDirectRoom: Boolean,
-    onCreateDirectRoom: (String) -> Unit,
-    onCreateGroup: (name: String, members: List<String>) -> Unit,
+    /** [accountId] is the one to write from, where the list holds several. */
+    onCreateDirectRoom: (userId: String, accountId: String?) -> Unit,
+    onCreateGroup: (name: String, members: List<String>, accountId: String?) -> Unit,
     onAccount: () -> Unit,
     /** Non-null while this session is unverified and another session could verify it; shows the banner. */
     onVerifyDevice: (() -> Unit)?,
@@ -2277,18 +2308,15 @@ internal fun HomeScreen(
     /** Searches the text of all messages as well; without it the search finds conversations by name. */
     openMessageSearch: (suspend () -> MessageSearch)? = null,
     onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { room, _ -> onOpen(room) },
+    /** Whom New chat offers; without it a Matrix ID has to be typed. */
+    people: PeopleSource? = null,
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
-    /** The one list of all accounts doesn't say which of them a new chat is from; it is asked each time. */
-    var fromChosen by rememberSaveable { mutableStateOf(false) }
     val accountChoice = LocalAccountChoice.current
     LaunchedEffect(newChatRequested) {
         if (newChatRequested) {
-            accountChoice?.takeTyped?.invoke()?.let { typed ->
-                matrixUserId = typed
-                fromChosen = true
-            }
+            accountChoice?.takeTyped?.invoke()?.let { typed -> matrixUserId = typed }
             takeNewChatWith()?.let { matrixUserId = it }
             showingNewChat = true
             onNewChatShown()
@@ -2487,24 +2515,27 @@ internal fun HomeScreen(
     }
     BackHandler(enabled = showingNewChat && !creatingDirectRoom) { showingNewChat = false }
     // Messages opens "New chat" with its fragment open transition and closes it with the close one.
-    LaunchedEffect(showingNewChat) { if (!showingNewChat) fromChosen = false }
     AnimatedVisibility(visible = showingNewChat, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
         NewConversationScreen(
             value = matrixUserId,
             onValue = { matrixUserId = it },
             creating = creatingDirectRoom,
             onBack = { if (!creatingDirectRoom) showingNewChat = false },
-            onCreate = {
-                onCreateDirectRoom(matrixUserId)
+            onCreate = { userId, accountId ->
+                onCreateDirectRoom(userId, accountId)
                 showingNewChat = false
             },
-            onCreateGroup = { name, members ->
-                onCreateGroup(name, members)
+            onCreateGroup = { name, members, accountId ->
+                onCreateGroup(name, members, accountId)
                 matrixUserId = ""
                 showingNewChat = false
             },
-            askFrom = accountChoice?.unified == true && !fromChosen,
-            onFromChosen = { fromChosen = true },
+            people = people,
+            onOpen = { accountId, roomId, name ->
+                matrixUserId = ""
+                showingNewChat = false
+                people?.open?.invoke(accountId, roomId, name)
+            },
         )
     }
 }
@@ -2582,17 +2613,21 @@ private fun BubbleOpeningPane(error: String, onClose: () -> Unit) {
     }
 }
 
+/** A pause in typing before the homeserver's directory is asked. */
+private const val DIRECTORY_PAUSE_MS = 400L
+
 @Composable
 private fun NewConversationScreen(
     value: String,
     onValue: (String) -> Unit,
     creating: Boolean,
     onBack: () -> Unit,
-    onCreate: () -> Unit,
-    onCreateGroup: (name: String, members: List<String>) -> Unit,
-    /** Which account it is from has to be chosen first; [onFromChosen] when that is the one on screen. */
-    askFrom: Boolean = false,
-    onFromChosen: () -> Unit = {},
+    /** With the account to write from, where the list holds several. */
+    onCreate: (userId: String, accountId: String?) -> Unit,
+    onCreateGroup: (name: String, members: List<String>, accountId: String?) -> Unit,
+    people: PeopleSource? = null,
+    /** Opens the conversation there is with someone already. */
+    onOpen: (accountId: String, roomId: String, name: String) -> Unit = { _, _, _ -> },
 ) {
     // Full-screen Messages-style picker: To: bar on top, contact row below. No popup dialog.
     val colors = MaterialTheme.colorScheme
@@ -2602,7 +2637,43 @@ private fun NewConversationScreen(
     val typed = value.trim()
     val typedValid = isMatrixUserId(typed)
     val contacts by PhoneContacts.people.collectAsState()
-    val valid = !creating && !askFrom && if (groupMode) members.isNotEmpty() || typedValid else typedValid
+    val known by remember(people) { people?.known ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList())
+    val knownById = remember(known) { known.associateBy { it.userId } }
+    /** What the directories have for the text it is paired with. */
+    var directory by remember { mutableStateOf<Pair<String, List<KnownPerson>>>("" to emptyList()) }
+    LaunchedEffect(typed, people) {
+        if (people == null || typed.removePrefix("@").length < 2) return@LaunchedEffect
+        delay(DIRECTORY_PAUSE_MS)
+        directory = typed to people.search(typed)
+    }
+    val searching = people != null && typed.removePrefix("@").length >= 2 && directory.first != typed
+    val accountChoice = LocalAccountChoice.current
+    /** In the one list of all accounts, whom it is with says which account to write from. */
+    val anyAccount = accountChoice?.unified == true
+    val accountIds = accountChoice?.entries.orEmpty().map { it.id }
+    var asking by remember { mutableStateOf<Pair<List<String>, (String) -> Unit>?>(null) }
+    asking?.let { (ids, onPick) -> ChooseAccountDialog(ids, onPick = { asking = null; onPick(it) }, onDismiss = { asking = null }) }
+    /** Not from the account that is this person. */
+    fun accountsFor(userId: String) = if (anyAccount) accountChoice?.entries.orEmpty().filter { it.userId != userId }.map { it.id }.ifEmpty { accountIds } else listOf(accountChoice?.currentId ?: known.firstNotNullOfOrNull { it.pictureFrom }.orEmpty())
+    fun start(userId: String) {
+        val person = knownById[userId]
+        fun from(accountId: String) {
+            val roomId = person?.conversations?.get(accountId)
+            if (roomId != null) onOpen(accountId, roomId, person.name) else onCreate(userId, accountId.takeIf { anyAccount })
+        }
+        when (val start = startWith(person, accountsFor(userId))) {
+            is ChatStart.Open -> from(start.accountId)
+            is ChatStart.Create -> from(start.accountId)
+            is ChatStart.Ask -> asking = start.accountIds to ::from
+        }
+    }
+    fun startGroup(everyone: List<String>) {
+        if (!anyAccount) return onCreateGroup(groupName, everyone, null)
+        val ids = accountsForGroup(everyone.mapNotNull { knownById[it] }, accountIds)
+        ids.singleOrNull()?.let { return onCreateGroup(groupName, everyone, it) }
+        asking = ids to { onCreateGroup(groupName, everyone, it) }
+    }
+    val valid = !creating && if (groupMode) members.isNotEmpty() || typedValid else typedValid
     fun addTypedMember() {
         if (typedValid && typed !in members) members = members + typed
         if (typedValid) onValue("")
@@ -2615,8 +2686,8 @@ private fun NewConversationScreen(
     val create = {
         if (groupMode) {
             val everyone = if (typedValid) (members + typed).distinct() else members
-            onCreateGroup(groupName, everyone)
-        } else onCreate()
+            startGroup(everyone)
+        } else start(typed)
     }
     BackHandler(enabled = groupMode && !creating) { leaveGroupMode() }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -2652,20 +2723,17 @@ private fun NewConversationScreen(
         },
     ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding).imePadding().padding(horizontal = 16.dp).padding(top = 8.dp),
         ) {
-            val accountChoice = LocalAccountChoice.current
-            if (accountChoice != null && accountChoice.several && !groupMode) {
+            if (accountChoice != null && accountChoice.several && !anyAccount && !groupMode) {
                 AccountPicker(
-                    onPick = pick@{ id ->
-                        if (id == accountChoice.currentId) return@pick onFromChosen()
+                    onPick = { id ->
                         val typedSoFar = value
                         onValue("")
                         onBack()
                         accountChoice.onNewChatFrom(id, typedSoFar)
                     },
                     enabled = !creating,
-                    asking = askFrom,
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -2687,7 +2755,7 @@ private fun NewConversationScreen(
                             selected = false,
                             onClick = { members = members - member },
                             enabled = !creating,
-                            label = { Text(member, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                            label = { Text(knownById[member]?.name ?: member, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                             trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remove $member", modifier = Modifier.size(18.dp)) },
                             shape = RoundedCornerShape(50),
                         )
@@ -2695,7 +2763,7 @@ private fun NewConversationScreen(
                     TextField(
                         value = value,
                         onValueChange = onValue,
-                        placeholder = { Text("Type a Matrix ID") },
+                        placeholder = { Text("Name or Matrix ID") },
                         singleLine = true,
                         enabled = !creating,
                         keyboardOptions = KeyboardOptions(imeAction = if (groupMode) ImeAction.Next else ImeAction.Done),
@@ -2734,7 +2802,7 @@ private fun NewConversationScreen(
                         groupMode = true
                         addTypedMember()
                     },
-                    enabled = !creating && !askFrom,
+                    enabled = !creating,
                     shape = RoundedCornerShape(50),
                 ) {
                     Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -2743,10 +2811,12 @@ private fun NewConversationScreen(
                 }
                 Spacer(Modifier.height(12.dp))
             }
+            val left = known.filter { it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() && !(groupMode && it.bridged) && it.matches(typed) }
+            val more = if (directory.first != typed) emptyList() else directory.second.filter { it.userId !in knownById && it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() }
             if (typed.isBlank()) {
-                Text(
+                if (groupMode || known.isEmpty()) Text(
                     text = if (groupMode) {
-                        "Add everyone by full Matrix ID. The group is private and end-to-end encrypted."
+                        "Add everyone who should be in it. The group is private and end-to-end encrypted."
                     } else {
                         "Enter a full Matrix ID like @bob:example.org to start an encrypted conversation."
                     },
@@ -2756,7 +2826,7 @@ private fun NewConversationScreen(
             } else if (typedValid) {
                 Row(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                        .clickable(enabled = !creating && !askFrom) { if (groupMode) addTypedMember() else onCreate() }
+                        .clickable(enabled = !creating) { if (groupMode) addTypedMember() else start(typed) }
                         .padding(horizontal = 4.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2770,16 +2840,19 @@ private fun NewConversationScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (groupMode) "Add $typed" else "Create chat with $typed",
+                            text = if (groupMode) "Add $typed" else if (knownById[typed]?.conversations.isNullOrEmpty()) "Create chat with $typed" else "Open chat with $typed",
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface,
                         )
-                        Text(text = "End-to-end encrypted", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        Text(
+                            text = if (groupMode || knownById[typed]?.conversations.isNullOrEmpty()) "End-to-end encrypted" else knownById[typed]?.name.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                        )
                     }
                 }
-            } else if (contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
+            } else if (left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
-                    text = "That doesn't look like a Matrix ID yet — keep typing.",
+                    text = if (searching) "Searching…" else "Nobody found by that name. A full Matrix ID like @bob:example.org always works.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
@@ -2788,15 +2861,25 @@ private fun NewConversationScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(text = "Creating encrypted conversation…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
-            PhoneContactPicker(typed, leaveOut = members, enabled = !creating && !askFrom, modifier = Modifier.padding(top = 8.dp), onPick = { contact ->
-                if (groupMode) {
-                    members = members + contact.userId
-                    onValue("")
-                } else {
-                    onValue(contact.userId)
-                    onCreate()
+            fun pick(userId: String) {
+                if (!groupMode) return start(userId)
+                members = members + userId
+                onValue("")
+            }
+            /** Shown where it isn't the same for everyone and nothing will be asked. */
+            fun from(person: KnownPerson): AccountEntry? {
+                if (!anyAccount || groupMode) return null
+                val id = when (val start = startWith(person, accountsFor(person.userId))) {
+                    is ChatStart.Open -> start.accountId
+                    is ChatStart.Create -> start.accountId
+                    is ChatStart.Ask -> return null
                 }
-            })
+                return accountChoice?.entries?.firstOrNull { it.id == id }
+            }
+            PhoneContactPicker(typed, leaveOut = members, enabled = !creating, modifier = Modifier.padding(top = 8.dp), onPick = { pick(it.userId) }) {
+                peopleSection("People you know", left, enabled = !creating, from = ::from, onPick = { pick(it.userId) })
+                peopleSection("From the directory", more, enabled = !creating, from = ::from, onPick = { pick(it.userId) })
+            }
         }
     }
 }

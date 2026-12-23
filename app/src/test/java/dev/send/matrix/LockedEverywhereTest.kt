@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -175,7 +176,7 @@ class LockedEverywhereTest {
 
     private fun openAccountPage() {
         compose.onAllNodes(SemanticsMatcher("the account button") { node -> node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Account") } == true } and hasClickAction()).onFirst().performClick()
-        await("Sign out")
+        await("Add another account")
     }
 
     private fun withSend(intent: Intent = Intent(app, MainActivity::class.java), action: (MainActivity) -> Unit) =
@@ -202,19 +203,27 @@ class LockedEverywhereTest {
     private fun walkThePages(activity: MainActivity, where: String) {
         // Leaves the account, or changes something for good.
         val skipped = listOf("Sign out", "Mark all as read", "Locked conversations", "Add another account", "Add account", "All accounts", "Alice", "@")
+        // "A" is the picture of an account, whose row leaves the list as well.
         fun rows() = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text }
-            .filter { row -> skipped.none { row.startsWith(it) } }.distinct()
+            .filter { row -> row != "A" && skipped.none { row.startsWith(it) } }.distinct()
         // The list is still there, under the pages.
         val under = rows()
         openAccountPage()
         assertKept("$where: the account page", "Locked conversations")
         val pages = rows() - under.toSet()
-        assertTrue("$pages", pages.containsAll(listOf("Archived", "Snoozed", "Trash", "Security", "Settings")))
+        assertTrue("$pages", pages.containsAll(listOf("Archived", "Snoozed", "Trash", "Settings")))
         var settings = emptyList<String>()
         for (page in pages) {
             click(page)
             assertKept("$where: $page")
             if (page == "Settings") settings = rows() - under.toSet()
+            toTheList(activity)
+            openAccountPage()
+        }
+        for (page in listOf("Profile", "Security")) {
+            compose.onNodeWithContentDescription("Options for Alice").performClick()
+            click(page)
+            assertKept("$where: $page")
             toTheList(activity)
             openAccountPage()
         }
@@ -293,7 +302,7 @@ class LockedEverywhereTest {
             answer = Unlock.Cancelled
             openAccountPage()
             click("Locked conversations")
-            assertKept("Not unlocked", "Sign out")
+            assertKept("Not unlocked", "Add another account")
             answer = Unlock.Done
             click("Locked conversations")
             await("$SECRET plain")
@@ -519,8 +528,9 @@ class LockedEverywhereTest {
         assertEquals(
             "Conversations: leave the locked ones out (unlockedConversations, AppLock.rules)",
             // CallActivity.kt names only the call that was started or answered.
+            // People.kt leaves out whom a locked conversation is with; newChatAndSharingDoNotOfferThem looks at it.
             // SharedRooms.kt names accounts, not conversations; its test is below.
-            setOf("MatrixRepository.kt", "MainActivity.kt", "ConversationWidget.kt", "AccountsUi.kt", "UnifiedInbox.kt", "CallActivity.kt", "SharedRooms.kt"),
+            setOf("MatrixRepository.kt", "MainActivity.kt", "ConversationWidget.kt", "AccountsUi.kt", "UnifiedInbox.kt", "CallActivity.kt", "SharedRooms.kt", "People.kt"),
             places(Regex("""\bjoinedRooms\b""")).keys,
         )
     }

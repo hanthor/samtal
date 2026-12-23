@@ -70,7 +70,7 @@ class MessageSearchTest {
     private fun home(search: FakeSearch, onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { _, _ -> }) = compose.setContent {
         SendTheme(ThemeChoice.Light) {
             HomeScreen(
-                rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = {}, onCreateGroup = { _, _ -> },
+                rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
                 onAccount = {}, onVerifyDevice = null, trashedRoomIds = setOf("!gone"), blockedUserIds = setOf("@spam:example.org"),
                 openMessageSearch = { search }, onOpenMessage = onOpenMessage,
             )
