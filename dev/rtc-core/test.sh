@@ -7,6 +7,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 source=${1:?a directory for the sources}
 "$here/source.sh" "$source"
+# What libwebrtc links to on Linux.
+if ! pkg-config --exists glib-2.0; then sudo apt-get install -y -qq libglib2.0-dev >/dev/null; fi
 if ! command -v clang++-21 >/dev/null; then "$source/scripts/install-clang.sh"; fi
 export CC=clang-21 CXX=clang++-21
 
