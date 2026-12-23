@@ -20,6 +20,7 @@ import dev.send.matrix.MatrixRepository
 import dev.send.matrix.WORK_ACCOUNT
 import dev.send.matrix.accountId
 import dev.send.matrix.accountKey
+import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.forWork
 import java.net.HttpURLConnection
 import java.net.URI
@@ -326,7 +327,7 @@ class SendPushService : PushService() {
 
     override fun onMessage(message: PushMessage, instance: String) {
         val event = parsePushPayload(message.content) ?: return
-        PushEventWorker.enqueue(PushRegistration.accountOf(this, instance) ?: return, event)
+        onPushed(PushRegistration.accountOf(this, instance) ?: return, event)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
@@ -339,11 +340,18 @@ class SendPushService : PushService() {
     }
 }
 
+/** A push says that [event] waits at the homeserver. */
+internal fun onPushed(context: Context, event: PushedEvent) {
+    CallTimings.shared.arrived(event.eventId, "push")
+    PushEventWorker.enqueue(context, event)
+}
+
 /** Fetches, decrypts and shows one pushed event; expedited so it runs right away even from a cold start. */
 class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val roomId = inputData.getString(KEY_ROOM_ID) ?: return Result.failure()
         val eventId = inputData.getString(KEY_EVENT_ID) ?: return Result.failure()
+        CallTimings.shared.arrival(eventId, "work started")
         return try {
             NotificationRouter.fetchAndRoute(applicationContext.forWork(inputData), roomId, eventId)
             Result.success()

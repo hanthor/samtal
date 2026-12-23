@@ -29,6 +29,7 @@ import dev.send.matrix.accountId
 import dev.send.matrix.accountKey
 import dev.send.matrix.splitAccountKey
 import dev.send.matrix.calls.CallActivity
+import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
@@ -138,6 +139,7 @@ internal object IncomingCalls {
                 _ringing.update { it + (context.accountKey(call.roomId) to call) }
                 val shown = AppLock.rules(context).apply(call)
                 show(context, shown, remaining, silent)
+                CallTimings.shared.ringing(call.eventId)
                 // Telecom would ring on a watch or in a car.
                 if (!silent) TelecomCalls.get(context).ring(SystemCall(shown.roomId, shown.callerName, shown.callerId, shown.video, incoming = true, accountId = context.accountId()))
                 watch(context, call, remaining, silent)

@@ -107,6 +107,13 @@ encryption as well. Before the emulator starts, the script holds a call between
 two browsers, so a broken backend shows up there and not in Send's tests. It
 needs Node and Chrome, or another Chromium named in `CHROME`.
 
+How fast calls ring and connect is measured by `dev/calls/speed.sh`, which runs
+`ZZCallSpeedTest` with the backend moved away from the emulator
+(`dev/calls/network.sh`: 40 and 120 ms there and back). The "Call speed"
+workflow does so for every pull request that touches calls, against the branch
+it goes to, and puts the comparison in its summary. On a phone, any build tells
+the steps of each call and ring: `adb logcat -s SendCallTiming`.
+
 Sharing into Send can be tried without another app:
 `adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.
 Conversations appear as direct-share targets in the system share sheet once
