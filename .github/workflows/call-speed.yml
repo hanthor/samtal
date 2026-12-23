@@ -17,6 +17,7 @@ on:
       - app/src/androidTest/java/dev/send/matrix/ZZCallSpeedTest.kt
       - gradle/libs.versions.toml
       - dev/calls/**
+      - dev/matrix/**
       - .github/workflows/call-speed.yml
 
 permissions:
