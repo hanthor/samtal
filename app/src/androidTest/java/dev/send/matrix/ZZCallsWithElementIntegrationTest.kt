@@ -126,6 +126,19 @@ class ZZCallsWithElementIntegrationTest {
         composeRule.waitUntilShown("the call to end for Alice", ::state, 30_000) { repository.activeCallRoomId() == null && TelecomCalls.get(context).idle }
     }
 
+    /** Alice sees Frank, and he doesn't see her. */
+    @Test
+    fun aVideoCallAnsweredWithoutVideoShowsOnlyTheCaller() {
+        BrowserCaller.call(dm, video = true, ring = true)
+        composeRule.waitUntilShown("Alice's phone to ring", ::state, 60_000) { ring() != null }
+        checkNotNull(ring()).notification.actions.single { it.title.toString() == "Without video" }.actionIntent.tap(context)
+        composeRule.waitUntilShown("the call to stand", ::state, 90_000) { call()?.connection == ElementCallConnection.Connected && franksTile() != null }
+        composeRule.waitUntilShown("Frank's camera", ::state) { franksTile()?.hasVideo == true }
+        seeFrank()
+        assertEquals(state(), false, call()?.isCameraEnabled)
+        assertEquals("Frank sees Alice", 0L, BrowserCaller.state().pictures)
+    }
+
     @Test
     fun elementPicksUpACallFromSend() {
         steerSession { startCall(dm, video = false) }
