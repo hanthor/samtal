@@ -32,6 +32,7 @@ import dev.send.matrix.calls.callFailure
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallFailure
 import dev.send.matrix.calls.CallAudio
+import dev.send.matrix.calls.CallAudioFocus
 import dev.send.matrix.calls.CallPhase
 import dev.send.matrix.calls.CallRegistrar
 import dev.send.matrix.calls.CallScreen
@@ -44,6 +45,7 @@ import dev.send.matrix.calls.SystemCallRequests
 import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.calls.callGridColumns
 import dev.send.matrix.calls.callTimer
+import io.element.android.call.api.audio.AudioFocus
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceController
 import io.element.android.call.api.audio.CallAudioDeviceType
@@ -343,6 +345,58 @@ class CallsTest {
         assertEquals(phone, audio.selectedDevice.value)
         audio.stop()
         assertEquals(listOf("start true", "select SPEAKER", "stop"), fallback.log)
+    }
+
+    @Test
+    fun audioWaitsUntilItIsKnownWhoRoutesIt() = runBlocking {
+        val telecom = FakeTelecom()
+        val calls = calls(telecom)
+        val settled = CompletableDeferred<Unit>()
+        val fallback = FakeController()
+        val focus = mutableListOf<String>()
+        val system: suspend () -> TelecomCalls.Audio? = { settled.await(); calls.audio(maya.roomId) }
+        val audio = CallAudio(system, fallback, {}, scope)
+        val callFocus = CallAudioFocus(system, FakeFocus(focus), scope)
+        callFocus.requestAudioFocus {}
+        audio.start(preferLoudspeaker = false)
+        audio.setProximityBlankingAllowed(true)
+        assertTrue(audio.devices.value.isEmpty())
+        calls.start(maya)
+        settled.complete(Unit)
+        assertEquals(CallAudioDeviceType.EARPIECE, audio.selectedDevice.value?.type)
+        assertTrue("Element Call's routing stayed out of it: ${fallback.log}", fallback.log.none { it.startsWith("start") || it == "proximity true" })
+        audio.stop()
+        callFocus.releaseAudioFocus()
+        assertTrue("Telecom has the focus: $focus", focus.isEmpty())
+    }
+
+    @Test
+    fun aCallHungUpBeforeItsAudioStartsLeavesNothing() = runBlocking {
+        val settled = CompletableDeferred<Unit>()
+        val fallback = FakeController()
+        val focus = mutableListOf<String>()
+        val system: suspend () -> TelecomCalls.Audio? = { settled.await(); null }
+        val audio = CallAudio(system, fallback, {}, scope)
+        val callFocus = CallAudioFocus(system, FakeFocus(focus), scope)
+        callFocus.requestAudioFocus {}
+        audio.start(preferLoudspeaker = false)
+        audio.stop()
+        callFocus.releaseAudioFocus()
+        settled.complete(Unit)
+        assertTrue("${fallback.log}", fallback.log.isEmpty())
+        assertTrue("$focus", focus.isEmpty())
+        // The next one, without Telecom.
+        callFocus.requestAudioFocus {}
+        audio.setProximityBlankingAllowed(true)
+        audio.start(preferLoudspeaker = false)
+        assertEquals(listOf("proximity false", "start false", "proximity true"), fallback.log)
+        callFocus.releaseAudioFocus()
+        assertEquals(listOf("request", "release"), focus)
+    }
+
+    private class FakeFocus(private val log: MutableList<String>) : AudioFocus {
+        override fun requestAudioFocus(onFocusLost: () -> Unit) { log += "request" }
+        override fun releaseAudioFocus() { log += "release" }
     }
 
     @Test

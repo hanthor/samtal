@@ -140,6 +140,7 @@ internal object IncomingCalls {
                 val shown = AppLock.rules(context).apply(call)
                 show(context, shown, remaining, silent)
                 CallTimings.shared.ringing(call.eventId)
+                repository.expectCall()
                 // Telecom would ring on a watch or in a car.
                 if (!silent) TelecomCalls.get(context).ring(SystemCall(shown.roomId, shown.callerName, shown.callerId, shown.video, incoming = true, accountId = context.accountId()))
                 watch(context, call, remaining, silent)

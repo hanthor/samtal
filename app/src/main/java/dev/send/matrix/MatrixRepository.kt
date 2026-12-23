@@ -72,6 +72,8 @@ import org.matrix.rustcomponents.sdk.VerificationState
 import org.matrix.rustcomponents.sdk.VerificationStateListener
 import uniffi.matrix_sdk_crypto.UtdCause
 import org.matrix.rustcomponents.sdk.Client
+import dev.send.matrix.notifications.ParsedNotification
+import org.matrix.rustcomponents.sdk.RtcNotificationType
 import org.matrix.rustcomponents.sdk.ClientBuilder
 import org.matrix.rustcomponents.sdk.ClientException
 import org.matrix.rustcomponents.sdk.ClientSessionDelegate
@@ -1286,6 +1288,39 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         when (val status = requireNotificationClient().getNotification(roomId, eventId)) {
             is NotificationStatus.Event -> status.item
             else -> null
+        }
+    }
+
+    /**
+     * The ring [eventId] in a 1:1 conversation, asked for by itself: one request, if its room key is here already. Null for
+     * anything else, and whenever this can't tell; [fetchNotification] can.
+     */
+    internal suspend fun readRing(roomId: String, eventId: String): ParsedNotification.IncomingCall? = withContext(Dispatchers.IO) {
+        try {
+            requireClient().getRoom(roomId)?.use inRoom@{ room ->
+                if (!room.isDirect()) return@inRoom null
+                room.loadOrFetchEvent(eventId).use inEvent@{ event ->
+                    val ring = (event.content() as? TimelineEventContent.MessageLike)?.content as? MessageLikeEventContent.RtcNotification
+                    if (ring?.notificationType != RtcNotificationType.RING) return@inEvent null
+                    val callerId = event.senderId()
+                    val callerName = room.heroes().firstOrNull { it.userId == callerId }?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
+                    ParsedNotification.IncomingCall(
+                        roomId = roomId,
+                        eventId = eventId,
+                        callerId = callerId,
+                        callerName = callerName,
+                        roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
+                        ring = true,
+                        video = ring.callIntent == RtcCallIntent.VIDEO,
+                        expiresAtMillis = ring.expirationTs.toLong(),
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "$eventId could not be read by itself", error)
+            null
         }
     }
 
@@ -3801,6 +3836,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             requireClient(),
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         ).also { callSession = it }
+    }
+
+    /**
+     * Someone rings: whatever answering needs is got ready while they do. After a push that includes sync, which also
+     * tells when they give up.
+     */
+    internal fun expectCall() {
+        repositoryScope.launch {
+            try {
+                if (!restore()) return@launch
+                withContext(Dispatchers.Main.immediate) { callSession().expectCall() }
+                startSync()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Not ready for the call that rings", error)
+            }
+        }
     }
 
     /** The call session if one was needed yet; never creates one. */
