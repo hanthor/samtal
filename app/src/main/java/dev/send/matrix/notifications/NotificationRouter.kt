@@ -1,5 +1,8 @@
 package dev.send.matrix.notifications
 
+import kotlinx.coroutines.sync.withLock
+import dev.send.matrix.AccountRegistry
+import dev.send.matrix.SendSettings
 import android.content.Context
 import android.util.Log
 import dev.send.matrix.AccountContext
@@ -27,6 +30,8 @@ internal object NotificationRouter {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notifiedLock = Any()
+    /** One account at a time decides about a message that others may have as well. */
+    private val sharedRooms = kotlinx.coroutines.sync.Mutex()
     /** Events handled already, by account. */
     private val notified = HashMap<String, LinkedHashSet<String>>()
 
@@ -114,8 +119,8 @@ internal object NotificationRouter {
             ) repository.noteThreadReply(message.roomId, root, message.timestampMillis)
         }
         val skip = message.senderId == ownUserId ||
-            // Seen there; a conversation behind one of its threads isn't.
-            (message.roomId == visibleRoomId && context.accountId() == openAccountId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
+            // Seen there, by whichever account; a conversation behind one of its threads isn't.
+            (message.roomId == visibleRoomId && openThreadRoot.let { it == null || it == message.threadRoot }) ||
             // A new device doesn't replay the history it syncs.
             message.timestampMillis < since(context) ||
             isNotified(context, message.eventId) ||
@@ -124,8 +129,27 @@ internal object NotificationRouter {
             !repository.roomMarks.current().allowNotification(message.roomId, message.mention) ||
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
-        if (skip || !claim(context, message.eventId)) return
-        MessageNotifier.showMessage(context, message, ownUserId, silent = isQuiet(context, ownUserId, message))
+        if (skip) return
+        sharedRooms.withLock { showOnce(context, message, ownUserId) }
+    }
+
+    /**
+     * Two accounts in the same room both get the message; it is told once, by the first that has it. The other takes
+     * over when it is the one this person writes from there ([SendSettings.sendAs]), without another sound, or when
+     * the first had to be quiet and it doesn't.
+     */
+    internal fun showOnce(context: Context, message: ParsedNotification.Message, ownUserId: String?) {
+        if (!claim(context, message.eventId)) return
+        val quiet = isQuiet(context, ownUserId, message)
+        val told = AccountRegistry.get(context).state.value.accounts.filter { it.id != context.accountId() }
+            .firstOrNull { isNotified(AccountContext(context, it.id), message.eventId) }
+        if (told == null) return MessageNotifier.showMessage(context, message, ownUserId, silent = quiet)
+        val other = AccountContext(context, told.id)
+        val sounded = !isQuiet(other, told.userId, message)
+        val writesHere = SendSettings.get(context).sendAs.value[message.roomId] == context.accountId() && MessageNotifier.shows(other, message.roomId, message.threadRoot)
+        if (!writesHere && (sounded || quiet)) return
+        MessageNotifier.cancelThread(other, message.roomId, message.threadRoot)
+        MessageNotifier.showMessage(context, message, ownUserId, silent = sounded || quiet)
     }
 
     /** Whether the quiet hours of [accountId] keep [parsed] silent now. */

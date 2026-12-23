@@ -1,15 +1,19 @@
 package dev.send.matrix
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -19,7 +23,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 // Static palette measured from Google Messages on the comparison emulator (cool neutral surfaces, periwinkle accents,
-// pink voice button). Messages does not follow the wallpaper there, so neither does Send. Tokens Messages doesn't show
+// pink voice button). Messages does not follow the wallpaper there; Send does, as Android's own apps do, and uses this
+// palette once Settings → Wallpaper colors is off. Tokens Messages doesn't show
 // come from the same tonal scheme (seed #495D92) instead of M3's purple baseline, so dark and light stay one family;
 // docs/accessibility.md lists the contrast of every text pair and ThemeContrastTest checks them.
 internal val GoogleLightColors = lightColorScheme(
@@ -138,11 +143,22 @@ internal fun sendDarkTheme(theme: ThemeChoice? = null): Boolean {
     }
 }
 
+/** The phone's palette (Material You), or Send's own where Settings → Wallpaper colors is off. */
+@Composable
+internal fun sendColors(dark: Boolean): ColorScheme {
+    val context = LocalContext.current
+    val wallpaper by remember(context) { SendSettings.get(context) }.wallpaperColors.collectAsState()
+    if (!wallpaper) return if (dark) GoogleDarkColors else GoogleLightColors
+    // The phone's palette also follows its contrast setting; a new configuration comes with every change.
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration, dark) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }
+}
+
 /** Send's colours and type; [theme] overrides the saved choice (fixtures), null follows Settings. */
 @Composable
 internal fun SendTheme(theme: ThemeChoice? = null, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (sendDarkTheme(theme)) GoogleDarkColors else GoogleLightColors,
+        colorScheme = sendColors(sendDarkTheme(theme)),
         typography = SendTypography,
         content = content,
     )

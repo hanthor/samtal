@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Widgets take the wallpaper's colours, like the others on the home screen. -->
 <resources>
-    <color name="widget_background">#1F1F23</color>
-    <color name="widget_text">#E4E2E6</color>
-    <color name="widget_text_secondary">#C6C6D0</color>
-    <color name="widget_accent">#B2C5FF</color>
-    <color name="widget_on_accent">#182E60</color>
+    <color name="widget_background">@android:color/system_surface_container_dark</color>
+    <color name="widget_text">@android:color/system_on_surface_dark</color>
+    <color name="widget_text_secondary">@android:color/system_on_surface_variant_dark</color>
+    <color name="widget_accent">@android:color/system_primary_dark</color>
+    <color name="widget_on_accent">@android:color/system_on_primary_dark</color>
 </resources>

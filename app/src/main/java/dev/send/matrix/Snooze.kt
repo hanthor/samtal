@@ -204,7 +204,7 @@ internal fun SnoozedScreen(
                 items(rooms, key = { it.id }) { room ->
                     Column(sendItemPlacement()) {
                         // The line below says that it is snoozed.
-                        ConversationRow(room = room.copy(snoozedUntilMillis = null), muted = room.id in mutedRoomIds, onClick = { onOpen(room) })
+                        ConversationRow(room = room.copy(snoozedUntilMillis = null), muted = room.allIn(mutedRoomIds), onClick = { onOpen(room) })
                         FlowRow(
                             Modifier.fillMaxWidth().padding(start = 84.dp, end = 12.dp, bottom = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,

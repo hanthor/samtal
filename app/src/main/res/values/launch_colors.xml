@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- surfaceContainer of GoogleLightColors (Theme.kt), behind every list. -->
+    <color name="launch_background">#EEEDF4</color>
+    <color name="launch_background_wallpaper">@android:color/system_surface_container_light</color>
+</resources>

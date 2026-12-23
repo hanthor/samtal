@@ -228,6 +228,9 @@ internal class RestDevice(private val user: String) : AutoCloseable {
 
     private fun request(method: String, path: String, body: JSONObject? = null) = httpJson(method, "$SYNAPSE_URL/_matrix/client/v3$path", token, body)
 
+    /** Sets [user]'s picture; an empty [url] takes it away. */
+    fun setAvatar(url: String) { request("PUT", "/profile/${user.encoded()}/avatar_url", JSONObject().put("avatar_url", url)) }
+
     /** The event as the homeserver has it. */
     fun event(roomId: String, eventId: String): JSONObject = request("GET", "/rooms/${roomId.encoded()}/event/${eventId.encoded()}")
 
@@ -242,6 +245,18 @@ internal class RestDevice(private val user: String) : AutoCloseable {
             ?.optJSONObject("content")?.optJSONObject(eventId) ?: return null
         return listOf("m.read", "m.read.private").firstNotNullOfOrNull { event.optJSONObject(it)?.optJSONObject(user) }?.optString("thread_id", "none")
     }
+
+    /** A room anyone may join, end-to-end encrypted, with [invited] asked in; returns its ID. */
+    fun createOpenRoom(name: String, invited: String): String = request(
+        "POST", "/createRoom",
+        JSONObject().put("name", name).put("preset", "public_chat").put("room_version", "10").put("invite", JSONArray().put(invited)).put(
+            "initial_state",
+            JSONArray().put(JSONObject().put("type", "m.room.encryption").put("state_key", "").put("content", JSONObject().put("algorithm", "m.megolm.v1.aes-sha2"))),
+        ),
+    ).getString("room_id")
+
+    /** Closes [roomId] and returns the room that takes its place. */
+    fun upgrade(roomId: String): String = request("POST", "/rooms/${roomId.encoded()}/upgrade", JSONObject().put("new_version", "11")).getString("replacement_room")
 
     /** Joins the call in [roomId] as an Element Call on this device would, without media. */
     fun joinCall(roomId: String) = setMembership(roomId, callMembership(user, deviceId, roomId, video = false))

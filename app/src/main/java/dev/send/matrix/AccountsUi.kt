@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
@@ -112,6 +113,8 @@ internal class AccountChoice(
     val onOnly: (String) -> Unit = onPick,
     /** Pictures come from each account's own homeserver. */
     val loader: (String) -> AvatarLoader? = { null },
+    /** See [SendSettings.sendAs]. */
+    val sendAs: Map<String, String> = emptyMap(),
 ) {
     val current: AccountEntry? get() = entries.firstOrNull { it.id == currentId }
     val several: Boolean get() = entries.size > 1
@@ -358,7 +361,7 @@ internal fun WrittenFrom() {
 }
 
 @Composable
-private fun AccountNames(entry: AccountEntry, modifier: Modifier = Modifier) {
+internal fun AccountNames(entry: AccountEntry, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(entry.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(entry.userId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -429,8 +432,9 @@ internal fun rememberAccountChoice(activity: MainActivity, accountId: String): A
     val entries by remember(activity) { accountEntries(activity.applicationContext) }.collectAsState(emptyList())
     val registry = remember(activity) { AccountRegistry.get(activity) }
     val unified by registry.unified.collectAsState()
+    val sendAs by remember(activity) { SendSettings.get(activity) }.sendAs.collectAsState()
     if (entries.none { it.id == accountId }) return null
-    return remember(entries, accountId, unified) {
+    return remember(entries, accountId, unified, sendAs) {
         AccountChoice(
             entries = entries,
             currentId = accountId,
@@ -445,7 +449,16 @@ internal fun rememberAccountChoice(activity: MainActivity, accountId: String): A
             onAll = { registry.setUnified(true) },
             onOnly = { id -> registry.setUnified(false); activity.showAccount(id) },
             takeTyped = { activity.pendingNewChatText.also { activity.pendingNewChatText = null } },
-            loader = { id -> MatrixRepository.forAccount(activity, id).let { repository -> if (repository.account.value != null) repository::avatarBitmap else null } },
+            loader = { id ->
+                val repository = MatrixRepository.forAccount(activity, id)
+                // An account that isn't on screen may still be opening: its pictures come once it is.
+                val load: AvatarLoader = { url, sizePx ->
+                    repository.account.first { it != null }
+                    repository.avatarBitmap(url, sizePx)
+                }
+                load
+            },
+            sendAs = sendAs,
         )
     }
 }

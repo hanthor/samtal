@@ -108,16 +108,17 @@ internal object ShareTarget {
 
     /**
      * Copies the text and every stream of a share intent into the cache while the sender's read grant lasts.
+     * Text picked in another app and sent on from its selection menu counts as shared text.
      * Returns null for other intents or when nothing was shared. `file:` URIs and Send's own provider are refused,
      * so a share can't pick up Send's private files.
      */
     fun stage(context: Context, intent: Intent): SharePayload? {
-        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return null
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE && intent.action != Intent.ACTION_PROCESS_TEXT) return null
         val text = sharedText(intent)
         val uris = LinkedHashSet<Uri>()
         if (intent.action == Intent.ACTION_SEND) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(uris::add)
-        } else {
+        } else if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
             intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(uris::addAll)
         }
         intent.clipData?.let { clip -> for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(uris::add) }
@@ -158,7 +159,7 @@ internal object ShareTarget {
 
     /** Text from `EXTRA_TEXT`, led by `EXTRA_SUBJECT` (a page title, say) when that isn't already part of it. */
     private fun sharedText(intent: Intent): String? {
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.ifEmpty { null }
+        val text = intent.getCharSequenceExtra(if (intent.action == Intent.ACTION_PROCESS_TEXT) Intent.EXTRA_PROCESS_TEXT else Intent.EXTRA_TEXT)?.toString()?.trim()?.ifEmpty { null }
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.ifEmpty { null }
         return when {
             text == null -> subject

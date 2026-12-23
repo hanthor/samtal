@@ -519,9 +519,25 @@ class LockedEverywhereTest {
         assertEquals(
             "Conversations: leave the locked ones out (unlockedConversations, AppLock.rules)",
             // CallActivity.kt names only the call that was started or answered.
-            setOf("MatrixRepository.kt", "MainActivity.kt", "ConversationWidget.kt", "AccountsUi.kt", "UnifiedInbox.kt", "CallActivity.kt"),
+            // SharedRooms.kt names accounts, not conversations; its test is below.
+            setOf("MatrixRepository.kt", "MainActivity.kt", "ConversationWidget.kt", "AccountsUi.kt", "UnifiedInbox.kt", "CallActivity.kt", "SharedRooms.kt"),
             places(Regex("""\bjoinedRooms\b""")).keys,
         )
+    }
+
+    @Test
+    fun theComposerDoesNotSayThatAnotherAccountHasTheRoomLocked() {
+        val accounts = listOf(first, work).map { MatrixRepository.forAccount(app, it.accountId) }
+        val lists = accounts.map { account ->
+            @Suppress("UNCHECKED_CAST")
+            (MatrixRepository::class.java.getDeclaredField("_joinedRooms").apply { isAccessible = true }.get(account) as MutableStateFlow<List<MatrixRoom>>)
+        }
+        lists.forEach { it.value = listOf(MatrixRoom(ROOM, OPEN, encrypted = true, direct = false)) }
+        fun offered() = kotlinx.coroutines.runBlocking { accountsInRoom(accounts, ROOM, lock.rules.value.lockedRooms, current = FIRST_ACCOUNT).first() }
+        assertEquals(listOf(FIRST_ACCOUNT, second), offered())
+        lock.setConversationLocked(accountKey(second, ROOM), true)
+        assertEquals(listOf(FIRST_ACCOUNT), offered())
+        lists.forEach { it.value = emptyList() }
     }
 
     @Test

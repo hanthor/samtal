@@ -115,8 +115,7 @@ class ZZSystemSurfacesIntegrationTest {
         composeRule.waitUntilShown("the count to go", { "widget=${rows(widget)} ${state()}" }) { rows(widget).any { name in it && body in it && "1" !in it } }
 
         // New chat on a long press of Send's icon.
-        val newChat = context.getSystemService(ShortcutManager::class.java).manifestShortcuts.single()
-        assertEquals("new_chat", newChat.id)
+        val newChat = context.getSystemService(ShortcutManager::class.java).manifestShortcuts.single { it.id == "new_chat" }
         context.startActivity(Intent(newChat.intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         composeRule.waitUntilShown("the New chat page", ::state) { composeRule.onAllNodesWithText("Create group").fetchSemanticsNodes().isNotEmpty() }
 

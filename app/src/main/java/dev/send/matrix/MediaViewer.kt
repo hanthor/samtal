@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -269,7 +268,7 @@ private fun PhotoContent(file: File?, loadFailed: Boolean, onToggleBars: () -> U
         when {
             image != null -> ZoomableImage(image, onToggleBars)
             loadFailed || decodeFailed -> ViewerError("Couldn't load this photo")
-            else -> CircularProgressIndicator(color = Color.White)
+            else -> LoadingShapes(color = Color.White)
         }
     }
 }
@@ -446,7 +445,7 @@ private fun VideoContent(
             thumbnail?.let {
                 Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             }
-            CircularProgressIndicator(color = Color.White)
+            LoadingShapes(color = Color.White)
         }
         if (failed) ViewerError("Couldn't play this video")
         // Tap anywhere on the video toggles the bars, as in Messages.

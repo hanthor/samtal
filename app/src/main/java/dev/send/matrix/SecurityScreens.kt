@@ -656,7 +656,7 @@ private fun ColumnScope.RecoverySetUp(
     when {
         recoveryKey != null -> RecoveryKeyReveal(recoveryKey, onDone)
         working -> {
-            CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp))
+            LoadingShapes(Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp))
             Text("Setting up recovery", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
             Text(progress, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
@@ -949,7 +949,7 @@ private fun VerificationStatus(icon: ImageVector, title: String, body: String, w
     }
     Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
     Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    if (waiting) CircularProgressIndicator()
+    if (waiting) LoadingShapes()
 }
 
 @Composable

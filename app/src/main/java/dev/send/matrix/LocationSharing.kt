@@ -9,6 +9,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.CancellationSignal
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -65,7 +66,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -113,7 +113,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
 import java.time.ZonedDateTime
 import java.util.Date
 import java.util.Locale
@@ -389,7 +388,7 @@ internal fun LocationBubble(
                     val detail = when {
                         live == null -> location?.label()
                         location == null -> "Waiting for the first place…"
-                        else -> sharingUntil(live.endsMillis, now)
+                        else -> sharingUntil(context, live.endsMillis, now)
                     }
                     if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
@@ -398,11 +397,12 @@ internal fun LocationBubble(
     }
 }
 
-internal fun clockTime(millis: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis))
+/** The time of day, with 12 or 24 hours as set on the phone. */
+internal fun clockTime(context: Context, millis: Long): String = DateFormat.getTimeFormat(context).format(Date(millis))
 
 /** "Sharing until 3:20 PM"; a share picked to run until it is turned off names no time. */
-internal fun sharingUntil(endsMillis: Long, nowMillis: Long): String =
-    if (endsMillis - nowMillis > OPEN_ENDED_MS) "Sharing until turned off" else "Sharing until ${clockTime(endsMillis)}"
+internal fun sharingUntil(context: Context, endsMillis: Long, nowMillis: Long): String =
+    if (endsMillis - nowMillis > OPEN_ENDED_MS) "Sharing until turned off" else "Sharing until ${clockTime(context, endsMillis)}"
 
 private const val OPEN_ENDED_MS = 7 * 24 * 3_600_000L
 
@@ -418,6 +418,7 @@ internal fun rememberNow(untilMillis: Long): State<Long> = produceState(System.c
 /** Over the messages while someone here shares their live location: one line that opens the live map. */
 @Composable
 internal fun LiveLocationBanner(live: LiveLocationActions, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val context = LocalContext.current
     val now by rememberNow(live.shares.maxOfOrNull { it.endsMillis } ?: 0)
     val running = live.shares.filter { it.endsMillis > now }
     // What it said last, for its way out.
@@ -425,8 +426,8 @@ internal fun LiveLocationBanner(live: LiveLocationActions, modifier: Modifier = 
     val single = running.singleOrNull()
     if (running.isNotEmpty()) shown[0] = when {
         single == null -> "${running.size} people are sharing their location"
-        single.own -> "Your location • ${sharingUntil(single.endsMillis, now)}"
-        else -> "${single.name}'s location • ${sharingUntil(single.endsMillis, now)}"
+        single.own -> "Your location • ${sharingUntil(context, single.endsMillis, now)}"
+        else -> "${single.name}'s location • ${sharingUntil(context, single.endsMillis, now)}"
     }
     val colors = MaterialTheme.colorScheme
     AnimatedVisibility(
@@ -453,14 +454,14 @@ internal fun LiveLocationBanner(live: LiveLocationActions, modifier: Modifier = 
     }
 }
 
-internal fun sharedSummary(share: LiveShare, nowMillis: Long): String {
+internal fun sharedSummary(context: Context, share: LiveShare, nowMillis: Long): String {
     val updated = share.updatedMillis ?: return "Waiting for the first place…"
     val minutes = ((nowMillis - updated) / 60_000).coerceAtLeast(0)
     return when {
         minutes < 1 -> "Updated just now"
         minutes < 60 -> "Updated $minutes min ago"
         else -> "Updated ${minutes / 60} h ago"
-    } + if (share.endsMillis - nowMillis > OPEN_ENDED_MS) "" else " · Until ${clockTime(share.endsMillis)}"
+    } + if (share.endsMillis - nowMillis > OPEN_ENDED_MS) "" else " · Until ${clockTime(context, share.endsMillis)}"
 }
 
 /** A sheet whose map reaches its top edge. */
@@ -509,12 +510,12 @@ internal fun LiveLocationContent(running: List<LiveShare>, now: Long, onStop: ()
             running.filterNot { it.own }.forEach { share ->
                 key(share.userId) {
                     val place = share.location
-                    SharerRow(share.name, share.name, sharedSummary(share, now)) {
+                    SharerRow(share.name, share.name, sharedSummary(context, share, now)) {
                         if (place != null) FilledTonalButton(onClick = { openLocation(context, place) }) { Text("Open in Maps") }
                     }
                 }
             }
-            if (own != null) SharerRow(me.displayName ?: own.name, "You", sharingUntil(own.endsMillis, now), me.avatarUrl) {
+            if (own != null) SharerRow(me.displayName ?: own.name, "You", sharingUntil(context, own.endsMillis, now), me.avatarUrl) {
                 Button(onClick = { stopping = true }, colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) { Text("Stop") }
             } else if (onShareBack != null) SharerRow(me.displayName ?: "You", "You", "Not sharing your location", me.avatarUrl) {
                 Button(onClick = onShareBack) { Text("Share") }
@@ -606,7 +607,7 @@ internal fun ShareLocationContent(
                 Spacer(Modifier.height(mapHeight() - 40.dp))
                 Surface(shape = RoundedCornerShape(24.dp), color = colors.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (search is LocationSearch.Looking) CircularProgressIndicator(Modifier.size(40.dp), strokeWidth = 3.dp) else Avatar(name = me.displayName ?: "You", size = 40.dp, url = me.avatarUrl)
+                        if (search is LocationSearch.Looking) LoadingShapes(size = 40.dp) else Avatar(name = me.displayName ?: "You", size = 40.dp, url = me.avatarUrl)
                         Column(Modifier.weight(1f).animateContentSize(SendMotion.sizeChange())) {
                             Text("Your location", style = MaterialTheme.typography.titleMedium)
                             Text(

@@ -1,5 +1,7 @@
 package dev.send.matrix.notifications
 
+import dev.send.matrix.AccountContext
+import dev.send.matrix.AccountRegistry
 import dev.send.matrix.PhoneContacts
 import android.Manifest
 import android.app.NotificationChannel
@@ -52,6 +54,7 @@ internal object MessageNotifier {
     /** The account of [EXTRA_ROOM_ID]; without it, the first one. */
     const val EXTRA_ACCOUNT_ID = "dev.send.matrix.extra.ACCOUNT_ID"
     const val EXTRA_EVENT_ID = "dev.send.matrix.extra.EVENT_ID"
+    internal const val EXTRA_CODE = "dev.send.matrix.extra.CODE"
     const val EXTRA_THREAD_ROOT = "dev.send.matrix.extra.THREAD_ROOT"
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
@@ -218,6 +221,13 @@ internal object MessageNotifier {
         AccountGroups.cancelled(context, listOf(tag), NOTIFICATION_ID)
     }
 
+    /** As [cancelThread] for every account in the room: what was read in one is read. */
+    fun cancelInAllAccounts(context: Context, roomId: String, threadRoot: String?) =
+        AccountRegistry.get(context).state.value.accounts.forEach { cancelThread(AccountContext(context, it.id), roomId, threadRoot) }
+
+    /** Whether a notification for [roomId], or its thread [threadRoot], is there now. */
+    fun shows(context: Context, roomId: String, threadRoot: String?): Boolean = activeNotification(context, tag(roomId, threadRoot)) != null
+
     /** The tag of the notification for [roomId], or for one of its threads, within its account; see [accountKey]. */
     internal fun tag(roomId: String, threadRoot: String?): String = if (threadRoot == null) roomId else "$roomId thread $threadRoot"
 
@@ -300,10 +310,16 @@ internal object MessageNotifier {
             .addExtras(android.os.Bundle().apply { putString(EXTRA_LAST_EVENT_ID, lastEventId) })
         // Messages orders the actions "Mark as read", then "Reply"; Send adds Snooze. Nobody answers someone they can't see.
         if (rules.allowsActions) builder.addAction(markReadAction(context, roomId, lastEventId, threadRoot))
-        if (rules.allowsActions && !hidden) builder.addAction(replyAction(context, roomId, threadRoot)).addAction(
-            R.drawable.ic_action_snooze, "Snooze",
-            PendingIntent.getActivity(context, 0, SnoozeActivity.intent(context, roomId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
-        )
+        // Android shows three, so a code to copy takes Snooze's place.
+        val code = style.messages.lastOrNull()?.takeIf { it.person != null && it.person?.key != style.user.key }?.text?.let { oneTimeCode(it.toString()) }
+        if (rules.allowsActions && !hidden) {
+            builder.addAction(replyAction(context, roomId, threadRoot))
+            if (code != null) builder.addAction(copyCodeAction(context, roomId, code, threadRoot))
+            else builder.addAction(
+                R.drawable.ic_action_snooze, "Snooze",
+                PendingIntent.getActivity(context, 0, SnoozeActivity.intent(context, roomId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+            )
+        }
         if (rules.allowsShortcut(roomId)) {
             builder.setShortcutId(context.accountKey(roomId)).setLocusId(LocusIdCompat(context.accountKey(roomId)))
                 // Messages' bubbles: the conversation can float over other apps (Android asks the user once per app).
@@ -360,6 +376,16 @@ internal object MessageNotifier {
         return NotificationCompat.Action.Builder(R.drawable.ic_action_mark_read, "Mark as read", pending)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
+            .build()
+    }
+
+    /** As Messages offers for a one-time code; on a locked phone Android asks to unlock it first. */
+    private fun copyCodeAction(context: Context, roomId: String, code: String, threadRoot: String?): NotificationCompat.Action {
+        val intent = actionIntent(context, NotificationActionReceiver.ACTION_COPY_CODE, roomId, threadRoot).putExtra(EXTRA_CODE, code)
+        val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Action.Builder(R.drawable.ic_action_copy, "Copy $code", pending)
+            .setShowsUserInterface(false)
+            .setAuthenticationRequired(true)
             .build()
     }
 

@@ -20,9 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationContent
-import java.text.DateFormat
 import java.time.ZonedDateTime
-import java.util.Date
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -344,7 +342,7 @@ class LiveLocationService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_location)
             .setContentTitle("Sharing your live location")
-            .setContentText(liveNotificationText(shares, named = byAccount.none { (account, own) -> own.any { AppLock.rules(account).contentFor(it.roomId) == NotificationContent.Hidden } }) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) })
+            .setContentText(liveNotificationText(shares, named = byAccount.none { (account, own) -> own.any { AppLock.rules(account).contentFor(it.roomId) == NotificationContent.Hidden } }) { clockTime(this, it) })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

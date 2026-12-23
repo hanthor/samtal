@@ -81,8 +81,10 @@ class ZLocalSynapseIntegrationTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             repository.joinedRooms.value.any { !it.encrypted }
         }
-        val unencryptedRoom = repository.joinedRooms.value.first { !it.encrypted }
-        composeRule.waitUntil(timeoutMillis = 30_000) { composeRule.onAllNodesWithText(unencryptedRoom.name).fetchSemanticsNodes().isNotEmpty() }
+        // Looked up anew each time: right after the first sync a room can still go by its ID, until its name is known.
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            repository.joinedRooms.value.filter { !it.encrypted }.any { composeRule.onAllNodesWithText(it.name).fetchSemanticsNodes().isNotEmpty() }
+        }
         composeRule.onAllNodesWithContentDescription("Not encrypted", useUnmergedTree = true).onFirst().assertExists()
         val message = "Hello Bob — this is an encrypted demo message."
         startBobReceiver()
