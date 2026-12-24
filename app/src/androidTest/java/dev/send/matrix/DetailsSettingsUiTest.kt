@@ -437,7 +437,7 @@ class DetailsSettingsUiTest {
     @Test
     fun settingsDarkVariant() {
         showSettings(theme = ThemeChoice.Dark, picked = mutableListOf())
-        composeRule.onNodeWithText("Choose theme").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose theme").performScrollTo().assertIsDisplayed()
         composeRule.auditShot("settings-dark")
     }
 
