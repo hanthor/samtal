@@ -357,6 +357,12 @@ internal fun SettingsScreen(
             if (accountId != null && !several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
             if (onBubbles != null) row { SettingsRow(str(R.string.bubbles), onClick = onBubbles) }
             row { SettingsSwitchRow(str(R.string.hear_outgoing_and_incoming_message_sounds), sounds, onSounds) }
+            row {
+                val context = LocalContext.current
+                val settings = remember { SendSettings.get(context) }
+                val callSounds by settings.callSounds.collectAsState()
+                SettingsSwitchRow(str(R.string.call_sounds), callSounds, settings::setCallSounds)
+            }
             row { SettingsSwitchRow(str(R.string.pinch_to_zoom_conversation_text), pinchToZoom, onPinchToZoom) }
             row { SettingsSwitchRow(str(R.string.show_expressive_animations), expressive, onExpressive) }
             row { SettingsSwitchRow(str(R.string.suggest_replies), smartReplies, onSmartReplies) }

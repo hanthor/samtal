@@ -1273,6 +1273,7 @@
     <string name="maps_of_shared_places_come_from_openfreemap">Kartor över delade platser kommer från OpenFreeMap, som då får veta vilket område du tittar på. Utan dem ritar Samtal en skiss.</string>
     <string name="bubbles">Bubblor</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Spela upp ljud för skickade och mottagna meddelanden</string>
+    <string name="call_sounds">Samtalsljud</string>
     <string name="pinch_to_zoom_conversation_text">Nyp för att zooma konversationstext</string>
     <string name="show_expressive_animations">Visa uttrycksfulla animationer</string>
     <string name="suggest_replies">Föreslå svar</string>

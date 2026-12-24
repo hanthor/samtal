@@ -22,6 +22,9 @@ import dev.send.matrix.calls.backend.SdkMatrixBackend
 import dev.send.matrix.calls.backend.encryptionUpdates
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.NotificationContent
+import dev.send.matrix.calls.CallTones
+import dev.send.matrix.calls.MediaSpeaker
+import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallData
@@ -137,12 +140,16 @@ class NativeMatrixCallSession(
     /** One-off messages about how a call ended ("Call declined"). */
     val notices: SharedFlow<String> = _notices.asSharedFlow()
 
+    private val tones = CallTones(MediaSpeaker(appContext)) { SendSettings.get(appContext).callSounds.value }
+
     /** Room whose ringing call this device is answering: joining it rings nobody, so nothing is watched. */
     @Volatile private var answeringRoomId: String? = null
     init {
         // A call answered on a watch or the lock screen starts without its screen; permissions already given need none.
         sessionScope.launch {
             controller.state.collect { call ->
+                val connection = call?.connection
+                tones.ringing(connection is ElementCallConnection.Calling && connection.isRinging && call.callData.isStartingCall)
                 if (call == null) return@collect
                 clearStarting(call.callData.roomId.value)
                 noteTimings(call)
@@ -228,6 +235,9 @@ class NativeMatrixCallSession(
                 leave()
             }
             answeringRoomId = if (answering) roomId else null
+            if (!answering) tones.placed()
+            // Element Call's own sounds: joining, leaving, declined and unanswered.
+            controller.setSoundEffectsVolume(if (SendSettings.get(appContext).callSounds.value) ElementCallPreferences.DEFAULT.soundEffectsVolume else 0f)
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
             CallTimings.shared.reached("room read")
             // Beside the rest, which takes longer; only the audio has to wait for Telecom.
@@ -280,6 +290,7 @@ class NativeMatrixCallSession(
     override fun close() {
         activeRoomId?.let { telecom.end(account.accountKey(it), SystemCallEnd.Local) }
         CallInProgress.session.compareAndSet(this, null)
+        tones.ringing(false)
         stack.close()
         sessionScope.cancel()
     }

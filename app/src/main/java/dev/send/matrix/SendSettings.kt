@@ -217,6 +217,15 @@ class SendSettings private constructor(context: Context) {
         _sounds.value = enabled
     }
 
+    private val _callSounds = MutableStateFlow(prefs.getBoolean(KEY_CALL_SOUNDS, true))
+    /** The sounds of a call being placed, joined, left, declined or not answered. */
+    val callSounds: StateFlow<Boolean> = _callSounds.asStateFlow()
+
+    fun setCallSounds(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CALL_SOUNDS, enabled).apply()
+        _callSounds.value = enabled
+    }
+
     fun setLinkPreviews(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LINK_PREVIEWS, enabled).apply()
         _linkPreviews.value = enabled
@@ -228,6 +237,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_SEND_AS = "send_as"
         private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_SOUNDS = "conversation_sounds"
+        private const val KEY_CALL_SOUNDS = "call_sounds"
         private const val KEY_SWIPE_START = "swipe_start"
         private const val KEY_SWIPE_END = "swipe_end"
         private const val KEY_LINK_PREVIEWS = "link_previews"

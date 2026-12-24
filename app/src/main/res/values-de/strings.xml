@@ -1273,6 +1273,7 @@
     <string name="maps_of_shared_places_come_from_openfreemap">Karten geteilter Orte kommen von OpenFreeMap. Der Dienst erfährt dadurch, welche Gegend du dir ansiehst. Ohne sie zeichnet Samtal eine Skizze.</string>
     <string name="bubbles">Bubbles</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Töne für ausgehende und eingehende Nachrichten</string>
+    <string name="call_sounds">Anruftöne</string>
     <string name="pinch_to_zoom_conversation_text">Text in Unterhaltungen mit zwei Fingern zoomen</string>
     <string name="show_expressive_animations">Ausdrucksstarke Animationen anzeigen</string>
     <string name="suggest_replies">Antworten vorschlagen</string>

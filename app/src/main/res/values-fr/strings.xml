@@ -1301,6 +1301,7 @@
     <string name="maps_of_shared_places_come_from_openfreemap">Les cartes des lieux partagés viennent d’OpenFreeMap, qui apprend alors quelle zone vous regardez. Sans elles, Samtal dessine un croquis.</string>
     <string name="bubbles">Bulles</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Sons des messages envoyés et reçus</string>
+    <string name="call_sounds">Sons d’appel</string>
     <string name="pinch_to_zoom_conversation_text">Pincer pour zoomer sur le texte des conversations</string>
     <string name="show_expressive_animations">Afficher les animations expressives</string>
     <string name="suggest_replies">Suggérer des réponses</string>

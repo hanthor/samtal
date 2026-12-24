@@ -1245,6 +1245,7 @@
     <string name="maps_of_shared_places_come_from_openfreemap">所分享地点的地图来自 OpenFreeMap，因此它会得知你查看的是哪个区域。如不使用地图，Samtal 会绘制示意图。</string>
     <string name="bubbles">对话泡</string>
     <string name="hear_outgoing_and_incoming_message_sounds">播放收发消息的提示音</string>
+    <string name="call_sounds">通话提示音</string>
     <string name="pinch_to_zoom_conversation_text">双指张合可缩放对话文字</string>
     <string name="show_expressive_animations">显示生动的动画</string>
     <string name="suggest_replies">建议回复</string>

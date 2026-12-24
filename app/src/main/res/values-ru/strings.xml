@@ -1329,6 +1329,7 @@
     <string name="maps_of_shared_places_come_from_openfreemap">Карты отправленных мест загружаются из OpenFreeMap, и этот сервис узнаёт, какую область вы смотрите. Без них Samtal рисует схему.</string>
     <string name="bubbles">Всплывающие чаты</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Звуки отправки и получения сообщений</string>
+    <string name="call_sounds">Звуки звонков</string>
     <string name="pinch_to_zoom_conversation_text">Менять размер текста в чате двумя пальцами</string>
     <string name="show_expressive_animations">Показывать выразительную анимацию</string>
     <string name="suggest_replies">Предлагать ответы</string>
