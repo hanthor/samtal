@@ -29,11 +29,10 @@ internal object GooglePush {
 }
 
 /**
- * The distributor to use when none was chosen: the only one that is installed, else Google Play services. With several
- * installed, or after choosing background sync, that is for the person to say.
+ * The distributor to use when none was chosen: one that is installed, else Google Play services, so that messages and
+ * calls arrive at once. None only after background sync was chosen. Settings → Notifications has the others.
  */
 internal fun automaticDistributor(available: List<String>, own: String, backgroundChosen: Boolean): String? {
     if (backgroundChosen) return null
-    val installed = available - own
-    return if (installed.isEmpty()) own.takeIf { it in available } else installed.singleOrNull()
+    return (available - own).firstOrNull() ?: own.takeIf { it in available }
 }

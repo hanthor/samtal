@@ -17,12 +17,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -70,7 +64,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
@@ -121,12 +114,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -157,9 +148,6 @@ import dev.send.matrix.notifications.markNotificationPermissionPrompted
 import dev.send.matrix.notifications.notificationPermissionPrompted
 import dev.send.matrix.notifications.notificationSummary
 import dev.send.matrix.notifications.notificationsAllowed
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -225,6 +213,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     val pendingRequests = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
     val pendingCall = mutableStateOf<PendingCall?>(null)
+    /** After a call nobody answered: the conversation to leave a message in, and whether by video. */
+    internal val pendingLeaveMessage = mutableStateOf<Pair<String, Boolean>?>(null)
     /** Content shared from another app (via [ShareActivity]), waiting for a recipient; consumed by SendApp. */
     internal val pendingShare = mutableStateOf<SharePayload?>(null)
 
@@ -297,6 +287,13 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         pendingMessage.value = eventId
         pendingThread.value = null
         pendingConversation.value = roomId
+    }
+
+    /** Calls in [roomId], and opens the conversation behind the call. */
+    internal fun callFromList(id: String, roomId: String, video: Boolean) {
+        dev.send.matrix.calls.CallTimings.shared.begin("call")
+        pendingCall.value = PendingCall(roomId, video, outgoing = true)
+        openConversationOf(id, roomId)
     }
 
     /** Opens the sign-in for another account; Back there returns to the one shown before. */
@@ -402,6 +399,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         pendingMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID)
         pendingThread.value = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         pendingConversation.value = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
+        pendingLeaveMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_LEAVE_MESSAGE)?.let { kind -> pendingConversation.value?.let { it to (kind == "video") } }
         return true
     }
 
@@ -438,7 +436,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     /** With a keyboard: what [onKeyShortcut] does, for Android's list of shortcuts (Meta + /). */
     override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data += android.view.KeyboardShortcutGroup("Send", buildList {
+        data += android.view.KeyboardShortcutGroup("Samtal", buildList {
             if (!bubble) KeyShortcut.entries.forEach { add(android.view.KeyboardShortcutInfo(it.label, it.keyCode, android.view.KeyEvent.META_CTRL_ON)) }
             add(android.view.KeyboardShortcutInfo("Send message", android.view.KeyEvent.KEYCODE_ENTER, 0))
             add(android.view.KeyboardShortcutInfo("New line", android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.META_SHIFT_ON))
@@ -514,17 +512,20 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         const val ACTION_OPEN_REQUESTS = "dev.send.matrix.action.OPEN_REQUESTS"
         /** Opens the search; also in res/xml/shortcuts.xml. */
         const val ACTION_SEARCH = "dev.send.matrix.action.SEARCH"
+        /** Opens New call; also in res/xml/shortcuts.xml. */
+        const val ACTION_NEW_CALL = "dev.send.matrix.action.NEW_CALL"
         const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
     }
 }
 
 /** Places in Send that Android can lead to. */
-internal enum class Place { Search, Settings, Notifications, Profile, Security, SignOut }
+internal enum class Place { Search, NewCall, Settings, Notifications, Profile, Security, SignOut }
 
 /** The place [intent] asks for; null for any other intent. */
 internal fun placeIn(intent: android.content.Intent?): Place? = when {
     intent == null -> null
     intent.action == MainActivity.ACTION_SEARCH -> Place.Search
+    intent.action == MainActivity.ACTION_NEW_CALL -> Place.NewCall
     intent.action == android.content.Intent.ACTION_APPLICATION_PREFERENCES -> Place.Settings
     intent.hasCategory(android.app.Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES) -> Place.Notifications
     else -> null
@@ -565,6 +566,8 @@ private fun SendApp(
     var homeserver by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    /** Given along with signing in, and used up right after it; never saved. */
+    var recoveryKey by remember { mutableStateOf("") }
     var loading by rememberSaveable { mutableStateOf(true) }
     var error by rememberSaveable { mutableStateOf("") }
     var waitingForSso by rememberSaveable { mutableStateOf(false) }
@@ -965,8 +968,8 @@ private fun SendApp(
         showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         showPrivacy = false; showLockedList = false
         if (!twoPane && timeline != null) closeConversation()
-        // The list takes the search from here.
-        if (placeRequested == Place.Search) return@LaunchedEffect
+        // The list takes these from here.
+        if (placeRequested == Place.Search || placeRequested == Place.NewCall) return@LaunchedEffect
         when (placeRequested) {
             Place.Profile -> showProfile = true
             Place.Security -> showSecurity = true
@@ -1210,6 +1213,7 @@ private fun SendApp(
                 homeserver = ""
                 user = ""
                 password = ""
+                recoveryKey = ""
                 signedIn = false
                 activity.pendingShare.value = null
             } catch (cancelled: CancellationException) {
@@ -1218,6 +1222,24 @@ private fun SendApp(
                 signOutError = failure.message ?: "Your homeserver couldn't be reached."
             } finally {
                 signingOut = false
+            }
+        }
+    }
+    /** Signed in is signed in: a wrong key says so on the list, where Security takes another one. */
+    fun unlockWithGivenKey() {
+        val key = recoveryKey
+        recoveryKey = ""
+        if (key.isBlank()) return
+        notice = "Unlocking your earlier messages…"
+        scope.launch {
+            try {
+                repository.recoverAfterSignIn(key)
+                notice = ""
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                notice = ""
+                error = "You're signed in, but your earlier messages are still locked. ${recoveryFailure(key, failure)} You can enter the key again under Security."
             }
         }
     }
@@ -1230,6 +1252,8 @@ private fun SendApp(
             activeJob = scope.launch {
                 try {
                     repository.qrLogin(scannedBytes(result.originalIntent, payload)) { step -> scope.launch { if (activeJob?.isActive == true) qrSignIn = step } }
+                    // The other device handed over the keys themselves.
+                    recoveryKey = ""
                     signedIn = true
                     repository.startSync()
                 } catch (cancelled: CancellationException) {
@@ -1261,6 +1285,7 @@ private fun SendApp(
                 repository.finishSsoLogin(callback.toString())
                 signedIn = true
                 repository.startSync()
+                unlockWithGivenKey()
             } catch (failure: Exception) {
                 repository.cancelSsoLogin()
                 error = failure.message ?: "SSO sign-in was cancelled or could not be completed."
@@ -1373,6 +1398,12 @@ private fun SendApp(
                 onNewChatShown = { activity.pendingNewChat.value = false },
                 searchRequested = placeRequested == Place.Search,
                 onSearchShown = { activity.pendingPlace.value = null },
+                newCallRequested = placeRequested == Place.NewCall,
+                onNewCallShown = { activity.pendingPlace.value = null },
+                onCall = { called, video ->
+                    val (accountId, roomId) = if (unified == null) repository.accountId to called.id else splitAccountKey(called.id)
+                    activity.callFromList(accountId, roomId, video)
+                },
                 mutedRoomIds = unified?.muted ?: mutedRoomIds,
                 blockedUserIds = blockedInLists,
                 trashedRoomIds = (unified?.trashed ?: trashed).keys,
@@ -1495,6 +1526,7 @@ private fun SendApp(
                             signedIn = true
                             password = ""
                             repository.startSync()
+                            unlockWithGivenKey()
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -1503,6 +1535,9 @@ private fun SendApp(
                     }
                 },
                 onLeave = onLeaveSignIn,
+                recoveryKey = recoveryKey,
+                onRecoveryKey = { recoveryKey = it },
+                findWays = repository::signInWays,
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
@@ -1520,6 +1555,8 @@ private fun SendApp(
                 },
                 senders = senders?.takeIf { shownRoomId == activeRoomId },
                 moved = moved,
+                leaveMessage = activity.pendingLeaveMessage.value?.takeIf { it.first == shownRoomId && shownRoomId == activeRoomId }?.second,
+                onLeavingMessage = { activity.pendingLeaveMessage.value = null },
                 onEarlier = rooms.firstOrNull { it.id == shownRoomId }?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } }?.let { old -> { openFromList(old) } },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },
@@ -2177,101 +2214,30 @@ private fun SendApp(
     }
 }
 
-private val MarkBubble = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z").toPath()
-private val MarkWing = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z").toPath()
-private val MarkFold = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z").toPath()
+private val MarkEdge = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M-25,-14.5V-8.5C-25,-3 -14,1 0,1C14,1 25,-3 25,-8.5V-14.5Z").toPath()
 
-/** Send's mark in the theme's colours: the launcher icon's bubble and paper plane (docs/brand/send-icon.svg). */
+/** Samtal's mark in the theme's colours: the launcher icon's three-legged stool (docs/brand/send-icon.svg). */
 @Composable
 internal fun SendBrandLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val wood = androidx.compose.ui.graphics.lerp(colors.primary, colors.primaryContainer, 0.3f)
+    val shade = androidx.compose.ui.graphics.lerp(colors.primary, colors.primaryContainer, 0.5f)
     Canvas(modifier = modifier.size(size)) {
-        // The bubble with its tail takes up 32..78 by 30..76 of the icon's 108 units.
-        val unit = this.size.minDimension / 47f
+        // The stool takes up -25..25 by -23.7..27.7 of its own units.
+        val unit = this.size.minDimension / 52f
         withTransform({
             scale(unit, unit, Offset.Zero)
-            translate(-31.6f, -29.6f)
+            translate(26f, 24f)
         }) {
-            drawPath(MarkBubble, colors.primary)
-            drawPath(MarkWing, colors.onPrimary)
-            drawPath(MarkFold, colors.onPrimary.copy(alpha = 0.62f))
+            val round = androidx.compose.ui.graphics.StrokeCap.Round
+            drawLine(shade, Offset(0f, -6f), Offset(0f, 19f), 6.4f, round)
+            drawLine(wood, Offset(-13f, -6f), Offset(-19.5f, 24f), 7.4f, round)
+            drawLine(wood, Offset(13f, -6f), Offset(19.5f, 24f), 7.4f, round)
+            drawPath(MarkEdge, wood)
+            drawOval(colors.primary, Offset(-25f, -23.7f), Size(50f, 18.4f))
         }
     }
 }
-
-@Composable
-internal fun PixelOnboardingHero(modifier: Modifier = Modifier) {
-    // Pixel hero: rotating 8-sided Material scallop, sinusoidally bobbing orbital
-    // chat bubbles, and a softly orbiting E2EE lock badge.
-    val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "PixelHero")
-    val rotation by transition.animateFloat(initialValue = 0f, targetValue = 360f, animationSpec = infiniteRepeatable(animation = tween(24000, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "ScallopRotation")
-    val bobA by transition.animateFloat(initialValue = -1f, targetValue = 1f, animationSpec = infiniteRepeatable(animation = tween(1800, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "BobA")
-    val bobB by transition.animateFloat(initialValue = 1f, targetValue = -1f, animationSpec = infiniteRepeatable(animation = tween(2200, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "BobB")
-    val orbit by transition.animateFloat(initialValue = 0f, targetValue = (2f * PI).toFloat(), animationSpec = infiniteRepeatable(animation = tween(9000, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "LockOrbit")
-    Box(modifier = Modifier.size(280.dp).then(modifier), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val baseR = size.minDimension * 0.38f
-            val points = 8
-            val scallop = Path()
-            val steps = points * 16
-            for (i in 0..steps) {
-                val angle = (i.toFloat() / steps) * 2f * PI.toFloat()
-                val lobe = 0.5f + 0.5f * cos(points * angle)
-                val r = baseR * (0.86f + 0.14f * lobe)
-                val x = cx + r * cos(angle)
-                val y = cy + r * sin(angle)
-                if (i == 0) scallop.moveTo(x, y) else scallop.lineTo(x, y)
-            }
-            scallop.close()
-            drawPath(path = scallop, color = colors.primaryContainer.copy(alpha = 0.75f))
-            rotate(degrees = 22.5f) {
-                drawPath(path = scallop, color = colors.secondaryContainer.copy(alpha = 0.35f))
-            }
-        }
-        // Behind the bubbles, so it never covers their words.
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val orbitR = with(LocalDensity.current) { 96.dp.toPx() }
-            Surface(
-                shape = CircleShape,
-                color = colors.primary,
-                contentColor = colors.onPrimary,
-                tonalElevation = 4.dp,
-                modifier = Modifier.graphicsLayer {
-                    translationX = cos(orbit) * orbitR
-                    translationY = sin(orbit) * orbitR
-                }.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(imageVector = Icons.Filled.Lock, contentDescription = "End-to-end encrypted", modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        val bubbleOffsetA = (bobA * 10f).dp
-        val bubbleOffsetB = (bobB * 12f).dp
-        Surface(
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 20.dp),
-            color = colors.surfaceContainerHigh,
-            tonalElevation = 2.dp,
-            modifier = Modifier.align(Alignment.TopStart).padding(top = 36.dp, start = 8.dp).offset(y = bubbleOffsetA),
-        ) {
-            Text(text = "Hey, are we still on? ✨", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
-        }
-        Surface(
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-            tonalElevation = 2.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 52.dp, end = 4.dp).offset(y = bubbleOffsetB),
-        ) {
-            Text(text = "Absolutely 🙌", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
-        }
-        SendBrandLogo(size = 64.dp, modifier = Modifier.align(Alignment.Center))
-    }
-}
-
 
 @Composable
 internal fun HomeScreen(
@@ -2295,6 +2261,11 @@ internal fun HomeScreen(
     /** The search was asked for from outside (launcher shortcut, Ctrl + F); [onSearchShown] once it is open. */
     searchRequested: Boolean = false,
     onSearchShown: () -> Unit = {},
+    /** New call was asked for from outside (launcher shortcut); [onNewCallShown] once it is open. */
+    newCallRequested: Boolean = false,
+    onNewCallShown: () -> Unit = {},
+    /** Calls someone from New call; without it there is no New call. */
+    onCall: ((room: MatrixRoom, video: Boolean) -> Unit)? = null,
     /** Whom the new chat that was asked for is with, if that was said. */
     takeNewChatWith: () -> String? = { null },
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
@@ -2322,12 +2293,14 @@ internal fun HomeScreen(
     people: PeopleSource? = null,
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
+    var showingNewCall by rememberSaveable { mutableStateOf(false) }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
     val accountChoice = LocalAccountChoice.current
     LaunchedEffect(newChatRequested) {
         if (newChatRequested) {
             accountChoice?.takeTyped?.invoke()?.let { typed -> matrixUserId = typed }
             takeNewChatWith()?.let { matrixUserId = it }
+            showingNewCall = false
             showingNewChat = true
             onNewChatShown()
         }
@@ -2368,9 +2341,19 @@ internal fun HomeScreen(
     }
     BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
     BackHandler(enabled = !searching && !filter.isEmpty && !listState.selecting) { listSelection = FilterSelection() }
+    LaunchedEffect(newCallRequested) {
+        if (!newCallRequested) return@LaunchedEffect
+        showingNewChat = false
+        showingLabels = false
+        listState.clearSelection()
+        closeSearch()
+        showingNewCall = true
+        onNewCallShown()
+    }
     LaunchedEffect(searchRequested) {
         if (!searchRequested) return@LaunchedEffect
         showingNewChat = false
+        showingNewCall = false
         showingLabels = false
         listState.clearSelection()
         if (!searching) searchSelection = listSelection
@@ -2423,15 +2406,13 @@ internal fun HomeScreen(
         } else {
             Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
                 if (search) HomeSearchBar(query, { query = it }, StateFilters + groupFilters(groups, filter), filter, { searchSelection = it }, onClose = ::closeSearch)
-                // Messages: plain top bar — wordmark left, search + account right; no pill.
+                // A plain top bar: the title left, search and account right; no pill.
                 else Row(
                     modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SendBrandLogo(size = 28.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Send",
+                        text = "Chats",
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
@@ -2447,15 +2428,24 @@ internal fun HomeScreen(
         floatingActionButton = {
             if (!searching)
             // Messages: "Start chat" collapses to its icon while scrolling down and expands scrolling up or at the top.
-            CollapsingExtendedFab(
-                expanded = fabExpanded,
-                onClick = { showingNewChat = true },
-                containerColor = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                shape = RoundedCornerShape(16.dp),
-                icon = { Icon(StartChatGlyph, contentDescription = null) },
-                text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
-            )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (onCall != null) androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { showingNewCall = true },
+                    containerColor = colors.tertiaryContainer,
+                    contentColor = colors.onTertiaryContainer,
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) { Icon(Icons.Filled.Call, contentDescription = "New call") }
+                CollapsingExtendedFab(
+                    expanded = fabExpanded,
+                    onClick = { showingNewChat = true },
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    icon = { Icon(StartChatGlyph, contentDescription = null) },
+                    text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
+                )
+            }
         },
     ) { innerPadding ->
         // List sits on a rounded-top sheet below the header, as in Messages.
@@ -2463,7 +2453,7 @@ internal fun HomeScreen(
         LazyColumn(
             state = rows,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = sheetContentPadding(innerPadding, bottom = 96.dp),
+            contentPadding = sheetContentPadding(innerPadding, bottom = if (onCall != null) 156.dp else 96.dp),
         ) {
             if (onVerifyDevice != null && !verifyBannerDismissed) {
                 item(key = "verify-banner") {
@@ -2522,6 +2512,13 @@ internal fun HomeScreen(
         AnimatedVisibility(visible = showingLabels, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
             LabelsScreen(groups.labels, labelActions, onBack = { showingLabels = false })
         }
+    }
+    BackHandler(enabled = showingNewCall) { showingNewCall = false }
+    AnimatedVisibility(visible = showingNewCall && onCall != null, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        val people = remember(rooms, blockedUserIds, trashedRoomIds, severalAccounts, sendAs) {
+            callable(rooms, blockedUserIds, trashedRoomIds).let { if (severalAccounts) oneRowPerRoom(it, sendAs) else it }
+        }
+        NewCallScreen(people, onCall = { room, video -> showingNewCall = false; onCall?.invoke(room, video) }, onBack = { showingNewCall = false })
     }
     BackHandler(enabled = showingNewChat && !creatingDirectRoom) { showingNewChat = false }
     // Messages opens "New chat" with its fragment open transition and closes it with the close one.

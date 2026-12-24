@@ -261,7 +261,7 @@ class AccessibilityUiTest {
     fun homeAtDoubleFontScale() {
         val archived = mutableListOf<String>()
         showHome(ThemeChoice.Light, fontScale = 2f, archived = archived)
-        listOf("Send", "Maya", "Family", "Start chat").forEach(::assertShownWhole)
+        listOf("Chats", "Maya", "Family", "Start chat").forEach(::assertShownWhole)
         assertTarget("Search")
         assertTarget("Account")
         composeRule.onNode(hasText("Maya") and hasClickAction()).assertTouchTarget("Maya row")

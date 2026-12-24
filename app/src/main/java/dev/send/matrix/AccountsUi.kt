@@ -168,7 +168,11 @@ internal object AccountSync {
             scope.launch {
                 try {
                     // Running already; one that ended on an error, or while Send was frozen, goes on.
-                    if (repository.isSyncStarted) return@launch repository.startSync()
+                    if (repository.isSyncStarted) {
+                        repository.startSync()
+                        // Background sync may have started it, which is what runs without push.
+                        return@launch PushRegistration.retry(AccountContext(app, id))
+                    }
                     if (!repository.restore()) return@launch
                     repository.startSync()
                     repository.loadDrafts()

@@ -204,13 +204,13 @@ class AccountsUiTest {
         }
         compose.onNodeWithText("Add another account").assertIsDisplayed()
         shot("accounts-add")
-        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithText("Use matrix.org").performClick()
         compose.onNodeWithText("Signing in to matrix.org").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         assertEquals(listOf("leave"), calls)
-        assertEquals(0, compose.onAllNodesWithText("Welcome to Send").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Welcome to Samtal").fetchSemanticsNodes().size)
     }
 }

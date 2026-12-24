@@ -204,7 +204,7 @@ jobs:
               echo '> shared as an official release. The `-UNOFFICIAL-ci-signed` file names say the same.'
               echo
             fi
-            echo "Send $version (versionCode $code)."
+            echo "Samtal $version (versionCode $code)."
             echo
             changelog="fastlane/metadata/android/en-US/changelogs/$code.txt"
             if [ -f "$changelog" ]; then
@@ -225,7 +225,7 @@ jobs:
             if [ "$OFFICIAL" = true ]; then
               echo '## Get updates'
               echo
-              echo "[Add Send to Obtainium]($(dev/release/obtainium.py)) and it installs this and every later release."
+              echo "[Add Samtal to Obtainium]($(dev/release/obtainium.py)) and it installs this and every later release."
               echo
             fi
             echo '## Which file?'
@@ -367,7 +367,7 @@ jobs:
           VERSION: ${{ needs.release-build.outputs.version }}
           OFFICIAL: ${{ needs.release-build.outputs.official }}
         run: |
-          title="Send $VERSION"
+          title="Samtal $VERSION"
           if [ "$OFFICIAL" != true ]; then title="$title (UNOFFICIAL CI-signed, not for distribution)"; fi
           prerelease=()
           case "$GITHUB_REF_NAME" in *-rc.*) prerelease=(--prerelease) ;; esac

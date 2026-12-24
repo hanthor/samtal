@@ -1,6 +1,6 @@
-Send is a free and open-source messenger for Matrix, the open, decentralized chat network. It looks and moves like the messages app you already know on Android, and it only opens end-to-end encrypted chats.
+Samtal is a free and open-source messenger for Matrix, the open, decentralized chat network. It looks and moves like the messages app you already know on Android, and it only opens end-to-end encrypted chats.
 
-Send is a Matrix client: you need an account on a Matrix homeserver (for example matrix.org, or your own server). Send has no servers or accounts of its own.
+Samtal is a Matrix client: you need an account on a Matrix homeserver (for example matrix.org, or your own server). Samtal has no servers or accounts of its own.
 
 Messaging
 • End-to-end encrypted direct chats and groups, created encrypted by default
@@ -30,16 +30,16 @@ Notifications on your terms
 • Push through UnifiedPush with a distributor of your choice (for example ntfy), without Google
 • Or through Google Play services, encrypted so that Google can't read it
 • Pushes carry only event IDs, never message content
-• Without either, Send checks for new messages about every 15 minutes
+• Without either, Samtal checks for new messages about every 15 minutes
 • Reply and mark as read from the notification
 
 Security and privacy
 • Sign in with a password, single sign-on or a QR code from another session
-• Type just your server name or Matrix ID; Send finds your homeserver
+• Type just your server name or Matrix ID; Samtal finds your homeserver
 • Recovery key and key backup, emoji verification of your other sessions
 • Manage your signed-in devices
 • Local data encrypted with a key held in Android Keystore; no backups to the cloud
 • No analytics, no crash reporting, no ads
 
 Free software
-Send is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). Source code, issues and the privacy policy: https://github.com/hanthor/send-android
+Samtal is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). Source code, issues and the privacy policy: https://github.com/hanthor/send-android

@@ -36,9 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,8 +44,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -73,7 +69,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,12 +78,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -99,6 +95,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -118,20 +115,30 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private const val DEFAULT_SERVER = "matrix.org"
 
 private const val WELCOME = 0
-private const val SERVER = 1
+private const val WHO = 1
 private const val METHOD = 2
 private const val PASSWORD = 3
 
+private val SignInWaysSaver = listSaver<SignInWays?, Boolean>(
+    save = { ways -> ways?.let { listOf(it.browser, it.password, it.qr) }.orEmpty() },
+    restore = { if (it.size == 3) SignInWays(browser = it[0], password = it[1], qr = it[2]) else null },
+)
+
 /**
- * First run, one question to a screen as in Android's own setup: welcome, which server, how to sign in, and the
- * password when that is the way. Back returns to the question before.
+ * First run, one question to a screen as in Android's own setup: welcome, who is signing in, and how, out of what their
+ * server has. A server that only takes passwords goes straight to that. Back returns to the question before.
  */
 @Composable
 internal fun SignInScreen(
+    /** As typed on the first page: a Matrix ID, a server's name or its address. */
     homeserver: String,
     onHomeserver: (String) -> Unit,
     user: String,
@@ -146,97 +153,145 @@ internal fun SignInScreen(
     onQrLogin: () -> Unit,
     onSsoLogin: () -> Unit,
     onLogin: () -> Unit,
-    /** Set when another account is added: it starts with the server, and Back there leads out. */
+    /** Set when another account is added: it starts with who that is, and Back there leads out. */
     onLeave: (() -> Unit)? = null,
+    recoveryKey: String = "",
+    onRecoveryKey: (String) -> Unit = {},
+    /** Asks a server how it signs people in; its failures are for the user to read. */
+    findWays: suspend (String) -> SignInWays = { SignInWays(browser = true, password = true, qr = true) },
 ) {
-    val firstStep = if (onLeave != null) SERVER else WELCOME
-    var step by rememberSaveable { mutableIntStateOf(if (homeserver.isNotBlank() || error.isNotBlank() || busy || ssoPending) METHOD else firstStep) }
-    LaunchedEffect(Unit) { if (firstStep == SERVER && homeserver.isBlank()) onHomeserver(DEFAULT_SERVER) }
+    val firstStep = if (onLeave != null) WHO else WELCOME
+    var step by rememberSaveable { mutableIntStateOf(if (homeserver.isNotBlank() || error.isNotBlank() || busy || ssoPending) WHO else firstStep) }
+    var ways by rememberSaveable(stateSaver = SignInWaysSaver) { mutableStateOf<SignInWays?>(null) }
+    // Its picture plays once: back on the page, it is as it was left.
+    var greeted by rememberSaveable { mutableStateOf(false) }
     var showLegal by rememberSaveable { mutableStateOf(false) }
-    // The default server was picked for whoever hasn't chosen; another one stays typed while going back and forth.
-    var ownServer by rememberSaveable { mutableStateOf(homeserver.isNotBlank() && !isDefaultServer(homeserver)) }
-    BackHandler(enabled = step != WELCOME && !busy) { if (step == SERVER && onLeave != null) onLeave() else step-- }
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf<Job?>(null) }
+    var askingFailed by rememberSaveable { mutableStateOf("") }
+
+    fun ask(typed: String) {
+        val server = typed.trim()
+        onHomeserver(server)
+        // Whoever was typed for another server isn't on this one.
+        val mxid = typedMxid(server)
+        if (mxid != null) onUser(mxid) else if (serverNameFromMxid(user) != null) onUser("")
+        askingFailed = ""
+        asking?.cancel()
+        // Held before it runs: the answer may be there at once.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val found = findWays(server)
+                ways = found
+                step = if (found.onlyPassword) PASSWORD else METHOD
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                askingFailed = failure.message ?: "${serverLabel(server)} couldn't be reached."
+            } finally {
+                if (asking === coroutineContext[Job]) asking = null
+            }
+        }
+        asking = job
+        job.start()
+    }
+    fun back() {
+        when (step) {
+            WHO -> if (onLeave != null) onLeave() else step = WELCOME
+            METHOD -> step = WHO
+            PASSWORD -> step = if (ways?.onlyPassword != false) WHO else METHOD
+        }
+    }
+    val waiting = busy || ssoPending || asking != null
+    val stop = when {
+        asking != null -> SetupButton("Cancel") { asking?.cancel(); asking = null }
+        ssoPending -> SetupButton("Cancel SSO sign-in", onClick = onCancelSso)
+        busy -> SetupButton("Cancel sign-in", onClick = onCancel)
+        else -> null
+    }
+    BackHandler(enabled = step != WELCOME && !waiting) { back() }
     AnimatedContent(
         targetState = step,
         transitionSpec = { (if (targetState > initialState) SendMotion.setupForward else SendMotion.setupBack).using(SizeTransform(clip = false)) },
         label = "setup step",
     ) { shown ->
         when (shown) {
-            WELCOME -> WelcomePage(
-                onStart = {
-                    if (homeserver.isBlank()) onHomeserver(DEFAULT_SERVER)
-                    step = SERVER
-                },
-                onAbout = { showLegal = true },
-            )
-            SERVER -> SetupPage(
-                icon = Icons.Outlined.Dns,
-                title = if (onLeave != null) "Add another account" else "Choose your server",
-                description = if (onLeave != null) "Which Matrix server is it on? Its conversations stay apart from those of your other accounts."
-                else "Your account lives on a Matrix server, a bit like email. You can message people on any other server.",
-                primary = SetupButton("Next", enabled = homeserver.isNotBlank()) { step = METHOD },
-                onBack = onLeave ?: { step = WELCOME },
-            ) {
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SetupChoice("matrix.org", "The largest public server", selected = !ownServer, first = true) {
-                        ownServer = false
-                        onHomeserver(DEFAULT_SERVER)
-                    }
-                    SetupChoice("Another server", "Your own, or your organisation's", selected = ownServer, last = true) {
-                        if (!ownServer) onHomeserver("")
-                        ownServer = true
-                    }
-                }
-                AnimatedVisibility(
-                    visible = ownServer,
-                    enter = fadeIn(SendMotion.effectsDefault()) + expandVertically(SendMotion.sizeChange(), expandFrom = Alignment.Top),
-                    exit = fadeOut(SendMotion.effectsFast()) + shrinkVertically(SendMotion.sizeChange(), shrinkTowards = Alignment.Top),
+            WELCOME -> WelcomePage(greeted, onGreeted = { greeted = true }, onStart = { step = WHO }, onAbout = { showLegal = true })
+            WHO -> {
+                val ready = !waiting && namesServer(homeserver)
+                SetupPage(
+                    icon = Icons.Outlined.Person,
+                    title = if (onLeave != null) "Add another account" else "Sign in",
+                    description = if (onLeave != null) "Its conversations stay apart from those of your other accounts."
+                    else "With your Matrix account, on any server.",
+                    busy = waiting,
+                    error = askingFailed.ifBlank { error },
+                    primary = SetupButton("Next", enabled = ready) { ask(homeserver) },
+                    secondary = stop,
+                    onBack = if (waiting) null else ({ back() }),
                 ) {
+                    val alone = homeserver.isNotBlank() && !namesServer(homeserver)
                     OutlinedTextField(
                         value = homeserver,
-                        onValueChange = onHomeserver,
-                        label = { Text("Server address") },
-                        placeholder = { Text("example.org") },
-                        supportingText = { Text("A server name or your Matrix ID will do.") },
+                        onValueChange = { askingFailed = ""; onHomeserver(it) },
+                        label = { Text("Matrix ID or server") },
+                        placeholder = { Text("@you:example.org") },
+                        supportingText = {
+                            Text(if (alone) "Add your server, as in @${homeserver.trim().trimStart('@').trimEnd(':').ifBlank { "you" }}:example.org" else "Or just your server, such as example.org.")
+                        },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { if (homeserver.isNotBlank()) step = METHOD }),
+                        enabled = !waiting,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { if (ready) ask(homeserver) }),
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
                     )
+                    Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        // The code says which server it is for.
+                        SetupAction(Icons.Outlined.QrCodeScanner, "Scan QR code", "From a device that's already signed in", enabled = !waiting, first = true, onClick = onQrLogin)
+                        SetupAction(Icons.Outlined.Dns, "Use $DEFAULT_SERVER", "The largest public server", enabled = !waiting, last = true) { ask(DEFAULT_SERVER) }
+                    }
                 }
             }
             METHOD -> SetupPage(
                 icon = Icons.Outlined.Person,
                 title = "Sign in",
                 description = "Signing in to ${serverLabel(homeserver)}",
-                busy = busy || ssoPending,
+                busy = waiting,
                 error = error,
-                secondary = when {
-                    ssoPending -> SetupButton("Cancel SSO sign-in", onClick = onCancelSso)
-                    busy -> SetupButton("Cancel sign-in", onClick = onCancel)
-                    else -> null
-                },
-                onBack = if (busy || ssoPending) null else ({ step = SERVER }),
+                secondary = stop,
+                onBack = if (waiting) null else ({ back() }),
             ) {
+                val found = ways ?: SignInWays(browser = true, password = true, qr = true)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SetupAction(Icons.Outlined.QrCodeScanner, "Scan QR code", "From a device that's already signed in", enabled = !busy, first = true, onClick = onQrLogin)
-                    SetupAction(Icons.Outlined.OpenInBrowser, "Continue with SSO", "Sign in or make an account in your browser", enabled = !busy, onClick = onSsoLogin)
-                    SetupAction(Icons.Outlined.Password, "Use username and password", null, enabled = !busy, last = true) { step = PASSWORD }
+                    if (found.browser) SetupAction(
+                        Icons.Outlined.OpenInBrowser, "Continue with SSO", "Sign in or make an account in your browser",
+                        enabled = !waiting, first = true, last = !found.qr && !found.password, onClick = onSsoLogin,
+                    )
+                    if (found.qr) SetupAction(
+                        Icons.Outlined.QrCodeScanner, "Scan QR code", "From a device that's already signed in",
+                        enabled = !waiting, first = !found.browser, last = !found.password, onClick = onQrLogin,
+                    )
+                    if (found.password) SetupAction(
+                        Icons.Outlined.Password, "Use username and password", null,
+                        enabled = !waiting, first = !found.browser && !found.qr, last = true,
+                    ) { step = PASSWORD }
                 }
+                // The browser comes back with the account only; a code brings the keys along.
+                if (found.browser) GivenRecoveryKey(recoveryKey, onRecoveryKey, enabled = !waiting, Modifier.padding(top = 24.dp))
             }
             else -> {
-                val ready = !busy && user.isNotBlank() && password.isNotBlank() && effectiveServerInput(homeserver, user).isNotBlank()
+                val ready = !waiting && user.isNotBlank() && password.isNotBlank() && effectiveServerInput(homeserver, user).isNotBlank()
                 var visible by remember { mutableStateOf(false) }
                 SetupPage(
                     icon = Icons.Outlined.Password,
                     title = "Enter your password",
                     description = "Signing in to ${serverLabel(homeserver)}",
-                    busy = busy,
+                    busy = waiting,
                     error = error,
                     primary = SetupButton("Sign in", enabled = ready, onClick = onLogin),
-                    secondary = if (busy) SetupButton("Cancel sign-in", onClick = onCancel) else null,
-                    onBack = if (busy) null else ({ step = METHOD }),
+                    secondary = stop,
+                    onBack = if (waiting) null else ({ back() }),
                 ) {
                     OutlinedTextField(
                         value = user,
@@ -244,7 +299,7 @@ internal fun SignInScreen(
                         label = { Text("Username") },
                         placeholder = { Text("you or @you:example.org") },
                         singleLine = true,
-                        enabled = !busy,
+                        enabled = !waiting,
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
@@ -255,7 +310,7 @@ internal fun SignInScreen(
                         onValueChange = onPassword,
                         label = { Text("Password") },
                         singleLine = true,
-                        enabled = !busy,
+                        enabled = !waiting,
                         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { visible = !visible }) {
@@ -267,6 +322,7 @@ internal fun SignInScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
                     )
+                    GivenRecoveryKey(recoveryKey, onRecoveryKey, enabled = !waiting, Modifier.padding(top = 12.dp))
                 }
             }
         }
@@ -274,8 +330,24 @@ internal fun SignInScreen(
     if (showLegal) LegalNoticesDialog(onDismiss = { showLegal = false })
 }
 
-private fun isDefaultServer(server: String) =
-    server.trim().removePrefix("https://").trimEnd('/').equals(DEFAULT_SERVER, ignoreCase = true)
+/** The recovery key, for whoever has it at hand: signing in then unlocks the earlier messages as well. */
+@Composable
+private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, enabled: Boolean, modifier: Modifier) {
+    val mistyped = recoveryKeyShape(key) == RecoveryKeyShape.Mistyped
+    OutlinedTextField(
+        value = key,
+        onValueChange = onKey,
+        label = { Text("Recovery key (optional)") },
+        supportingText = {
+            Text(if (mistyped) "A character is wrong or missing. Compare it with the one you saved." else "Unlocks your earlier encrypted messages. You can also do this later.")
+        },
+        isError = mistyped,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth().testTag(RECOVERY_KEY_INPUT_TAG).semantics { contentType = RecoveryKeyBesidePassword },
+    )
+}
 
 /** "example.org" for a bare name, an address or a Matrix ID. */
 internal fun serverLabel(server: String): String {
@@ -290,7 +362,7 @@ internal fun NotificationSetupPage(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
     SetupPage(
         icon = Icons.Outlined.Notifications,
         title = "Get notified about new messages",
-        description = "See who's writing or calling, and reply without opening Send. Messages are decrypted on this device, " +
+        description = "See who's writing or calling, and reply without opening Samtal. Messages are decrypted on this device, " +
             "and their text stays hidden on the lock screen.",
         art = { SetupArt(Icons.Filled.Notifications) },
         primary = SetupButton("Turn on", onClick = onTurnOn),
@@ -300,15 +372,14 @@ internal fun NotificationSetupPage(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
 
 internal class SetupButton(val label: String, val enabled: Boolean = true, val onClick: () -> Unit)
 
-/** The first page: a greeting among large shapes that run off the screen, and one wide button on. */
+/** The first page: a conversation around the stool, a greeting, and one wide button on. */
 @Composable
-private fun WelcomePage(onStart: () -> Unit, onAbout: () -> Unit) {
+private fun WelcomePage(greeted: Boolean, onGreeted: () -> Unit, onStart: () -> Unit, onAbout: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize(), color = colors.surfaceContainer) {
-        WelcomeShapes()
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val words: @Composable () -> Unit = {
-                Text("Welcome to Send", style = MaterialTheme.typography.displayMedium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
+                Text("Welcome to Samtal", style = MaterialTheme.typography.displayMedium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
                 Text(
                     "Fast, end-to-end encrypted messages and calls, on the Matrix server you choose.",
                     style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp),
@@ -319,7 +390,7 @@ private fun WelcomePage(onStart: () -> Unit, onAbout: () -> Unit) {
                 TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("About & licenses") }
             }
             if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize().padding(horizontal = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { PixelOnboardingHero(Modifier.size(260.dp)) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { WelcomeHero(greeted, onGreeted) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) {
                     words()
                     Spacer(Modifier.height(32.dp))
@@ -331,7 +402,7 @@ private fun WelcomePage(onStart: () -> Unit, onAbout: () -> Unit) {
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { PixelOnboardingHero(Modifier.size(260.dp)) }
+                        Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { WelcomeHero(greeted, onGreeted) }
                         Column { words() }
                     }
                 }
@@ -384,23 +455,6 @@ private fun WavyProgress(modifier: Modifier) {
             x += 2f
         }
         drawPath(path, colors.primary, style = stroke)
-    }
-}
-
-/** Two large Material shapes, turning slowly half outside the screen. */
-@Composable
-private fun WelcomeShapes() {
-    val colors = MaterialTheme.colorScheme
-    val turn by rememberInfiniteTransition(label = "welcome").animateFloat(0f, 360f, infiniteRepeatable(tween(90_000, easing = LinearEasing)), label = "turn")
-    Box(Modifier.fillMaxSize().clipToBounds()) {
-        Box(
-            Modifier.align(Alignment.TopEnd).offset(x = 130.dp, y = (-120).dp).requiredSize(340.dp)
-                .graphicsLayer { rotationZ = turn }.background(colors.tertiaryContainer.copy(alpha = 0.6f), LobedShape(9, 0.1f)),
-        )
-        Box(
-            Modifier.align(Alignment.BottomStart).offset(x = (-150).dp, y = (-40).dp).requiredSize(380.dp)
-                .graphicsLayer { rotationZ = -turn }.background(colors.secondaryContainer.copy(alpha = 0.7f), LobedShape(8, 0.16f)),
-        )
     }
 }
 
@@ -523,23 +577,6 @@ private fun segment(first: Boolean, last: Boolean) = RoundedCornerShape(
     topStart = if (first) 24.dp else 4.dp, topEnd = if (first) 24.dp else 4.dp,
     bottomStart = if (last) 24.dp else 4.dp, bottomEnd = if (last) 24.dp else 4.dp,
 )
-
-@Composable
-private fun SetupChoice(title: String, detail: String, selected: Boolean, first: Boolean = false, last: Boolean = false, onSelect: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = segment(first, last), color = if (selected) colors.secondaryContainer else colors.surfaceBright) {
-        Row(
-            Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect).heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = selected, onClick = null)
-            Column(Modifier.weight(1f).padding(start = 20.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            }
-        }
-    }
-}
 
 @Composable
 private fun SetupAction(icon: ImageVector, title: String, detail: String?, enabled: Boolean, first: Boolean = false, last: Boolean = false, onClick: () -> Unit) {

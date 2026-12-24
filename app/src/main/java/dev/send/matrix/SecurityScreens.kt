@@ -113,6 +113,9 @@ private const val NO_ANSWER_MS = 20_000L
 /** One object, so that a password manager is told the same thing each time. */
 internal val RecoveryKeyContentType = ContentType.Password + ContentType(RECOVERY_KEY_HINT)
 
+/** Beside the password while signing in: as a password too, it would be filled with the account's own. */
+internal val RecoveryKeyBesidePassword = ContentType(RECOVERY_KEY_HINT)
+
 internal const val DECRYPTION_ACTION_TAG = "decryptionAction"
 
 /** One-line state for the account menu's Security row. */
@@ -169,7 +172,7 @@ internal fun AccountSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp)) {
-                Text("Send", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center))
+                Text("Samtal", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center))
                 IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
                     Icon(Icons.Filled.Close, contentDescription = "Close")
                 }
@@ -560,7 +563,7 @@ private fun SecurityOverview(
                 if (recoveryExists) OutlinedButton(onClick = onEnterKey) { Text("Verify with recovery key") }
                 if (!hasOtherDevices && !recoveryExists) {
                     Text(
-                        "No other verified session or recovery key is available. If you still have a verified device, open Send or another Matrix app there.",
+                        "No other verified session or recovery key is available. If you still have a verified device, open Samtal or another Matrix app there.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -680,7 +683,7 @@ private fun ColumnScope.RecoveryKeyReveal(recoveryKey: String, onDone: () -> Uni
     var saved by remember { mutableStateOf(false) }
     Text("Save your recovery key", style = MaterialTheme.typography.headlineSmall)
     Text(
-        "You'll need it to read your encrypted messages on a new device. Keep it somewhere safe, like a password manager. Send won't show it again.",
+        "You'll need it to read your encrypted messages on a new device. Keep it somewhere safe, like a password manager. Samtal won't show it again.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -816,7 +819,7 @@ internal fun VerificationScreen(
                         VerificationStatus(
                             icon = Icons.Outlined.Devices,
                             title = if (peer == null) "Accept on your other device" else "Waiting for $peer to accept…",
-                            body = if (peer == null) "Open Send or another Matrix app where you're signed in, and accept the request to verify this device."
+                            body = if (peer == null) "Open Samtal or another Matrix app where you're signed in, and accept the request to verify this device."
                             else "Do this together or on a call: next, you both compare the emoji you see.",
                             waiting = true,
                         )

@@ -192,7 +192,7 @@ internal class LiveLocationSharing private constructor(private val context: Cont
         try {
             ContextCompat.startForegroundService(context, Intent(context, LiveLocationService::class.java))
         } catch (refused: IllegalStateException) {
-            Log.w(TAG, "Sharing goes on when Send is opened next", refused)
+            Log.w(TAG, "Sharing goes on when Samtal is opened next", refused)
         }
     }
 

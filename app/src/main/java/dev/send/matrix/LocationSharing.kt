@@ -620,7 +620,7 @@ internal fun ShareLocationContent(
                                 color = if (search is LocationSearch.Failed) colors.error else colors.onSurfaceVariant,
                             )
                             Text(
-                                if (onShareLive != null) "People in this conversation can see where you are, also while Send is closed, until the time is up or you stop."
+                                if (onShareLive != null) "People in this conversation can see where you are, also while Samtal is closed, until the time is up or you stop."
                                 else "Sends where you are now, once.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,

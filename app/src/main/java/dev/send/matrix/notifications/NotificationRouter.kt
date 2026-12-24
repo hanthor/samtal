@@ -72,7 +72,7 @@ internal object NotificationRouter {
         if (isNotified(context, eventId)) return true
         return coroutineScope {
             // The notification client syncs before it answers. That suits messages; a ring can't wait for it, and mostly needn't.
-            val ring = launch { repository.readRing(roomId, eventId)?.let { CallTimings.shared.arrival(eventId, "ring read"); route(context, it) } }
+            val ring = launch { repository.readRing(roomId, eventId)?.takeIf { it.expiresAtMillis > System.currentTimeMillis() }?.let { CallTimings.shared.arrival(eventId, "ring read"); route(context, it) } }
             val item = repository.fetchNotification(roomId, eventId)
             CallTimings.shared.arrival(eventId, "event read")
             // Whichever comes second finds the ring claimed.
@@ -110,14 +110,38 @@ internal object NotificationRouter {
                         MessageNotifier.showRequest(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
                     }
                 is ParsedNotification.IncomingCall ->
-                    if (parsed.callerId != repository.ownUserId() && claim(context, parsed.eventId)) {
-                        IncomingCalls.onIncomingCall(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
+                    if (parsed.callerId != repository.ownUserId()) {
+                        val quiet = isQuiet(context, repository.ownUserId(), parsed)
+                        when {
+                            !parsed.ring -> callStarted(context, repository, parsed, quiet)
+                            !claim(context, parsed.eventId) -> Unit
+                            parsed.expiresAtMillis <= System.currentTimeMillis() ->
+                                // A new device doesn't tell of the calls in the history it syncs.
+                                if (parsed.sentAtMillis >= since(context)) IncomingCalls.onLateRing(context, parsed, silent = quiet)
+                            else -> IncomingCalls.onIncomingCall(context, parsed, silent = quiet)
+                        }
                     }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Notification for ${parsed.eventId} failed", error)
+        }
+    }
+
+    /** A group's call doesn't ring; it is told as a message there is, and once however many accounts are in the group. */
+    private suspend fun callStarted(context: Context, repository: MatrixRepository, call: ParsedNotification.IncomingCall, silent: Boolean) {
+        val skip = call.roomId == visibleRoomId ||
+            call.sentAtMillis < since(context) ||
+            repository.isRoomMuted(call.roomId) ||
+            repository.isHeldBack(call.roomId) ||
+            !repository.roomMarks.current().allowNotification(call.roomId, false) ||
+            repository.hasReadSince(call.roomId, call.sentAtMillis)
+        if (skip) return
+        sharedRooms.withLock {
+            if (!claim(context, call.eventId)) return
+            val told = AccountRegistry.get(context).state.value.accounts.any { it.id != context.accountId() && isNotified(AccountContext(context, it.id), call.eventId) }
+            if (!told) IncomingCalls.onIncomingCall(context, call, silent)
         }
     }
 

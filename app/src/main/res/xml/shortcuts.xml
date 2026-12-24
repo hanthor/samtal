@@ -14,6 +14,16 @@
             android:targetClass="dev.send.matrix.MainActivity" />
     </shortcut>
     <shortcut
+        android:shortcutId="new_call"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_call"
+        android:shortcutShortLabel="@string/new_call">
+        <intent
+            android:action="dev.send.matrix.action.NEW_CALL"
+            android:targetPackage="dev.send.matrix"
+            android:targetClass="dev.send.matrix.MainActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="search"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_search"

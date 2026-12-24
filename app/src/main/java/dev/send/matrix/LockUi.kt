@@ -123,7 +123,7 @@ internal fun LockScreen(reason: LockGate.Reason, onUnlock: suspend () -> Unlock,
             Spacer(Modifier.height(24.dp))
             Text(reason.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             val problem = when (val now = result) {
-                Unlock.NoScreenLock -> "This phone no longer has a screen lock, so Send can't check that it's you. Set one up to go on."
+                Unlock.NoScreenLock -> "This phone no longer has a screen lock, so Samtal can't check that it's you. Set one up to go on."
                 is Unlock.Failed -> now.message
                 else -> null
             }
@@ -173,17 +173,17 @@ internal fun PrivacyScreen(
     SettingsPage("Privacy", onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsRow("App lock", after.label, onClick = { problem = ""; choosing = PrivacyChoice.Lock }) }
-            row { SettingsSwitchRow("Block screenshots", blockScreenshots, onBlockScreenshots, "Also keeps Send out of screen recordings and Recents") }
+            row { SettingsSwitchRow("Block screenshots", blockScreenshots, onBlockScreenshots, "Also keeps Samtal out of screen recordings and Recents") }
         }
         if (problem.isNotBlank()) PrivacyNote(problem, error = true)
         PrivacyNote(
-            "With the app lock on, Send asks for your fingerprint, face or screen lock before it shows anything. Messages still arrive, and " +
+            "With the app lock on, Samtal asks for your fingerprint, face or screen lock before it shows anything. Messages still arrive, and " +
                 "calls still ring and can be answered: the ring and the call show who it is, not the conversation. The widget stays empty, and " +
                 "notifications have no Reply or Mark as read, bubbles or shortcuts, so Android Auto doesn't read them out either.",
         )
         PrivacyNote(
-            "It keeps out someone who holds your unlocked phone. It doesn't encrypt anything more than Send always does: whoever knows " +
-                "your phone's screen lock can open Send too, and your other devices aren't locked.",
+            "It keeps out someone who holds your unlocked phone. It doesn't encrypt anything more than Samtal always does: whoever knows " +
+                "your phone's screen lock can open Samtal too, and your other devices aren't locked.",
         )
         SettingsGroup { row { SettingsRow("Notifications show", content.label, onClick = { choosing = PrivacyChoice.Notifications }) } }
         PrivacyNote("With “Neither”, calls ring without saying who it is.")
@@ -202,12 +202,12 @@ internal fun PrivacyScreen(
             title = "App lock",
             options = LockAfter.entries.map { it.label },
             selected = after.ordinal,
-            footnote = "Counted from when you leave Send. It also asks after a restart. Picking a photo or taking one isn't leaving, for up to 2 minutes.",
+            footnote = "Counted from when you leave Samtal. It also asks after a restart. Picking a photo or taking one isn't leaving, for up to 2 minutes.",
             onSelect = { index ->
                 choosing = null
                 val picked = LockAfter.entries[index]
                 scope.launch {
-                    when (val result = confirm(if (picked == LockAfter.Off) "Turn off the app lock" else "Lock Send with this")) {
+                    when (val result = confirm(if (picked == LockAfter.Off) "Turn off the app lock" else "Lock Samtal with this")) {
                         Unlock.Done -> onAfter(picked)
                         Unlock.NoScreenLock -> needsScreenLock = true
                         is Unlock.Failed -> problem = result.message
@@ -246,7 +246,7 @@ internal fun ScreenLockNeededDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
         title = { Text("Set a screen lock first") },
-        text = { Text("Send uses your phone's PIN, pattern or password, or the fingerprint or face that goes with it. This phone has none yet.") },
+        text = { Text("Samtal uses your phone's PIN, pattern or password, or the fingerprint or face that goes with it. This phone has none yet.") },
         confirmButton = { SecuritySettingsButton() },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
     )

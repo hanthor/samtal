@@ -63,7 +63,9 @@ import org.matrix.rustcomponents.sdk.TimelineListener
  * UnifiedPush, background sync — lands in [onIncomingCall], already decrypted, de-duplicated and with the
  * caller resolved. A RING becomes a full-screen `CallStyle` notification on the "Calls" channel (ringtone,
  * vibration, [IncomingCallActivity] over the lock screen) until it is answered or declined here, declined or
- * answered on another of the user's devices, the caller leaves, or the ring expires.
+ * answered on another of the user's devices, the caller leaves, or the ring expires. One that arrives when it has
+ * expired already (a slow push, a phone that was off) is told as a missed call; a NOTIFICATION, for a group's call,
+ * as one that started.
  *
  * Answer opens [MainActivity], which joins the room's MatrixRTC session through Element Call; Decline sends
  * `m.rtc.decline` with `Room.declineCall`. The ring is also a call to Android itself ([TelecomCalls]), so a
@@ -74,8 +76,12 @@ import org.matrix.rustcomponents.sdk.TimelineListener
 internal object IncomingCalls {
     const val CHANNEL_CALLS = "calls"
     const val CHANNEL_MISSED_CALLS = "missed_calls"
+    const val CHANNEL_GROUP_CALLS = "group_calls"
     const val NOTIFICATION_ID = 2
     const val MISSED_NOTIFICATION_ID = 3
+    const val STARTED_NOTIFICATION_ID = 6
+    /** A group's call is mostly over by then. */
+    private const val STARTED_SHOWN_MS = 60 * 60_000L
     const val ACTION_ANSWER = "dev.send.matrix.action.ANSWER_CALL"
     const val ACTION_CALL_BACK = "dev.send.matrix.action.CALL_BACK"
     const val EXTRA_VIDEO = "dev.send.matrix.extra.VIDEO"
@@ -83,7 +89,7 @@ internal object IncomingCalls {
     private const val EXTRA_CALLER_NAME = "dev.send.matrix.extra.CALLER_NAME"
     private const val EXTRA_ROOM_NAME = "dev.send.matrix.extra.ROOM_NAME"
     private const val EXTRA_EXPIRES_AT = "dev.send.matrix.extra.EXPIRES_AT"
-    private const val ACCENT = 0xFF495D92.toInt()
+    private const val ACCENT = 0xFF7A3158.toInt()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val watchers = ConcurrentHashMap<String, Job>()
@@ -100,6 +106,14 @@ internal object IncomingCalls {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_MISSED_CALLS, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Calls you didn't answer"
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
+            )
+        }
+        if (manager.getNotificationChannel(CHANNEL_GROUP_CALLS) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_GROUP_CALLS, "Group calls", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Calls that started in your groups"
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 },
             )
@@ -131,10 +145,9 @@ internal object IncomingCalls {
         val remaining = call.expiresAtMillis - System.currentTimeMillis()
         val repository = MatrixRepository.get(context)
         when {
-            // A NOTIFICATION (group call started) doesn't ring; the conversation list and the conversation show the call.
-            !call.ring -> Log.i(TAG, "Call started in ${call.roomId} by ${call.callerId}")
-            remaining <= 0 -> Log.i(TAG, "Ring ${call.eventId} in ${call.roomId} already expired")
             repository.activeCallRoomId() == call.roomId -> Log.i(TAG, "Already in the call ringing in ${call.roomId}")
+            !call.ring -> showStarted(context, call, silent)
+            remaining <= 0 -> Log.i(TAG, "Ring ${call.eventId} in ${call.roomId} already expired")
             else -> {
                 _ringing.update { it + (context.accountKey(call.roomId) to call) }
                 val shown = AppLock.rules(context).apply(call)
@@ -146,6 +159,22 @@ internal object IncomingCalls {
                 watch(context, call, remaining, silent)
             }
         }
+    }
+
+    /** The ring was over before it got here: a missed call, unless the person took it, or saw it, on another device. */
+    suspend fun onLateRing(context: Context, call: ParsedNotification.IncomingCall, silent: Boolean = false) {
+        Log.i(TAG, "Ring ${call.eventId} in ${call.roomId} came ${System.currentTimeMillis() - call.expiresAtMillis} ms too late")
+        val repository = MatrixRepository.get(context)
+        val settled = try {
+            repository.ringSettled(call.roomId, call.eventId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "What became of ring ${call.eventId} is unknown", error)
+            false
+        }
+        if (settled || repository.hasReadSince(call.roomId, call.sentAtMillis) || NotificationRouter.visibleRoomId == call.roomId) return
+        showMissed(context, call, silent, at = call.sentAtMillis)
     }
 
     fun isRinging(context: Context, roomId: String): Boolean = context.accountKey(roomId) in _ringing.value
@@ -165,6 +194,7 @@ internal object IncomingCalls {
         }
         watchers.remove(key)?.cancel()
         NotificationManagerCompat.from(context).cancel(key, NOTIFICATION_ID)
+        NotificationManagerCompat.from(context).cancel(key, STARTED_NOTIFICATION_ID)
         // The same call ringing for another account in the room is answered too.
         if (end == null) _ringing.value.keys.map(::splitAccountKey).filter { it.second == roomId }.forEach { (account, room) ->
             stop(AccountContext(context, account), room, SystemCallEnd.Remote)
@@ -176,11 +206,12 @@ internal object IncomingCalls {
         val account = context.accountId()
         _ringing.value.keys.map(::splitAccountKey).filter { it.first == account }.forEach { (_, roomId) -> stop(context, roomId) }
         val manager = NotificationManagerCompat.from(context)
-        manager.activeNotifications.filter { it.id == MISSED_NOTIFICATION_ID && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
+        manager.activeNotifications.filter { (it.id == MISSED_NOTIFICATION_ID || it.id == STARTED_NOTIFICATION_ID) && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
     }
 
-    /** Removes the missed-call notification for [roomId] (the conversation opened, or Call back was tapped). */
+    /** Removes the notification of a missed or started call in [roomId] (the conversation opened, or Call back was tapped). */
     fun cancelMissed(context: Context, roomId: String) {
+        NotificationManagerCompat.from(context).cancel(context.accountKey(roomId), STARTED_NOTIFICATION_ID)
         NotificationManagerCompat.from(context).cancel(context.accountKey(roomId), MISSED_NOTIFICATION_ID)
     }
 
@@ -300,7 +331,7 @@ internal object IncomingCalls {
      * user's devices: tap opens the conversation (its call row says "Missed voice call"), Call back places a call
      * of the same kind, Message opens the conversation to reply. One per room; a newer missed call replaces it.
      */
-    internal fun showMissed(context: Context, missed: ParsedNotification.IncomingCall, silent: Boolean = false) {
+    internal fun showMissed(context: Context, missed: ParsedNotification.IncomingCall, silent: Boolean = false, at: Long = System.currentTimeMillis()) {
         val call = AppLock.rules(context).apply(missed)
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -330,10 +361,36 @@ internal object IncomingCalls {
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, "Call back", callBack).build())
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_action_reply, "Message", open).build())
             .setAutoCancel(true)
-            .setWhen(System.currentTimeMillis())
+            .setWhen(at)
             .setShowWhen(true)
             .build()
         NotificationManagerCompat.from(context).notify(context.accountKey(call.roomId), MISSED_NOTIFICATION_ID, notification)
+    }
+
+    /** "Maya started a video call" in a group: tap opens the conversation, which offers to join. */
+    private fun showStarted(context: Context, started: ParsedNotification.IncomingCall, silent: Boolean) {
+        val call = AppLock.rules(context).apply(started)
+        ensureChannel(context)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val open = PendingIntent.getActivity(
+            context, 0, MessageNotifier.conversationIntent(context, call.roomId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_CALLS)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setColor(ACCENT)
+            .setContentTitle(call.roomName.ifBlank { "Samtal" })
+            .setContentText("${call.callerName} started a ${if (call.video) "video" else "voice"} call")
+            .setSubText(context.accountLabel())
+            .setLargeIcon(MessageNotifier.avatarBitmap(call.roomName.ifBlank { call.callerName }, adaptive = false))
+            .setSilent(silent)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setTimeoutAfter(STARTED_SHOWN_MS)
+            .setWhen(call.sentAtMillis)
+            .setShowWhen(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(context.accountKey(call.roomId), STARTED_NOTIFICATION_ID, notification)
     }
 
     /**

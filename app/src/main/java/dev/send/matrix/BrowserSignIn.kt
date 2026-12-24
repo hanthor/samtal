@@ -16,7 +16,7 @@ internal const val OAUTH_CLIENT_URI = "https://hanthor.github.io/send-android/"
 internal const val OAUTH_REDIRECT_URI = "io.github.hanthor.send:/oauth"
 
 internal fun oauthConfiguration() = OAuthConfiguration(
-    clientName = "Send",
+    clientName = "Samtal",
     redirectUri = OAUTH_REDIRECT_URI,
     clientUri = OAUTH_CLIENT_URI,
     logoUri = null,

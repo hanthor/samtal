@@ -166,7 +166,7 @@ internal fun NudgesPage(onBack: () -> Unit) {
             row { SettingsSwitchRow("Suggest messages to follow up on", settings.followUp, { store.setKinds(settings.reply, it) }, summary = "Questions you haven't had an answer to") }
         }
         Text(
-            "After three days, a question in a chat of two comes back to the top of your conversations. Send finds them on this phone.",
+            "After three days, a question in a chat of two comes back to the top of your conversations. Samtal finds them on this phone.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp),

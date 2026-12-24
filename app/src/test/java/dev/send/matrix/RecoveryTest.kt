@@ -153,9 +153,9 @@ class RecoveryTest {
 
     @Test
     fun aNameTheKeysLackComesFromTheDeviceList() {
-        val named = parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS", mapOf("BARE" to "Send on Pixel", "WEB" to "Other"))
+        val named = parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS", mapOf("BARE" to "Samtal on Pixel", "WEB" to "Other"))
         assertEquals(listOf("Element Web"), named.asked)
-        assertEquals(listOf("Element X", "Send on Pixel"), named.notAsked)
+        assertEquals(listOf("Element X", "Samtal on Pixel"), named.notAsked)
     }
 
     @Test

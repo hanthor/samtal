@@ -130,21 +130,21 @@ class PollsTest {
     @Test
     fun saysWhatItCannotShowAndLeavesTheRest() {
         fun other(type: MessageLikeEventType) = unshownLine(TimelineItemContent.MsgLike(MsgLikeContent(MsgLikeKind.Other(type), null, null, null)))
-        assertEquals("Call that Send can't answer", unshownLine(TimelineItemContent.CallInvite))
-        assertEquals("Message that Send can't read", unshownLine(TimelineItemContent.FailedToParseMessageLike("m.room.message", "bad")))
-        assertEquals("Poll that Send can't show", unshownLine(TimelineItemContent.FailedToParseMessageLike("org.matrix.msc3381.poll.start", "bad")))
+        assertEquals("Call that Samtal can't answer", unshownLine(TimelineItemContent.CallInvite))
+        assertEquals("Message that Samtal can't read", unshownLine(TimelineItemContent.FailedToParseMessageLike("m.room.message", "bad")))
+        assertEquals("Poll that Samtal can't show", unshownLine(TimelineItemContent.FailedToParseMessageLike("org.matrix.msc3381.poll.start", "bad")))
         assertNull(unshownLine(TimelineItemContent.FailedToParseMessageLike("m.reaction", "bad")))
-        assertEquals("Voice message that Send can't show", other(MessageLikeEventType.Voice))
+        assertEquals("Voice message that Samtal can't show", other(MessageLikeEventType.Voice))
         assertNull(other(MessageLikeEventType.CallCandidates))
         assertNull(other(MessageLikeEventType.Reaction))
-        assertEquals("Album with 3 items that Send can't show", albumLine(3))
+        assertEquals("Album with 3 items that Samtal can't show", albumLine(3))
     }
 
     @Test
     fun aPollIsNamedAndOffersOnlyWhatWorks() {
         val message = message("p", food, own = true).copy(editable = true)
         assertEquals("Poll: Where shall we eat?", messagePreviewText(message))
-        assertEquals("Call that Send can't answer", messagePreviewText(message("c", unshown = OLD_CALL_LINE)))
+        assertEquals("Call that Samtal can't answer", messagePreviewText(message("c", unshown = OLD_CALL_LINE)))
         with(actionsFor(message)) { assertTrue(reply && copy && delete && react && !forward && !edit) }
         assertEquals(emptyList<String>(), smartReplies(message("q", food.copy(question = "Are you coming?")), 1_790_000_000_000))
         assertTrue(AttachmentShortcut.Poll in attachmentShortcuts(stickers = false, schedule = false, poll = true))
@@ -208,7 +208,7 @@ class PollsTest {
     @Test
     fun whatSendCannotShowLeavesALine() {
         chat({ listOf(message("c", unshown = OLD_CALL_LINE), message("g", unshown = albumLine(3), text = "From the lake", own = true)) })
-        compose.onNodeWithText("Call that Send can't answer").assertIsDisplayed()
+        compose.onNodeWithText("Call that Samtal can't answer").assertIsDisplayed()
         compose.onNodeWithText("From the lake").assertIsDisplayed()
         shot("unshown")
     }

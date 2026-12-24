@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prints the "Get it on Obtainium" link used in the README and the release notes.
 
-It opens Obtainium with Send filled in: this repository's releases, candidates included, the APK for the phone's
+It opens Obtainium with Samtal filled in: this repository's releases, candidates included, the APK for the phone's
 processor, and only files signed with Send's own key (names without "UNOFFICIAL").
 """
 import json
@@ -25,7 +25,7 @@ def app():
         "id": "dev.send.matrix",
         "url": "https://github.com/hanthor/send-android",
         "author": "hanthor",
-        "name": "Send",
+        "name": "Samtal",
         "preferredApkIndex": 0,
         # Obtainium reads this one as text that holds JSON.
         "additionalSettings": json.dumps(settings, separators=(",", ":")),

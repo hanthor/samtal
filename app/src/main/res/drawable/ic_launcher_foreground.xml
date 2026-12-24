@@ -1,17 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher icon foreground: a speech bubble carrying a folded paper plane (original artwork, docs/brand/send-icon.svg). -->
+<!-- Launcher icon foreground: a three-legged wooden stool (original artwork, docs/brand/send-icon.svg). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z" />
-    <path
-        android:fillColor="#FF2F5FC4"
-        android:pathData="M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z" />
-    <path
-        android:fillColor="#FF86A9F5"
-        android:pathData="M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z" />
+    <group
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:translateX="54"
+        android:translateY="52.2">
+        <path
+            android:pathData="M0,-6L0,19"
+            android:strokeWidth="6.4"
+            android:strokeColor="#FFD9704F"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M-13,-6L-19.5,24"
+            android:strokeWidth="7.4"
+            android:strokeColor="#FFFF9B73"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M13,-6L19.5,24"
+            android:strokeWidth="7.4"
+            android:strokeColor="#FFFF9B73"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFFF9B73"
+            android:pathData="M-25,-14.5V-8.5C-25,-3 -14,1 0,1C14,1 25,-3 25,-8.5V-14.5Z" />
+        <path
+            android:fillColor="#FFFFE9DA"
+            android:pathData="M-25,-14.5A25,9.2 0 1 1 25,-14.5A25,9.2 0 1 1 -25,-14.5Z" />
+    </group>
 </vector>

@@ -69,6 +69,8 @@ import org.matrix.rustcomponents.sdk.SessionVerificationData
 import org.matrix.rustcomponents.sdk.SessionVerificationRequestDetails
 import org.matrix.rustcomponents.sdk.SendQueueRoomErrorListener
 import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineListener
 import org.matrix.rustcomponents.sdk.VerificationState
 import org.matrix.rustcomponents.sdk.VerificationStateListener
 import uniffi.matrix_sdk_crypto.UtdCause
@@ -854,6 +856,39 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Asks [server] (a name, an address or a Matrix ID) how it signs people in. Nothing is kept of it on this device. */
+    internal suspend fun signInWays(server: String): SignInWays = withContext(Dispatchers.IO) {
+        val url = resolveHomeserverUrl(server)
+        val name = serverLabel(server)
+        val ways = try {
+            reaching(url) {
+                ClientBuilder().homeserverUrl(url).slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE).inMemoryStore().build().use { sdk ->
+                    val found = sdk.homeserverLoginDetails().use {
+                        SignInWays(browser = it.supportsOauthLogin() || it.supportsSsoLogin(), password = it.supportsPasswordLogin(), qr = false)
+                    }
+                    try {
+                        found.copy(qr = sdk.isLoginWithQrCodeSupported())
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        // The login details don't tell a server without any from one that didn't answer; this does.
+                        if (!found.any) throw failure
+                        found
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (explained: IllegalStateException) {
+            throw explained
+        } catch (failure: Exception) {
+            android.util.Log.w(TAG, "The server's ways to sign in could not be read", failure)
+            throw IllegalStateException("$name doesn't answer like a Matrix server. Check the address.", failure)
+        }
+        check(ways.any) { "$name doesn't offer a way to sign in that Samtal knows: in the browser, with a QR code or with a password." }
+        ways
+    }
+
     @Volatile private var ssoClient: Client? = null
     /** Null while signing in on an OAuth server, where the client itself takes the callback. */
     @Volatile private var ssoHandler: SsoHandler? = null
@@ -910,7 +945,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val url = resolveHomeserverUrl(effectiveServerInput(homeserver, user))
         val sdk = createClient(url)
         try {
-            reaching(url) { sdk.login(user, password, "Send Android", null) }
+            reaching(url) { sdk.login(user, password, "Samtal Android", null) }
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
             sdk.close()
@@ -922,7 +957,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val userId = sdk.userId()
         if (accountRepositories(appContext).any { it !== this && it.savedSession()?.userId == userId }) {
             runCatching { sdk.logout() }
-            error("$userId is signed in to Send already.")
+            error("$userId is signed in to Samtal already.")
         }
         attachNotificationHandler(sdk)
         persistSession(sdk.session())
@@ -1314,6 +1349,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
                         expiresAtMillis = ring.expirationTs.toLong(),
+                        sentAtMillis = event.timestamp().toLong(),
                     )
                 }
             }
@@ -1467,7 +1503,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requireClient().setPusher(
             identifiers = PusherIdentifiers(pushkey, PUSHER_APP_ID),
             kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, defaultPayload)),
-            appDisplayName = "Send",
+            appDisplayName = "Samtal",
             deviceDisplayName = ownDeviceName,
             profileTag = null,
             lang = java.util.Locale.getDefault().toLanguageTag(),
@@ -1598,6 +1634,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val key = recoveryKey.trim()
         require(key.isNotEmpty()) { "Enter your recovery key." }
         requireEncryption().recover(key)
+    }
+
+    /** [recover] with a key given while signing in: only once the new device has set itself up. */
+    internal suspend fun recoverAfterSignIn(recoveryKey: String) = withContext(Dispatchers.IO) {
+        requireEncryption().waitForE2eeInitializationTasks()
+        recover(recoveryKey)
     }
 
     /** This account's identity was replaced: the verification controller still holds the old one. */
@@ -3858,6 +3900,50 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /**
+     * Whether this account answered or declined the ring [eventId] on some device, as the conversation's history tells
+     * once sync has brought it; false when it doesn't say.
+     */
+    internal suspend fun ringSettled(roomId: String, eventId: String): Boolean = withContext(Dispatchers.IO) {
+        val room = sdkRoom(roomId) ?: return@withContext false
+        startSync()
+        val own = ownUserId()
+        val seen = LinkedHashMap<String, org.matrix.rustcomponents.sdk.EventTimelineItem>()
+        val news = kotlinx.coroutines.channels.Channel<List<TimelineDiff>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        var timeline: Timeline? = null
+        var handle: TaskHandle? = null
+        try {
+            timeline = room.timeline()
+            handle = timeline.addListener(object : TimelineListener {
+                override fun onUpdate(diffs: List<TimelineDiff>) { news.trySend(diffs) }
+            })
+            fun settled(): Boolean {
+                val ring = seen[eventId] ?: return false
+                val content = ring.content as? TimelineItemContent.RtcNotification ?: return false
+                if (content.isJoined || own != null && own in content.declinedBy) return true
+                val events = seen.values.sortedBy { it.timestamp }
+                val next = events.firstOrNull { it.content is TimelineItemContent.RtcNotification && it.timestamp > ring.timestamp }?.timestamp?.toLong()
+                val changes = events.filter { ((it.content as? TimelineItemContent.State)?.content as? OtherState.Custom)?.eventType in CALL_MEMBER_EVENT_TYPES }
+                    .mapNotNull { event -> event.lazyProvider.latestJson()?.let(::callMemberChange) }
+                return callOutcome(ring.timestamp.toLong(), next, ring.sender, own, changes).first
+            }
+            // Until sync has settled: the answer comes after the ring, perhaps in a later part.
+            withTimeoutOrNull(RING_HISTORY_MS) {
+                for (diffs in news) {
+                    for (event in diffs.flatMap(::timelineDiffItems).mapNotNull { it.asEvent() }) {
+                        (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.let { seen[it.eventId] = event }
+                    }
+                    if (settled()) break
+                }
+            }
+            settled()
+        } finally {
+            handle?.close()
+            timeline?.close()
+            room.close()
+        }
+    }
+
     /** A ring in [roomId] ended without an answer here. */
     internal fun callMissed(roomId: String) {
         val session = callSession ?: return
@@ -4138,7 +4224,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** What other apps call this device. */
-    private val ownDeviceName = "Send on ${android.os.Build.MODEL}"
+    private val ownDeviceName = "Samtal on ${android.os.Build.MODEL}"
 
     private fun loadDevices(current: String): List<SessionDevice> {
         val (code, text) = clientApi("GET", "/_matrix/client/v3/devices", null)
@@ -4316,6 +4402,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val THUMBNAIL_PX = 800
         private const val REQUESTS_SHOWN = 100u
         private const val OLDER_PAGES = 5
+        private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
         private const val ENCRYPTION_STATE_MS = 1_500L

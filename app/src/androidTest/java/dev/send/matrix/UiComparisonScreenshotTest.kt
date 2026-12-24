@@ -69,7 +69,7 @@ class UiComparisonScreenshotTest {
         composeRule.onNodeWithText("Get started").performClick()
         composeRule.waitForIdle()
         saveScreenshot("send-server-screen.png")
-        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Use matrix.org").performScrollTo().performClick()
         composeRule.waitForIdle()
         saveScreenshot("send-login-screen.png")
         composeRule.onNodeWithText("Scan QR code").performScrollTo().assertIsDisplayed()

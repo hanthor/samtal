@@ -166,8 +166,8 @@ class ZZZZIdentityResetIntegrationTest {
     private fun signOut() {
         runBlocking { repository.logout() }
         composeRule.activityRule.scenario.recreate()
-        // Setup goes on where the server was chosen, as after a session that ended elsewhere.
-        waitFor("setup", 60_000) { shows("Get started") || shows("Use username and password") }
+        // Setup goes on with who is signing in, as after a session that ended elsewhere.
+        waitFor("setup", 60_000) { shows("Get started") || shows("Matrix ID or server") }
         while (!shows("Get started")) {
             composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()

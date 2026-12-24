@@ -15,6 +15,6 @@ import kotlinx.coroutines.flow.combine
  */
 internal class QuietRoomContext(private val account: AccountContext, private val rooms: ElementCallRoomContextProvider) : ElementCallRoomContextProvider {
     override fun roomContext(roomId: RoomId): Flow<ElementCallRoomContext> = combine(rooms.roomContext(roomId), AppLock.get(account).rules) { room, _ ->
-        if (AppLock.rules(account).contentFor(roomId.value) == NotificationContent.Hidden) room.copy(displayName = "Send call") else room
+        if (AppLock.rules(account).contentFor(roomId.value) == NotificationContent.Hidden) room.copy(displayName = "Samtal call") else room
     }
 }

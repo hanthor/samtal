@@ -86,7 +86,7 @@ class ZZPollsIntegrationTest {
         waitForUi("the changed vote at Bob's", 60_000) { bobPoll(question)?.let { it.chosenBy(ALICE) == setOf(answer(question, "Hills")) } == true }
         composeRule.auditShot("live-poll")
         runBlocking(Dispatchers.IO) { checkNotNull(timeline).endPoll(eventId(question), "The poll has ended.") }
-        waitForUi("Bob's poll ended in Send", 60_000) { has("Poll ended") }
+        waitForUi("Bob's poll ended in Samtal", 60_000) { has("Poll ended") }
 
         // Alice's poll, its totals hidden until she ends it.
         val own = "When $stamp?"
@@ -104,7 +104,7 @@ class ZZPollsIntegrationTest {
         waitForUi("the question whether to end", 10_000) { has("End poll?") }
         composeRule.onAllNodesWithText("End poll")[1].performClick()
         waitForUi("the end at Bob's", 60_000) { bobPoll(own)?.ended == true }
-        waitForUi("the result in Send", 30_000) { shows("Friday", "1 vote, 100%") }
+        waitForUi("the result in Samtal", 30_000) { shows("Friday", "1 vote, 100%") }
     }
 
     private fun has(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()

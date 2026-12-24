@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import dev.send.matrix.AccountContext
 import dev.send.matrix.AccountWindow
 import dev.send.matrix.CallInProgress
 import dev.send.matrix.LocalAvatarLoader
@@ -38,14 +39,18 @@ import dev.send.matrix.NativeMatrixCallSession
 import dev.send.matrix.R
 import dev.send.matrix.SendTheme
 import dev.send.matrix.accountId
+import dev.send.matrix.callEndNotice
 import dev.send.matrix.video
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The call, in a task of its own as a phone's calls are: it stays over the lock screen, shrinks to a
@@ -148,6 +153,7 @@ class CallActivity : ComponentActivity(), AccountWindow {
         val room = rooms.firstOrNull { it.id == roomId }
         var last by remember { mutableStateOf<CallScreenState?>(null) }
         var outcome by remember { mutableStateOf<String?>(null) }
+        var calledRoomId by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(session) { session?.notices?.collect { outcome = it } }
         val current = when {
             call != null -> callScreenState(call, room, reactions.map { it.emoji })
@@ -155,18 +161,36 @@ class CallActivity : ComponentActivity(), AccountWindow {
             else -> null
         }
         LaunchedEffect(current) { if (current != null) last = current }
+        LaunchedEffect(roomId) {
+            if (roomId != null) {
+                calledRoomId = roomId
+                outcome = null
+            }
+        }
+        // Like a voicemail: offered while it still rings, and once more when nobody picked up.
+        val ringingOut = current != null && current.direct && current.phase == CallPhase.Calling
+        var rangLong by remember { mutableStateOf(false) }
+        LaunchedEffect(ringingOut) {
+            rangLong = false
+            if (ringingOut) {
+                delay(MESSAGE_OFFER_MS)
+                rangLong = true
+            }
+        }
+        val unanswered = current == null && last?.direct == true && outcome == callEndNotice(ElementCallEndReason.UNANSWERED) && !inPictureInPicture
         LaunchedEffect(session) { if (session != null) visible(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
 
         // The call is over (or there was none): say so for a moment, then leave.
-        LaunchedEffect(session, current == null) {
+        LaunchedEffect(session, current == null, unanswered) {
             if (session != null && current == null) {
-                delay(if (last != null) ENDED_SHOWN_MS else NO_CALL_GRACE_MS)
+                delay(if (unanswered) UNANSWERED_SHOWN_MS else if (last != null) ENDED_SHOWN_MS else NO_CALL_GRACE_MS)
                 finishAndRemoveTask()
             }
         }
 
         Permissions(session, call?.connection, video = call?.video == true, cameraAllowed = call?.isCameraPermissionGranted == true)
-        val state = current ?: last?.copy(phase = CallPhase.Ended, failure = outcome, cameraOn = false, others = emptyList(), self = null) ?: return
+        val state = current?.copy(offersMessage = ringingOut && rangLong)
+            ?: last?.copy(phase = CallPhase.Ended, failure = outcome, cameraOn = false, others = emptyList(), self = null, offersMessage = unanswered) ?: return
         LaunchedEffect(state.showsVideo, state.muted, state.ended) { updatePictureInPicture(state) }
         LaunchedEffect(state.video, state.showsVideo) {
             // Watching a call isn't touching the phone; a voice call may let the screen go dark.
@@ -213,7 +237,8 @@ class CallActivity : ComponentActivity(), AccountWindow {
                     },
                     onReaction = { emoji -> reactions.firstOrNull { it.emoji == emoji }?.let { controller?.sendReaction(it) } },
                     onRaiseHand = { controller?.setHandRaised(it) },
-                    onHangUp = { controller?.hangUp() ?: finish() },
+                    onHangUp = { if (current == null) finishAndRemoveTask() else controller?.hangUp() ?: finish() },
+                    onLeaveMessage = { calledRoomId?.let { leaveMessage(it, state.video) } },
                     onMinimize = ::minimize,
                     onMessages = { if (roomId != null) showConversation(roomId) },
                 ),
@@ -251,15 +276,34 @@ class CallActivity : ComponentActivity(), AccountWindow {
 
     /** Opens the conversation in Send's own window, with the call going on beside it; asks to unlock first. */
     private fun showConversation(roomId: String) {
-        val show = {
+        whenUnlocked {
             startActivity(MessageNotifier.conversationIntent(this, roomId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             minimize()
         }
+    }
+
+    private fun whenUnlocked(show: () -> Unit) {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) return show()
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() = show()
         })
+    }
+
+    /** Hangs up if it still rings, and opens the conversation where a voice or video message is recorded. */
+    private fun leaveMessage(roomId: String, video: Boolean) {
+        val account = AccountContext(this, shownAccountId)
+        whenUnlocked {
+            lifecycleScope.launch {
+                session?.controller?.let { controller ->
+                    controller.hangUp()
+                    // The microphone and the camera are needed next.
+                    withTimeoutOrNull(HANG_UP_MS) { controller.state.first { it == null } }
+                }
+                startActivity(MessageNotifier.conversationIntent(account, roomId).putExtra(MessageNotifier.EXTRA_LEAVE_MESSAGE, if (video) "video" else "voice").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                finishAndRemoveTask()
+            }
+        }
     }
 
     private fun minimize() {
@@ -295,6 +339,11 @@ class CallActivity : ComponentActivity(), AccountWindow {
     companion object {
         private const val ACTION_ANSWER = "dev.send.matrix.action.ANSWER_HERE"
         private const val ENDED_SHOWN_MS = 1_200L
+        /** Time to take up the offer of leaving a message. */
+        private const val UNANSWERED_SHOWN_MS = 15_000L
+        /** How long it rings before a message is offered instead. */
+        private const val MESSAGE_OFFER_MS = 20_000L
+        private const val HANG_UP_MS = 3_000L
         private const val NO_CALL_GRACE_MS = 3_000L
 
         /** Shows the running call. */

@@ -44,6 +44,7 @@ class VoiceRecordingTest {
     private val sent = mutableListOf<VoiceRecording>()
     private val capture by lazy { FakeCapture(folder.newFile("voice.ogg")) }
     private var dark by mutableStateOf(false)
+    private var leaveMessage by mutableStateOf<Boolean?>(null)
 
     private class FakeCapture(private val clip: File) : VoiceCapture {
         var recording = false
@@ -79,6 +80,7 @@ class VoiceRecordingTest {
                     onBack = {}, onSend = {}, onOlder = {}, onReact = { _, _ -> }, onCall = {}, onSendAttachment = {},
                     onSendVoice = { sent += it }, loadMedia = { _, _ -> error("No media here.") }, uploading = false, error = "",
                     decryptionActionLabel = null, onDecryptionAction = {}, voiceCapture = capture,
+                    leaveMessage = leaveMessage, onLeavingMessage = { leaveMessage = null },
                 )
             }
         }
@@ -110,6 +112,16 @@ class VoiceRecordingTest {
             up()
         }
         frames(1_000)
+    }
+
+    @Test
+    fun afterACallNobodyAnsweredTheRecorderIsOpenButWaits() {
+        leaveMessage = false
+        frames(1_000)
+        shot("voice-after-call")
+        assertFalse("recorded without being asked", capture.recording)
+        assertEquals("taken once", null, leaveMessage)
+        compose.onNodeWithText("Tap to record your voice").assertIsDisplayed()
     }
 
     @Test

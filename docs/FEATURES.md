@@ -1,4 +1,4 @@
-# Everything Send does
+# Everything Samtal does
 
 The short version is in the [README](../README.md); what is still missing is in the
 [roadmap](../ROADMAP.md) and the known limits in
@@ -42,7 +42,7 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Polls: ask a question from the composer's ⊕, with one or several answers to
   choose and the votes open or hidden until the end; vote, change your vote, see
   who chose what, and end your own poll.
-- What Send can't show (a call from an older app, an album, a message it can't
+- What Samtal can't show (a call from an older app, an album, a message it can't
   read) leaves a line saying so.
 - Pinned messages: the newest pin shows under the title, tap it to go there and
   again for the next; pin or unpin from a long press where your role allows it,
@@ -94,7 +94,7 @@ The short version is in the [README](../README.md); what is still missing is in 
   further back as you scroll; each leads back to its message.
 - Undo send (off by default, in Settings): a message waits 5, 10 or 30 seconds
   with Undo next to it, which puts text and attachments back in the composer.
-  It still goes out if you close Send meanwhile.
+  It still goes out if you close Samtal meanwhile.
 - Hold Send to schedule a message for later (quick times or a date and
   time); it waits on your phone, shows under the conversation with Send now /
   Update / Delete, and goes out encrypted when the time comes.
@@ -104,7 +104,7 @@ The short version is in the [README](../README.md); what is still missing is in 
   messages, on the device, with Unread, Starred and Groups filters. Messages that couldn't be sent are marked.
 - A home screen widget with your newest conversations, in your wallpaper's colors,
   with a preview in the widget picker.
-- New chat and Search on a long press of Send's icon, and a New chat tile for
+- New chat and Search on a long press of Samtal's icon, and a New chat tile for
   Quick Settings.
 - Snooze a conversation until later today, tomorrow, the weekend, next week or
   a time you pick: it leaves the list, waits under Snoozed in the account menu,
@@ -122,12 +122,18 @@ The short version is in the [README](../README.md); what is still missing is in 
   the Trash for 30 days with Restore, Delete forever and Empty Trash.
 
 ## Calls and notifications
+- New call, above Start chat and on a long press of the app's icon: everyone you have an
+  encrypted chat with, each with a voice and a video call button.
 - Voice and video calls through Element Call (MatrixRTC), registered with
   Android's own call system (Telecom), so watches, cars and headsets can answer
   and hang up; a call screen laid out like Google Meet's, with reactions, raised
   hands, screen sharing and picture-in-picture.
 - A full-screen incoming-call screen with Answer and Decline, "Calling…",
-  "Call declined" and "No answer", and a missed-call notification with Call back.
+  "Call declined" and "No answer", and a missed-call notification with Call back,
+  also when the phone only heard of the call after it stopped ringing.
+- When a one-to-one call isn't answered: leave a voice message, or a video message
+  after a video call.
+- A notification when a call starts in a group.
 - Conversation notifications with inline Reply and Mark as read, delivered by
   UnifiedPush, by Google Play services (encrypted, and without the message) or by
   periodic background sync; per-conversation mute; bubbles
@@ -140,40 +146,43 @@ The short version is in the [README](../README.md); what is still missing is in 
   answered by it; each account can be kept quiet, and has quiet hours of its own.
 - A one-time code in a message has its own Copy button in the notification, which
   asks for your screen lock on a locked phone.
-- Share text, photos and files into Send from other apps, or select text
+- Share text, photos and files into Samtal from other apps, or select text
   anywhere and choose Send message.
 
 ## Account and security
-- Link another device from Settings → Devices: Send shows a QR code, after your
+- Link another device from Settings → Devices: Samtal shows a QR code, after your
   fingerprint, that signs the other device in and verifies it (on servers that
   support it).
-- Sign in with a QR code, in the browser (OAuth or SSO) or with a password. Type a bare server
-  (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
-  found via `.well-known`, and password managers can fill the Matrix ID alone.
-- Several accounts (up to five) in one Send, each with its own data and keys:
+- Sign in with your Matrix ID (`@you:example.org`), a bare server (`example.org`) or a URL — the
+  server is found via `.well-known`. It is asked how it signs people in, and only that is
+  offered: in the browser (OAuth or SSO), with a QR code or with a password.
+- Give the recovery key along with signing in, and your earlier encrypted messages unlock right
+  after. Password managers can fill the Matrix ID and the password, and the recovery key if they
+  know Element Web's field for it.
+- Several accounts (up to five) in one Samtal, each with its own data and keys:
   add one on the account page, switch there or by swiping the picture at the
   top, and choose whose conversation a share becomes. The page lists them all
   alike, each with its own profile, security and sign-out.
 - New chat lists everyone your accounts share a room with and searches your servers' user
   directories by name. It opens the conversation you already have with someone, from the
   account that has it, and asks which account only when several would do.
-- All accounts in one list, until you pick one of them: by time, each picture marked with its
-  account; search, Archived, Snoozed, Trash, message requests and the widget
+- All accounts in one list, until you pick one of them: by time, a conversation that several of
+  them are in marked with their pictures; search, Archived, Snoozed, Trash, message requests and the widget
   include every account, and a conversation says which one you write from. A
   room that several of them are in is one row, read once it is read in one.
 - In such a room your picture in the composer says who writes; tap it to write as
-  another account. What you typed goes along, and Send remembers the choice. A message there
+  another account. What you typed goes along, and Samtal remembers the choice. A message there
   notifies once, not once for each account.
   Labels, spaces and networks filter all of them at once; what a label hides
   or silences stays each account's own.
 - Key backup with a recovery key, emoji verification of new devices,
   "Waiting for this message…" explanations for undecryptable messages, a
   device list with remote sign-out, and an encrypted on-device store.
-- The recovery key's field can be filled by a password manager, Send tells an old
+- The recovery key's field can be filled by a password manager, Samtal tells an old
   key from a mistyped one, and while it waits to be verified it names the
   devices that were asked.
 - Change the recovery key, or start over with a new identity when every device
-  and the key are lost; Send says what that costs first. When someone else's
+  and the key are lost; Samtal says what that costs first. When someone else's
   identity changes, the conversation says so and what it means.
 - App lock with fingerprint, face or screen lock: at once, after a minute or
   after an hour. Lock single conversations into a list of their own, choose what
@@ -184,12 +193,12 @@ The short version is in the [README](../README.md); what is still missing is in 
   account you locked it in.
 
 ## Look and feel
-- Google Messages layout and palette, light and dark themes, Messages-derived
+- Google Messages layout, light and dark themes, Messages-derived
   motion (screen transitions, springs, shared avatar, predictive back,
   collapsing Start chat button), two-pane layout on tablets and foldables,
   TalkBack labels and 200% font support.
-- Send takes its colors from your phone's wallpaper, as Android's own apps do;
-  turn off Settings → Wallpaper colors for the Google Messages palette.
+- Samtal takes its colors from your phone's wallpaper, as Android's own apps do;
+  turn off Settings → Wallpaper colors for Samtal's own plum palette.
 - Switches, sending, reactions and selecting answer with Android's own touch
   feedback, times follow the phone's 12- or 24-hour setting, and the launch
-  screen has the theme you chose in Send.
+  screen has the theme you chose in Samtal.

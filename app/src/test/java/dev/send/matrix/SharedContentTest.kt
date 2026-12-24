@@ -79,6 +79,11 @@ class SharedContentTest {
         }
         init { add(pages.first()) }
         private fun add(page: List<MatrixMessage>): Unit = paging.update { addAll(0, page.map(SharedItem::of)) }
+        /** As the SDK does after a gap in the sync. */
+        fun startOver() {
+            loaded = 1
+            paging.update(restarted = true) { clear(); addAll(pages.first().map(SharedItem::of)) }
+        }
         fun delete(id: String) = paging.update { replaceAll { if (it?.message?.id == id) null else it } }
         override val state: StateFlow<SharedContentState> get() = paging.state
         override suspend fun more(kind: SharedKind) = paging.more(kind)
@@ -143,6 +148,28 @@ class SharedContentTest {
         repeat(9) { content.more(SharedKind.Photos) }
         assertEquals(200, content.state.value.photos.size)
         assertTrue(content.state.value.complete)
+    }
+
+    @Test
+    fun aListThatStartsOverIsLookedThroughAgain() = runBlocking {
+        val content = FakeContent(listOf(listOf(message("\$t", "Hello")), listOf(photo(1))))
+        content.more(SharedKind.Photos)
+        assertTrue(content.state.value.complete)
+        content.startOver()
+        assertFalse(content.state.value.complete)
+        assertEquals(0, content.state.value.photos.size)
+        content.more(SharedKind.Photos)
+        assertEquals(1, content.state.value.photos.size)
+        assertTrue(content.state.value.complete)
+    }
+
+    @Test
+    fun aListThatStartsOverOnScreenFillsAgain() {
+        val content = FakeContent(listOf(listOf(message("\$t", "Hello")), listOf(photo(1))))
+        showScreen(holder(content))
+        compose.waitUntil(5_000) { content.state.value.complete && compose.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 1 }
+        content.startOver()
+        compose.waitUntil(5_000) { content.state.value.complete && compose.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 1 }
     }
 
     @Test

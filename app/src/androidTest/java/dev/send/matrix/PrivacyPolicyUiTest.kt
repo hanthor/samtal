@@ -38,7 +38,7 @@ class PrivacyPolicyUiTest {
         }
 
         composeRule.onNodeWithText("Privacy policy").performClick()
-        composeRule.onNodeWithText("Send privacy policy", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Samtal privacy policy", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("no analytics, no crash reporting", substring = true).assertIsDisplayed()
         composeRule.auditShot("privacy-policy")
         composeRule.onNodeWithText("matrix.gateway.unifiedpush.org", substring = true).performScrollTo().assertIsDisplayed()
@@ -56,7 +56,7 @@ class PrivacyPolicyUiTest {
         val markdown = InstrumentationRegistry.getInstrumentation().targetContext.assets
             .open("PRIVACY.md").bufferedReader().use { it.readText() }
         val text = privacyPolicyText(markdown).text
-        assertTrue(text.startsWith("Send privacy policy\n\n"))
+        assertTrue(text.startsWith("Samtal privacy policy\n\n"))
         assertTrue(text.contains("• Internet: to talk to your homeserver and the servers above."))
         assertTrue(text.contains("open an issue at https://github.com/hanthor/send-android/issues"))
         assertTrue("No Markdown markers may remain", "`" !in text && "**" !in text && "\n#" !in text)

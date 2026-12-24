@@ -319,7 +319,7 @@ internal fun mergeHits(states: List<Pair<String, MessageSearchState>>): MessageS
     )
 }
 
-/** A conversation's picture in a list; where the list holds several accounts, with small marks of those it is in. */
+/** A conversation's picture in a list, with small marks of its accounts where several of them are in it. */
 @Composable
 internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
     val accounts = LocalRowAccounts.current
@@ -330,12 +330,11 @@ internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
         return
     }
     Box {
-        // The network's mark makes room for the account's.
-        OfAccount(accountId) { BridgedAvatar(room.bridge, mark = 18.dp, at = Alignment.TopEnd) { Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } } }
-        // The account it opens in is in front.
+        // The network's mark makes room for the accounts'.
+        OfAccount(accountId) { BridgedAvatar(room.bridge, mark = 18.dp, at = if (room.alsoIn.isEmpty()) Alignment.BottomEnd else Alignment.TopEnd) { Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } } }
         val others = room.alsoIn.mapNotNull { other -> accounts.entries.firstOrNull { it.id == splitAccountKey(other.id).first } }
-        Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clearAndSetSemantics { contentDescription = "In " + (listOf(entry) + others).joinToString(" and ") { accounts.labelOf(it.id) } }) {
-            // More than two wouldn't leave anything of the picture.
+        if (others.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clearAndSetSemantics { contentDescription = "In " + (listOf(entry) + others).joinToString(" and ") { accounts.labelOf(it.id) } }) {
+            // The account it opens in is in front; more than two wouldn't leave anything of the picture.
             for ((place, shown) in (listOf(entry) + others.take(1)).withIndex().reversed()) {
                 Box(Modifier.align(Alignment.BottomEnd).offset(x = (-14).dp * place).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) { AccountAvatar(shown, 20.dp) }
             }

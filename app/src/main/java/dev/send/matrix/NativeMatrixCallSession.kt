@@ -38,6 +38,7 @@ import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.impl.ElementCallStack
 import io.element.android.call.impl.audio.DefaultAudioFocus
 import io.element.android.call.impl.audio.DefaultCallAudioDeviceController
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +120,8 @@ class NativeMatrixCallSession(
                     contentIntent = { CallActivity.pendingIntent(account) },
                 ),
                 isScreenSharingEnabled = true,
+                // A phone that sleeps may need a while to hear of it.
+                ringLifetime = RING_LIFETIME,
                 // Where the seconds go once the call is signalled, which the steps don't tell: ICE, encryption, tracks.
                 logging = if (CallTimings.isDetailed) MatrixRtcLoggingConfiguration(MatrixRtcLogLevel.INFO, writesToLogcat = true, filter = CallTimings.MEDIA_LOG) else null,
             ),
@@ -197,7 +200,7 @@ class NativeMatrixCallSession(
     /** No microphone, no call. */
     fun microphoneRefused() {
         controller.hangUp()
-        _notices.tryEmit("Calls need the microphone. Allow it for Send in Android's settings.")
+        _notices.tryEmit("Calls need the microphone. Allow it for Samtal in Android's settings.")
     }
 
     private fun start(roomId: String, video: Boolean, answering: Boolean) {
@@ -263,10 +266,10 @@ class NativeMatrixCallSession(
     private suspend fun systemCall(roomId: String, video: Boolean): SystemCall = withContext(Dispatchers.IO) {
         val room = runCatching { client.getRoom(roomId) }.getOrNull()
         room.use {
-            val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Send call"
+            val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Samtal call"
             val peer = runCatching { room?.takeIf { it.isDirect() }?.heroes()?.firstOrNull()?.userId }.getOrNull()
             // Watches and cars show it, so it says no more than a notification may.
-            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Send call", null, video, incoming = false, accountId = accountId)
+            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Samtal call", null, video, incoming = false, accountId = accountId)
             else SystemCall(roomId, name, peer, video, incoming = false, accountId = accountId)
         }
     }
@@ -304,6 +307,7 @@ class NativeMatrixCallSession(
     private companion object {
         const val TAG = "SendCalls"
         const val HANG_UP_TIMEOUT_MS = 10_000L
+        val RING_LIFETIME = 60.seconds
         const val ROOM_TIMEOUT_MS = 5_000L
     }
 }

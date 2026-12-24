@@ -34,7 +34,7 @@ import org.matrix.rustcomponents.sdk.TimelineItemContent
 import uniffi.ruma_events.MessageLikeEventType
 
 /** A call of the kind before MatrixRTC (`m.call.invite`), which some apps still place. */
-internal const val OLD_CALL_LINE = "Call that Send can't answer"
+internal const val OLD_CALL_LINE = "Call that Samtal can't answer"
 
 /**
  * The line that stands for something a person sent and Send can't show, so that it doesn't go missing unnoticed.
@@ -44,9 +44,9 @@ internal const val OLD_CALL_LINE = "Call that Send can't answer"
 internal fun unshownLine(content: TimelineItemContent): String? = when (content) {
     is TimelineItemContent.CallInvite -> OLD_CALL_LINE
     is TimelineItemContent.FailedToParseMessageLike -> when (content.eventType) {
-        "m.room.message", "m.room.encrypted" -> "Message that Send can't read"
-        "m.sticker" -> "Sticker that Send can't show"
-        "m.poll.start", "org.matrix.msc3381.poll.start" -> "Poll that Send can't show"
+        "m.room.message", "m.room.encrypted" -> "Message that Samtal can't read"
+        "m.sticker" -> "Sticker that Samtal can't show"
+        "m.poll.start", "org.matrix.msc3381.poll.start" -> "Poll that Samtal can't show"
         else -> null
     }
     is TimelineItemContent.MsgLike -> (content.content.kind as? MsgLikeKind.Other)?.let { unshownLine(it.eventType) }
@@ -66,16 +66,16 @@ private fun unshownLine(type: MessageLikeEventType): String? = when (type) {
     is MessageLikeEventType.Location -> "Location"
     is MessageLikeEventType.Sticker -> "Sticker"
     else -> null
-}?.let { if (it == OLD_CALL_LINE) it else "$it that Send can't show" }
+}?.let { if (it == OLD_CALL_LINE) it else "$it that Samtal can't show" }
 
 /** An album (`m.gallery`, MSC4274) shows its caption only: this says what else is in it. */
 internal fun unshownAlbumLine(type: MessageType): String? =
     (type as? MessageType.Gallery)?.content?.itemtypes?.size?.let { albumLine(it) }
 
 internal fun albumLine(count: Int): String = when (count) {
-    0 -> "Album that Send can't show"
-    1 -> "Album with 1 item that Send can't show"
-    else -> "Album with $count items that Send can't show"
+    0 -> "Album that Samtal can't show"
+    1 -> "Album with 1 item that Samtal can't show"
+    else -> "Album with $count items that Samtal can't show"
 }
 
 /** The parts of a message that don't depend on what it says. */

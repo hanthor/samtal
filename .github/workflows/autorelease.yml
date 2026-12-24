@@ -138,7 +138,7 @@ jobs:
           range=""
           if [ -n "$PREVIOUS" ]; then range="$PREVIOUS..HEAD"; fi
           {
-            echo "Send $TAG"
+            echo "Samtal $TAG"
             echo
             echo "Changes since ${PREVIOUS:-the beginning}:"
             echo

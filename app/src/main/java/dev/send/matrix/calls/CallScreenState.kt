@@ -56,6 +56,8 @@ internal data class CallScreenState(
     /** Emoji that can be sent into the call, in the order every client shows them. */
     val reactions: List<String> = emptyList(),
     val handRaised: Boolean = false,
+    /** Nobody has picked up for a while, or at all: a voice or video message can be left instead. */
+    val offersMessage: Boolean = false,
 ) {
     /** Somebody's picture is on screen, so the picture gets the whole screen and the controls step aside. */
     val showsVideo: Boolean get() = cameraOn || others.any { it.hasVideo }
@@ -64,7 +66,7 @@ internal data class CallScreenState(
 
 /** What a call is before Element Call has anything to say about it. */
 internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScreenState(
-    title = room?.name.orEmpty().ifBlank { "Send call" },
+    title = room?.name.orEmpty().ifBlank { "Samtal call" },
     avatarUrl = room?.avatarUrl,
     direct = room?.direct ?: true,
     video = call.video,
@@ -93,7 +95,7 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, react
         // The shared screen is what everyone is there to see.
         .sortedByDescending { it.screenShare }
     return CallScreenState(
-        title = (room?.name ?: call.roomName).orEmpty().ifBlank { "Send call" },
+        title = (room?.name ?: call.roomName).orEmpty().ifBlank { "Samtal call" },
         avatarUrl = room?.avatarUrl,
         direct = direct,
         video = call.video,
@@ -131,7 +133,7 @@ internal fun callFailure(failure: ElementCallFailure): String? = when (failure) 
     is ElementCallFailure.ConnectionLost -> "The connection was lost"
     ElementCallFailure.JoinTimedOut -> "Your server took too long to answer"
     is ElementCallFailure.JoinRefused -> "Your server refused the call"
-    ElementCallFailure.MicrophoneRefused -> "Calls need the microphone. Allow it for Send in Android's settings."
+    ElementCallFailure.MicrophoneRefused -> "Calls need the microphone. Allow it for Samtal in Android's settings."
     is ElementCallFailure.Other -> null
 }
 

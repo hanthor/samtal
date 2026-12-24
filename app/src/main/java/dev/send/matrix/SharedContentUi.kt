@@ -224,7 +224,8 @@ private fun SharedPage(
     val nearEnd by remember(list) {
         derivedStateOf { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 1 - 2 * MEDIA_COLUMNS } }
     }
-    LaunchedEffect(shared.content, kind, paused, error) {
+    // Complete, and then not: the list began again.
+    LaunchedEffect(shared.content, kind, paused, error, state.complete) {
         val content = shared.content ?: return@LaunchedEffect
         if (paused || error != null) return@LaunchedEffect
         while (!content.state.value.complete) {

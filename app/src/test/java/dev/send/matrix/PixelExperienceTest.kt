@@ -78,10 +78,10 @@ class PixelExperienceTest {
         // On from the start.
         // Some of the default wallpaper's colors are Send's own; its primary isn't.
         val phone = androidx.compose.material3.dynamicLightColorScheme(context)
-        assertNotEquals(GoogleLightColors.primary, phone.primary)
+        assertNotEquals(PlumLightColors.primary, phone.primary)
         compose.runOnIdle { assertEquals(listOf(phone.primary, phone.surfaceContainer, phone.primaryContainer), listOf(colors.primary, colors.surfaceContainer, colors.primaryContainer)) }
         settings.setWallpaperColors(false)
-        compose.runOnIdle { assertEquals(GoogleLightColors.primary, colors.primary) }
+        compose.runOnIdle { assertEquals(PlumLightColors.primary, colors.primary) }
     }
 
     @Test
@@ -165,6 +165,7 @@ class PixelExperienceTest {
         assertEquals(Place.Settings, placeIn(Intent(Intent.ACTION_APPLICATION_PREFERENCES)))
         assertEquals(Place.Notifications, placeIn(Intent(Intent.ACTION_MAIN).addCategory(Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES)))
         assertEquals(Place.Search, placeIn(Intent(MainActivity.ACTION_SEARCH)))
+        assertEquals(Place.NewCall, placeIn(Intent(MainActivity.ACTION_NEW_CALL)))
         assertNull(placeIn(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)))
         fun leadsTo(intent: Intent) = context.packageManager.queryIntentActivities(intent.setPackage(context.packageName), 0).map { it.activityInfo.name }
         assertEquals(listOf(MainActivity::class.java.name), leadsTo(Intent(Intent.ACTION_APPLICATION_PREFERENCES)))

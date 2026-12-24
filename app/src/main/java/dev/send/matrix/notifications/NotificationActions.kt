@@ -37,8 +37,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val threadRoot = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         // Notifications have these buttons only without the app lock; this stops one that is still in the shade.
         if (intent.action != ACTION_DECLINE_CALL && !AppLock.rules(account).allowsActions) {
-            MessageNotifier.showActionFailed(account, roomId, "Open Send to do this", threadRoot)
-            MessageNotifier.showRequestFailed(account, roomId, "Open Send to do this")
+            MessageNotifier.showActionFailed(account, roomId, "Open Samtal to do this", threadRoot)
+            MessageNotifier.showRequestFailed(account, roomId, "Open Samtal to do this")
             return
         }
         val input = when (intent.action) {
