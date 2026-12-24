@@ -1667,9 +1667,10 @@
     <string name="saved_to_password_manager">Enregistrée dans le gestionnaire de mots de passe</string>
     <string name="no_password_manager_took_it">Aucun gestionnaire de mots de passe ne l’a enregistrée. Copiez plutôt la clé.</string>
     <string name="use_saved_recovery_key">Utiliser la clé de récupération enregistrée</string>
-    <string name="no_saved_recovery_key">Aucune clé de récupération enregistrée.</string>
-    <string name="that_login_isnt_a_recovery_key">Cet identifiant n’est pas une clé de récupération.</string>
+    <string name="no_saved_recovery_key">Aucune clé de récupération enregistrée. Copiez la clé depuis votre gestionnaire de mots de passe et collez-la ici ; il vous sera proposé de l’enregistrer pour la prochaine fois.</string>
+    <string name="that_login_isnt_a_recovery_key">Cet identifiant n’est pas votre clé de récupération. Copiez la clé depuis votre gestionnaire de mots de passe et collez-la ici ; il vous sera proposé de l’enregistrer pour la prochaine fois.</string>
     <string name="save_this_key_for_next_time">Enregistrez cette clé dans votre gestionnaire de mots de passe : la prochaine fois, un geste suffira.</string>
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal ne garde aucune copie de votre clé de récupération. Vérifiez que vous l’avez avant de vous déconnecter.</string>
     <string name="check_recovery_key">Vérifier la clé de récupération</string>
+    <string name="paste_key">Coller</string>
 </resources>

@@ -756,6 +756,7 @@ private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (key: 
         onValueChange = { key = it },
         label = { Text(str(R.string.recovery_key)) },
         enabled = !working,
+        trailingIcon = { PasteRecoveryKeyButton(!working) { key = it } },
         minLines = 2,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
