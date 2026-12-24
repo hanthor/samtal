@@ -720,4 +720,39 @@ class ScreenUiTest {
         compose.onNodeWithText("Maya verified").assertIsDisplayed()
         shot("verified-person")
     }
+
+    private fun callOn(state: dev.send.matrix.calls.CallScreenState, actions: dev.send.matrix.calls.CallScreenActions = dev.send.matrix.calls.CallScreenActions()) =
+        compose.setContent { dev.send.matrix.calls.CallScreen(state, actions, video = { _, _, _ -> }, now = { 75_000L }) }
+
+    private val voiceCall = dev.send.matrix.calls.CallScreenState("Maya", phase = dev.send.matrix.calls.CallPhase.Connected, connectedAt = 0L)
+
+    @Test fun aVoiceCallLooksLikeAPhoneCall() {
+        var camera: Boolean? = null
+        callOn(voiceCall, dev.send.matrix.calls.CallScreenActions(onCamera = { camera = it }))
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        for (name in listOf("Mute", "Speaker", "Video", "End call", "More options")) compose.onNodeWithContentDescription(name).assertIsDisplayed()
+        compose.onNodeWithContentDescription("You").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Video").performClick()
+        assertEquals(true, camera)
+    }
+
+    @Test fun anUnverifiedSessionIsToldNobodyHearsIt() {
+        var verify = 0
+        callOn(voiceCall.copy(deviceUnverified = true, unheard = listOf("Maya")), dev.send.matrix.calls.CallScreenActions(onVerify = { verify++ }))
+        compose.onNodeWithText("This device isn't verified").assertIsDisplayed()
+        compose.onNodeWithText("You can't hear or see Maya").assertIsDisplayed()
+        // One line each until asked for more.
+        compose.onNodeWithText("Ask them to check Security", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("You can't hear or see Maya").performClick()
+        compose.onNodeWithText("Ask them to check Security", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Verify").performClick()
+        assertEquals(1, verify)
+    }
+
+    @Test fun aRowOfNewCallPlacesAVoiceCall() {
+        var placed: Boolean? = null
+        compose.setContent { NewCallScreen(listOf(MatrixRoom("!a", "Maya", encrypted = true, direct = true)), onCall = { _, video -> placed = video }, onBack = {}) }
+        compose.onNodeWithText("Maya").performClick()
+        assertEquals(false, placed)
+    }
 }

@@ -1377,12 +1377,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     val ring = (event.content() as? TimelineEventContent.MessageLike)?.content as? MessageLikeEventContent.RtcNotification
                     if (ring?.notificationType != RtcNotificationType.RING) return@inEvent null
                     val callerId = event.senderId()
-                    val callerName = room.heroes().firstOrNull { it.userId == callerId }?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
+                    val caller = room.heroes().firstOrNull { it.userId == callerId }
+                val callerName = caller?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
                     ParsedNotification.IncomingCall(
                         roomId = roomId,
                         eventId = eventId,
                         callerId = callerId,
                         callerName = callerName,
+                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl(),
                         roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
@@ -1547,6 +1549,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             lang = java.util.Locale.getDefault().toLanguageTag(),
             append = false,
         )
+    }
+
+    /** Whether the homeserver has this app's pusher of [pushkey]; null when it doesn't say. */
+    internal suspend fun hasPusher(pushkey: String): Boolean? = withContext(Dispatchers.IO) {
+        val (code, text) = clientApi("GET", "/_matrix/client/v3/pushers", null)
+        if (code !in 200..299) return@withContext null
+        val pushers = org.json.JSONObject(text).optJSONArray("pushers") ?: return@withContext null
+        (0 until pushers.length()).map(pushers::getJSONObject).any { it.optString("pushkey") == pushkey && it.optString("app_id") == PUSHER_APP_ID }
     }
 
     internal suspend fun deletePusher(pushkey: String) = withContext(Dispatchers.IO) {

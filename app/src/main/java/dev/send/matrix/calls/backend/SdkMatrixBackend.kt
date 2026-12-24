@@ -8,7 +8,9 @@
 package dev.send.matrix.calls.backend
 
 import dev.send.matrix.calls.CallTimings
+import dev.send.matrix.calls.MembershipSends
 import io.element.android.call.api.ElementCallDispatchers
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,6 +51,8 @@ class SdkMatrixBackend(
     private val sessionScope: CoroutineScope,
     private val dispatchers: ElementCallDispatchers = ElementCallDispatchers.Default,
 ) : MatrixBackend {
+    /** Media keys that arrived from devices the core won't take them from. */
+    internal val refusedKeys = dev.send.matrix.calls.RefusedCallKeys()
     private val userId = client.userId()
     private val deviceId = client.deviceId()
 
@@ -60,7 +64,9 @@ class SdkMatrixBackend(
     override fun ownDeviceId(): String = deviceId
 
     override suspend fun sendStickyEvent(roomId: String, eventType: String, contentJson: String, durationMs: ULong): String =
-        send("sendStickyEvent($eventType)") { room(roomId).use { it.sendStickyRaw(eventType, contentJson, durationMs, noRetry) } }
+        MembershipSends.track(eventType) {
+            send("sendStickyEvent($eventType)") { room(roomId).use { it.sendStickyRaw(eventType, contentJson, durationMs, noRetry) } }
+        }
 
     /**
      * MSC4140, the call's dead man's switch. A homeserver without it answers `M_UNRECOGNIZED`, and the core then joins
@@ -92,7 +98,9 @@ class SdkMatrixBackend(
         send("cancelDelayedEvent") { client.updateDelayedEvent(delayId, DelayedEventUpdateAction.CANCEL, noRetry) }
 
     override suspend fun sendStateEvent(roomId: String, eventType: String, stateKey: String, contentJson: String): String =
-        send("sendStateEvent($eventType)") { room(roomId).use { it.sendStateEventRaw(eventType, stateKey, contentJson, noRetry) } }
+        MembershipSends.track(eventType) {
+            send("sendStateEvent($eventType)") { room(roomId).use { it.sendStateEventRaw(eventType, stateKey, contentJson, noRetry) } }
+        }
 
     override suspend fun sendRoomEvent(roomId: String, eventType: String, contentJson: String): String =
         send("sendRoomEvent($eventType)") { room(roomId).use { it.sendRaw(eventType, contentJson, noRetry) } }
@@ -139,7 +147,7 @@ class SdkMatrixBackend(
 
     override fun subscribeToDevice(eventTypes: List<String>, sink: ToDeviceSink): BackendSubscription =
         JobSubscription(
-            sessionScope.deliver("to-device $eventTypes", client.toDeviceMessages(eventTypes, dispatchers)) {
+            sessionScope.deliver("to-device $eventTypes", client.toDeviceMessages(eventTypes, dispatchers).onEach(refusedKeys::see)) {
                 CallTimings.shared.received(it.eventType)
                 sink.onToDeviceMessage(it)
             },

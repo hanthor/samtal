@@ -60,10 +60,19 @@ internal data class CallScreenState(
     val handRaised: Boolean = false,
     /** Nobody has picked up for a while, or at all: a voice or video message can be left instead. */
     val offersMessage: Boolean = false,
+    /** This session isn't verified, so the others drop its keys. */
+    val deviceUnverified: Boolean = false,
+    /** Names of those whose device isn't verified, so their keys are dropped here. */
+    val unheard: List<String> = emptyList(),
 ) {
     /** Somebody's picture is on screen, so the picture gets the whole screen and the controls step aside. */
     val showsVideo: Boolean get() = cameraOn || others.any { it.hasVideo }
     val ended: Boolean get() = phase == CallPhase.Ended || phase == CallPhase.Failed
+    /**
+     * Laid out as a phone call: nobody's camera or screen is on. A video call still being set up is not one, or it
+     * would change its look the moment the camera starts.
+     */
+    val phoneCall: Boolean get() = !showsVideo && !sharingScreen && (!video || phase != CallPhase.Calling && phase != CallPhase.Connecting)
 }
 
 /** What a call is before Element Call has anything to say about it. */
@@ -76,7 +85,7 @@ internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScree
 )
 
 /** Element Call's snapshot as Send's call screen shows it. */
-internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList()): CallScreenState {
+internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList(), refusedSenders: Set<String> = emptySet()): CallScreenState {
     val direct = room?.direct ?: call.isDm
     fun tile(tile: MatrixRtcTile, local: Boolean): CallTile {
         val member = call.roomMembers[tile.userId]
@@ -115,6 +124,8 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, react
         failure = (connection as? ElementCallConnection.Failed)?.let { callFailure(it.failure) },
         connectedAt = call.connectedAtElapsedMs,
         others = others,
+        unheard = call.roster.ranked.map { it.userId }.distinct().filter { it.value in refusedSenders }
+            .map { id -> call.roomMembers[id]?.displayName?.takeIf { it.isNotBlank() } ?: id.value.removePrefix("@").substringBefore(':') },
         self = call.ownTile?.let { tile(it, local = true) },
         muted = call.isMicrophoneMuted,
         cameraOn = call.isCameraEnabled && call.isCameraPermissionGranted,
