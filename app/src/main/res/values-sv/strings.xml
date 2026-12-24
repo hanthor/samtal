@@ -1274,6 +1274,14 @@
     <string name="bubbles">Bubblor</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Spela upp ljud för skickade och mottagna meddelanden</string>
     <string name="call_sounds">Samtalsljud</string>
+    <string name="play_ringtones_others_chose">Spela ringsignaler som andra har valt</string>
+    <string name="while_their_phone_rings">Medan det ringer hos dem</string>
+    <string name="your_ringtone_for_callers">Din ringsignal för dem som ringer</string>
+    <string name="the_usual_ringtone">Den vanliga</string>
+    <string name="your_own_clip_is_public">Ditt eget klipp. Precis som din bild kan vem som helst hämta det.</string>
+    <string name="choose_a_clip">Välj ett klipp</string>
+    <string name="use_the_usual_ringtone">Använd den vanliga</string>
+    <string name="that_clip_cant_be_used">Det klippet kan inte användas</string>
     <string name="pinch_to_zoom_conversation_text">Nyp för att zooma konversationstext</string>
     <string name="show_expressive_animations">Visa uttrycksfulla animationer</string>
     <string name="suggest_replies">Föreslå svar</string>

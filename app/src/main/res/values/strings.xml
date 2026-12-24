@@ -1275,6 +1275,14 @@
     <string name="bubbles">Bubbles</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Hear outgoing and incoming message sounds</string>
     <string name="call_sounds">Call sounds</string>
+    <string name="play_ringtones_others_chose">Play ringtones that others chose</string>
+    <string name="while_their_phone_rings">While their phone rings</string>
+    <string name="your_ringtone_for_callers">Your ringtone for callers</string>
+    <string name="the_usual_ringtone">The usual one</string>
+    <string name="your_own_clip_is_public">Your own clip. Like your photo, anyone can get it.</string>
+    <string name="choose_a_clip">Choose a clip</string>
+    <string name="use_the_usual_ringtone">Use the usual one</string>
+    <string name="that_clip_cant_be_used">That clip can’t be used</string>
     <string name="pinch_to_zoom_conversation_text">Pinch to zoom conversation text</string>
     <string name="show_expressive_animations">Show expressive animations</string>
     <string name="suggest_replies">Suggest replies</string>

@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import dev.send.matrix.calls.Ringback
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -4479,6 +4480,71 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** The person's own ringback, if they have named one; see [Ringback]. */
+    private fun ringbackField(userId: String): org.json.JSONObject? {
+        val (code, text) = clientApi("GET", "/_matrix/client/v3/profile/${encodePath(userId)}/${Ringback.FIELD}", null)
+        return if (code == 200) org.json.JSONObject(text).optJSONObject(Ringback.FIELD) else null
+    }
+
+    suspend fun hasOwnRingback(): Boolean = withContext(Dispatchers.IO) { Ringback.url(ringbackField(requireClient().userId())) != null }
+
+    /** Makes a ringback of the audio at [uri] and names it in the profile, where anyone can get it. */
+    suspend fun setOwnRingback(uri: Uri): Unit = withContext(Dispatchers.IO) {
+        val bytes = appContext.contentResolver.openInputStream(uri)?.use { Ringback.readAtMost(it, Ringback.MAX_PICKED_BYTES) }
+        val clip = bytes?.let { withTemporaryFile(it, Ringback::prepare) } ?: error(str(R.string.that_clip_cant_be_used))
+        val url = requireClient().uploadMedia(Ringback.MIME_TYPE, clip, null)
+        val body = org.json.JSONObject().put(Ringback.FIELD, Ringback.field(url, clip.size))
+        val (code, text) = clientApi("PUT", "/_matrix/client/v3/profile/${encodePath(requireClient().userId())}/${Ringback.FIELD}", body.toString())
+        if (code !in 200..299) error(apiError(text) ?: str(R.string.that_clip_cant_be_used))
+    }
+
+    suspend fun removeOwnRingback(): Unit = withContext(Dispatchers.IO) {
+        val (code, text) = clientApi("DELETE", "/_matrix/client/v3/profile/${encodePath(requireClient().userId())}/${Ringback.FIELD}", null)
+        if (code !in 200..299 && code != 404) error(apiError(text) ?: str(R.string.that_clip_cant_be_used))
+    }
+
+    /** The clip to play while [userId] rings, cut and levelled here whatever they uploaded; null for the usual tone. */
+    suspend fun ringbackOf(userId: String): File? = withContext(Dispatchers.IO) {
+        val url = Ringback.url(ringbackField(userId)) ?: return@withContext null
+        val folder = File(appContext.cacheDir, "ringbacks").apply { mkdirs() }
+        // A media URL always means the same bytes.
+        val kept = File(folder, java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".wav")
+        if (kept.exists()) return@withContext kept
+        val clip = download(url, Ringback.MAX_BYTES)?.let { withTemporaryFile(it, Ringback::prepare) } ?: return@withContext null
+        val part = File.createTempFile("clip", ".part", folder)
+        part.writeBytes(clip)
+        if (!part.renameTo(kept)) return@withContext null
+        folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(RINGBACKS_KEPT)?.forEach { it.delete() }
+        kept
+    }
+
+    private fun <T> withTemporaryFile(bytes: ByteArray, use: (File) -> T): T {
+        val file = File.createTempFile("audio", null, appContext.cacheDir)
+        try {
+            file.writeBytes(bytes)
+            return use(file)
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** The media at [url] (mxc://), unless it is more than [max] bytes: no more than that is taken in. */
+    private fun download(url: String, max: Int): ByteArray? {
+        val session = requireClient().session()
+        val (server, media) = url.removePrefix("mxc://").split('/')
+        val path = "/_matrix/client/v1/media/download/${encodePath(server)}/${encodePath(media)}"
+        val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            if (connection.responseCode != 200) return null
+            return connection.inputStream.use { Ringback.readAtMost(it, max) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** A client-server API call with this session's access token; returns the status code and body. */
     private fun clientApi(method: String, path: String, body: String?): Pair<Int, String> {
         val session = requireClient().session()
@@ -4602,6 +4668,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     companion object {
+        private const val RINGBACKS_KEPT = 20
         internal const val STICKER_EVENT_TYPE = "m.sticker"
         internal const val USER_EMOTES_TYPE = "im.ponies.user_emotes"
         internal const val ROOM_EMOTES_TYPE = "im.ponies.room_emotes"

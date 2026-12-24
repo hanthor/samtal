@@ -363,6 +363,8 @@ internal fun SettingsScreen(
                 val callSounds by settings.callSounds.collectAsState()
                 SettingsSwitchRow(str(R.string.call_sounds), callSounds, settings::setCallSounds)
             }
+            row { TheirRingbacksRow() }
+            row { OwnRingbackRow() }
             row { SettingsSwitchRow(str(R.string.pinch_to_zoom_conversation_text), pinchToZoom, onPinchToZoom) }
             row { SettingsSwitchRow(str(R.string.show_expressive_animations), expressive, onExpressive) }
             row { SettingsSwitchRow(str(R.string.suggest_replies), smartReplies, onSmartReplies) }

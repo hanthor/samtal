@@ -226,6 +226,15 @@ class SendSettings private constructor(context: Context) {
         _callSounds.value = enabled
     }
 
+    private val _theirRingbacks = MutableStateFlow(prefs.getBoolean(KEY_THEIR_RINGBACKS, true))
+    /** Whether a call being placed plays the ringback its callee chose. */
+    val theirRingbacks: StateFlow<Boolean> = _theirRingbacks.asStateFlow()
+
+    fun setTheirRingbacks(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_THEIR_RINGBACKS, enabled).apply()
+        _theirRingbacks.value = enabled
+    }
+
     fun setLinkPreviews(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LINK_PREVIEWS, enabled).apply()
         _linkPreviews.value = enabled
@@ -238,6 +247,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_SOUNDS = "conversation_sounds"
         private const val KEY_CALL_SOUNDS = "call_sounds"
+        private const val KEY_THEIR_RINGBACKS = "their_ringbacks"
         private const val KEY_SWIPE_START = "swipe_start"
         private const val KEY_SWIPE_END = "swipe_end"
         private const val KEY_LINK_PREVIEWS = "link_previews"

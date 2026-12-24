@@ -1330,6 +1330,14 @@
     <string name="bubbles">Всплывающие чаты</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Звуки отправки и получения сообщений</string>
     <string name="call_sounds">Звуки звонков</string>
+    <string name="play_ringtones_others_chose">Проигрывать мелодии, выбранные другими</string>
+    <string name="while_their_phone_rings">Пока у них звонит телефон</string>
+    <string name="your_ringtone_for_callers">Ваша мелодия для звонящих</string>
+    <string name="the_usual_ringtone">Обычная</string>
+    <string name="your_own_clip_is_public">Ваш фрагмент. Как и фото, его может получить любой.</string>
+    <string name="choose_a_clip">Выбрать фрагмент</string>
+    <string name="use_the_usual_ringtone">Вернуть обычную</string>
+    <string name="that_clip_cant_be_used">Этот фрагмент нельзя использовать</string>
     <string name="pinch_to_zoom_conversation_text">Менять размер текста в чате двумя пальцами</string>
     <string name="show_expressive_animations">Показывать выразительную анимацию</string>
     <string name="suggest_replies">Предлагать ответы</string>

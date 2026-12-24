@@ -1246,6 +1246,14 @@
     <string name="bubbles">对话泡</string>
     <string name="hear_outgoing_and_incoming_message_sounds">播放收发消息的提示音</string>
     <string name="call_sounds">通话提示音</string>
+    <string name="play_ringtones_others_chose">播放对方选择的铃声</string>
+    <string name="while_their_phone_rings">在对方响铃时</string>
+    <string name="your_ringtone_for_callers">来电者听到的铃声</string>
+    <string name="the_usual_ringtone">默认</string>
+    <string name="your_own_clip_is_public">你自己的片段。和头像一样，任何人都能获取。</string>
+    <string name="choose_a_clip">选择片段</string>
+    <string name="use_the_usual_ringtone">改用默认</string>
+    <string name="that_clip_cant_be_used">无法使用该片段</string>
     <string name="pinch_to_zoom_conversation_text">双指张合可缩放对话文字</string>
     <string name="show_expressive_animations">显示生动的动画</string>
     <string name="suggest_replies">建议回复</string>

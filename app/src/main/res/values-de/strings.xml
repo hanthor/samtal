@@ -1274,6 +1274,14 @@
     <string name="bubbles">Bubbles</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Töne für ausgehende und eingehende Nachrichten</string>
     <string name="call_sounds">Anruftöne</string>
+    <string name="play_ringtones_others_chose">Von anderen gewählte Klingeltöne abspielen</string>
+    <string name="while_their_phone_rings">Während es bei ihnen klingelt</string>
+    <string name="your_ringtone_for_callers">Dein Klingelton für Anrufende</string>
+    <string name="the_usual_ringtone">Der übliche</string>
+    <string name="your_own_clip_is_public">Dein eigener Clip. Wie dein Foto kann ihn jeder abrufen.</string>
+    <string name="choose_a_clip">Clip auswählen</string>
+    <string name="use_the_usual_ringtone">Den üblichen verwenden</string>
+    <string name="that_clip_cant_be_used">Dieser Clip kann nicht verwendet werden</string>
     <string name="pinch_to_zoom_conversation_text">Text in Unterhaltungen mit zwei Fingern zoomen</string>
     <string name="show_expressive_animations">Ausdrucksstarke Animationen anzeigen</string>
     <string name="suggest_replies">Antworten vorschlagen</string>

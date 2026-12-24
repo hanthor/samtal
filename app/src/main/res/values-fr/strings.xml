@@ -1302,6 +1302,14 @@
     <string name="bubbles">Bulles</string>
     <string name="hear_outgoing_and_incoming_message_sounds">Sons des messages envoyés et reçus</string>
     <string name="call_sounds">Sons d’appel</string>
+    <string name="play_ringtones_others_chose">Jouer les sonneries choisies par les autres</string>
+    <string name="while_their_phone_rings">Pendant que leur téléphone sonne</string>
+    <string name="your_ringtone_for_callers">Votre sonnerie pour ceux qui appellent</string>
+    <string name="the_usual_ringtone">La sonnerie habituelle</string>
+    <string name="your_own_clip_is_public">Votre propre extrait. Comme votre photo, tout le monde peut y accéder.</string>
+    <string name="choose_a_clip">Choisir un extrait</string>
+    <string name="use_the_usual_ringtone">Reprendre l’habituelle</string>
+    <string name="that_clip_cant_be_used">Cet extrait ne peut pas être utilisé</string>
     <string name="pinch_to_zoom_conversation_text">Pincer pour zoomer sur le texte des conversations</string>
     <string name="show_expressive_animations">Afficher les animations expressives</string>
     <string name="suggest_replies">Suggérer des réponses</string>

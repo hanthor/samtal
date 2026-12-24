@@ -1,5 +1,8 @@
 package dev.send.matrix
 
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Job
+import java.io.File
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -142,6 +145,10 @@ class NativeMatrixCallSession(
 
     private val tones = CallTones(MediaSpeaker(appContext)) { SendSettings.get(appContext).callSounds.value }
 
+    /** The ringback the one being called chose, once it is here; asked for when the call is placed, never waited for. */
+    @Volatile private var theirRingback: File? = null
+    private var theirRingbackFetch: Job? = null
+
     /** Room whose ringing call this device is answering: joining it rings nobody, so nothing is watched. */
     @Volatile private var answeringRoomId: String? = null
     init {
@@ -149,7 +156,7 @@ class NativeMatrixCallSession(
         sessionScope.launch {
             controller.state.collect { call ->
                 val connection = call?.connection
-                tones.ringing(connection is ElementCallConnection.Calling && connection.isRinging && call.callData.isStartingCall)
+                tones.ringing(connection is ElementCallConnection.Calling && connection.isRinging && call.callData.isStartingCall) { theirRingback }
                 if (call == null) return@collect
                 clearStarting(call.callData.roomId.value)
                 noteTimings(call)
@@ -239,6 +246,15 @@ class NativeMatrixCallSession(
             // Element Call's own sounds: joining, leaving, declined and unanswered.
             controller.setSoundEffectsVolume(if (SendSettings.get(appContext).callSounds.value) ElementCallPreferences.DEFAULT.soundEffectsVolume else 0f)
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
+            theirRingbackFetch?.cancel()
+            theirRingback = null
+            if (!answering && direct && SendSettings.get(appContext).theirRingbacks.value) theirRingbackFetch = sessionScope.launch(Dispatchers.IO) {
+                val clip = runCatching {
+                    val peer = client.getRoom(roomId)?.use { it.heroes().firstOrNull()?.userId }
+                    peer?.let { MatrixRepository.get(account).ringbackOf(it) }
+                }.getOrNull()
+                if (isActive) theirRingback = clip
+            }
             CallTimings.shared.reached("room read")
             // Beside the rest, which takes longer; only the audio has to wait for Telecom.
             telecomStart = sessionScope.async {
