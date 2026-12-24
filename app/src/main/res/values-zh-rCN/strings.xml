@@ -1582,4 +1582,14 @@
     <string name="the_push_distributor_couldnt_reach_its_server">推送分发应用无法连接到其服务器。</string>
     <string name="open_your_push_distributor_to_finish_setting">请打开你的推送分发应用以完成设置。</string>
     <string name="the_push_distributor_refused_the_registration">推送分发应用拒绝了注册。</string>
+    <string name="save_to_password_manager">保存到密码管理器</string>
+    <string name="saved_to_password_manager">已保存到密码管理器</string>
+    <string name="no_password_manager_took_it">没有密码管理器保存它，请改为复制密钥。</string>
+    <string name="use_saved_recovery_key">使用已保存的恢复密钥</string>
+    <string name="no_saved_recovery_key">未找到已保存的恢复密钥。 请从密码管理器复制密钥并粘贴到这里；之后可以保存它，下次直接使用。</string>
+    <string name="that_login_isnt_a_recovery_key">该登录信息不是你的恢复密钥。 请从密码管理器复制密钥并粘贴到这里；之后可以保存它，下次直接使用。</string>
+    <string name="save_this_key_for_next_time">将此密钥保存到密码管理器，下次一键即可使用。</string>
+    <string name="send_keeps_no_copy_of_your_recovery_key">Samtal 不保留恢复密钥的副本。退出登录前请确认你持有它。</string>
+    <string name="check_recovery_key">检查恢复密钥</string>
+    <string name="paste_key">粘贴</string>
 </resources>

@@ -9,6 +9,7 @@ matrix = "26.12.17" # Element Call 0.2.0 is written against 26.11.29
 zxing-embedded = "4.3.0"
 element-call = "0.2.0"
 browser = "1.9.0"
+credentials = "1.6.0"
 androidx-test-junit = "1.2.1"
 androidx-test-runner = "1.6.2"
 androidx-core = "1.19.1"
@@ -41,6 +42,7 @@ lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-compose", v
 navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation-compose" }
 matrix-sdk = { module = "org.matrix.rustcomponents:sdk-android", version.ref = "matrix" }
 zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxing-embedded" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
 element-call-bom = { module = "io.element.android:element-call-bom", version.ref = "element-call" }
 element-call-api = { module = "io.element.android:element-call-api" }
