@@ -9,6 +9,7 @@ package dev.send.matrix.calls.backend
 
 import dev.send.matrix.calls.CallTimings
 import io.element.android.call.api.ElementCallDispatchers
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,6 +50,8 @@ class SdkMatrixBackend(
     private val sessionScope: CoroutineScope,
     private val dispatchers: ElementCallDispatchers = ElementCallDispatchers.Default,
 ) : MatrixBackend {
+    /** Media keys that arrived from devices the core won't take them from. */
+    internal val refusedKeys = dev.send.matrix.calls.RefusedCallKeys()
     private val userId = client.userId()
     private val deviceId = client.deviceId()
 
@@ -138,7 +141,7 @@ class SdkMatrixBackend(
     }
 
     override fun subscribeToDevice(eventTypes: List<String>, sink: ToDeviceSink): BackendSubscription =
-        JobSubscription(sessionScope.deliver("to-device $eventTypes", client.toDeviceMessages(eventTypes, dispatchers), sink::onToDeviceMessage))
+        JobSubscription(sessionScope.deliver("to-device $eventTypes", client.toDeviceMessages(eventTypes, dispatchers).onEach(refusedKeys::see), sink::onToDeviceMessage))
 
     /**
      * `Room.loadOrFetchEventWithRelations` returns typed content, with neither raw JSON nor encryption info, so a hand raised

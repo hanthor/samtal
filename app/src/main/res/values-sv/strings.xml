@@ -1158,7 +1158,7 @@
     <string name="sign_out_on_this_device_only">Logga ut bara på den här enheten</string>
     <string name="sign_out_anyway">Logga ut ändå</string>
     <string name="set_up_recovery">Konfigurera återställning</string>
-    <string name="confirm_its_you_from_another_session_or">Bekräfta att det är du från en annan session eller med din återställningsnyckel för att läsa dina krypterade meddelanden.</string>
+    <string name="confirm_its_you_from_another_session_or">Tills dess kan andra varken höra eller se dig i samtal. Bekräfta att det är du från en annan session eller med din återställningsnyckel.</string>
     <string name="waiting_for_this_message">Väntar på meddelandet…</string>
     <string name="the_key_for_this_encrypted_message_hasnt">Nyckeln till det här krypterade meddelandet har inte nått den här enheten än.</string>
     <string name="this_message_was_sent_before_you_joined">Meddelandet skickades innan du gick med i konversationen.</string>
@@ -1620,4 +1620,9 @@
     <string name="the_push_distributor_couldnt_reach_its_server">Pushdistributören kunde inte nå sin server.</string>
     <string name="open_your_push_distributor_to_finish_setting">Öppna din pushdistributör för att slutföra konfigurationen.</string>
     <string name="the_push_distributor_refused_the_registration">Pushdistributören nekade registreringen.</string>
+    <string name="verify_this_device_for">Verifiera den här enheten för %1$s</string>
+    <string name="this_device_isnt_verified">Den här enheten är inte verifierad</string>
+    <string name="others_cant_hear_or_see_you_until">Andra kan varken höra eller se dig i samtal förrän du verifierar den.</string>
+    <string name="cant_hear_or_see">Du kan varken höra eller se %1$s</string>
+    <string name="their_device_isnt_verified_ask_them">Samtal kan inte bekräfta att enheten är verifierad och godtar därför inte dess samtalsnyckel. Be om att Säkerhet kontrolleras. Står den redan som verifierad skickar servern inte vidare det.</string>
 </resources>
