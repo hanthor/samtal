@@ -24,6 +24,10 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 
+# Written by sdk.sh, which says why.
+[patch.crates-io]
+matrix-sdk = { path = "sdk" }
+
 # Small first: the browser downloads all of it before the first conversation shows.
 [profile.release]
 opt-level = "s"

@@ -31,6 +31,7 @@ shrink() {
     fi
 }
 
+./sdk.sh
 cargo build --release --locked --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir dist "$target/wasm32-unknown-unknown/release/samtal_core.wasm"
 shrink dist/samtal_core_bg.wasm

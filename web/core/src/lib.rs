@@ -9,9 +9,9 @@ mod classic;
 mod profile;
 mod rooms;
 
-use std::{cell::{Cell, RefCell}, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
+use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Weak}, time::Duration};
 
-use futures_util::{StreamExt, pin_mut};
+use futures_util::{FutureExt, StreamExt, pin_mut};
 use imbl::Vector;
 use js_sys::Function;
 use matrix_sdk::{
@@ -21,12 +21,13 @@ use matrix_sdk::{
     notification_settings::RoomNotificationMode,
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{
-        RoomId, ServerName, UInt, UserId,
+        OwnedRoomId, RoomId, ServerName, UInt, UserId,
         events::{StateEventType, rtc::notification::CallIntent}, events::room::{MediaSource, message::{MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation, TextMessageEventContent}}, OwnedMxcUri,
         EventId, OwnedTransactionId,
     },
     attachment::{AttachmentInfo, BaseAudioInfo, BaseFileInfo, BaseImageInfo, BaseVideoInfo},
     room::edit::EditedContent,
+    sleep::sleep,
     store::RoomLoadSettings,
 };
 use matrix_sdk_ui::{
@@ -42,8 +43,8 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
-/// More conversations than this load as the list is scrolled in a later version; the trial shows the newest.
-const ROOMS: usize = 200;
+/// Changes to the list that come within this time are shown together.
+const TOGETHER: Duration = Duration::from_millis(100);
 const PAGE: u16 = 40;
 
 /// What a browser keeps to stay signed in: the server, the login and the name of the IndexedDB databases.
@@ -305,6 +306,15 @@ fn told(content: &TimelineItemContent) -> (Kind, String) {
     }
 }
 
+/// Whoever has joined is counted, this account too.
+fn is_known(room: &SdkRoom) -> bool {
+    room.state() != matrix_sdk::RoomState::Joined || room.joined_members_count() > 0 || room.name().is_some()
+}
+
+fn is_muted(room: &SdkRoom) -> bool {
+    room.cached_user_defined_notification_mode() == Some(RoomNotificationMode::Mute)
+}
+
 async fn describe(room: &SdkRoom) -> Room {
     let mut out = Room {
         id: room.room_id().to_string(),
@@ -330,7 +340,7 @@ async fn describe(room: &SdkRoom) -> Room {
         call: room.has_active_room_call(),
         on_call: room.active_room_call_participants().iter().collect::<HashSet<_>>().len(),
         avatar: room.avatar_url().map(|url| url.to_string()),
-        muted: room.cached_user_defined_notification_mode() == Some(RoomNotificationMode::Mute),
+        muted: is_muted(room),
         person: None,
         inviter: None,
         inviter_name: None,
@@ -573,23 +583,47 @@ impl Session {
     #[wasm_bindgen(js_name = onRooms)]
     pub fn on_rooms(&self, changed: Function) {
         let service = self.sync.room_list_service();
-        // Further pages come once the server has said how many conversations there are, which only its own sync tells.
-        let page = if self.classic.is_some() { usize::MAX } else { ROOMS };
         spawn_local(async move {
             let Ok(list) = service.all_rooms().await else { return };
-            let (entries, controller) = list.entries_with_dynamic_adapters(page);
+            let (entries, controller) = list.entries_with_dynamic_adapters(usize::MAX);
             controller.set_filter(Box::new(new_filter_non_left()));
-            // At first they come one by one; what came while the list was being described is taken together.
-            let entries = entries.ready_chunks(ROOMS);
             pin_mut!(entries);
             let mut rooms: Vector<RoomListItem> = Vector::new();
+            // An account can have many hundreds of them, so only those that changed are described anew.
+            let mut described: HashMap<OwnedRoomId, Room> = HashMap::new();
             while let Some(diffs) = entries.next().await {
-                diffs.into_iter().flatten().for_each(|diff: VectorDiff<RoomListItem>| diff.apply(&mut rooms));
-                let mut out = Vec::with_capacity(rooms.len());
-                for room in rooms.iter().filter(|room| !room.is_space()) {
-                    out.push(describe(room).await);
+                let mut stale = HashSet::new();
+                let mut take = |diffs: Vec<VectorDiff<RoomListItem>>| {
+                    for diff in diffs {
+                        match &diff {
+                            VectorDiff::Append { values } | VectorDiff::Reset { values } => stale.extend(values.iter().map(|room| room.room_id().to_owned())),
+                            VectorDiff::PushFront { value } | VectorDiff::PushBack { value } | VectorDiff::Insert { value, .. } | VectorDiff::Set { value, .. } => {
+                                stale.insert(value.room_id().to_owned());
+                            }
+                            _ => {}
+                        }
+                        diff.apply(&mut rooms);
+                    }
+                };
+                take(diffs);
+                // At first they come one by one.
+                sleep(TOGETHER).await;
+                while let Some(Some(diffs)) = entries.next().now_or_never() {
+                    take(diffs);
                 }
-                hand(&changed, &out);
+                let shown: Vec<_> = rooms.iter().filter(|room| !room.is_space()).collect();
+                for room in &shown {
+                    if stale.contains(room.room_id()) || !described.contains_key(room.room_id()) {
+                        described.insert(room.room_id().to_owned(), describe(room).await);
+                    } else if let Some(known) = described.get_mut(room.room_id()) {
+                        // The account's rules are no part of the conversation: changing them doesn't announce it.
+                        known.muted = is_muted(room);
+                    }
+                }
+                let ids: HashSet<_> = shown.iter().map(|room| room.room_id()).collect();
+                described.retain(|id, _| ids.contains(&**id));
+                // The SDK lists them before it has put in what the server says of them.
+                hand(&changed, &shown.iter().filter(|room| is_known(room)).filter_map(|room| described.get(room.room_id())).collect::<Vec<_>>());
             }
         });
     }

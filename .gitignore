@@ -10,6 +10,7 @@ local.properties
 # The Matrix Rust SDK for the browser (web/core/build.sh)
 /web/core/dist/
 /web/core/target/
+/web/core/sdk/
 
 # IDE and tooling
 .idea/

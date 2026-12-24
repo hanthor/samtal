@@ -4,7 +4,7 @@ The phone app's own screens, drawn by Compose Multiplatform, on the Matrix Rust 
 
 | Folder | What it is |
 | --- | --- |
-| `core/` | The Matrix Rust SDK and a thin layer over it that the app calls. Messages and keys stay in the browser's IndexedDB. Its `build.sh` also builds the call engine and fetches LiveKit's client. |
+| `core/` | The Matrix Rust SDK and a thin layer over it that the app calls. Messages and keys stay in the browser's IndexedDB. Its `build.sh` also builds the call engine and fetches LiveKit's client. The SDK is the published one with a small patch, which `sdk.sh` explains; run that before using `cargo` there by hand. |
 | `app/` | The web app: sign-in, the list of chats and a conversation. |
 | [`../shared/`](../shared/README.md) | The screens and looks both apps compile. |
 
@@ -38,6 +38,8 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
   calls, screen sharing, reactions, raised hands, and what became of each call in the conversation.
 - Beeper accounts: their server's sliding sync leaves out bridged chats, so they use the older sync (`core/src/classic.rs`). Tried
   against Synapse only, not with a Beeper account.
+- Accounts with hundreds of chats: tried with 700, over both kinds of sync. The newest show their messages first; the
+  rest fill in over the first minute or two after signing in.
 - Settings: name and picture, light or dark theme, whether others see what was read, and unblocking people.
 - Dark theme, wide and phone-sized windows, the phone app's languages.
 
