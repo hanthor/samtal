@@ -1,5 +1,9 @@
 package dev.send.matrix
 
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.IOException
+import java.io.Reader
 import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,21 +97,79 @@ internal fun classicMarksFilter(): JSONObject {
         )
 }
 
-/** A classic sync's [answer] in the shape of a sliding sync's, which [RoomMarks.updatedBy] reads; [first] when it holds everything. */
-internal fun classicMarks(answer: JSONObject, first: Boolean): JSONObject {
+/** What [RoomMarkStore] needs of one classic sync: [marks] in the shape [RoomMarks.updatedBy] reads, and where to go on. */
+internal class ClassicMarks(val marks: JSONObject, val nextBatch: String)
+
+/**
+ * Reads a classic sync's [answer] as it arrives and keeps only labels, their settings and the networks; [first] when it
+ * holds everything. For an account with many conversations the first one runs to tens of megabytes: parsed whole it
+ * doesn't fit in the memory Android gives an app, so no more than one event of it is held at a time.
+ */
+internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
     val rooms = JSONObject()
     val tags = JSONObject()
-    val joined = answer.optJSONObject("rooms")?.optJSONObject("join") ?: JSONObject()
-    for (roomId in joined.keys()) {
-        val room = joined.optJSONObject(roomId) ?: continue
-        val state = JSONArray()
-        for (part in listOf("state", "timeline")) {
-            val events = room.optJSONObject(part)?.optJSONArray("events") ?: continue
-            for (i in 0 until events.length()) state.put(events.get(i))
+    val global = JSONArray()
+    var nextBatch: String? = null
+    JsonReader(answer).use { json ->
+        json.fields { part ->
+            when (part) {
+                "next_batch" -> nextBatch = json.nextString()
+                "account_data" -> json.events { if (it.optString("type") == LABELS_EVENT_TYPE) global.put(it) }
+                "rooms" -> json.fields { membership ->
+                    if (membership != "join") json.skipValue() else json.fields { roomId ->
+                        val state = JSONArray()
+                        val tagged = JSONArray()
+                        json.fields { field ->
+                            when (field) {
+                                // A change of state since the last time can come in the timeline instead.
+                                "state", "timeline" -> json.events { if (it.optString("type") in BRIDGE_EVENT_TYPES) state.put(it) }
+                                "account_data" -> json.events { if (it.optString("type") == "m.tag") tagged.put(it) }
+                                else -> json.skipValue()
+                            }
+                        }
+                        if (state.length() > 0) rooms.put(roomId, JSONObject().put("initial", first).put("required_state", state))
+                        if (tagged.length() > 0) tags.put(roomId, tagged)
+                    }
+                }
+                else -> json.skipValue()
+            }
         }
-        rooms.put(roomId, JSONObject().put("initial", first).put("required_state", state))
-        room.optJSONObject("account_data")?.optJSONArray("events")?.let { tags.put(roomId, it) }
     }
-    val global = answer.optJSONObject("account_data")?.optJSONArray("events") ?: JSONArray()
-    return JSONObject().put("rooms", rooms).put("extensions", JSONObject().put("account_data", JSONObject().put("global", global).put("rooms", tags)))
+    return ClassicMarks(
+        JSONObject().put("rooms", rooms).put("extensions", JSONObject().put("account_data", JSONObject().put("global", global).put("rooms", tags))),
+        nextBatch ?: throw IOException("The classic sync's answer has no next_batch"),
+    )
+}
+
+/** Goes through the object that comes next; [field] has to read or skip each value. */
+private inline fun JsonReader.fields(field: (name: String) -> Unit) {
+    beginObject()
+    while (hasNext()) field(nextName())
+    endObject()
+}
+
+/** Hands the `events` of the object that comes next to [event], one after another. */
+private fun JsonReader.events(event: (JSONObject) -> Unit) = fields { name ->
+    if (name != "events") {
+        skipValue()
+    } else {
+        beginArray()
+        while (hasNext()) (value() as? JSONObject)?.let(event)
+        endArray()
+    }
+}
+
+/** The value that comes next, as org.json would hold it. */
+private fun JsonReader.value(): Any = when (peek()) {
+    JsonToken.BEGIN_OBJECT -> JSONObject().also { all -> fields { all.put(it, value()) } }
+    JsonToken.BEGIN_ARRAY -> JSONArray().also { all ->
+        beginArray()
+        while (hasNext()) all.put(value())
+        endArray()
+    }
+    JsonToken.BOOLEAN -> nextBoolean()
+    // Nothing kept here is a number that has to be exact.
+    JsonToken.NUMBER -> nextString()
+    JsonToken.NULL -> JSONObject.NULL.also { nextNull() }
+    else -> nextString()
 }
