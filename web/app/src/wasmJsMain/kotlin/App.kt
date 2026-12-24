@@ -49,24 +49,27 @@ internal fun App() {
             val scope = rememberCoroutineScope()
             val opened = account.rooms?.firstOrNull { it.id == account.openId }
             CompositionLocalProvider(LocalAvatarLoader provides if (session != null) ({ url, size -> account.picture(url, size) }) else null) {
-                AdaptiveScreenHost(
-                    screen = when {
-                        account.starting -> SCREEN_LOADING
-                        session == null -> SCREEN_SIGN_IN
-                        opened == null -> SCREEN_LIST
-                        else -> SCREEN_CONVERSATION
-                    },
-                    listPaneWidth = listPaneWidth(),
-                    list = { ConversationList(account, onOpen = { scope.launch { account.open(it) } }, onSignOut = { scope.launch { account.signOut() } }) },
-                ) { screen ->
-                    when (screen) {
-                        SCREEN_LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
-                        SCREEN_SIGN_IN -> SignIn(account)
-                        else -> {
-                            // The screen that slides away still shows the conversation it had.
-                            var shown by remember { mutableStateOf(opened) }
-                            if (opened != null) shown = opened
-                            shown?.let { Conversation(account, it, onBack = if (listPaneWidth() == null) account::close else null) }
+                if (account.unlocking) RecoveryDialog(account) { account.unlocking = false }
+                CallHost(account) {
+                    AdaptiveScreenHost(
+                        screen = when {
+                            account.starting -> SCREEN_LOADING
+                            session == null -> SCREEN_SIGN_IN
+                            opened == null -> SCREEN_LIST
+                            else -> SCREEN_CONVERSATION
+                        },
+                        listPaneWidth = listPaneWidth(),
+                        list = { ConversationList(account, onOpen = { scope.launch { account.open(it) } }, onSignOut = { scope.launch { account.signOut() } }) },
+                    ) { screen ->
+                        when (screen) {
+                            SCREEN_LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
+                            SCREEN_SIGN_IN -> SignIn(account)
+                            else -> {
+                                // The screen that slides away still shows the conversation it had.
+                                var shown by remember { mutableStateOf(opened) }
+                                if (opened != null) shown = opened
+                                shown?.let { Conversation(account, it, onBack = if (listPaneWidth() == null) account::close else null) }
+                            }
                         }
                     }
                 }
@@ -79,7 +82,6 @@ internal fun App() {
 private fun ConversationList(account: Account, onOpen: (String) -> Unit, onSignOut: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
-    var unlocking by remember { mutableStateOf(false) }
     val rooms = account.rooms
     // The SDK can hand out a new message before it moves its conversation up.
     val shown = remember(rooms) { inOrder(rooms.orEmpty().filter { !it.archived }) }
@@ -104,7 +106,7 @@ private fun ConversationList(account: Account, onOpen: (String) -> Unit, onSignO
             else LazyColumn(Modifier.fillMaxSize(), state = rememberTopAnchoredListState(shown.firstOrNull()?.id to account.needsRecoveryKey), contentPadding = sheetContentPadding(padding)) {
                 if (account.needsRecoveryKey) item(key = "recovery") {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable { unlocking = true }.padding(12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable { account.unlocking = true }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Outlined.Key, contentDescription = null, tint = colors.primary)
@@ -121,7 +123,6 @@ private fun ConversationList(account: Account, onOpen: (String) -> Unit, onSignO
             }
         }
     }
-    if (unlocking) RecoveryDialog(account) { unlocking = false }
 }
 
 @Composable

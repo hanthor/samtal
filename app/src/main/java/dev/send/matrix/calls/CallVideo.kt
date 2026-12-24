@@ -50,6 +50,3 @@ internal fun CallTileReports(controller: ElementCallController, state: CallScree
         }
     }
 }
-
-/** Pictures on screen at once; the rest are counted ("+3"). */
-internal const val MAX_TILES = 12

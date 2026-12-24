@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,9 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -205,17 +208,38 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                     room.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 12.dp).weight(1f).sendSharedBounds(sharedTitleKey(room.id)),
                 )
+                // As on the phone, only where the call is as private as the conversation.
+                if (room.encrypted) {
+                    IconButton(onClick = { account.calls.call(room, video = true) }) { Icon(Icons.Outlined.Videocam, contentDescription = str(R.string.video_call)) }
+                    IconButton(onClick = { account.calls.call(room, video = false) }) { Icon(Icons.Outlined.Call, contentDescription = str(R.string.voice_call)) }
+                }
             }
         },
     ) { padding ->
         ContentSheet(padding) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val people = account.onCall[room.id]
+                if (people != null && account.calls.current?.room?.id != room.id) {
+                    val video = account.callEvents.values.lastOrNull()?.video == true
+                    RoomCallBannerRow(RoomCallBanner(people, video)) { account.calls.join(room, video) }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (messages.isEmpty() && !account.reachedStart) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
                     LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(vertical = 12.dp)) {
                         itemsIndexed(newestFirst, key = { _, message -> message.key }) { at, message ->
                             val older = newestFirst.getOrNull(at + 1)
                             val newer = newestFirst.getOrNull(at - 1)
+                            val call = account.callEvent(message, room.id)
+                            if (call != null) {
+                                Column(Modifier.animateItem(placementSpec = SendMotion.placement())) {
+                                    if (older == null || !isSameDay(older.at, message.at)) DayHeader(message.at)
+                                    CallEventRow(
+                                        call, message.at, onJoin = { account.calls.join(room, call.video) },
+                                        onCallBack = if (room.direct && room.encrypted) ({ account.calls.call(room, call.video) }) else null,
+                                    )
+                                }
+                                return@itemsIndexed
+                            }
                             TimelineRow(
                                 message, me = me, first = !together(older, message), last = !together(message, newer), group = !room.direct,
                                 header = older == null || !isSameDay(older.at, message.at),
@@ -278,6 +302,12 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     }
 }
 
+@Composable
+private fun ColumnScope.DayHeader(at: Long) = Text(
+    dayHeader(at), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
+)
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun TimelineRow(
@@ -288,10 +318,7 @@ private fun TimelineRow(
     val has = actionsFor(message)
     val menu = { if (has.reply || has.copy || has.edit || has.delete || has.react) onMenu() }
     Column(modifier.fillMaxWidth().padding(top = if (first) 8.dp else 0.dp)) {
-        if (header) Text(
-            dayHeader(message.at), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
-        )
+        if (header) DayHeader(message.at)
         val beside = group && !message.own
         if (beside && first) Text(message.name, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 60.dp, bottom = 2.dp))
         Row(verticalAlignment = Alignment.Bottom) {

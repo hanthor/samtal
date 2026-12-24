@@ -35,6 +35,9 @@ internal external interface CoreSession : JsAny {
     fun recover(key: String): Promise<JsAny?>
     fun recoveryState(): String
     fun signOut(): Promise<JsAny?>
+    fun onRings(changed: (String) -> Unit)
+    fun declineCall(room: String, ring: String): Promise<JsAny?>
+    fun people(room: String): Promise<JsString>
 }
 
 @Serializable
@@ -44,7 +47,7 @@ internal class SignInWays(val password: Boolean, val sso: Boolean, val homeserve
 internal class CoreRoom(
     val id: String, val name: String, val encrypted: Boolean, val direct: Boolean, val invited: Boolean, val kind: String?, val text: String?, val own: Boolean,
     val sender: String?, val failed: Boolean, val timestamp: Double?, val unread: Int, val markedUnread: Boolean, val pinned: Boolean, val archived: Boolean,
-    val call: Boolean, val avatar: String?,
+    val call: Boolean, val onCall: Int, val avatar: String?,
 )
 
 @Serializable
@@ -61,7 +64,7 @@ internal class CoreReaction(val emoji: String, val count: Int, val own: Boolean)
 internal class CoreMessage(
     val key: String, val id: String, val sender: String, val senderName: String?, val avatar: String?, val own: Boolean, val timestamp: Double,
     val kind: String, val text: String, val edited: Boolean, val state: String, val reactions: List<CoreReaction>,
-    val reply: CoreQuote?, val attachment: CoreAttachment?, val editable: Boolean,
+    val reply: CoreQuote?, val attachment: CoreAttachment?, val editable: Boolean, val call: CoreCall? = null,
 ) {
     val name: String get() = nameOf(sender, senderName)
     /** The server has it: it can be answered and reacted to. */
@@ -77,7 +80,27 @@ internal class CoreMessage(
     val at: Long get() = timestamp.toLong()
 }
 
-private fun nameOf(sender: String, name: String?) = name?.takeIf { it.isNotBlank() } ?: sender.removePrefix("@").substringBefore(':')
+@Serializable
+internal class CoreCall(val video: Boolean, val declined: Boolean, val ongoing: Boolean, val joined: Boolean)
+
+@Serializable
+internal class CoreCallChange(val at: Double, val device: String, val user: String, val joined: Boolean)
+
+@Serializable
+internal class CoreMessages(val messages: List<CoreMessage>, val callChanges: List<CoreCallChange>) {
+    /** What became of each call, by its message, worked out as on the phone. */
+    fun calls(me: String): Map<String, CallEvent> {
+        val rings = messages.filter { it.call != null }
+        val changes = callChanges.map { CallMemberChange(it.at.toLong(), it.device, it.user, it.joined) }
+        return rings.withIndex().associate { (at, ring) ->
+            val call = ring.call!!
+            val (answered, duration) = callOutcome(ring.at, rings.getOrNull(at + 1)?.at, ring.sender, me, changes)
+            ring.key to CallEvent(call.video, outgoing = ring.own, ongoing = call.ongoing, joined = call.joined, declined = call.declined, answered = answered, durationMillis = duration)
+        }
+    }
+}
+
+internal fun nameOf(sender: String, name: String?) = name?.takeIf { it.isNotBlank() } ?: sender.removePrefix("@").substringBefore(':')
 
 internal fun CoreQuote.shown(me: String): ReplyQuote = ReplyQuote(
     eventId = id, own = sender == me, text = said(kind, text, sender?.let { nameOf(it, senderName) }),

@@ -1,6 +1,10 @@
 package dev.send.matrix
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontFamily
@@ -79,6 +83,11 @@ internal fun listTimestamp(timestampMillis: Long): String {
     }
 }
 
+internal fun clockTime(timestampMillis: Long): String = time(language, timestampMillis.toDouble())
+
+private fun sinceOpened(): Double = js("performance.now()")
+internal fun sinceBoot(): Long = sinceOpened().toLong()
+
 internal fun isSameDay(a: Long, b: Long): Boolean = sameDay(a.toDouble(), b.toDouble())
 
 /** Above the first message of a day: the time alone today, else the day with it. */
@@ -119,3 +128,31 @@ internal fun LinkPreviewCard(preview: LinkPreview, isFromMe: Boolean) = Unit
 internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) }
 }
+
+// ---- Calls ------------------------------------------------------------------------------------------------------
+
+@Composable
+internal fun CallTheme(content: @Composable () -> Unit) = MaterialTheme(PlumDarkColors, typography = SendTypography, content = content)
+
+private fun onEscape(act: () -> Boolean): Unit = js("addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing && act()) { event.preventDefault(); event.stopImmediatePropagation(); } }, true)")
+private val backwards = mutableListOf<() -> Unit>()
+private val listening by lazy { onEscape { backwards.lastOrNull()?.also { it() } != null } }
+
+/** Escape goes back, as the phone's gesture does; the last one shown is asked. */
+@Composable
+internal fun OnBack(enabled: Boolean = true, onBack: () -> Unit) {
+    val current by rememberUpdatedState(onBack)
+    DisposableEffect(enabled) {
+        val mine = { current() }
+        listening
+        if (enabled) backwards += mine
+        onDispose { backwards -= mine }
+    }
+}
+
+/** Where a call plays; a browser leaves that to the system. */
+internal enum class CallSoundKind(val isBuiltIn: Boolean) { EARPIECE(true), SPEAKER(true), WIRED_HEADSET(false), BLUETOOTH(false) }
+internal data class CallSound(val id: Int, val type: CallSoundKind, val productName: String?)
+
+internal enum class CallTileKind { PERSON, SCREEN_SHARE }
+internal data class CallTileId(val memberId: String, val kind: CallTileKind)

@@ -53,8 +53,24 @@ internal class Account {
         private set
     var messages by mutableStateOf<List<CoreMessage>>(emptyList())
         private set
+    /** What became of the calls in the open conversation, by message. */
+    var callEvents by mutableStateOf<Map<String, CallEvent>>(emptyMap())
+        private set
+    /** How many are on the calls going on, by conversation. */
+    var onCall by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+    val calls = Calls(this)
+
+    /** The call [message] tells of. Whether the latest still goes on is the room's to say: a conversation opened in the middle of one isn't told. */
+    fun callEvent(message: CoreMessage, room: String): CallEvent? {
+        val call = callEvents[message.key] ?: return null
+        val ongoing = room in onCall && callEvents.keys.last() == message.key
+        return call.copy(ongoing = ongoing, joined = ongoing && (call.joined || calls.current?.room?.id == room))
+    }
     var needsRecoveryKey by mutableStateOf(false)
         private set
+    /** The question for the recovery key is open. */
+    var unlocking by mutableStateOf(false)
     /** Pictures of the open conversation, small, by message. */
     private val previews = mutableMapOf<String, ImageBitmap>()
     /** The open conversation has nothing older. */
@@ -103,9 +119,12 @@ internal class Account {
         save(session)
         session.onTokens { signedOut -> if (signedOut) ended() else save(session) }
         session.onRooms { json ->
-            rooms = lenient.decodeFromString<List<CoreRoom>>(json).filter { !it.invited }.map { it.toRoom() }
+            val all = lenient.decodeFromString<List<CoreRoom>>(json).filter { !it.invited }
+            rooms = all.map { it.toRoom() }
+            onCall = all.filter { it.call }.associate { it.id to it.onCall }
             needsRecoveryKey = session.recoveryState() == "incomplete"
         }
+        calls.listen(session)
         this.session = session
     }
 
@@ -117,6 +136,7 @@ internal class Account {
         forget(SESSION)
         kept(STORE)?.let(::deleteStores)
         forget(STORE)
+        calls.hangUp()
         close()
         session = null
         rooms = null
@@ -124,6 +144,7 @@ internal class Account {
 
     suspend fun signOut() {
         try {
+            calls.hangUp()
             session?.signOut()?.await<JsAny?>()
         } catch (failure: Throwable) {
             // The server may be out of reach; the session can still be ended from another device.
@@ -140,7 +161,9 @@ internal class Account {
         previews.clear()
         reachedStart = false
         try {
-            session.openRoom(id) { json -> if (openId == id) messages = lenient.decodeFromString<List<CoreMessage>>(json) }.await<JsAny?>()
+            session.openRoom(id) { json ->
+                if (openId == id) lenient.decodeFromString<CoreMessages>(json).let { messages = it.messages; callEvents = it.calls(session.userId()) }
+            }.await<JsAny?>()
             // The newest page may hold nothing to show, such as who joined; a conversation can also be empty.
             for (page in 1..PAGES_TO_SEARCH) if (openId == id && messages.isEmpty() && !reachedStart) older()
         } catch (failure: Throwable) {

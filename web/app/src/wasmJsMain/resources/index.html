@@ -6,13 +6,15 @@
     <meta name="referrer" content="no-referrer">
     <title>Samtal</title>
     <style>
-        html, body { margin: 0; height: 100%; overflow: hidden; background: #faeaee; color: #21191c; font: 16px system-ui, sans-serif; }
+        html, body { margin: 0; height: 100%; overflow: hidden; }
+        /* Not on the body: a call's pictures lie behind it. */
+        html { background: #faeaee; color: #21191c; font: 16px system-ui, sans-serif; }
         #starting { position: fixed; inset: 0; display: grid; place-items: center; }
         .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; box-sizing: border-box; margin: 0; border: 0; padding: 16px; background: rgb(0 0 0 / .92); }
         .viewer[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
         .viewer img, .viewer video { min-height: 0; max-width: 100%; max-height: 100%; object-fit: contain; }
         .viewer button { margin: 0 4px; border: 0; border-radius: 20px; padding: 10px 24px; font: 500 14px system-ui, sans-serif; background: #ffffff29; color: #fff; cursor: pointer; }
-        @media (prefers-color-scheme: dark) { html, body { background: #251d21; color: #eedfe3; } }
+        @media (prefers-color-scheme: dark) { html { background: #251d21; color: #eedfe3; } }
     </style>
 </head>
 <body>

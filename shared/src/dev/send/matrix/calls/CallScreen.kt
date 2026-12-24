@@ -1,7 +1,5 @@
 package dev.send.matrix.calls
 
-import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -101,6 +99,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -118,14 +119,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.send.matrix.Avatar
+import dev.send.matrix.CallSound
+import dev.send.matrix.CallSoundKind
+import dev.send.matrix.CallTheme
+import dev.send.matrix.OnBack
 import dev.send.matrix.R
 import dev.send.matrix.SendMotion
-import dev.send.matrix.SendTheme
-import dev.send.matrix.ThemeChoice
 import dev.send.matrix.plural
+import dev.send.matrix.sinceBoot
 import dev.send.matrix.str
-import io.element.android.call.api.audio.CallAudioDevice
-import io.element.android.call.api.audio.CallAudioDeviceType
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -134,7 +136,7 @@ internal class CallScreenActions(
     val onMute: (Boolean) -> Unit = {},
     val onCamera: (Boolean) -> Unit = {},
     val onSwitchCamera: () -> Unit = {},
-    val onAudioDevice: (CallAudioDevice) -> Unit = {},
+    val onAudioDevice: (CallSound) -> Unit = {},
     val onShareScreen: (Boolean) -> Unit = {},
     val onHangUp: () -> Unit = {},
     val onMinimize: () -> Unit = {},
@@ -171,14 +173,14 @@ internal fun CallScreen(
     pictureInPicture: Boolean = false,
     flying: List<FlyingReaction> = emptyList(),
     onLanded: (FlyingReaction) -> Unit = {},
-    now: () -> Long = SystemClock::elapsedRealtime,
+    now: () -> Long = ::sinceBoot,
 ) {
     if (pictureInPicture) {
         CallThumbnail(state, video)
         return
     }
-    BackHandler(onBack = actions.onMinimize)
-    SendTheme(ThemeChoice.Dark) {
+    OnBack(onBack = actions.onMinimize)
+    CallTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Box {
                 CallStage(state, actions, video, now)
@@ -215,7 +217,18 @@ private fun CallStage(
         Modifier.fillMaxSize().then(
             if (leaving) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = if (controls) str(R.string.hide_controls) else str(R.string.show_controls)) { shown = !shown }
             else Modifier,
-        ),
+        ).pointerInput(Unit) {
+            // A mouse has no taps to spare: moving it brings the controls, and keeps them.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Move && event.changes.all { it.type == PointerType.Mouse && !it.pressed }) {
+                        shown = true
+                        touches++
+                    }
+                }
+            }
+        },
     ) {
         val self = state.self
         // Alone on the call, your own camera is the picture.
@@ -261,7 +274,7 @@ private fun CallStage(
                         exit = fadeOut(SendMotion.effectsDefault()),
                     ) { CallPill(state, now) }
                 }
-                AudioButton(state, onSelect = { touches++; actions.onAudioDevice(it) })
+                if (state.choosesSound) AudioButton(state, onSelect = { touches++; actions.onAudioDevice(it) })
             }
         }
         AnimatedVisibility(
@@ -742,7 +755,7 @@ private fun CallKey(
 /** What doesn't fit the toolbar, as Meet's sheet of large tiles over the dimmed call. */
 @Composable
 private fun BoxScope.MoreSheet(visible: Boolean, state: CallScreenState, actions: CallScreenActions, onClose: () -> Unit) {
-    BackHandler(enabled = visible, onBack = onClose)
+    OnBack(enabled = visible, onBack = onClose)
     AnimatedVisibility(visible, enter = fadeIn(SendMotion.effectsDefault()), exit = fadeOut(SendMotion.effectsDefault()), modifier = Modifier.matchParentSize()) {
         Box(
             Modifier.fillMaxSize().background(Color(0x99000000))
@@ -777,7 +790,7 @@ private fun BoxScope.MoreSheet(visible: Boolean, state: CallScreenState, actions
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(vertical = 20.dp).size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
-                val speaker = state.audioDevice?.type == CallAudioDeviceType.SPEAKER
+                val speaker = state.audioDevice?.type == CallSoundKind.SPEAKER
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Two people just speak: a hand is for a group, and Element Call shows none in a 1:1 call.
                     if (!state.direct) {
@@ -792,8 +805,10 @@ private fun BoxScope.MoreSheet(visible: Boolean, state: CallScreenState, actions
                             if (state.sharingScreen) str(R.string.stop_sharing) else str(R.string.share_screen), on = state.sharingScreen, modifier = Modifier.weight(1f),
                         ) { onClose(); actions.onShareScreen(!state.sharingScreen) }
                     }
+                    // A computer has one camera, and plays where the system says.
+                    if (!state.choosesSound) return@Row
                     MoreTile(Icons.Filled.Cameraswitch, str(R.string.switch_camera), enabled = state.canSwitchCamera && state.cameraOn, modifier = Modifier.weight(1f)) { onClose(); actions.onSwitchCamera() }
-                    val other = state.audioDevices.firstOrNull { (it.type == CallAudioDeviceType.SPEAKER) != speaker }
+                    val other = state.audioDevices.firstOrNull { (it.type == CallSoundKind.SPEAKER) != speaker }
                     MoreTile(Icons.AutoMirrored.Filled.VolumeUp, str(R.string.speaker), on = speaker, enabled = other != null, modifier = Modifier.weight(1f)) { other?.let(actions.onAudioDevice) }
                 }
             }
@@ -823,23 +838,23 @@ private fun MoreTile(icon: ImageVector, label: String, modifier: Modifier = Modi
 
 /** Speaker on or off; with a headset around, a choice of where the call plays. */
 @Composable
-private fun AudioButton(state: CallScreenState, onSelect: (CallAudioDevice) -> Unit) {
+private fun AudioButton(state: CallScreenState, onSelect: (CallSound) -> Unit) {
     val devices = state.audioDevices
     val selected = state.audioDevice
-    val speaker = devices.firstOrNull { it.type == CallAudioDeviceType.SPEAKER }
+    val speaker = devices.firstOrNull { it.type == CallSoundKind.SPEAKER }
     val choice = devices.any { !it.type.isBuiltIn }
     var open by remember { mutableStateOf(false) }
     Box {
         CallRoundButton(
             icon = selected?.type?.takeIf { !it.isBuiltIn }?.icon ?: Icons.AutoMirrored.Filled.VolumeUp,
             description = if (choice) str(R.string.audio) else str(R.string.speaker),
-            state = if (choice) selected?.label ?: str(R.string.off) else if (selected?.type == CallAudioDeviceType.SPEAKER) str(R.string.on_2) else str(R.string.off),
-            on = selected?.type == CallAudioDeviceType.SPEAKER,
+            state = if (choice) selected?.label ?: str(R.string.off) else if (selected?.type == CallSoundKind.SPEAKER) str(R.string.on_2) else str(R.string.off),
+            on = selected?.type == CallSoundKind.SPEAKER,
             enabled = !state.ended && devices.isNotEmpty(),
             onClick = {
                 when {
                     choice -> open = true
-                    selected?.type == CallAudioDeviceType.SPEAKER -> devices.firstOrNull { it.type != CallAudioDeviceType.SPEAKER }?.let(onSelect)
+                    selected?.type == CallSoundKind.SPEAKER -> devices.firstOrNull { it.type != CallSoundKind.SPEAKER }?.let(onSelect)
                     speaker != null -> onSelect(speaker)
                 }
             },
@@ -860,23 +875,23 @@ private fun AudioButton(state: CallScreenState, onSelect: (CallAudioDevice) -> U
     }
 }
 
-private val CallAudioDeviceType.label: String
+private val CallSoundKind.label: String
     get() = when (this) {
-        CallAudioDeviceType.SPEAKER -> str(R.string.speaker)
-        CallAudioDeviceType.EARPIECE -> str(R.string.phone)
-        CallAudioDeviceType.BLUETOOTH -> str(R.string.bluetooth)
+        CallSoundKind.SPEAKER -> str(R.string.speaker)
+        CallSoundKind.EARPIECE -> str(R.string.phone)
+        CallSoundKind.BLUETOOTH -> str(R.string.bluetooth)
         else -> str(R.string.headset)
     }
 
 /** A Bluetooth device by its own name; everything else by what it is. */
-private val CallAudioDevice.label: String
-    get() = if (type == CallAudioDeviceType.BLUETOOTH) productName.orEmpty().ifBlank { type.label } else type.label
+private val CallSound.label: String
+    get() = if (type == CallSoundKind.BLUETOOTH) productName.orEmpty().ifBlank { type.label } else type.label
 
-private val CallAudioDeviceType.icon: ImageVector
+private val CallSoundKind.icon: ImageVector
     get() = when (this) {
-        CallAudioDeviceType.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
-        CallAudioDeviceType.EARPIECE -> Icons.Filled.PhoneInTalk
-        CallAudioDeviceType.BLUETOOTH -> Icons.Filled.Bluetooth
+        CallSoundKind.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
+        CallSoundKind.EARPIECE -> Icons.Filled.PhoneInTalk
+        CallSoundKind.BLUETOOTH -> Icons.Filled.Bluetooth
         else -> Icons.Filled.Headset
     }
 

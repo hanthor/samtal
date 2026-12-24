@@ -4,6 +4,8 @@
 
 #![recursion_limit = "512"]
 
+mod calls;
+
 use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
 
 use futures_util::{StreamExt, pin_mut};
@@ -12,10 +14,11 @@ use js_sys::Function;
 use matrix_sdk::{
     Client, Room as SdkRoom,
     authentication::matrix::MatrixSession,
+    encryption::{BackupDownloadStrategy, EncryptionSettings},
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{
         RoomId, ServerName, UInt, UserId, api::client::receipt::create_receipt::v3::ReceiptType,
-        events::room::{MediaSource, message::{MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation, TextMessageEventContent}}, OwnedMxcUri,
+        events::{StateEventType, rtc::notification::CallIntent}, events::room::{MediaSource, message::{MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation, TextMessageEventContent}}, OwnedMxcUri,
         EventId, OwnedTransactionId,
     },
     attachment::{AttachmentInfo, BaseAudioInfo, BaseFileInfo, BaseImageInfo, BaseVideoInfo},
@@ -86,6 +89,8 @@ struct Room {
     pinned: bool,
     archived: bool,
     call: bool,
+    /// How many are on it.
+    on_call: usize,
     avatar: Option<String>,
 }
 
@@ -142,6 +147,33 @@ struct Message {
     reply: Option<Quote>,
     attachment: Option<Attachment>,
     editable: bool,
+    call: Option<Call>,
+}
+
+/// A call somebody started, as far as its notification tells.
+#[derive(Serialize)]
+struct Call {
+    video: bool,
+    declined: bool,
+    ongoing: bool,
+    joined: bool,
+}
+
+/// A device that went on a call or left it. How a call went, [`Messages`]' reader works out from these.
+#[derive(Serialize)]
+struct CallChange {
+    at: f64,
+    device: String,
+    user: String,
+    joined: bool,
+}
+
+/// A conversation's messages, oldest first, and what is needed to say how its calls went.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Messages {
+    messages: Vec<Message>,
+    call_changes: Vec<CallChange>,
 }
 
 fn fail(error: impl std::fmt::Display) -> JsError {
@@ -273,6 +305,7 @@ async fn describe(room: &SdkRoom) -> Room {
         pinned: room.is_favourite(),
         archived: room.is_low_priority(),
         call: room.has_active_room_call(),
+        on_call: room.active_room_call_participants().iter().collect::<HashSet<_>>().len(),
         avatar: room.avatar_url().map(|url| url.to_string()),
     };
     if out.avatar.is_none() && out.direct {
@@ -334,6 +367,31 @@ fn message(item: &TimelineItem, me: Option<&UserId>) -> Option<Message> {
         reply: quote(event.content()),
         attachment: carried(event.content()).map(|(attachment, ..)| attachment),
         editable: event.is_editable(),
+        call: match event.content() {
+            TimelineItemContent::RtcNotification { call_intent, declined_by, active_call_info } => Some(Call {
+                video: *call_intent == Some(CallIntent::Video),
+                declined: !declined_by.is_empty(),
+                ongoing: active_call_info.is_some(),
+                joined: active_call_info.as_ref().is_some_and(|call| call.is_joined),
+            }),
+            _ => None,
+        },
+    })
+}
+
+fn call_change(item: &TimelineItem) -> Option<CallChange> {
+    let event = item.as_event()?;
+    let TimelineItemContent::OtherState(state) = event.content() else { return None };
+    if state.content().event_type() != StateEventType::CallMember {
+        return None;
+    }
+    let content = event.latest_json()?.get_field::<serde_json::Map<String, serde_json::Value>>("content").ok()??;
+    Some(CallChange {
+        at: u64::from(event.timestamp().get()) as f64,
+        device: state.state_key().to_owned(),
+        user: event.sender().to_string(),
+        // Nothing once the device left; the older form has a list, which is empty then.
+        joined: !content.is_empty() && content.get("memberships").and_then(|list| list.as_array()).is_none_or(|list| !list.is_empty()),
     })
 }
 
@@ -378,7 +436,9 @@ pub fn start() {
 }
 
 async fn client(server: &str, store: &str) -> Result<Client, JsError> {
-    let builder = Client::builder().indexeddb_store(store, None).handle_refresh_tokens().with_enable_automatic_back_pagination(true);
+    // A new account gets its encryption identity here, as on the phone: without one nobody accepts this browser's calls.
+    let encryption = EncryptionSettings { auto_enable_cross_signing: true, backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure, ..Default::default() };
+    let builder = Client::builder().indexeddb_store(store, None).handle_refresh_tokens().with_enable_automatic_back_pagination(true).with_encryption_settings(encryption);
     let builder = if server.contains("://") { builder.homeserver_url(server) } else { builder.server_name(&ServerName::parse(server).map_err(fail)?) };
     builder.build().await.map_err(fail)
 }
@@ -508,7 +568,10 @@ impl Session {
         *self.open.borrow_mut() = Some(Open { room: id, timeline: timeline.clone() });
         let (mut items, stream) = timeline.subscribe().await;
         let me = self.client.user_id().map(ToOwned::to_owned);
-        let list = move |items: &Vector<Arc<TimelineItem>>| items.iter().filter_map(|item| message(item, me.as_deref())).collect::<Vec<_>>();
+        let list = move |items: &Vector<Arc<TimelineItem>>| Messages {
+            messages: items.iter().filter_map(|item| message(item, me.as_deref())).collect(),
+            call_changes: items.iter().filter_map(|item| call_change(item)).collect(),
+        };
         hand(&changed, &list(&items));
         let weak = Arc::downgrade(&timeline);
         let answers = weak.clone();
