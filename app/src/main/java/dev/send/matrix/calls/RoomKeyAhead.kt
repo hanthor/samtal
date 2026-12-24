@@ -17,22 +17,34 @@ internal fun callRings(answering: Boolean, direct: Boolean, ongoing: Boolean): B
 
 /**
  * Shares the room key while a call that [rings] is being set up, so the ring doesn't wait for a new one. The SDK has no
- * call for just that, but it shares the key to encrypt a delayed event: one is scheduled, then cancelled. Nothing for a
- * call that rings nobody or in a room without encryption.
+ * call for just that, but it shares the key to encrypt a delayed event: one is scheduled, then cancelled. It encrypts
+ * before it asks the homeserver, so the key is [shared] too when the event is [refused] (a homeserver without delayed
+ * events, or with only the older request for them), and then nothing is left to cancel. Nothing for a call that rings
+ * nobody or in a room without encryption.
  */
 internal suspend fun shareRoomKeyAhead(
     rings: Boolean,
     encrypted: suspend () -> Boolean?,
     send: suspend () -> String,
     cancel: suspend (delayId: String) -> Unit,
+    refused: (Exception) -> Boolean,
+    shared: () -> Unit,
 ) {
     if (!rings) return
     try {
-        if (encrypted() == true) cancel(send())
+        if (encrypted() != true) return
+        val delayId = try {
+            send()
+        } catch (error: Exception) {
+            if (refused(error)) shared()
+            throw error
+        }
+        shared()
+        cancel(delayId)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        // The ring shares the key itself then.
-        Timber.i(error, "The room key was not shared ahead of the ring")
+        // The ring shares the key itself, if this didn't get that far.
+        Timber.i(error, "Sharing the room key ahead of the ring ended with an error")
     }
 }

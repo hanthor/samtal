@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.Client
+import org.matrix.rustcomponents.sdk.ClientException
 import org.matrix.rustcomponents.sdk.DelayedEventUpdateAction
 import org.matrix.rustcomponents.sdk.TimelineDiff
 import org.matrix.rustcomponents.sdk.TimelineItem
@@ -270,9 +271,11 @@ class NativeMatrixCallSession(
         encrypted = { isEncrypted(roomId) },
         send = {
             checkNotNull(client.getRoom(roomId)).use { it.sendDelayedEvent(ROOM_KEY_AHEAD_TYPE, "{}", ROOM_KEY_AHEAD_DELAY_MS.toULong()) }
-                .also { CallTimings.shared.reached("room key shared ahead") }
         },
         cancel = { client.updateDelayedEvent(it, DelayedEventUpdateAction.CANCEL) },
+        // The homeserver's own answer, so the request got to it.
+        refused = { it is ClientException.MatrixApi },
+        shared = { CallTimings.shared.reached("room key shared ahead") },
     )
 
     /** Whether what is said in the room is encrypted; null when the room, or that, isn't known yet. */
