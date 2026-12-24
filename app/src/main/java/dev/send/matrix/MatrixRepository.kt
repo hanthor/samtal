@@ -1370,12 +1370,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     val ring = (event.content() as? TimelineEventContent.MessageLike)?.content as? MessageLikeEventContent.RtcNotification
                     if (ring?.notificationType != RtcNotificationType.RING) return@inEvent null
                     val callerId = event.senderId()
-                    val callerName = room.heroes().firstOrNull { it.userId == callerId }?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
+                    val caller = room.heroes().firstOrNull { it.userId == callerId }
+                val callerName = caller?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
                     ParsedNotification.IncomingCall(
                         roomId = roomId,
                         eventId = eventId,
                         callerId = callerId,
                         callerName = callerName,
+                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl(),
                         roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,

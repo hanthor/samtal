@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -106,8 +107,12 @@ class IncomingCallActivity : ComponentActivity() {
                     startActivity(if (locked) CallActivity.answerIntent(account, call.roomId, video) else IncomingCalls.answerIntent(account, call, video))
                     finish()
                 }
-                IncomingCallScreen(
+                // The ring may be all that runs in this process: the session is restored before the picture is asked for.
+                val repository = remember { MatrixRepository.get(account) }
+                val pictures: AvatarLoader = remember { { url, size -> if (repository.restore()) repository.avatarBitmap(url, size) else null } }
+                CompositionLocalProvider(LocalAvatarLoader provides pictures) { IncomingCallScreen(
                     callerName = call.callerName,
+                    callerAvatarUrl = call.callerAvatarUrl,
                     roomName = call.roomName.takeIf { it != call.callerName },
                     video = call.video,
                     account = account.accountLabel(),
@@ -117,7 +122,7 @@ class IncomingCallActivity : ComponentActivity() {
                         IncomingCalls.decline(account, call.roomId, call.eventId)
                         finish()
                     },
-                )
+                ) }
             }
         }
     }
@@ -144,6 +149,7 @@ internal fun IncomingCallScreen(
     onAnswerWithoutVideo: () -> Unit = {},
     /** Which account is called, where there are several. */
     account: String? = null,
+    callerAvatarUrl: String? = null,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
@@ -157,7 +163,7 @@ internal fun IncomingCallScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(40.dp))
-            Avatar(name = callerName, size = 120.dp)
+            Avatar(name = callerName, size = 120.dp, url = callerAvatarUrl)
             Spacer(Modifier.height(24.dp))
             Text(
                 text = callerName,
