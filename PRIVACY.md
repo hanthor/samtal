@@ -1,6 +1,6 @@
 # Samtal privacy policy
 
-Last updated: 2026-12-22. Applies to Samtal for Android (`dev.send.matrix`).
+Last updated: 2026-12-24. Applies to Samtal for Android (`dev.send.matrix`).
 
 Samtal is a Matrix client. It has no servers of its own and no account system of
 its own: you sign in to a Matrix homeserver that you choose, and almost all of
@@ -237,13 +237,25 @@ read-only copy to the app you pick. Those apps have their own policies.
   Samtal's screens; it adds no encryption, whoever knows your phone's screen lock
   can open Samtal, and your other devices aren't locked. While it is on the
   widget shows no conversations. Calls still ring and can be answered.
+- **Rows in your contacts.** Only while Settings → "Show Samtal in your
+  contacts" is on (it is off at first): for each contact with a Matrix ID, Samtal
+  keeps an entry of its own in your phone's contacts, with that Matrix ID, the
+  contact's name and the words "Message on Samtal". The entries belong to an
+  account named "Samtal" in your phone's settings, which holds no password and
+  doesn't say who you are. Other apps that may read your contacts can read them,
+  and so learn that you have Samtal and which contacts have a Matrix ID; while
+  Samtal has access to contacts, Android shows them that account too.
 - **No backups.** Samtal sets `android:allowBackup="false"`, so Android does not
-  copy any of this into cloud or device-transfer backups.
+  copy any of this into cloud or device-transfer backups. Rows in your contacts
+  are in the phone's contacts, not in Samtal; how a backup of those treats them
+  is up to your phone.
 - **Sign out** deletes the Matrix database, the media cache, the saved session,
   drafts, reminders, scheduled messages, quiet hours, dismissed nudges, what
   the widget showed, which conversations were locked, and the Keystore key.
   Another account on the same phone has its own of each of these and keeps
-  them. Uninstalling Samtal deletes everything.
+  them. Signing out of the last account also removes Samtal's rows from your
+  contacts, and turns that switch off. Uninstalling Samtal deletes everything,
+  those rows included.
 
 Your recovery key is shown to you once and is never stored by Samtal. You can
 replace it with a new one; the old one then stops working. If you reset your
@@ -278,12 +290,23 @@ Samtal does not ask for storage or phone-state access. To send a contact you
 pick one in your phone's own contacts list, and Samtal gets that one name and
 number.
 
-**Contacts** are only read if you tap "Find people in your contacts" in New chat
-and allow it. Samtal then looks for contacts that have a Matrix address, to list
-them there, to show in someone's card that you know them, and to tell Android
-which contact a notification is from, so that Do Not Disturb can let them
-through. What it finds stays in memory on your phone: it isn't stored or sent
-to your homeserver or anyone else. "Add to contacts" needs no permission: it
+**Contacts** are only read if you tap "Find people in your contacts" in New
+chat, or turn on "Show Samtal in your contacts" in Settings, and allow it.
+Samtal then looks for contacts that have a Matrix address, to list them there,
+to show in someone's card that you know them, and to tell Android which
+contact a notification is from, so that Do Not Disturb can let them through.
+What it finds isn't sent to your homeserver or anyone else, and with the
+switch off it stays in memory on your phone and isn't stored.
+
+Samtal only writes to your contacts while "Show Samtal in your contacts" is on, and
+asks for that access when you turn it on. It then adds the rows described under
+"What stays on your device" and joins each to the contact it is for. Android's
+permission would allow changing every contact; Samtal changes nothing in yours.
+It looks again whenever you open it, and when Android asks it to sync contacts: a
+row goes once its contact has no Matrix ID any more. Turning the switch off removes
+all of them. If you take the access back, the rows go the next time Samtal runs.
+
+"Add to contacts" needs no permission: it
 opens your contacts app with the person's name and address filled in, and you
 save them there.
 

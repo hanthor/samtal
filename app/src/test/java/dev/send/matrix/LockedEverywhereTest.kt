@@ -357,6 +357,42 @@ class LockedEverywhereTest {
     }
 
     @Test
+    fun aContactsRowOpensTheChatOfTheAccountThatHasIt() {
+        fillBoth()
+        lock.setConversationLocked(accountKey(second, id("plain")), true)
+        answer = Unlock.Cancelled
+        withSend { activity ->
+            activity.runOnUiThread { activity.pendingContact.value = "@$OPEN.unread:example.org" }
+            compose.waitUntil(20_000) { screen(); activity.pendingContact.value == null }
+            assertEquals("Send switched to it", second, activity.shownAccountId)
+            assertFalse("no New chat", activity.pendingNewChat.value || activity.pendingNewChatWith != null)
+            assertEquals(emptyList<String>(), asked)
+            activity.runOnUiThread { activity.pendingContact.value = "@$OPEN.plain:example.org" }
+            compose.waitUntil(20_000) { screen(); asked.isNotEmpty() }
+            assertEquals("a locked one asks first", listOf("Unlock conversations"), asked)
+            assertNull(NotificationRouter.openRoomId)
+        }
+    }
+
+    @Test
+    fun aContactsRowWaitsForTheAppLockAndThenOpensNewChat() {
+        fillBoth()
+        lock.setAfter(LockAfter.AtOnce)
+        lock = AppLock(app).also { it.authenticator = Authenticator { _, title -> asked += title; answer }; AppLock.use(it) }
+        answer = Unlock.Cancelled
+        withSend { activity ->
+            activity.runOnUiThread { activity.pendingContact.value = "@nobody:example.org" }
+            assertKept("Locked, from a contact", "Samtal is locked")
+            assertEquals("waits for the unlock", "@nobody:example.org", activity.pendingContact.value)
+            answer = Unlock.Done
+            click("Unlock")
+            await("@nobody:example.org")
+            assertEquals("in the account that was shown", FIRST_ACCOUNT, activity.shownAccountId)
+            assertNull(activity.pendingContact.value)
+        }
+    }
+
+    @Test
     fun theBrowserComesBackToALockedSend() {
         val joining = registry.prepare()
         BrowserSignIns.began(joining)
