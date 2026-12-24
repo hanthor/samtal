@@ -1,5 +1,7 @@
 package dev.send.matrix.calls
 
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.TextButton
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -966,19 +968,24 @@ private fun PhoneKey(
     }
 }
 
-/** Why somebody can't be heard, and what to do about it. */
+/** Why somebody can't be heard, and what to do about it: one line, so the call stays in view, with the rest behind a tap. */
 @Composable
 private fun CallWarning(title: String, body: String, onAction: (() -> Unit)?) {
+    var open by remember(title) { mutableStateOf(false) }
     Surface(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        onClick = { open = !open },
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
-        Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = if (onAction == null) 12.dp else 0.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 12.dp))
-            if (onAction != null) TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(str(R.string.verify)) }
+        Column(Modifier.padding(start = 16.dp, end = 8.dp)) {
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (onAction != null) TextButton(onClick = onAction) { Text(str(R.string.verify)) }
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+            }
+            AnimatedVisibility(open) { Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp, bottom = 12.dp)) }
         }
     }
 }
