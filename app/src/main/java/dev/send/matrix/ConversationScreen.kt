@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -107,7 +106,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -125,7 +123,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -2185,94 +2182,6 @@ private fun dayHeaderLabel(context: android.content.Context, timestampMillis: Lo
         DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH,
     )
     return "$day • $time"
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun MessageBubble(
-    text: String,
-    isFromMe: Boolean,
-    isFirstInGroup: Boolean,
-    isLastInGroup: Boolean,
-    onClick: () -> Unit,
-    onLongPress: () -> Unit,
-    /** The message this one replies to, shown as a quote that [onQuoteClick] jumps to. */
-    replyTo: ReplyQuote? = null,
-    onQuoteClick: (eventId: String) -> Unit = {},
-    /** In-conversation search query to highlight. */
-    query: String = "",
-    loadLinkPreview: (suspend (String) -> LinkPreview?)? = null,
-    /** Not sent: Messages greys the text of a failed message. */
-    faded: Boolean = false,
-    /** Names in [text] that mention someone, in bold. */
-    mentions: List<String> = emptyList(),
-    /** How parts of [text] look. */
-    spans: List<TextSpan> = emptyList(),
-    /** Links the message was sent with, besides the addresses in its [text]. */
-    sentLinks: List<TextLink> = emptyList(),
-    /** Applied to the bubble surface itself (not the full-width row). */
-    bubbleModifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val content = (if (isFromMe) colors.onPrimaryContainer else colors.onSurface).let { if (faded) it.copy(alpha = 0.7f) else it }
-    val links = remember(text, sentLinks) { mergeLinks(sentLinks, findLinks(text)) }
-    // Messages marks matches in yellow, whatever the chat's colours.
-    val highlight = if (colors.surface.luminance() < 0.5f) Color(0xFF6B5300) else Color(0xFFFDE68A)
-    val annotated = remember(text, links, query, content, highlight, mentions, spans) {
-        messageText(text, links, query, linkColor = content, highlight = highlight, mentions = mentions, spans = spans)
-    }
-    val jumbo = remember(text) { jumboEmoji(text) }
-    if (jumbo > 0 && replyTo == null) {
-        // Messages: one to three emoji on their own are drawn large, without a bubble.
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
-            contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Text(
-                text.trim(),
-                fontSize = if (jumbo == 1) 56.sp else 44.sp,
-                lineHeight = if (jumbo == 1) 68.sp else 54.sp,
-                modifier = bubbleModifier.graphicsLayer { alpha = if (faded) 0.6f else 1f }.clip(RoundedCornerShape(20.dp))
-                    .combinedClickable(onClickLabel = str(R.string.show_time), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress)
-                    .padding(horizontal = 8.dp),
-            )
-        }
-        return
-    }
-    val previewUrl = links.firstOrNull { it.url.startsWith("http://") || it.url.startsWith("https://") }?.url
-    val preview by produceState<LinkPreview?>(null, previewUrl, loadLinkPreview) {
-        value = if (previewUrl != null && loadLinkPreview != null) runCatching { loadLinkPreview(previewUrl) }.getOrNull() else null
-    }
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
-        contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Surface(
-            shape = bubbleShape(isFromMe, isFirstInGroup, isLastInGroup),
-            // Messages uses tonal blue for sent bubbles, not a saturated primary fill.
-            color = if (isFromMe) colors.primaryContainer else colors.surfaceContainer,
-            contentColor = content,
-            // Tap reveals the message's time/status (as in Messages); long-press selects it for actions.
-            // Clipped before the click, so that the pressed state has the bubble's shape.
-            modifier = bubbleModifier.widthIn(max = 280.dp).clip(bubbleShape(isFromMe, isFirstInGroup, isLastInGroup))
-                .combinedClickable(onClickLabel = str(R.string.show_time), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress),
-        ) {
-            Column(Modifier.padding(horizontal = if (replyTo != null || preview != null) 6.dp else 0.dp, vertical = if (replyTo != null || preview != null) 6.dp else 0.dp)) {
-                if (replyTo != null) {
-                    ReplyQuoteBlock(quote = replyTo, isFromMe = isFromMe, onClick = { onQuoteClick(replyTo.eventId) }, onLongClick = onLongPress)
-                }
-                Text(
-                    text = annotated,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(
-                        horizontal = if (replyTo != null || preview != null) 10.dp else 16.dp,
-                        vertical = if (replyTo != null || preview != null) 6.dp else 8.dp,
-                    ),
-                )
-                preview?.let { LinkPreviewCard(it, isFromMe) }
-            }
-        }
-    }
 }
 
 /** Messages' round "jump to newest" button with a badge for the messages that arrived while scrolled up. */

@@ -1,0 +1,121 @@
+package dev.send.matrix
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+// What the screens in shared/ need from a browser; the phone app's are in SharedPlatform.kt and where the names say.
+
+internal typealias Picture = ImageBitmap
+
+internal fun Picture.shown(): ImageBitmap = this
+
+internal fun note(tag: String, message: String) = println("$tag: $message")
+
+/** Set before anything is drawn ([main]). */
+internal var webFont: FontFamily = FontFamily.Default
+internal val GoogleSans: FontFamily get() = webFont
+
+// ---- Texts ------------------------------------------------------------------------------------------------------
+
+@Serializable
+internal class TextFile(val string: List<String>, val plurals: List<Map<String, String>>)
+
+internal val lenient = Json { ignoreUnknownKeys = true }
+
+/** The languages there is a texts/<language>.json for; "zh-CN" stands for every Chinese that is read simplified. */
+internal val LANGUAGES = listOf("en", "de", "fr", "ru", "sv", "zh-CN")
+internal var language = "en"
+internal lateinit var texts: TextFile
+
+/** The first of the browser's languages that Samtal speaks. */
+internal fun pickLanguage(wanted: List<String>): String = wanted.firstNotNullOfOrNull { tag ->
+    LANGUAGES.firstOrNull { it == tag || it.substringBefore('-') == tag.substringBefore('-').lowercase() }
+} ?: "en"
+
+private val PLACEHOLDER = Regex("%(\\d+)\\$[sd]")
+private fun fill(text: String, args: Array<out Any>): String =
+    if (args.isEmpty()) text else PLACEHOLDER.replace(text) { args.getOrNull(it.groupValues[1].toInt() - 1)?.toString() ?: it.value }
+
+internal fun str(id: Int, vararg args: Any): String = fill(texts.string[id], args)
+
+internal fun plural(id: Int, count: Int, vararg args: Any): String {
+    val forms = texts.plurals[id]
+    return fill(forms[pluralForm(language, count)] ?: forms.getValue("other"), arrayOf(count, *args))
+}
+
+private fun pluralForm(language: String, count: Int): String = js("new Intl.PluralRules(language).select(count)")
+
+// ---- Times ------------------------------------------------------------------------------------------------------
+
+internal fun now(): Double = js("Date.now()")
+private fun sameDay(a: Double, b: Double): Boolean = js("new Date(a).toDateString() === new Date(b).toDateString()")
+private fun sameYear(a: Double, b: Double): Boolean = js("new Date(a).getFullYear() === new Date(b).getFullYear()")
+private fun time(language: String, at: Double): String = js("new Intl.DateTimeFormat(language, {hour: 'numeric', minute: '2-digit'}).format(at)")
+private fun weekday(language: String, at: Double): String = js("new Intl.DateTimeFormat(language, {weekday: 'short'}).format(at)")
+private fun date(language: String, at: Double, year: Boolean): String =
+    js("new Intl.DateTimeFormat(language, year ? {year: 'numeric', month: 'short', day: 'numeric'} : {month: 'short', day: 'numeric'}).format(at)")
+private fun longDate(language: String, at: Double): String = js("new Intl.DateTimeFormat(language, {weekday: 'long', month: 'short', day: 'numeric'}).format(at)")
+
+private const val MINUTE = 60_000L
+private const val HOUR = 60 * MINUTE
+private const val DAY = 24 * HOUR
+
+/** As the phone's `conversationTimestamp`, in the browser's own formats. */
+internal fun listTimestamp(timestampMillis: Long): String {
+    val now = now()
+    val at = timestampMillis.toDouble()
+    val age = now.toLong() - timestampMillis
+    return when {
+        age in -MINUTE until MINUTE -> str(R.string.now)
+        age in 0 until HOUR -> str(R.string.min, age / MINUTE)
+        sameDay(at, now) -> time(language, at)
+        age in 0 until 6 * DAY -> weekday(language, at)
+        else -> date(language, at, year = !sameYear(at, now))
+    }
+}
+
+internal fun isSameDay(a: Long, b: Long): Boolean = sameDay(a.toDouble(), b.toDouble())
+
+/** Above the first message of a day: the time alone today, else the day with it. */
+internal fun dayHeader(timestampMillis: Long): String {
+    val at = timestampMillis.toDouble()
+    return if (sameDay(at, now())) time(language, at) else "${longDate(language, at)} • ${time(language, at)}"
+}
+
+// ---- Messages ---------------------------------------------------------------------------------------------------
+
+private val WEB_ADDRESS = Regex("""\b(https?://|www\.)[^\s<>"]+""", RegexOption.IGNORE_CASE)
+
+internal fun findLinks(text: String): List<TextLink> = WEB_ADDRESS.findAll(text).map { found ->
+    val address = found.value.trimEnd('.', ',', ';', ':', '!', '?', ')', '\'', '”', '’')
+    TextLink(found.range.first, found.range.first + address.length, if (address.startsWith("www.", ignoreCase = true)) "https://$address" else address)
+}.toList()
+
+private fun emojiCount(text: String): Int = js(
+    """{
+        const parts = [...new Intl.Segmenter().segment(text)].map(part => part.segment).filter(part => part.trim());
+        return parts.length <= 3 && parts.every(part => /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F?|\p{Regional_Indicator}{2}/u.test(part)) ? parts.length : 0;
+    }""",
+)
+
+/** How many emoji [text] is made of when it is nothing but one to three of them, else 0. */
+internal fun jumboEmoji(text: String): Int = if (text.isBlank() || text.length > 64) 0 else emojiCount(text)
+
+/** Previews of links aren't in the web app yet. */
+class LinkPreview
+
+@Composable
+internal fun LinkPreviewCard(preview: LinkPreview, isFromMe: Boolean) = Unit
+
+// ---- Accounts ---------------------------------------------------------------------------------------------------
+
+/** The browser has one account, so a row shows the conversation's picture alone. */
+@Composable
+internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) }
+}

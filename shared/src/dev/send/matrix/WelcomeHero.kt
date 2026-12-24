@@ -47,7 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,7 +58,6 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
-import androidx.graphics.shapes.toPath
 import kotlinx.coroutines.launch
 
 /** What the stool stands on, one shape for each thing that happens; each fills the square from 0 to 1. */
@@ -123,15 +122,14 @@ internal fun WelcomeHero(played: Boolean, onPlayed: () -> Unit, modifier: Modifi
     Box(modifier.requiredSize(312.dp, 288.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Spacer(
             Modifier.size(252.dp).graphicsLayer { scaleX = ground.value; scaleY = ground.value }.drawWithCache {
-                val path = android.graphics.Path()
+                val path = Path()
                 onDrawBehind {
                     val at = shape.value
                     val step = at.toInt().coerceIn(0, HERO_MORPHS.size - 1)
-                    path.rewind()
                     // Springs run past their end; a shape can only go so far.
-                    HERO_MORPHS[step].toPath((at - step).coerceIn(0f, 1f), path)
+                    HERO_MORPHS[step].drawInto(path, (at - step).coerceIn(0f, 1f))
                     rotate(45f * at) {
-                        scale(this.size.minDimension, pivot = Offset.Zero) { drawPath(path.asComposePath(), colors.primaryContainer) }
+                        scale(this.size.minDimension, pivot = Offset.Zero) { drawPath(path, colors.primaryContainer) }
                     }
                 }
             },

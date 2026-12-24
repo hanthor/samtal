@@ -67,6 +67,8 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf("en", "de", "ru", "zh-rCN", "fr", "sv")
     }
+    // Screens the web app draws too (shared/README.md).
+    sourceSets["main"].kotlin.directories.add("../shared/src")
     lint {
         // A text without its translation yet is shown in English (docs/languages.md).
         warning += "MissingTranslation"

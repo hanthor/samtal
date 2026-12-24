@@ -107,9 +107,6 @@ internal class ConversationListActions(
     val blockIn: ((room: MatrixRoom, userId: String) -> Unit)? = null,
 )
 
-/** Unread for the list: new messages, or marked unread by the user. */
-internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnread
-
 private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserId != null && dmUserId in blockedUserIds
 
 /**

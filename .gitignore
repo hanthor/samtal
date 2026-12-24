@@ -7,6 +7,10 @@ local.properties
 /build/
 /app/src/main/jniLibs/
 
+# The Matrix Rust SDK for the browser (web/core/build.sh)
+/web/core/dist/
+/web/core/target/
+
 # IDE and tooling
 .idea/
 *.iml

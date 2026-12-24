@@ -1,0 +1,454 @@
+//! The Matrix Rust SDK for Samtal in a browser: sign-in, the conversation list, one open conversation and sending.
+//! The page passes plain values in and gets JSON out, the shapes [`Room`] and [`Message`] below, which the shared
+//! screens' `MatrixRoom` and `MatrixMessage` are made of.
+
+#![recursion_limit = "512"]
+
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+use futures_util::{StreamExt, pin_mut};
+use imbl::Vector;
+use js_sys::Function;
+use matrix_sdk::{
+    Client, Room as SdkRoom,
+    authentication::matrix::MatrixSession,
+    media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
+    ruma::{
+        RoomId, ServerName, UInt, UserId, api::client::receipt::create_receipt::v3::ReceiptType,
+        events::room::{MediaSource, message::RoomMessageEventContent}, OwnedMxcUri,
+    },
+    store::RoomLoadSettings,
+};
+use matrix_sdk_ui::{
+    eyeball_im::VectorDiff,
+    room_list_service::{RoomListItem, filters::new_filter_non_left},
+    sync_service::SyncService,
+    timeline::{
+        EventSendState, LatestEventValue, LatestEventValueLocalState, MsgLikeKind, RoomExt, Timeline, TimelineDetails, TimelineItem,
+        TimelineItemContent,
+    },
+};
+use serde::{Deserialize, Serialize};
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::spawn_local;
+
+/// More conversations than this load as the list is scrolled in a later version; the trial shows the newest.
+const ROOMS: usize = 200;
+const PAGE: u16 = 40;
+
+/// What a browser keeps to stay signed in: the server, the login and the name of the IndexedDB databases.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    homeserver: String,
+    store: String,
+    session: MatrixSession,
+}
+
+/// What a message is, for the page to name in its own language. `Text` carries its words.
+#[derive(Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum Kind {
+    Text,
+    Emote,
+    Image,
+    Video,
+    Audio,
+    File,
+    Location,
+    Sticker,
+    Poll,
+    Deleted,
+    Undecryptable,
+    Call,
+    /// Joins, renames and the like; left out of the timeline.
+    Other,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Room {
+    id: String,
+    name: String,
+    encrypted: bool,
+    direct: bool,
+    invited: bool,
+    kind: Option<Kind>,
+    text: Option<String>,
+    own: bool,
+    sender: Option<String>,
+    failed: bool,
+    timestamp: Option<f64>,
+    unread: u32,
+    marked_unread: bool,
+    pinned: bool,
+    archived: bool,
+    call: bool,
+    avatar: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Message {
+    /// Stays the same while a message goes from sending to sent.
+    key: String,
+    id: Option<String>,
+    sender: String,
+    sender_name: Option<String>,
+    avatar: Option<String>,
+    own: bool,
+    timestamp: f64,
+    kind: Kind,
+    text: String,
+    edited: bool,
+    /// "sending", "failed" or "sent".
+    state: &'static str,
+    reactions: Vec<String>,
+}
+
+fn fail(error: impl std::fmt::Display) -> JsError {
+    JsError::new(&error.to_string())
+}
+
+fn told(content: &TimelineItemContent) -> (Kind, String) {
+    use matrix_sdk::ruma::events::room::message::MessageType as T;
+    let like = match content {
+        TimelineItemContent::MsgLike(like) => like,
+        TimelineItemContent::CallInvite | TimelineItemContent::RtcNotification { .. } => return (Kind::Call, String::new()),
+        _ => return (Kind::Other, String::new()),
+    };
+    match &like.kind {
+        MsgLikeKind::Message(message) => {
+            let kind = match message.msgtype() {
+                T::Emote(_) => Kind::Emote,
+                T::Image(_) => Kind::Image,
+                T::Video(_) => Kind::Video,
+                T::Audio(_) => Kind::Audio,
+                T::File(_) => Kind::File,
+                T::Location(_) => Kind::Location,
+                _ => Kind::Text,
+            };
+            (kind, message.body().to_owned())
+        }
+        MsgLikeKind::Sticker(sticker) => (Kind::Sticker, sticker.content().body.clone()),
+        MsgLikeKind::Poll(_) => (Kind::Poll, String::new()),
+        MsgLikeKind::Redacted => (Kind::Deleted, String::new()),
+        MsgLikeKind::UnableToDecrypt(_) => (Kind::Undecryptable, String::new()),
+        _ => (Kind::Other, String::new()),
+    }
+}
+
+async fn describe(room: &SdkRoom) -> Room {
+    let mut out = Room {
+        id: room.room_id().to_string(),
+        // The room's own name first: the computed one can stay at the "Empty Room" it was before the name arrived.
+        name: match room.name().filter(|name| !name.trim().is_empty()) {
+            Some(name) => name,
+            None => room.display_name().await.map(|name| name.to_string()).unwrap_or_default(),
+        },
+        encrypted: room.encryption_state().is_encrypted(),
+        direct: room.is_direct().await.unwrap_or(false),
+        invited: room.state() == matrix_sdk::RoomState::Invited,
+        kind: None,
+        text: None,
+        own: false,
+        sender: None,
+        failed: false,
+        timestamp: None,
+        unread: room.num_unread_messages().min(u32::MAX as u64) as u32,
+        marked_unread: room.is_marked_unread(),
+        pinned: room.is_favourite(),
+        archived: room.is_low_priority(),
+        call: room.has_active_room_call(),
+        avatar: room.avatar_url().map(|url| url.to_string()),
+    };
+    if out.avatar.is_none() && out.direct {
+        out.avatar = room.heroes().await.into_iter().next().and_then(|hero| hero.avatar_url).map(|url| url.to_string());
+    }
+    let name_of = |profile: &TimelineDetails<matrix_sdk_ui::timeline::Profile>| match profile {
+        TimelineDetails::Ready(profile) => profile.display_name.clone(),
+        _ => None,
+    };
+    match RoomExt::latest_event(room).await {
+        LatestEventValue::Remote { timestamp, sender, is_own, profile, content } => {
+            let (kind, text) = told(&content);
+            (out.kind, out.text, out.own) = (Some(kind), Some(text), is_own);
+            out.sender = name_of(&profile).or_else(|| Some(sender.localpart().to_owned()));
+            out.timestamp = Some(u64::from(timestamp.get()) as f64);
+        }
+        LatestEventValue::Local { timestamp, content, state, .. } => {
+            let (kind, text) = told(&content);
+            (out.kind, out.text, out.own) = (Some(kind), Some(text), true);
+            out.failed = matches!(state, LatestEventValueLocalState::CannotBeSent);
+            out.timestamp = Some(u64::from(timestamp.get()) as f64);
+        }
+        _ => {}
+    }
+    out
+}
+
+fn message(item: &TimelineItem) -> Option<Message> {
+    let event = item.as_event()?;
+    let (kind, text) = told(event.content());
+    if kind == Kind::Other {
+        return None;
+    }
+    let (sender_name, avatar) = match event.sender_profile() {
+        TimelineDetails::Ready(profile) => (profile.display_name.clone(), profile.avatar_url.as_ref().map(ToString::to_string)),
+        _ => (None, None),
+    };
+    let edited = matches!(event.content(), TimelineItemContent::MsgLike(like) if like.as_message().is_some_and(|m| m.is_edited()));
+    Some(Message {
+        key: item.unique_id().0.clone(),
+        id: event.event_id().map(ToString::to_string),
+        sender: event.sender().to_string(),
+        sender_name,
+        avatar,
+        own: event.is_own(),
+        timestamp: u64::from(event.timestamp().get()) as f64,
+        kind,
+        text,
+        edited,
+        state: match event.send_state() {
+            Some(EventSendState::NotSentYet { .. }) => "sending",
+            Some(EventSendState::SendingFailed { .. }) => "failed",
+            _ => "sent",
+        },
+        reactions: event.reactions().iter().map(|(key, senders)| if senders.len() > 1 { format!("{key} {}", senders.len()) } else { key.clone() }).collect(),
+    })
+}
+
+fn hand<T: Serialize>(to: &Function, value: &T) {
+    if let Ok(json) = serde_json::to_string(value) {
+        let _ = to.call1(&JsValue::NULL, &JsValue::from_str(&json));
+    }
+}
+
+struct Open {
+    room: String,
+    timeline: Arc<Timeline>,
+}
+
+/// One signed-in account.
+#[wasm_bindgen]
+pub struct Session {
+    client: Client,
+    sync: Arc<SyncService>,
+    open: Rc<RefCell<Option<Open>>>,
+}
+
+#[wasm_bindgen(start)]
+pub fn start() {
+    console_error_panic_hook::set_once();
+}
+
+async fn client(server: &str, store: &str) -> Result<Client, JsError> {
+    let builder = Client::builder().indexeddb_store(store, None).handle_refresh_tokens().with_enable_automatic_back_pagination(true);
+    let builder = if server.contains("://") { builder.homeserver_url(server) } else { builder.server_name(&ServerName::parse(server).map_err(fail)?) };
+    builder.build().await.map_err(fail)
+}
+
+/// The server someone meant: `@maya:example.org`, `example.org` or a full address.
+fn server_of(typed: &str) -> String {
+    match UserId::parse(typed) {
+        Ok(user) => user.server_name().to_string(),
+        Err(_) => typed.trim().trim_end_matches('/').to_owned(),
+    }
+}
+
+/// How the server lets people in: `{"password": true, "sso": true, "homeserver": "https://…"}`.
+#[wasm_bindgen(js_name = signInWays)]
+pub async fn sign_in_ways(typed: String) -> Result<String, JsError> {
+    use matrix_sdk::ruma::api::client::session::get_login_types::v3::LoginType;
+    let server = server_of(&typed);
+    let builder = Client::builder();
+    let builder = if server.contains("://") { builder.homeserver_url(&server) } else { builder.server_name(&ServerName::parse(&server).map_err(fail)?) };
+    let client = builder.build().await.map_err(fail)?;
+    let flows = client.matrix_auth().get_login_types().await.map_err(fail)?.flows;
+    Ok(serde_json::json!({
+        "password": flows.iter().any(|flow| matches!(flow, LoginType::Password(_))),
+        "sso": flows.iter().any(|flow| matches!(flow, LoginType::Sso(_))),
+        "homeserver": client.homeserver().to_string(),
+    })
+    .to_string())
+}
+
+/// The server's own sign-in page; it returns to `back` with a `loginToken` for [`sign_in_with_token`].
+#[wasm_bindgen(js_name = ssoAddress)]
+pub async fn sso_address(homeserver: String, back: String) -> Result<String, JsError> {
+    let client = Client::builder().homeserver_url(&homeserver).build().await.map_err(fail)?;
+    client.matrix_auth().get_sso_login_url(&back, None).await.map_err(fail)
+}
+
+#[wasm_bindgen(js_name = signInWithPassword)]
+pub async fn sign_in_with_password(homeserver: String, user: String, password: String, store: String) -> Result<Session, JsError> {
+    let client = client(&homeserver, &store).await?;
+    client.matrix_auth().login_username(&user, &password).initial_device_display_name("Samtal (web)").send().await.map_err(fail)?;
+    Session::begin(client).await
+}
+
+#[wasm_bindgen(js_name = signInWithToken)]
+pub async fn sign_in_with_token(homeserver: String, token: String, store: String) -> Result<Session, JsError> {
+    let client = client(&homeserver, &store).await?;
+    client.matrix_auth().login_token(&token).initial_device_display_name("Samtal (web)").send().await.map_err(fail)?;
+    Session::begin(client).await
+}
+
+/// Continues with what [`Session::saved`] gave.
+#[wasm_bindgen]
+pub async fn restore(saved: String) -> Result<Session, JsError> {
+    let saved: Saved = serde_json::from_str(&saved).map_err(fail)?;
+    let client = client(&saved.homeserver, &saved.store).await?;
+    client.matrix_auth().restore_session(saved.session, RoomLoadSettings::default()).await.map_err(fail)?;
+    Session::begin(client).await
+}
+
+#[wasm_bindgen]
+impl Session {
+    async fn begin(client: Client) -> Result<Session, JsError> {
+        let sync = SyncService::builder(client.clone()).with_offline_mode().build().await.map_err(fail)?;
+        sync.start().await;
+        Ok(Session { client, sync: Arc::new(sync), open: Rc::default() })
+    }
+
+    #[wasm_bindgen(js_name = userId)]
+    pub fn user_id(&self) -> String {
+        self.client.user_id().map(ToString::to_string).unwrap_or_default()
+    }
+
+    /// What to keep for [`restore`]. It holds the access token, so it belongs in this browser only.
+    pub fn saved(&self, store: String) -> Option<String> {
+        let session = self.client.matrix_auth().session()?;
+        serde_json::to_string(&Saved { homeserver: self.client.homeserver().to_string(), store, session }).ok()
+    }
+
+    /// Calls `changed` when the server handed out new tokens and [`Self::saved`] is out of date.
+    #[wasm_bindgen(js_name = onTokens)]
+    pub fn on_tokens(&self, changed: Function) {
+        let mut changes = self.client.subscribe_to_session_changes();
+        spawn_local(async move {
+            while let Ok(change) = changes.recv().await {
+                let signed_out = matches!(change, matrix_sdk::SessionChange::UnknownToken { .. });
+                let _ = changed.call1(&JsValue::NULL, &JsValue::from_bool(signed_out));
+            }
+        });
+    }
+
+    /// The conversation list, newest first, now and after every change.
+    #[wasm_bindgen(js_name = onRooms)]
+    pub fn on_rooms(&self, changed: Function) {
+        let service = self.sync.room_list_service();
+        spawn_local(async move {
+            let Ok(list) = service.all_rooms().await else { return };
+            let (entries, controller) = list.entries_with_dynamic_adapters(ROOMS);
+            controller.set_filter(Box::new(new_filter_non_left()));
+            pin_mut!(entries);
+            let mut rooms: Vector<RoomListItem> = Vector::new();
+            while let Some(diffs) = entries.next().await {
+                diffs.into_iter().for_each(|diff: VectorDiff<RoomListItem>| diff.apply(&mut rooms));
+                let mut out = Vec::with_capacity(rooms.len());
+                for room in rooms.iter().filter(|room| !room.is_space()) {
+                    out.push(describe(room).await);
+                }
+                hand(&changed, &out);
+            }
+        });
+    }
+
+    /// Opens a conversation; `changed` gets its messages, oldest first, until another one is opened.
+    #[wasm_bindgen(js_name = openRoom)]
+    pub async fn open_room(&self, id: String, changed: Function) -> Result<(), JsError> {
+        let room_id = RoomId::parse(&id).map_err(fail)?;
+        let room = self.client.get_room(&room_id).ok_or_else(|| JsError::new("no such conversation"))?;
+        self.sync.room_list_service().set_room_subscriptions(&[&room_id]).await;
+        let timeline = Arc::new(room.timeline().await.map_err(fail)?);
+        *self.open.borrow_mut() = Some(Open { room: id, timeline: timeline.clone() });
+        let (mut items, stream) = timeline.subscribe().await;
+        hand(&changed, &items.iter().filter_map(|item| message(item)).collect::<Vec<_>>());
+        let weak = Arc::downgrade(&timeline);
+        spawn_local(async move {
+            pin_mut!(stream);
+            while let Some(diffs) = stream.next().await {
+                // Another conversation is open now.
+                if weak.strong_count() == 0 {
+                    return;
+                }
+                diffs.into_iter().for_each(|diff| diff.apply(&mut items));
+                hand(&changed, &items.iter().filter_map(|item| message(item)).collect::<Vec<_>>());
+            }
+        });
+        spawn_local(async move {
+            timeline.fetch_members().await;
+            let _ = timeline.paginate_backwards(PAGE).await;
+            let _ = timeline.mark_as_read(ReceiptType::Read).await;
+        });
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = closeRoom)]
+    pub fn close_room(&self) {
+        self.open.borrow_mut().take();
+    }
+
+    fn timeline(&self) -> Result<Arc<Timeline>, JsError> {
+        self.open.borrow().as_ref().map(|open| open.timeline.clone()).ok_or_else(|| JsError::new("no conversation is open"))
+    }
+
+    #[wasm_bindgen(js_name = openRoomId)]
+    pub fn open_room_id(&self) -> Option<String> {
+        self.open.borrow().as_ref().map(|open| open.room.clone())
+    }
+
+    /// Loads older messages; true once the beginning is reached.
+    pub async fn older(&self) -> Result<bool, JsError> {
+        let timeline = self.timeline()?;
+        timeline.paginate_backwards(PAGE).await.map_err(fail)
+    }
+
+    pub async fn send(&self, text: String) -> Result<(), JsError> {
+        let timeline = self.timeline()?;
+        timeline.send(RoomMessageEventContent::text_plain(text).into()).await.map_err(fail)?;
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = markRead)]
+    pub async fn mark_read(&self) -> Result<(), JsError> {
+        let timeline = self.timeline()?;
+        timeline.mark_as_read(ReceiptType::Read).await.map_err(fail)?;
+        Ok(())
+    }
+
+    /// A picture (`mxc://…`) about `size` pixels square.
+    pub async fn picture(&self, url: String, size: u32) -> Result<Vec<u8>, JsError> {
+        let request = MediaRequestParameters {
+            source: MediaSource::Plain(OwnedMxcUri::from(url)),
+            format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(UInt::from(size), UInt::from(size))),
+        };
+        self.client.media().get_media_content(&request, true).await.map_err(fail)
+    }
+
+    /// Unlocks earlier encrypted messages with the account's recovery key, and verifies this browser with it.
+    pub async fn recover(&self, key: String) -> Result<(), JsError> {
+        self.client.encryption().recovery().recover(key.trim()).await.map_err(fail)
+    }
+
+    /// "enabled", "disabled", "incomplete" (the recovery key is needed here) or "unknown" until the first sync.
+    #[wasm_bindgen(js_name = recoveryState)]
+    pub fn recovery_state(&self) -> String {
+        use matrix_sdk::encryption::recovery::RecoveryState::*;
+        match self.client.encryption().recovery().state() {
+            Unknown => "unknown",
+            Enabled => "enabled",
+            Disabled => "disabled",
+            Incomplete => "incomplete",
+        }
+        .to_owned()
+    }
+
+    #[wasm_bindgen(js_name = signOut)]
+    pub async fn sign_out(&self) -> Result<(), JsError> {
+        self.close_room();
+        self.sync.stop().await;
+        self.client.matrix_auth().logout().await.map_err(fail)?;
+        Ok(())
+    }
+}

@@ -1,34 +1,11 @@
 package dev.send.matrix
 
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import org.matrix.rustcomponents.sdk.FormattedBody
 import org.matrix.rustcomponents.sdk.MessageFormat
 import org.matrix.rustcomponents.sdk.MessageType
 
-enum class TextLook { Bold, Italic, Underline, Strike, Code }
-
-/** [look] from [start] until before [end] of a text. */
-data class TextSpan(val start: Int, val end: Int, val look: TextLook)
-
 /** A message as it is meant to be read: the text without its markup, how parts of it look, and where links lead. */
 internal data class FormattedText(val text: String, val spans: List<TextSpan> = emptyList(), val links: List<TextLink> = emptyList())
-
-internal fun TextLook.toSpanStyle(): SpanStyle = when (this) {
-    TextLook.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
-    TextLook.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
-    TextLook.Underline -> SpanStyle(textDecoration = TextDecoration.Underline)
-    TextLook.Strike -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-    TextLook.Code -> SpanStyle(fontFamily = FontFamily.Monospace)
-}
-
-internal fun AnnotatedString.Builder.addSpans(spans: List<TextSpan>) {
-    for (span in spans) if (span.start < span.end && span.end <= length) addStyle(span.look.toSpanStyle(), span.start, span.end)
-}
 
 /** The text of a message and, when it has one, the formatted version. */
 internal fun MessageType.written(): Pair<String, String?>? = when (this) {

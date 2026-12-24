@@ -26,16 +26,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** A question left open for days, brought up on its row in the list, as Messages and Gmail do. */
-data class Nudge(val kind: Kind, val days: Int) {
-    enum class Kind { Reply, FollowUp }
-
-    val text: String get() = when (kind) {
-        Kind.Reply -> plural(R.plurals.received_days_ago_reply, days)
-        Kind.FollowUp -> plural(R.plurals.sent_days_ago_follow_up, days)
-    }
-}
-
 /** Which nudges to show, and the newest message each conversation's nudge was last dismissed for. */
 data class NudgeSettings(val reply: Boolean = true, val followUp: Boolean = true, val dismissed: Map<String, Long> = emptyMap())
 

@@ -27,19 +27,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-/** The network behind a conversation that a bridge brings to Matrix, as the bridge announces it in the room (MSC2346). */
-data class BridgedNetwork(
-    /** The same for every bridge to that network, as far as the known ones go. */
-    val id: String,
-    val name: String,
-    /** The network's own mark, `mxc://`, where the bridge gives one. */
-    val avatarUrl: String? = null,
-    /** The part of the network it comes from, such as a Slack workspace or an IRC server. */
-    val part: String? = null,
-    /** The bridge's own account in the room, which is nobody to write with. */
-    val botId: String? = null,
-)
-
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
 internal val BRIDGE_EVENT_TYPES = listOf("m.bridge", "uk.half-shot.bridge")
 

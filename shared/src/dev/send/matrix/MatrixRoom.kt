@@ -1,0 +1,82 @@
+package dev.send.matrix
+
+data class MatrixRoom(
+    val id: String,
+    val name: String,
+    val encrypted: Boolean,
+    val direct: Boolean,
+    /** Human-readable summary of the room's latest event, or null when there is nothing to show. */
+    val lastMessage: String? = null,
+    /** How parts of [lastMessage] look: bold, struck through and so on. */
+    val lastMessageSpans: List<TextSpan> = emptyList(),
+    val lastTimestampMillis: Long? = null,
+    val unreadCount: Int = 0,
+    /** A MatrixRTC call is running in the room (`RoomInfo.hasRoomCall`). */
+    val callActive: Boolean = false,
+    /** Who is in that call (`activeRoomCallParticipants`), this account included when it joined. */
+    val callParticipants: List<String> = emptyList(),
+    /** The call's members agree on video (`activeRoomCallConsensusIntent`). */
+    val callVideo: Boolean = false,
+    /** Pinned to the top of the list: the room's `m.favourite` tag. */
+    val pinned: Boolean = false,
+    /** Archived out of the main list: the room's `m.lowpriority` tag. */
+    val archived: Boolean = false,
+    /** Marked unread by the user (`m.marked_unread`), or a thread has unread replies; independent of [unreadCount]. */
+    val markedUnread: Boolean = false,
+    /** For a DM, the other person's Matrix ID (the room's single hero); null for groups. */
+    val dmUserId: String? = null,
+    /** Room avatar (`m.room.avatar`), or for a DM without one the other person's avatar; `mxc://` URL. */
+    val avatarUrl: String? = null,
+    /** [lastMessage] is an own message that couldn't be sent. */
+    val lastMessageFailed: Boolean = false,
+    /** The room's `u.` tags. */
+    val labels: Set<String> = emptySet(),
+    /** One of [labels] keeps it out of the main list. */
+    val hiddenByLabel: Boolean = false,
+    /** The network a bridge brings it from; null for a conversation on Matrix itself. */
+    val bridge: BridgedNetwork? = null,
+    /** [lastMessage] is this account's own. */
+    val lastMessageOwn: Boolean = false,
+    /** [lastMessage] is still on its way out: [lastTimestampMillis] is this phone's, not yet the homeserver's. */
+    val lastMessageSending: Boolean = false,
+    /** Snoozed: out of the list until then ([withSnoozes]). */
+    val snoozedUntilMillis: Long? = null,
+    /** A question left open here ([withNudges]). */
+    val nudge: Nudge? = null,
+    /** [lastMessage] is a draft ([withDrafts]). */
+    val hasDraft: Boolean = false,
+    /** The room was closed and points to this one, which takes its place. */
+    val movedTo: String? = null,
+    /** The room this one says it took the place of. */
+    val movedFrom: String? = null,
+    /** The list shows the room it moved to instead ([withReplaced]). */
+    val replaced: Boolean = false,
+    /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
+    val alsoIn: List<MatrixRoom> = emptyList(),
+)
+
+/** Unread for the list: new messages, or marked unread by the user. */
+internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnread
+
+/** The network behind a conversation that a bridge brings to Matrix, as the bridge announces it in the room (MSC2346). */
+data class BridgedNetwork(
+    /** The same for every bridge to that network, as far as the known ones go. */
+    val id: String,
+    val name: String,
+    /** The network's own mark, `mxc://`, where the bridge gives one. */
+    val avatarUrl: String? = null,
+    /** The part of the network it comes from, such as a Slack workspace or an IRC server. */
+    val part: String? = null,
+    /** The bridge's own account in the room, which is nobody to write with. */
+    val botId: String? = null,
+)
+
+/** A question left open for days, brought up on its row in the list, as Messages and Gmail do. */
+data class Nudge(val kind: Kind, val days: Int) {
+    enum class Kind { Reply, FollowUp }
+
+    val text: String get() = when (kind) {
+        Kind.Reply -> plural(R.plurals.received_days_ago_reply, days)
+        Kind.FollowUp -> plural(R.plurals.sent_days_ago_follow_up, days)
+    }
+}

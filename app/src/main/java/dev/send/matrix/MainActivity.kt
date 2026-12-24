@@ -24,11 +24,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,24 +60,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.NotificationsPaused
-import androidx.compose.material.icons.outlined.Snooze
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -112,22 +98,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -167,18 +142,6 @@ import org.matrix.rustcomponents.sdk.VerificationState
 
 /** A typing notice lapses after this long without changes to the draft. */
 private const val TYPING_IDLE_MILLIS = 5_000L
-
-// Messages-style contact avatars: saturated solid fills with a white glyph. Each fill is the darker Google tone
-// of Messages' hue so the white initial keeps WCAG AA contrast (≥4.5:1, see docs/accessibility.md).
-private val AvatarColors = listOf(
-    Color(0xFF1967D2), Color(0xFF188038), Color(0xFFB06000), Color(0xFFD93025),
-    Color(0xFF9334E6), Color(0xFF007B83), Color(0xFFB55400), Color(0xFFD01884),
-)
-
-internal fun avatarPalette(name: String): Pair<Color, Color> {
-    val index = (name.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }) % AvatarColors.size
-    return AvatarColors[index] to Color.White
-}
 
 open class MainActivity : ComponentActivity(), AccountWindow {
     private val accounts by lazy { AccountRegistry.get(applicationContext) }
@@ -2218,31 +2181,6 @@ private fun SendApp(
     }
 }
 
-private val MarkEdge = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M-25,-14.5V-8.5C-25,-3 -14,1 0,1C14,1 25,-3 25,-8.5V-14.5Z").toPath()
-
-/** Samtal's mark in the theme's colours: the launcher icon's three-legged stool (docs/brand/send-icon.svg). */
-@Composable
-internal fun SendBrandLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val wood = androidx.compose.ui.graphics.lerp(colors.primary, colors.primaryContainer, 0.3f)
-    val shade = androidx.compose.ui.graphics.lerp(colors.primary, colors.primaryContainer, 0.5f)
-    Canvas(modifier = modifier.size(size)) {
-        // The stool takes up -25..25 by -23.7..27.7 of its own units.
-        val unit = this.size.minDimension / 52f
-        withTransform({
-            scale(unit, unit, Offset.Zero)
-            translate(26f, 24f)
-        }) {
-            val round = androidx.compose.ui.graphics.StrokeCap.Round
-            drawLine(shade, Offset(0f, -6f), Offset(0f, 19f), 6.4f, round)
-            drawLine(wood, Offset(-13f, -6f), Offset(-19.5f, 24f), 7.4f, round)
-            drawLine(wood, Offset(13f, -6f), Offset(19.5f, 24f), 7.4f, round)
-            drawPath(MarkEdge, wood)
-            drawOval(colors.primary, Offset(-25f, -23.7f), Size(50f, 18.4f))
-        }
-    }
-}
-
 @Composable
 internal fun HomeScreen(
     rooms: List<MatrixRoom>,
@@ -2895,198 +2833,6 @@ private fun NewConversationScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun ConversationRow(
-    room: MatrixRoom,
-    muted: Boolean,
-    onClick: () -> Unit,
-    /** Picked in the list's selection mode: tinted row, check mark in place of the avatar. */
-    selected: Boolean = false,
-    /** Long-press (starts or extends the selection); null when the list has no selection mode. */
-    onLongClick: (() -> Unit)? = null,
-    /** Being swiped: Messages lifts the row onto a tinted pill above the archive track. */
-    lifted: Boolean = false,
-    /** TalkBack's equivalents of the row's gestures (swipe to archive), offered in its actions menu. */
-    accessibilityActions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
-    /** Open beside the list (two panes): tonal row, announced as selected. */
-    open: Boolean = false,
-    /** Message notifications are off for a while ("Mute for…"). */
-    mutedForNow: Boolean = false,
-    /** Dismisses [MatrixRoom.nudge]; null leaves the button out. */
-    onDismissNudge: (() -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    val colors = MaterialTheme.colorScheme
-    val unread = room.isUnread
-    // Messages: unread conversations get a medium-weight name, snippet and timestamp, and a count badge.
-    val emphasis = if (unread) FontWeight.Medium else FontWeight.Normal
-    Row(
-        // Messages: pressed (and selected) rows show a rounded pill highlight inset from the screen edges.
-        modifier = Modifier.fillMaxWidth().padding(horizontal = if (lifted) 0.dp else 8.dp)
-            .clip(RoundedCornerShape(if (lifted) 8.dp else 28.dp))
-            .background(
-                when {
-                    selected -> colors.surfaceContainer
-                    lifted -> colors.surfaceContainerHigh
-                    open -> colors.secondaryContainer
-                    else -> colors.surface
-                },
-            )
-            .combinedClickable(
-                onClickLabel = if (onLongClick != null && selected) str(R.string.deselect) else null,
-                onClick = onClick,
-                onLongClickLabel = if (onLongClick != null) (if (selected) str(R.string.deselect) else str(R.string.select)) else null,
-                onLongClick = onLongClick,
-            )
-            .semantics {
-                // Picked in selection mode, or (two panes) the conversation open beside the list.
-                this.selected = selected || open
-                if (accessibilityActions.isNotEmpty()) customActions = accessibilityActions
-            }
-            // 80dp rows; the text ends 24dp from the screen edge (16dp while the row is lifted off its inset).
-            .padding(start = if (lifted) 16.dp else 8.dp, end = if (lifted) 24.dp else 16.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.animation.Crossfade(targetState = selected, animationSpec = SendMotion.effectsFast(), label = "rowSelection") { checked ->
-            if (checked) {
-                Box(
-                    Modifier.size(52.dp).background(colors.primary, CircleShape).clearAndSetSemantics { contentDescription = str(R.string.is_selected) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary)
-                }
-            } else {
-                RowAvatar(room, Modifier.sendSharedElement(sharedAvatarKey(room.id)))
-            }
-        }
-        Spacer(modifier = Modifier.width(16.dp))
-        val largeFont = LocalDensity.current.fontScale >= 1.5f
-        val timeLabel = @Composable { timestamp: Long ->
-            Text(
-                text = conversationTimestamp(context, timestamp),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = emphasis,
-                color = if (unread) colors.onSurface else colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    Text(
-                        text = room.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = emphasis,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.sendSharedBounds(sharedTitleKey(room.id)),
-                    )
-                }
-                if (!room.encrypted) {
-                    Icon(
-                        imageVector = Icons.Outlined.LockOpen,
-                        contentDescription = str(R.string.not_encrypted),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
-                if (room.pinned) {
-                    Icon(
-                        imageVector = Icons.Filled.PushPin,
-                        contentDescription = str(R.string.pinned),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
-                if (muted) {
-                    Icon(
-                        imageVector = Icons.Outlined.NotificationsOff,
-                        contentDescription = str(R.string.muted),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
-                if (mutedForNow) {
-                    Icon(
-                        imageVector = Icons.Outlined.NotificationsPaused,
-                        contentDescription = str(R.string.muted_for_now),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
-                if (room.snoozedUntilMillis != null) {
-                    Icon(
-                        imageVector = Icons.Outlined.Snooze,
-                        contentDescription = str(R.string.snoozed),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
-                if (room.callActive) {
-                    // A MatrixRTC call is running in this conversation (activeRoomCallParticipants).
-                    Icon(
-                        imageVector = if (room.callVideo) Icons.Filled.Videocam else Icons.Filled.Call,
-                        contentDescription = str(R.string.call_in_progress),
-                        tint = colors.primary,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
-                // Large font sizes: a two-digit time ("12:09 AM") would leave the name no room, so the time moves
-                // down beside the snippet, which is ellipsized anyway.
-                if (!largeFont) room.lastTimestampMillis?.let { timestamp -> timeLabel(timestamp) }
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Messages: a red mark before a message that couldn't be sent.
-                if (room.lastMessageFailed) {
-                    Icon(Icons.Outlined.ErrorOutline, contentDescription = str(R.string.not_sent), tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
-                }
-                Text(
-                    text = androidx.compose.ui.text.buildAnnotatedString {
-                        append(room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) str(R.string.end_to_end_encrypted) else str(R.string.not_encrypted))
-                        if (room.lastMessage != null) addSpans(room.lastMessageSpans)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = emphasis,
-                    color = if (unread) colors.onSurface else colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (largeFont) room.lastTimestampMillis?.let { timestamp -> timeLabel(timestamp) }
-                if (room.unreadCount > 0) {
-                    val label = if (room.unreadCount > 99) "99+" else room.unreadCount.toString()
-                    Box(
-                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
-                            .background(colors.primary, CircleShape)
-                            .clearAndSetSemantics { contentDescription = str(R.string.unread, room.unreadCount) }
-                            .padding(horizontal = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onPrimary)
-                    }
-                } else if (room.markedUnread) {
-                    // Marked unread without new messages: Messages' plain dot instead of a count.
-                    Box(
-                        Modifier.padding(start = 8.dp).size(12.dp).background(colors.primary, CircleShape)
-                            .clearAndSetSemantics { contentDescription = str(R.string.marked_unread) },
-                    )
-                }
-            }
-            room.nudge?.let { nudge ->
-                Text(nudge.text, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(top = 2.dp))
-            }
-        }
-        if (onDismissNudge != null) {
-            IconButton(onClick = onDismissNudge, modifier = Modifier.padding(start = 4.dp).size(48.dp)) {
-                Icon(Icons.Filled.Close, contentDescription = str(R.string.dismiss_suggestion), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-}
-
 /** Messages-style list timestamp: "Now", "5 min" within the hour, time today, weekday this week, otherwise the date. */
 internal fun conversationTimestamp(context: android.content.Context, timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
     val age = nowMillis - timestampMillis
@@ -3104,77 +2850,5 @@ internal fun conversationTimestamp(context: android.content.Context, timestampMi
     }
     val yearFlag = if (sameYear) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR
     return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or yearFlag)
-}
-
-/** Loads an avatar (`mxc://` URL) as a bitmap about [sizePx] square; SendApp provides the live session's loader. */
-internal typealias AvatarLoader = suspend (url: String, sizePx: Int) -> android.graphics.Bitmap?
-
-internal val LocalAvatarLoader = androidx.compose.runtime.staticCompositionLocalOf<AvatarLoader?> { null }
-
-/** Decoded avatars by URL and size, so lists don't flash initials while scrolling. */
-private val AvatarBitmaps = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(96)
-
-@Composable
-internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, url: String? = null, shape: androidx.compose.ui.graphics.Shape = CircleShape) {
-    val loader = LocalAvatarLoader.current
-    val sizePx = with(LocalDensity.current) { size.roundToPx() }
-    val key = url?.let { "$it@$sizePx" }
-    var image by remember(key) { mutableStateOf(key?.let { AvatarBitmaps.get(it) }) }
-    LaunchedEffect(key, loader) {
-        if (key == null || url == null || loader == null || image != null) return@LaunchedEffect
-        try {
-            image = loader(url, sizePx)?.asImageBitmap()?.also { AvatarBitmaps.put(key, it) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            android.util.Log.i("Avatar", "Avatar $url unavailable: ${failure.message}")
-        }
-    }
-    val bitmap = image
-    if (bitmap != null) {
-        androidx.compose.foundation.Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.size(size).clip(shape),
-        )
-        return
-    }
-    // Messages: saturated solid circle, white initial (person glyph when there is no name).
-    val (bg, fg) = avatarPalette(name)
-    Box(modifier = Modifier.size(size).background(bg, shape), contentAlignment = Alignment.Center) {
-        // A number or symbols are no name: those get the person glyph, as in Messages.
-        val initial = name.firstOrNull { it.isLetter() }?.uppercase()
-        if (initial != null) {
-            // Large avatars (details, profile) scale the initial with the circle.
-            val style = when {
-                size > 64.dp -> MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.42f).sp)
-                // The mark of an account on a conversation's picture.
-                size < 32.dp -> MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.55f).sp, lineHeight = size.value.sp)
-                else -> MaterialTheme.typography.titleLarge
-            }
-            Text(text = initial, style = style, fontWeight = FontWeight.Medium, color = fg)
-        } else {
-            Icon(imageVector = Icons.Filled.Person, contentDescription = null, tint = fg, modifier = Modifier.size(size * 0.6f))
-        }
-    }
-}
-
-
-/** Google Messages grouped corner logic: outer corners 20.dp, adjacent-to-group corners 4.dp. */
-internal fun bubbleShape(isFromMe: Boolean, isFirstInGroup: Boolean, isLastInGroup: Boolean): RoundedCornerShape = if (isFromMe) {
-    RoundedCornerShape(
-        topStart = 20.dp,
-        bottomStart = 20.dp,
-        topEnd = if (isFirstInGroup) 20.dp else 4.dp,
-        bottomEnd = if (isLastInGroup) 20.dp else 4.dp,
-    )
-} else {
-    RoundedCornerShape(
-        topStart = if (isFirstInGroup) 20.dp else 4.dp,
-        bottomStart = if (isLastInGroup) 20.dp else 4.dp,
-        topEnd = 20.dp,
-        bottomEnd = 20.dp,
-    )
 }
 
