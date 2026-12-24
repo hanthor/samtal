@@ -36,6 +36,8 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
   and the number of unread chats in the tab's title.
 - Voice and video calls, encrypted, of the kind the phone app and Element Call make (so far only tried between two browsers): ringing, declining, group
   calls, screen sharing, reactions, raised hands, and what became of each call in the conversation.
+- Beeper accounts: their server's sliding sync leaves out bridged chats, so they use the older sync (`core/src/classic.rs`). Tried
+  against Synapse only, not with a Beeper account.
 - Dark theme, wide and phone-sized windows, the phone app's languages.
 
 ## What it doesn't do yet

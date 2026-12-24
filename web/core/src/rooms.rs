@@ -27,7 +27,7 @@ use crate::{Session, calls::readable, fail, hand, item_id};
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = info)]
-    fn log(text: &str);
+    pub(crate) fn log(text: &str);
 }
 
 #[derive(Serialize)]

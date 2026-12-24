@@ -5,6 +5,7 @@
 #![recursion_limit = "512"]
 
 mod calls;
+mod classic;
 mod rooms;
 
 use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
@@ -311,7 +312,8 @@ async fn describe(room: &SdkRoom) -> Room {
             Some(name) => name,
             None => room.display_name().await.map(|name| name.to_string()).unwrap_or_default(),
         },
-        encrypted: room.encryption_state().is_encrypted(),
+        // An invitation doesn't always say; only what is known not to be is called that.
+        encrypted: room.encryption_state().is_encrypted() || (room.state() == matrix_sdk::RoomState::Invited && room.encryption_state().is_unknown()),
         direct: room.is_direct().await.unwrap_or(false),
         invited: room.state() == matrix_sdk::RoomState::Invited,
         kind: None,
@@ -457,6 +459,8 @@ struct Open {
 pub struct Session {
     client: Client,
     sync: Arc<SyncService>,
+    /// Set where the server's own sync leaves conversations out; `sync` then never starts and only makes the list.
+    classic: Option<classic::ClassicSync>,
     open: Rc<RefCell<Option<Open>>>,
     /// The conversation asked for last, which may still be opening.
     wanted: Rc<RefCell<Option<String>>>,
@@ -534,8 +538,9 @@ pub async fn restore(saved: String) -> Result<Session, JsError> {
 impl Session {
     async fn begin(client: Client) -> Result<Session, JsError> {
         let sync = SyncService::builder(client.clone()).with_offline_mode().build().await.map_err(fail)?;
-        sync.start().await;
-        Ok(Session { client, sync: Arc::new(sync), open: Rc::default(), wanted: Rc::default() })
+        let classic = classic::needed(&client).then(|| classic::ClassicSync::start(&client));
+        if classic.is_none() { sync.start().await; }
+        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default() })
     }
 
     #[wasm_bindgen(js_name = userId)]
@@ -565,9 +570,11 @@ impl Session {
     #[wasm_bindgen(js_name = onRooms)]
     pub fn on_rooms(&self, changed: Function) {
         let service = self.sync.room_list_service();
+        // Further pages come once the server has said how many conversations there are, which only its own sync tells.
+        let page = if self.classic.is_some() { usize::MAX } else { ROOMS };
         spawn_local(async move {
             let Ok(list) = service.all_rooms().await else { return };
-            let (entries, controller) = list.entries_with_dynamic_adapters(ROOMS);
+            let (entries, controller) = list.entries_with_dynamic_adapters(page);
             controller.set_filter(Box::new(new_filter_non_left()));
             // At first they come one by one; what came while the list was being described is taken together.
             let entries = entries.ready_chunks(ROOMS);
@@ -765,7 +772,10 @@ impl Session {
     #[wasm_bindgen(js_name = signOut)]
     pub async fn sign_out(&self) -> Result<(), JsError> {
         self.close_room();
-        self.sync.stop().await;
+        match &self.classic {
+            Some(classic) => classic.stop(),
+            None => self.sync.stop().await,
+        }
         self.client.matrix_auth().logout().await.map_err(fail)?;
         Ok(())
     }
