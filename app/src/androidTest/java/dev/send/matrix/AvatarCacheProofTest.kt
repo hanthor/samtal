@@ -28,7 +28,7 @@ class AvatarCacheProofTest {
 
     /** Passes everything on to Synapse and keeps what the app sent. */
     private class Wire : AutoCloseable {
-        private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        private val server = ServerSocket(8008, 50, InetAddress.getByName("127.0.0.1"))
         private val sent = ArrayList<ByteArrayOutputStream>()
         val url = "http://127.0.0.1:${server.localPort}"
 
