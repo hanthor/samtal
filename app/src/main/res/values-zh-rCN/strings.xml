@@ -708,6 +708,7 @@
     <string name="muted">已静音</string>
     <string name="call_in_progress">通话进行中</string>
     <string name="not_sent">未发送</string>
+    <string name="not_delivered">未送达</string>
     <string name="marked_unread">已标为未读</string>
     <string name="dismiss_suggestion">关闭建议</string>
     <string name="now">刚刚</string>
@@ -823,6 +824,7 @@
     <string name="type">类型</string>
     <string name="from_sender">发件人</string>
     <string name="sent">已发送</string>
+    <string name="delivered">已送达</string>
     <string name="received">已接收</string>
     <string name="status">状态</string>
     <string name="encryption">加密</string>

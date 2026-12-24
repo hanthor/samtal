@@ -1675,7 +1675,9 @@ internal fun ConversationScreen(
                                 val showTime = isLastInGroup || expandedTimeId == message.id
                                 if (message.own && message.status == DeliveryStatus.Failed) {
                                     NotSentLabel(onClick = { if (selecting) toggleMulti(message) else notSent = message }, modifier = labelPadding)
-                                } else if (showTime || message.edited) {
+                                } else if (showTime || message.edited || (message.own && message.bridged == BridgeDelivery.Failed)) {
+                                    // A message the bridge gave up on says so wherever it is; sending it again isn't ours to do.
+                                    val undelivered = message.own && message.bridged == BridgeDelivery.Failed && !message.deleted
                                     val time = DateUtils.formatDateTime(context, message.timestampMillis, DateUtils.FORMAT_SHOW_TIME)
                                     val label = if (message.own && message.status == DeliveryStatus.Sending) {
                                         str(R.string.sending)
@@ -1684,10 +1686,10 @@ internal fun ConversationScreen(
                                         listOfNotNull(
                                             time.takeIf { showTime },
                                             str(R.string.edited).takeIf { message.edited },
-                                            deliveryLabel(message, readers, isDirect).takeIf { message.own && showTime && !message.deleted },
+                                            deliveryLabel(message, readers, isDirect).takeIf { message.own && (showTime || undelivered) && !message.deleted },
                                         ).joinToString(" · ")
                                     }
-                                    Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = labelPadding)
+                                    Text(label, style = MaterialTheme.typography.bodySmall, color = if (undelivered) colors.error else colors.onSurfaceVariant, modifier = labelPadding)
                                 }
                             }
                         }

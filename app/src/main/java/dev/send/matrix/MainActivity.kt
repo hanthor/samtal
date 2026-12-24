@@ -773,7 +773,8 @@ private fun SendApp(
         activity.gate.showing(activeRoomId.ifBlank { opening.orEmpty() }.takeIf { it.isNotBlank() }?.let { accountKey(repository.accountId, it) }, lockedListOpen)
         if (!lock.conversationsOpen) showLockedList = false
     }
-    val messages by repository.messages.collectAsState()
+    val timelineMessages by repository.messages.collectAsState()
+    val messages = rememberSendStatuses(repository, activeRoomId, timelineMessages, lifecycleState.isAtLeast(Lifecycle.State.RESUMED))
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
     LaunchedEffect(room) {

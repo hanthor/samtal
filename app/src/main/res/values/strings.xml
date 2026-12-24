@@ -727,6 +727,7 @@
     <string name="muted">Muted</string>
     <string name="call_in_progress">Call in progress</string>
     <string name="not_sent">Not sent</string>
+    <string name="not_delivered">Not delivered</string>
     <string name="marked_unread">Marked unread</string>
     <string name="dismiss_suggestion">Dismiss suggestion</string>
     <string name="now">Now</string>
@@ -843,6 +844,7 @@
     <string name="type">Type</string>
     <string name="from_sender">From</string>
     <string name="sent">Sent</string>
+    <string name="delivered">Delivered</string>
     <string name="received">Received</string>
     <string name="status">Status</string>
     <string name="encryption">Encryption</string>

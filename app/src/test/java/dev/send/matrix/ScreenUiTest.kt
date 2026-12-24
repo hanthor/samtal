@@ -192,6 +192,18 @@ class ScreenUiTest {
     }
 
     @Test
+    fun aBridgeFailureShowsOnAnyOwnMessageAndOffersNoResend() {
+        showChat(
+            listOf(
+                message("1", "Did this arrive?", own = true).copy(bridged = BridgeDelivery.Failed),
+                message("2", "And this?", own = true, minute = 1),
+            ),
+        )
+        compose.onNodeWithText("Not delivered", substring = true).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Send again").assertDoesNotExist()
+    }
+
+    @Test
     fun aWallpaperIsBehindTheMessages() {
         showChat(settings = ChatSettings(theme = "Teal", wallpaper = "Ocean"))
         shot("wallpaper")

@@ -322,6 +322,8 @@ data class MatrixMessage(
     val attachment: MatrixAttachment? = null,
     /** Local echoes are [DeliveryStatus.Sending] until the homeserver acknowledges them; their [id] is then a transaction id. */
     val status: DeliveryStatus = DeliveryStatus.Sent,
+    /** What the room's bridge last reported about passing an own message on; [status] only covers the homeserver. */
+    val bridged: BridgeDelivery = BridgeDelivery.Unconfirmed,
     /** Set when the event is still encrypted for this device; [text] is empty then. */
     val decryptionFailure: DecryptionFailure? = null,
     /** Set for a MatrixRTC call notification, which renders as a call row rather than a bubble. */
@@ -4322,6 +4324,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** A client-server API call with this session's access token; returns the status code and body. */
+    /** What the bridge's [botId] last reported in [roomId], from the newest reports; null when they can't be had. */
+    internal suspend fun sendStatuses(roomId: String, botId: String): Map<String, SendStatusReport>? = withContext(Dispatchers.IO) {
+        try {
+            val filter = org.json.JSONObject().put("types", org.json.JSONArray().put(SEND_STATUS_TYPE)).put("senders", org.json.JSONArray().put(botId))
+            val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
+            if (code !in 200..299) null else org.json.JSONObject(text).optJSONArray("chunk")?.let { parseSendStatuses(it, botId) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "Send statuses are unavailable: ${error.message}")
+            null
+        }
+    }
+
     private fun clientApi(method: String, path: String, body: String?): Pair<Int, String> {
         val session = requireClient().session()
         val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection

@@ -762,6 +762,7 @@
     <string name="muted">Уведомления отключены</string>
     <string name="call_in_progress">Идёт звонок</string>
     <string name="not_sent">Не отправлено</string>
+    <string name="not_delivered">Не доставлено</string>
     <string name="marked_unread">Отмечено как непрочитанное</string>
     <string name="dismiss_suggestion">Скрыть подсказку</string>
     <string name="now">Сейчас</string>
@@ -880,6 +881,7 @@
     <string name="type">Тип</string>
     <string name="from_sender">От кого</string>
     <string name="sent">Отправлено</string>
+    <string name="delivered">Доставлено</string>
     <string name="received">Получено</string>
     <string name="status">Статус</string>
     <string name="encryption">Шифрование</string>
