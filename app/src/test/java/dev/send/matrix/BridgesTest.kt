@@ -152,6 +152,14 @@ class BridgesTest {
     }
 
     @Test
+    fun membersTheRoomCallsServiceMembersAreNobodyToTalkTo() {
+        val bridge = BridgedNetwork(id = "telegram", name = "Telegram", avatarUrl = null, botId = "@telegrambot:example.org", roomType = "dm")
+        val members = listOf(NamedMember("@helper:example.org", "Helper"), NamedMember("@telegram_1:example.org", "Alex"))
+        assertEquals("Alex", bridgedContact(members, 2, bridge, listOf("@helper:example.org"))?.name)
+        assertNull(bridgedContact(members, 3, bridge))
+    }
+
+    @Test
     fun theListMarksAndFiltersNetworks() {
         val rooms = listOf(
             MatrixRoom("!a", "Maya", encrypted = true, direct = true, lastMessage = "See you there", bridge = network("whatsapp", "WhatsApp")),

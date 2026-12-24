@@ -100,8 +100,9 @@ internal data class NamedMember(val userId: String, val name: String?)
  * The bridge's bot is in every such room, and often left out of the members while still counted: the SDK then calls a
  * conversation with Maya "Maya, and 2 others", and doesn't take it for a direct one without `m.direct`.
  */
-internal fun bridgedContact(members: List<NamedMember>, people: Int, bridge: BridgedNetwork): NamedMember? {
-    val others = members.filter { it.userId != bridge.botId }
+internal fun bridgedContact(members: List<NamedMember>, people: Int, bridge: BridgedNetwork, service: Collection<String> = emptyList()): NamedMember? {
+    // The room may say which members are bots and the like; the bridge's own bot is one even where it doesn't.
+    val others = members.filter { it.userId != bridge.botId && it.userId !in service }
     // A bridge that says nothing about the kind: one other person, and nobody else counted, is as good.
     val direct = bridge.roomType == "dm" || (bridge.roomType == null && others.size == 1 && people <= 3)
     if (!direct) return null

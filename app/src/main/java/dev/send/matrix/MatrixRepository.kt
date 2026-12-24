@@ -2215,7 +2215,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** [bridgedContact] of a room, with a name and a picture for them; [sdkName] is what the SDK calls the room. */
     private suspend fun contactOf(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, sdkName: String): Contact? {
         if (info == null || bridge == null) return null
-        val found = bridgedContact(info.heroes.map { NamedMember(it.userId, it.displayName) }, (info.joinedMembersCount + info.invitedMembersCount).toInt(), bridge) ?: return null
+        val found = bridgedContact(info.heroes.map { NamedMember(it.userId, it.displayName) }, (info.joinedMembersCount + info.invitedMembersCount - info.activeServiceMembersCount.coerceAtMost(info.joinedMembersCount)).toInt(), bridge, info.serviceMembers) ?: return null
         val hero = info.heroes.first { it.userId == found.userId }
         // A summary often names people by their ID alone; who is in the room is kept here, without asking the server.
         val member = if (hero.displayName.isNullOrBlank() || hero.avatarUrl == null) {
