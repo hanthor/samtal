@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,7 +82,12 @@ internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, v
                     EmptyListText(if (rooms.isEmpty()) str(R.string.people_you_have_an_encrypted_chat_with) else str(R.string.nobody_matches, typed.trim()))
                 }
                 items(shown, key = { it.id }) { room ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The whole row places a voice call; video is the smaller button.
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = str(R.string.voice_call_2, room.name)) { onCall(room, false) }
+                            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         RowAvatar(room)
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {

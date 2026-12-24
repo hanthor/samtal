@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
@@ -236,10 +237,21 @@ class ShowcaseTest {
     @Test
     fun incomingCall() {
         compose.mainClock.autoAdvance = false
-        show { IncomingCallScreen("Maya Lin", roomName = null, video = true, onAnswer = {}, onDecline = {}) }
-        compose.mainClock.advanceTimeBy(700)
+        show { IncomingCallScreen("Maya Lin", roomName = null, video = true, onAnswer = {}, onDecline = {}, callerAvatarUrl = "person:1") }
+        compose.mainClock.advanceTimeBy(900)
         compose.onNodeWithText("Maya Lin").assertExists()
         shots("incoming-call")
+    }
+
+    @Test
+    @Config(qualifiers = "w866dp-h411dp-land-420dpi")
+    fun incomingCallLandscape() {
+        compose.mainClock.autoAdvance = false
+        show { IncomingCallScreen("Maya Lin", roomName = null, video = true, onAnswer = {}, onDecline = {}, callerAvatarUrl = "person:1") }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithContentDescription("Answer").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Decline").assertIsDisplayed()
+        shots("incoming-call-landscape")
     }
 
     @Test

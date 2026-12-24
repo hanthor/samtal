@@ -103,7 +103,10 @@ class NativeMatrixCallSession(
     /** Whether the call screen is up (including picture-in-picture): the proximity sensor follows it. */
     val screenVisible = MutableStateFlow(false)
 
-    private val backend = CallHeadStart(SdkMatrixBackend(client, sessionScope), sessionScope)
+    private val sdkBackend = SdkMatrixBackend(client, sessionScope)
+    private val backend = CallHeadStart(sdkBackend, sessionScope)
+    /** Who on the call can't be heard because their device isn't verified. */
+    internal val refusedKeys get() = sdkBackend.refusedKeys.senders
     private val mediaAhead = MediaAhead(backend, sessionScope, ::isEncrypted)
     private val stack = ElementCallStack.Builder(CallServiceContext(context), backend)
         .rtcClient(LeavingRtcClient.create(appContext, backend, sessionScope))

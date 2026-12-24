@@ -1130,7 +1130,7 @@
     <string name="sign_out_on_this_device_only">仅在此设备上退出登录</string>
     <string name="sign_out_anyway">仍要退出登录</string>
     <string name="set_up_recovery">设置恢复功能</string>
-    <string name="confirm_its_you_from_another_session_or">请通过另一个会话或你的恢复密钥确认是你本人，以读取你的加密消息。</string>
+    <string name="confirm_its_you_from_another_session_or">验证之前，通话中的其他人听不到也看不到你。请用另一个会话或恢复密钥确认是你本人。</string>
     <string name="waiting_for_this_message">正在等待此消息…</string>
     <string name="the_key_for_this_encrypted_message_hasnt">此加密消息的密钥尚未到达此设备。</string>
     <string name="this_message_was_sent_before_you_joined">此消息在你加入对话之前发送。</string>
@@ -1523,7 +1523,6 @@
     <string name="calls_that_started_in_your_groups">在你的群组中发起的通话</string>
     <string name="calls">来电</string>
     <string name="incoming_voice_and_video_calls">语音和视频通话来电</string>
-    <string name="without_video">不开视频</string>
     <string name="started_a_video_call">%1$s 发起了视频通话</string>
     <string name="started_a_voice_call">%1$s 发起了语音通话</string>
 
@@ -1582,6 +1581,11 @@
     <string name="the_push_distributor_couldnt_reach_its_server">推送分发应用无法连接到其服务器。</string>
     <string name="open_your_push_distributor_to_finish_setting">请打开你的推送分发应用以完成设置。</string>
     <string name="the_push_distributor_refused_the_registration">推送分发应用拒绝了注册。</string>
+    <string name="verify_this_device_for">为 %1$s 验证此设备</string>
+    <string name="this_device_isnt_verified">此设备未验证</string>
+    <string name="others_cant_hear_or_see_you_until">验证之前，通话中的其他人听不到也看不到你。</string>
+    <string name="cant_hear_or_see">你听不到也看不到%1$s</string>
+    <string name="their_device_isnt_verified_ask_them">Samtal 无法确认对方的设备已验证，因此不接受其通话密钥。请对方查看“安全”；如果那里已显示已验证，说明其服务器没有传递该信息。</string>
     <string name="save_to_password_manager">保存到密码管理器</string>
     <string name="saved_to_password_manager">已保存到密码管理器</string>
     <string name="no_password_manager_took_it">没有密码管理器保存它，请改为复制密钥。</string>

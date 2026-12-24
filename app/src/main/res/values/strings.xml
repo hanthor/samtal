@@ -1159,7 +1159,7 @@
     <string name="sign_out_on_this_device_only">Sign out on this device only</string>
     <string name="sign_out_anyway">Sign out anyway</string>
     <string name="set_up_recovery">Set up recovery</string>
-    <string name="confirm_its_you_from_another_session_or">Confirm it\'s you from another session or with your recovery key to read your encrypted messages.</string>
+    <string name="confirm_its_you_from_another_session_or">Until you do, others can\'t hear or see you on calls. Confirm it\'s you from another session or with your recovery key.</string>
     <string name="waiting_for_this_message">Waiting for this message…</string>
     <string name="the_key_for_this_encrypted_message_hasnt">The key for this encrypted message hasn\'t reached this device yet.</string>
     <string name="this_message_was_sent_before_you_joined">This message was sent before you joined the conversation.</string>
@@ -1561,7 +1561,6 @@
     <string name="calls_that_started_in_your_groups">Calls that started in your groups</string>
     <string name="calls">Calls</string>
     <string name="incoming_voice_and_video_calls">Incoming voice and video calls</string>
-    <string name="without_video">Without video</string>
     <string name="started_a_video_call">%1$s started a video call</string>
     <string name="started_a_voice_call">%1$s started a voice call</string>
 
@@ -1621,6 +1620,11 @@
     <string name="the_push_distributor_couldnt_reach_its_server">The push distributor couldn\'t reach its server.</string>
     <string name="open_your_push_distributor_to_finish_setting">Open your push distributor to finish setting it up.</string>
     <string name="the_push_distributor_refused_the_registration">The push distributor refused the registration.</string>
+    <string name="verify_this_device_for">Verify this device for %1$s</string>
+    <string name="this_device_isnt_verified">This device isn\'t verified</string>
+    <string name="others_cant_hear_or_see_you_until">Others can\'t hear or see you on calls until you verify it.</string>
+    <string name="cant_hear_or_see">You can\'t hear or see %1$s</string>
+    <string name="their_device_isnt_verified_ask_them">Samtal can\'t confirm their device is verified, so it won\'t accept its call key. Ask them to check Security; if it already says verified, their server isn\'t passing that on.</string>
     <string name="save_to_password_manager">Save to password manager</string>
     <string name="saved_to_password_manager">Saved to password manager</string>
     <string name="no_password_manager_took_it">No password manager saved it. Copy the key instead.</string>
