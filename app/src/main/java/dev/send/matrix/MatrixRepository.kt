@@ -1779,7 +1779,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun wipeLocalSession() {
-        appContext.filesDir.resolve(STORE_DIR).deleteRecursively()
+        appContext.filesDir.resolve(STORE_DIR).deleteStore()
         mediaFiles.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
