@@ -242,7 +242,7 @@ internal object PushRegistration {
     /** After sign-out: the distributor registration ends with the session, and background sync with the last one. */
     fun onSignedOut(context: Context) {
         leaveGoogle(context, context)
-        if (UnifiedPush.getAckDistributor(context) != null || UnifiedPush.getSavedDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
+        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
         val background = devicePrefs(context).getBoolean(KEY_BACKGROUND, false)
         prefs(context).edit().clear().commit()
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, background).commit()
