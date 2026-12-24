@@ -450,9 +450,9 @@ class DetailsSettingsUiTest {
             // Send's own palette; the wallpaper's is whatever the phone makes of it.
             settings.setWallpaperColors(false)
             settings.setTheme(ThemeChoice.Dark)
-            composeRule.waitUntil(5_000) { surface == Color(0xFF121318) }
+            composeRule.waitUntil(5_000) { surface == PlumDarkColors.surface }
             settings.setTheme(ThemeChoice.Light)
-            composeRule.waitUntil(5_000) { surface == Color(0xFFFAF8FF) }
+            composeRule.waitUntil(5_000) { surface == PlumLightColors.surface }
             assertEquals("Light", context.getSharedPreferences("send_settings", Context.MODE_PRIVATE).getString("theme", null))
         } finally {
             settings.setWallpaperColors(true)
