@@ -122,6 +122,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   the Trash for 30 days with Restore, Delete forever and Empty Trash.
 
 ## Calls and notifications
+- New call, above Start chat and on a long press of the app's icon: everyone you have an
+  encrypted chat with, each with a voice and a video call button.
 - Voice and video calls through Element Call (MatrixRTC), registered with
   Android's own call system (Telecom), so watches, cars and headsets can answer
   and hang up; a call screen laid out like Google Meet's, with reactions, raised
@@ -157,8 +159,8 @@ The short version is in the [README](../README.md); what is still missing is in 
 - New chat lists everyone your accounts share a room with and searches your servers' user
   directories by name. It opens the conversation you already have with someone, from the
   account that has it, and asks which account only when several would do.
-- All accounts in one list, until you pick one of them: by time, each picture marked with its
-  account; search, Archived, Snoozed, Trash, message requests and the widget
+- All accounts in one list, until you pick one of them: by time, a conversation that several of
+  them are in marked with their pictures; search, Archived, Snoozed, Trash, message requests and the widget
   include every account, and a conversation says which one you write from. A
   room that several of them are in is one row, read once it is read in one.
 - In such a room your picture in the composer says who writes; tap it to write as

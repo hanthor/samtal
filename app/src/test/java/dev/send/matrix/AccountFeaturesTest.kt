@@ -504,7 +504,7 @@ class AccountFeaturesTest {
     fun theOneListHasNudgesNetworksAndFiltersOfAllAccounts() {
         show { Inbox() }
         saveScreenshot(compose, "unified-features")
-        compose.onNode(hasText("Received 5 days ago. Reply?", substring = true) and hasContentDescription("In Alice at work")).assertIsDisplayed()
+        compose.onNode(hasText("Received 5 days ago. Reply?", substring = true)).assertIsDisplayed()
         assertEquals("hidden by its account's label", 0, compose.onAllNodesWithText("Office party").fetchSemanticsNodes().size)
         compose.onNodeWithText("Quiz night").assertIsDisplayed()
         assertEquals("labels are changed in their account's list", 0, compose.onAllNodesWithContentDescription("Edit labels").fetchSemanticsNodes().size)
@@ -550,7 +550,7 @@ class AccountFeaturesTest {
             SnoozedScreen(listOf(room("$second|$ROOM").copy(snoozedUntilMillis = until.untilMillis), room("!b", "Quiz night").copy(snoozedUntilMillis = until.untilMillis)), emptySet(), snooze = { room, choice -> calls += "${room.id} $choice" }, onOpen = { calls += "open ${it.id}" }, onBack = {})
         }
         saveScreenshot(compose, "unified-snoozed")
-        compose.onNode(hasText("Climbing") and hasContentDescription("In Alice at work")).performClick()
+        compose.onNodeWithText("Climbing").performClick()
         assertEquals(listOf("open $second|$ROOM"), calls)
     }
 

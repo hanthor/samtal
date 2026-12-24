@@ -1189,6 +1189,8 @@ internal fun ConversationScreen(
                                         focusedIndicatorColor = Color.Transparent,
                                         unfocusedIndicatorColor = Color.Transparent,
                                     )
+                                    // With several accounts, whose message it will be.
+                                    val writer = LocalAccountChoice.current?.takeIf { it.several }?.run { labelOf(currentId) }
                                     val textField = @Composable { fieldModifier: Modifier ->
                                         KeyboardImages(onImage = if (editing == null) ({ uri, done -> stage(listOf(uri), done) }) else null) { BasicTextField(
                                             value = field,
@@ -1214,7 +1216,7 @@ internal fun ConversationScreen(
                                                 singleLine = false,
                                                 visualTransformation = VisualTransformation.None,
                                                 interactionSource = composerInteraction,
-                                                placeholder = { Text("Message", maxLines = 1, softWrap = false) },
+                                                placeholder = { Text(writer?.let { "Message as $it" } ?: "Message", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                                 colors = composerColors,
                                                 contentPadding = PaddingValues(vertical = 16.dp),
                                                 container = {},

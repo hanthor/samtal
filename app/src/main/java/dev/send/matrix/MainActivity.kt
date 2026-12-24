@@ -299,6 +299,13 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         pendingConversation.value = roomId
     }
 
+    /** Calls in [roomId], and opens the conversation behind the call. */
+    internal fun callFromList(id: String, roomId: String, video: Boolean) {
+        dev.send.matrix.calls.CallTimings.shared.begin("call")
+        pendingCall.value = PendingCall(roomId, video, outgoing = true)
+        openConversationOf(id, roomId)
+    }
+
     /** Opens the sign-in for another account; Back there returns to the one shown before. */
     internal fun addAccount() {
         if (!bubble) shownAccount.value = accounts.prepare()
@@ -514,17 +521,20 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         const val ACTION_OPEN_REQUESTS = "dev.send.matrix.action.OPEN_REQUESTS"
         /** Opens the search; also in res/xml/shortcuts.xml. */
         const val ACTION_SEARCH = "dev.send.matrix.action.SEARCH"
+        /** Opens New call; also in res/xml/shortcuts.xml. */
+        const val ACTION_NEW_CALL = "dev.send.matrix.action.NEW_CALL"
         const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
     }
 }
 
 /** Places in Send that Android can lead to. */
-internal enum class Place { Search, Settings, Notifications, Profile, Security, SignOut }
+internal enum class Place { Search, NewCall, Settings, Notifications, Profile, Security, SignOut }
 
 /** The place [intent] asks for; null for any other intent. */
 internal fun placeIn(intent: android.content.Intent?): Place? = when {
     intent == null -> null
     intent.action == MainActivity.ACTION_SEARCH -> Place.Search
+    intent.action == MainActivity.ACTION_NEW_CALL -> Place.NewCall
     intent.action == android.content.Intent.ACTION_APPLICATION_PREFERENCES -> Place.Settings
     intent.hasCategory(android.app.Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES) -> Place.Notifications
     else -> null
@@ -965,8 +975,8 @@ private fun SendApp(
         showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         showPrivacy = false; showLockedList = false
         if (!twoPane && timeline != null) closeConversation()
-        // The list takes the search from here.
-        if (placeRequested == Place.Search) return@LaunchedEffect
+        // The list takes these from here.
+        if (placeRequested == Place.Search || placeRequested == Place.NewCall) return@LaunchedEffect
         when (placeRequested) {
             Place.Profile -> showProfile = true
             Place.Security -> showSecurity = true
@@ -1373,6 +1383,12 @@ private fun SendApp(
                 onNewChatShown = { activity.pendingNewChat.value = false },
                 searchRequested = placeRequested == Place.Search,
                 onSearchShown = { activity.pendingPlace.value = null },
+                newCallRequested = placeRequested == Place.NewCall,
+                onNewCallShown = { activity.pendingPlace.value = null },
+                onCall = { called, video ->
+                    val (accountId, roomId) = if (unified == null) repository.accountId to called.id else splitAccountKey(called.id)
+                    activity.callFromList(accountId, roomId, video)
+                },
                 mutedRoomIds = unified?.muted ?: mutedRoomIds,
                 blockedUserIds = blockedInLists,
                 trashedRoomIds = (unified?.trashed ?: trashed).keys,
@@ -2298,6 +2314,11 @@ internal fun HomeScreen(
     /** The search was asked for from outside (launcher shortcut, Ctrl + F); [onSearchShown] once it is open. */
     searchRequested: Boolean = false,
     onSearchShown: () -> Unit = {},
+    /** New call was asked for from outside (launcher shortcut); [onNewCallShown] once it is open. */
+    newCallRequested: Boolean = false,
+    onNewCallShown: () -> Unit = {},
+    /** Calls someone from New call; without it there is no New call. */
+    onCall: ((room: MatrixRoom, video: Boolean) -> Unit)? = null,
     /** Whom the new chat that was asked for is with, if that was said. */
     takeNewChatWith: () -> String? = { null },
     /** Conversations muted with a MUTE push rule; their rows show the muted icon. */
@@ -2325,12 +2346,14 @@ internal fun HomeScreen(
     people: PeopleSource? = null,
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
+    var showingNewCall by rememberSaveable { mutableStateOf(false) }
     var matrixUserId by rememberSaveable { mutableStateOf("") }
     val accountChoice = LocalAccountChoice.current
     LaunchedEffect(newChatRequested) {
         if (newChatRequested) {
             accountChoice?.takeTyped?.invoke()?.let { typed -> matrixUserId = typed }
             takeNewChatWith()?.let { matrixUserId = it }
+            showingNewCall = false
             showingNewChat = true
             onNewChatShown()
         }
@@ -2371,9 +2394,19 @@ internal fun HomeScreen(
     }
     BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
     BackHandler(enabled = !searching && !filter.isEmpty && !listState.selecting) { listSelection = FilterSelection() }
+    LaunchedEffect(newCallRequested) {
+        if (!newCallRequested) return@LaunchedEffect
+        showingNewChat = false
+        showingLabels = false
+        listState.clearSelection()
+        closeSearch()
+        showingNewCall = true
+        onNewCallShown()
+    }
     LaunchedEffect(searchRequested) {
         if (!searchRequested) return@LaunchedEffect
         showingNewChat = false
+        showingNewCall = false
         showingLabels = false
         listState.clearSelection()
         if (!searching) searchSelection = listSelection
@@ -2448,15 +2481,24 @@ internal fun HomeScreen(
         floatingActionButton = {
             if (!searching)
             // Messages: "Start chat" collapses to its icon while scrolling down and expands scrolling up or at the top.
-            CollapsingExtendedFab(
-                expanded = fabExpanded,
-                onClick = { showingNewChat = true },
-                containerColor = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                shape = RoundedCornerShape(16.dp),
-                icon = { Icon(StartChatGlyph, contentDescription = null) },
-                text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
-            )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (onCall != null) androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { showingNewCall = true },
+                    containerColor = colors.tertiaryContainer,
+                    contentColor = colors.onTertiaryContainer,
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) { Icon(Icons.Filled.Call, contentDescription = "New call") }
+                CollapsingExtendedFab(
+                    expanded = fabExpanded,
+                    onClick = { showingNewChat = true },
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    icon = { Icon(StartChatGlyph, contentDescription = null) },
+                    text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
+                )
+            }
         },
     ) { innerPadding ->
         // List sits on a rounded-top sheet below the header, as in Messages.
@@ -2464,7 +2506,7 @@ internal fun HomeScreen(
         LazyColumn(
             state = rows,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = sheetContentPadding(innerPadding, bottom = 96.dp),
+            contentPadding = sheetContentPadding(innerPadding, bottom = if (onCall != null) 156.dp else 96.dp),
         ) {
             if (onVerifyDevice != null && !verifyBannerDismissed) {
                 item(key = "verify-banner") {
@@ -2523,6 +2565,13 @@ internal fun HomeScreen(
         AnimatedVisibility(visible = showingLabels, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
             LabelsScreen(groups.labels, labelActions, onBack = { showingLabels = false })
         }
+    }
+    BackHandler(enabled = showingNewCall) { showingNewCall = false }
+    AnimatedVisibility(visible = showingNewCall && onCall != null, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        val people = remember(rooms, blockedUserIds, trashedRoomIds, severalAccounts, sendAs) {
+            callable(rooms, blockedUserIds, trashedRoomIds).let { if (severalAccounts) oneRowPerRoom(it, sendAs) else it }
+        }
+        NewCallScreen(people, onCall = { room, video -> showingNewCall = false; onCall?.invoke(room, video) }, onBack = { showingNewCall = false })
     }
     BackHandler(enabled = showingNewChat && !creatingDirectRoom) { showingNewChat = false }
     // Messages opens "New chat" with its fragment open transition and closes it with the close one.

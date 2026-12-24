@@ -398,11 +398,10 @@ class UnifiedInboxTest {
     )
 
     @Test
-    fun rowsSayWhichAccountTheyAreIn() {
+    fun rowsOfOneAccountCarryNoMark() {
         show { Inbox(few) }
         shot("unified-list")
-        compose.onNode(hasText("Release planning") and hasContentDescription("In Alice at work")).assertIsDisplayed()
-        compose.onNode(hasText("Climbing") and hasContentDescription("In Alice Moreau")).assertIsDisplayed()
+        assertEquals("marked only where several accounts are in it", 0, compose.onAllNodes(hasContentDescription("In Alice", substring = true)).fetchSemanticsNodes().size)
         assertEquals("the same person in two accounts", 2, compose.onAllNodesWithText("Maya").fetchSemanticsNodes().size)
         compose.onNodeWithText("Release planning").performClick()
         assertEquals(listOf("open $WORK|!r"), calls)
@@ -438,7 +437,7 @@ class UnifiedInboxTest {
         compose.onNodeWithText("Climbing").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Maya").fetchSemanticsNodes().size)
         compose.onNodeWithText("Starred").performClick()
-        compose.onNode(hasText("Maya") and hasContentDescription("In Alice at work")).assertIsDisplayed()
+        assertEquals("only the starred one", 1, compose.onAllNodesWithText("Maya").fetchSemanticsNodes().size)
         compose.onNodeWithText("Starred").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Hello")
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Lena: Hello team").fetchSemanticsNodes().isNotEmpty() }
@@ -565,6 +564,37 @@ class UnifiedInboxTest {
         }
         shot("unified-conversation")
         compose.onNodeWithText("From Alice at work").assertIsDisplayed()
+        compose.onNodeWithText("Message as Alice at work").assertIsDisplayed()
+    }
+
+    // --- New call
+
+    @Test
+    fun newCallOffersWhoCanBeCalled() {
+        val now = System.currentTimeMillis()
+        val rooms = few + room("!old", "Zoe", now - 95_000_000, dm = "@zoe:x") + room("!open", "Open", now, dm = "@open:x").copy(encrypted = false) + room("!bad", "Blocked", now, dm = "@bad:x")
+        assertEquals(listOf("!1", "$WORK|!2", "!old"), callable(rooms, setOf("@bad:x"), emptySet()).map { it.id })
+        assertEquals(listOf("$WORK|!2", "!old"), callable(rooms, setOf("@bad:x"), setOf("!1")).map { it.id })
+    }
+
+    @Test
+    fun aCallIsTwoTapsFromTheList() {
+        show {
+            HomeScreen(
+                rooms = few + room("!z", "Zoe", 5, dm = "@zoe:x"), onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
+                onAccount = {}, onVerifyDevice = null, listActions = actions, onCall = { room, video -> calls += "call ${room.id} $video" },
+            )
+        }
+        shot("home-new-call")
+        compose.onNodeWithContentDescription("New call").performClick()
+        shot("new-call")
+        compose.onNodeWithText("From Alice at work").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("zo")
+        compose.onNodeWithContentDescription("Voice call Maya").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Voice call Zoe").performClick()
+        compose.onNodeWithContentDescription("New call").performClick()
+        compose.onNodeWithContentDescription("Video call Zoe").performClick()
+        assertEquals(listOf("call !z false", "call !z true"), calls)
     }
 
     // --- What waits while another account shows

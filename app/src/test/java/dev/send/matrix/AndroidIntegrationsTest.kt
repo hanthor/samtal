@@ -165,7 +165,7 @@ class AndroidIntegrationsTest {
     }
 
     @Test
-    fun theAppsOwnShortcutsStartANewChatAndSearch() {
+    fun theAppsOwnShortcutsStartANewChatACallAndSearch() {
         val launcher = packages.getActivityInfo(ComponentName(context, MainActivity::class.java), PackageManager.GET_META_DATA)
         assertEquals(R.xml.shortcuts, launcher.metaData.getInt("android.app.shortcuts"))
         val android = "http://schemas.android.com/apk/res/android"
@@ -185,7 +185,7 @@ class AndroidIntegrationsTest {
                 }
             }
         }
-        assertEquals(listOf(MainActivity.ACTION_NEW_CHAT, MainActivity.ACTION_SEARCH), actions)
+        assertEquals(listOf(MainActivity.ACTION_NEW_CHAT, MainActivity.ACTION_NEW_CALL, MainActivity.ACTION_SEARCH), actions)
         assertEquals(
             mapOf(
                 "package" to context.packageName, "class" to MainActivity::class.java.name,

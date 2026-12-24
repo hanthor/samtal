@@ -165,6 +165,7 @@ class PixelExperienceTest {
         assertEquals(Place.Settings, placeIn(Intent(Intent.ACTION_APPLICATION_PREFERENCES)))
         assertEquals(Place.Notifications, placeIn(Intent(Intent.ACTION_MAIN).addCategory(Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES)))
         assertEquals(Place.Search, placeIn(Intent(MainActivity.ACTION_SEARCH)))
+        assertEquals(Place.NewCall, placeIn(Intent(MainActivity.ACTION_NEW_CALL)))
         assertNull(placeIn(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)))
         fun leadsTo(intent: Intent) = context.packageManager.queryIntentActivities(intent.setPackage(context.packageName), 0).map { it.activityInfo.name }
         assertEquals(listOf(MainActivity::class.java.name), leadsTo(Intent(Intent.ACTION_APPLICATION_PREFERENCES)))

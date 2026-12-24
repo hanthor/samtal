@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="new_chat">New chat</string>
+    <string name="new_call">New call</string>
     <string name="start_chat">Start chat</string>
     <string name="search">Search</string>
     <string name="send_selection">Send message</string>
