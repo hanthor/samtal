@@ -6,11 +6,13 @@ import android.content.ClipDescription
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Im
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
@@ -69,13 +71,12 @@ class ContactsAndKeyboardTest {
 
     @Test
     fun matrixAddressesAreFoundInWhateverFormAContactHasThem() {
-        for (text in listOf("@maya:example.org", " https://matrix.to/#/@maya:example.org", "matrix.to/#/%40maya%3Aexample.org?via=x", "matrix:u/maya:example.org?action=chat")) {
+        for (text in listOf("@maya:example.org", " https://matrix.to/#/@maya:example.org", "matrix.to/#/%40maya%3Aexample.org?via=x", "matrix:u/maya:example.org?action=chat", "imto://matrix/%40maya%3Aexample.org", "IMTO://Matrix/@maya:example.org")) {
             assertEquals(text, "@maya:example.org", matrixIdIn(text))
         }
-        for (text in listOf(null, "", "maya@example.org", "https://example.org/@maya:example.org", "https://matrix.to/#/#room:example.org", "matrix:r/room:example.org")) {
+        for (text in listOf(null, "", "maya@example.org", "https://example.org/@maya:example.org", "https://matrix.to/#/#room:example.org", "matrix:r/room:example.org", "imto://matrix/%23room%3Aexample.org", "imto://jabber/%40maya%3Aexample.org")) {
             assertNull(text, matrixIdIn(text))
         }
-        assertEquals("@maya:example.org", matrixIdIn(matrixLink("@maya:example.org")))
     }
 
     @Test
@@ -94,12 +95,39 @@ class ContactsAndKeyboardTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun addingOpensTheContactsAppWithTheAddressFilledIn() {
         val intent = PhoneContacts.addIntent("@maya:example.org", "Maya")
         assertEquals(Intent.ACTION_INSERT_OR_EDIT, intent.action)
         assertEquals("Maya", intent.getStringExtra(ContactsContract.Intents.Insert.NAME))
         val row = intent.getParcelableArrayListExtra(ContactsContract.Intents.Insert.DATA, ContentValues::class.java)!!.single()
-        assertEquals("@maya:example.org", matrixIdIn(row.getAsString(ContactsContract.CommonDataKinds.Website.URL)))
+        assertEquals(Im.CONTENT_ITEM_TYPE, row.getAsString(ContactsContract.Data.MIMETYPE))
+        assertEquals("the plain Matrix ID, not a link", "@maya:example.org", row.getAsString(Im.DATA))
+        assertEquals(Im.PROTOCOL_CUSTOM, row.getAsInteger(Im.PROTOCOL))
+        assertEquals("Matrix", row.getAsString(Im.CUSTOM_PROTOCOL))
+        assertEquals("@maya:example.org", matrixIdIn(row.getAsString(Im.DATA)))
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun tappingTheAddressInTheContactsAppOpensNewChatWithThem() {
+        val row = PhoneContacts.addIntent("@maya:example.org", "Maya").getParcelableArrayListExtra(ContactsContract.Intents.Insert.DATA, ContentValues::class.java)!!.single()
+        // What Android's contacts app makes of a chat address (ContactsUtils.getCustomImIntent).
+        val fromCard = Uri.Builder().scheme("imto").authority(row.getAsString(Im.CUSTOM_PROTOCOL).lowercase()).appendPath(row.getAsString(Im.DATA)).build()
+        for (intent in listOf(
+            Intent(Intent.ACTION_SENDTO, fromCard),
+            // Contacts that Send saved before hold a link.
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://matrix.to/#/@maya:example.org")),
+            Intent(Intent.ACTION_VIEW, Uri.parse("matrix:u/maya:example.org")),
+        )) {
+            val opens = app.packageManager.queryIntentActivities(intent.setPackage(app.packageName), PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.name }
+            assertEquals("$intent", listOf(MainActivity::class.java.name), opens)
+            Robolectric.buildActivity(MainActivity::class.java, intent).use { controller ->
+                val activity = controller.create().get()
+                assertEquals("$intent", "@maya:example.org", activity.pendingNewChatWith)
+                assertTrue("$intent", activity.pendingNewChat.value)
+            }
+        }
     }
 
     @Test

@@ -411,9 +411,12 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         return true
     }
 
-    /** A link to someone (matrix: or matrix.to), as Send puts it into a contact: New chat opens with them filled in. */
+    /**
+     * New chat opens with someone filled in: from their Matrix field in the contacts app (imto:), or from a link to
+     * them (matrix: or matrix.to), as other apps have and contacts that Send saved before.
+     */
     private fun acceptPerson(intent: android.content.Intent?): Boolean {
-        if (intent?.action != android.content.Intent.ACTION_VIEW) return false
+        if (intent?.action != android.content.Intent.ACTION_VIEW && intent?.action != android.content.Intent.ACTION_SENDTO) return false
         pendingNewChatWith = matrixIdIn(intent.dataString) ?: return false
         pendingNewChat.value = true
         return true
