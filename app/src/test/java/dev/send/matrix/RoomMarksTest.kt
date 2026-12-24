@@ -144,6 +144,15 @@ class RoomMarksTest {
     }
 
     @Test
+    fun aPositionInTheClassicSyncIsNotUsedForTheOtherOne() = runBlocking {
+        // Synapse answers such a position with 400 and another code than for one it forgot.
+        saved = JSONObject().put("pos", "classic s1").put("marks", JSONObject()).toString()
+        val store = RoomMarkStore({ user }, { method, path, body -> if ("classic" in path) 400 to """{"errcode":"M_INVALID_PARAM"}""" else server.api(method, path, body) }, { saved }, { saved = it })
+        store.refresh()
+        assertEquals(setOf("!a", "!c"), store.current().labels.keys)
+    }
+
+    @Test
     fun startsOverWhenTheHomeserverForgotThePosition() = runBlocking {
         saved = JSONObject().put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
         val store = store()

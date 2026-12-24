@@ -205,8 +205,9 @@ internal class RoomMarkStore(
         publish(user, next, position, window)
     }
 
-    /** What is new on top of [base] since [from]; null when the homeserver no longer knows that position. */
+    /** What is new on top of [base] since [from]; null when the homeserver no longer knows that position, or it is the classic sync's. */
     private fun fetch(base: RoomMarks, from: String?, spans: Int): Triple<RoomMarks, String, Int>? {
+        if (from?.startsWith(CLASSIC_POSITION) == true) return null
         var marks = base
         var position = from
         var window = maxOf(spans, FIRST_WINDOW)
