@@ -1523,7 +1523,6 @@
     <string name="calls_that_started_in_your_groups">在你的群组中发起的通话</string>
     <string name="calls">来电</string>
     <string name="incoming_voice_and_video_calls">语音和视频通话来电</string>
-    <string name="without_video">不开视频</string>
     <string name="started_a_video_call">%1$s 发起了视频通话</string>
     <string name="started_a_voice_call">%1$s 发起了语音通话</string>
 

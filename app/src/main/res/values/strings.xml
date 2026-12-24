@@ -1561,7 +1561,6 @@
     <string name="calls_that_started_in_your_groups">Calls that started in your groups</string>
     <string name="calls">Calls</string>
     <string name="incoming_voice_and_video_calls">Incoming voice and video calls</string>
-    <string name="without_video">Without video</string>
     <string name="started_a_video_call">%1$s started a video call</string>
     <string name="started_a_voice_call">%1$s started a voice call</string>
 
