@@ -50,7 +50,7 @@ class BridgesTest {
             Triple("instagram", "Instagram", "instagram"), Triple("gmessages", "Google Messages", "googlemessages"), Triple("googlechat", "Google Chat", "googlechat"),
         )
         for ((protocol, name, id) in bridges) {
-            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org"), parseBridge(mautrix(protocol, name)))
+            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org", roomType = "dm", channel = "1234"), parseBridge(mautrix(protocol, name)))
         }
         assertEquals("Acme", parseBridge(mautrix("slackgo", "Slack", "Acme"))?.part)
         assertEquals("WhatsApp", parseBridge(mautrix("whatsapp", null))?.name)
@@ -98,9 +98,38 @@ class BridgesTest {
         assertEquals("Maya and Sam", name(listOf(maya, bot, sam), 2))
         assertEquals("Maya, Sam and 3 others", name(listOf(maya, bot, sam), 5))
         assertEquals("From the SDK", name(listOf(maya, bot), 1, own = true))
-        assertEquals("From the SDK", name(listOf(maya), 1))
+        // The SDK leaves the bot out of the members it names but counts it.
+        assertEquals("Maya", name(listOf(maya), 1))
         assertEquals("From the SDK", name(listOf(maya, bot), 1, botId = null))
         assertEquals("From the SDK", name(listOf(bot), 0))
+    }
+
+    @Test
+    fun aBridgedConversationWithOnePersonIsTheirs() {
+        // As mautrix's bridgev2 writes it: `com.beeper.room_type` is "dm" for group DMs too, `.v2` tells them apart.
+        fun bridge(type: String?, v2: String? = null, channel: String = "abc") = checkNotNull(
+            parseBridge(
+                JSONObject().put("bridgebot", "@signalbot:beeper.local").put("protocol", JSONObject().put("id", "signal"))
+                    .put("channel", JSONObject().put("id", channel)).apply {
+                        type?.let { put("com.beeper.room_type", it) }
+                        v2?.let { put("com.beeper.room_type.v2", it) }
+                    },
+            ),
+        )
+        val bot = NamedMember("@signalbot:beeper.local", "Signal bridge bot")
+        val alex = NamedMember("@signal_abc:beeper.local", "Alex")
+        val self = NamedMember("@signal_me:beeper.local", "Me")
+        // Me, Alex and a bot the server doesn't name: the SDK says "Alex, and 2 others".
+        assertEquals(alex, bridgedContact(listOf(alex), 3, bridge("dm", "dm")))
+        assertEquals(alex, bridgedContact(listOf(bot, alex), 3, bridge("dm")))
+        assertEquals(alex, bridgedContact(listOf(self, alex), 4, bridge("dm")))
+        assertEquals(alex, bridgedContact(listOf(alex), 3, bridge(null)))
+        assertNull(bridgedContact(listOf(alex), 3, bridge("dm", "group_dm")))
+        assertNull(bridgedContact(listOf(alex), 9, bridge(null)))
+        assertNull(bridgedContact(listOf(self, alex), 4, bridge("dm", channel = "other")))
+        assertNull(bridgedContact(emptyList(), 2, bridge("dm")))
+        val kept = bridge("dm", "group_dm")
+        assertEquals(kept, bridgeFromJson(JSONObject(kept.toJson().toString())))
     }
 
     @Test

@@ -551,7 +551,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         classic = { client?.let(::usesClassicSync) == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
-            renamed.forEach(::refreshRoom)
+            refreshRooms(renamed)
         },
     )
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
@@ -2150,14 +2150,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
-        val direct = room.isDirect()
+        val bridge = roomMarks.current().bridge(room.id())
+        val contact = contactOf(info, bridge)
+        val direct = contact != null || room.isDirect()
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
-        val bot = roomMarks.current().bridge(room.id())?.botId
-        val person = if (direct) info?.heroes?.singleOrNull { it.userId != bot } else null
+        val person = contact ?: if (direct) info?.heroes?.singleOrNull { it.userId != bridge?.botId } else null
         val matrixRoom = MatrixRoom(
             id = room.id(),
-            name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
+            name = titleOf(room.displayName().orEmpty().ifBlank { room.id() }, info, bridge, contact),
             // Asking the server, as isEncrypted() does, for one conversation after another would hold up the whole list.
             encrypted = when (info?.encryptionState) {
                 uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
@@ -2191,13 +2192,25 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return matrixRoom
     }
 
-    private fun nameWithoutBot(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bot: String?): String = if (info == null || bot == null) name else nameWithoutBot(
-        name,
-        hasOwnName = !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank(),
-        members = info.heroes.map { NamedMember(it.userId, it.displayName) },
-        others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
-        botId = bot,
-    )
+    /** [bridgedContact] of a room. */
+    private fun contactOf(info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?): org.matrix.rustcomponents.sdk.RoomHero? {
+        if (info == null || bridge == null) return null
+        val found = bridgedContact(info.heroes.map { NamedMember(it.userId, it.displayName) }, (info.joinedMembersCount + info.invitedMembersCount).toInt(), bridge)
+        return info.heroes.firstOrNull { it.userId == found?.userId }
+    }
+
+    /** What a room is called: the SDK's [name], unless the room has none of its own and is bridged. */
+    private fun titleOf(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, contact: org.matrix.rustcomponents.sdk.RoomHero?): String {
+        if (info == null || bridge == null || !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank()) return name
+        if (contact != null) return contact.displayName?.ifBlank { null } ?: contact.userId
+        return nameWithoutBot(
+            name,
+            hasOwnName = false,
+            members = info.heroes.map { NamedMember(it.userId, it.displayName) },
+            others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
+            botId = bridge.botId,
+        )
+    }
 
     /** Snippet + timestamp for the conversation list, Messages-style ("You: …" for own messages). */
     private fun summarize(latest: LatestEventValue): Pair<FormattedText?, Long?> = when (latest) {
@@ -2248,21 +2261,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * read under [roomEntriesLock], like list diffs are: read outside it, a summary taken just before sync applied
      * the receipt could be published after (and over) the diff carrying the cleared count, leaving the badge stuck.
      */
-    private fun refreshRoom(roomId: String) {
+    private fun refreshRoom(roomId: String) = refreshRooms(setOf(roomId))
+
+    /** [refreshRoom] for many at once: the list is put together once, not once for every room of a large account. */
+    private fun refreshRooms(roomIds: Set<String>) {
+        if (roomIds.isEmpty()) return
         repositoryScope.launch {
             roomEntriesLock.withLock {
-                val updated = try {
-                    val room = client?.getRoom(roomId) ?: return@withLock
-                    room.use { toMatrixRoom(it) }
-                } catch (error: Exception) {
-                    android.util.Log.w(TAG, "Could not refresh $roomId", error)
-                    return@withLock
+                val updated = HashMap<String, MatrixRoom>()
+                for (roomId in roomIds) {
+                    try {
+                        client?.getRoom(roomId)?.use { updated[roomId] = toMatrixRoom(it) }
+                    } catch (error: Exception) {
+                        android.util.Log.w(TAG, "Could not refresh $roomId", error)
+                    }
                 }
                 synchronized(roomEntries) {
-                    val index = roomEntries.indexOfFirst { it.id == roomId }
-                    if (index < 0) return@withLock
-                    roomEntries[index] = updated
-                    publishRooms(roomEntries.toList())
+                    var changed = false
+                    for (index in roomEntries.indices) {
+                        roomEntries[index] = updated[roomEntries[index].id]?.also { changed = true } ?: continue
+                    }
+                    if (changed) publishRooms(roomEntries.toList())
                 }
             }
         }
@@ -4095,8 +4114,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
-            val direct = room.isDirect()
-            val person = if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
+            val contact = contactOf(info, bridge)
+            val direct = contact != null || room.isDirect()
+            val person = contact ?: if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
             val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->
                 try {
@@ -4117,7 +4137,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             room.getPowerLevels().use { power ->
                 RoomDetails(
                     roomId = roomId,
-                    name = nameWithoutBot(room.displayName().orEmpty().ifBlank { roomId }, info, bridge?.botId),
+                    name = titleOf(room.displayName().orEmpty().ifBlank { roomId }, info, bridge, contact),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
                     avatarUrl = info.avatarUrl ?: person?.avatarUrl,
                     direct = direct,

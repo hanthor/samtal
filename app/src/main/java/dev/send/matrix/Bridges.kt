@@ -38,6 +38,10 @@ data class BridgedNetwork(
     val part: String? = null,
     /** The bridge's own account in the room, which is nobody to write with. */
     val botId: String? = null,
+    /** What the bridge calls this kind of conversation: `dm`, `group_dm`, `space`; null or empty when it doesn't say. */
+    val roomType: String? = null,
+    /** The conversation's ID on the network; for a conversation with one person, often theirs. */
+    val channel: String? = null,
 )
 
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
@@ -64,26 +68,45 @@ internal fun parseBridge(content: JSONObject?): BridgedNetwork? {
         avatarUrl = (protocol.opt("avatar_url") as? String)?.takeIf { it.startsWith("mxc://") },
         part = text(content.optJSONObject("network"), "displayname"),
         botId = (content.opt("bridgebot") as? String)?.takeIf { it.startsWith("@") },
+        // The second name tells a group chat without a name apart from a DM; the first calls both "dm".
+        roomType = listOf("com.beeper.room_type.v2", "com.beeper.room_type").firstNotNullOfOrNull { (content.opt(it) as? String)?.ifBlank { null } },
+        channel = content.optJSONObject("channel")?.opt("id") as? String,
     )
 }
 
 internal fun BridgedNetwork.toJson(): JSONObject =
-    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId)
+    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel)
 
 internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     fun text(key: String) = json.opt(key) as? String
-    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"))
+    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"))
 }
 
 /** Someone a room without a name is called after. */
 internal data class NamedMember(val userId: String, val name: String?)
 
 /**
- * The name of a room that has none of its own, without the bridge's bot among [members]; the SDK's [name] when the bot
- * isn't part of it. [others] is how many people are in the room besides this account and the bot.
+ * The one person a bridged conversation is with; null for a group. [members] are those the room is called after, [people]
+ * how many are in it, this account and the bot among them.
+ *
+ * The bridge's bot is in every such room, and often left out of the members while still counted: the SDK then calls a
+ * conversation with Maya "Maya, and 2 others", and doesn't take it for a direct one without `m.direct`.
+ */
+internal fun bridgedContact(members: List<NamedMember>, people: Int, bridge: BridgedNetwork): NamedMember? {
+    val others = members.filter { it.userId != bridge.botId }
+    // A bridge that says nothing about the kind: one other person, and nobody else counted, is as good.
+    val direct = bridge.roomType == "dm" || (bridge.roomType == null && others.size == 1 && people <= 3)
+    if (!direct) return null
+    // This account's own user on the network can be in the room too; the other one is the conversation's.
+    return others.singleOrNull() ?: bridge.channel?.let { channel -> others.singleOrNull { it.userId.substringBefore(':').endsWith("_$channel", ignoreCase = true) } }
+}
+
+/**
+ * The name of a bridged group that has none of its own, without the bridge's bot among [members]; the SDK's [name] when
+ * there is no bot or nobody else to name. [others] is how many people are in the room besides this account and the bot.
  */
 internal fun nameWithoutBot(name: String, hasOwnName: Boolean, members: List<NamedMember>, others: Int, botId: String?): String {
-    if (hasOwnName || botId == null || members.none { it.userId == botId }) return name
+    if (hasOwnName || botId == null) return name
     val names = members.filter { it.userId != botId }.map { it.name?.ifBlank { null } ?: it.userId }
     val more = others - names.size
     return when {

@@ -147,7 +147,8 @@ internal class RoomMarkStore(
             window = 0
             _marks.value = try {
                 val saved = load()?.let(::JSONObject)
-                position = saved?.optString("pos")?.ifBlank { null }
+                // What an older version kept lacks things it didn't read: ask for everything again.
+                position = saved?.takeIf { it.optInt("version") == MARKS_VERSION }?.optString("pos")?.ifBlank { null }
                 window = saved?.optInt("window") ?: 0
                 saved?.optJSONObject("marks")?.let(RoomMarks::fromJson) ?: RoomMarks()
             } catch (error: Exception) {
@@ -170,7 +171,7 @@ internal class RoomMarkStore(
     private fun publish(user: String, next: RoomMarks, position: String?, window: Int) {
         val before = replace(user, next, position, window) ?: return
         if (before == next) return
-        changed((before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it)?.botId != next.bridge(it)?.botId })
+        changed((before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it) != next.bridge(it) })
     }
 
     /** Keeps [next]; returns what was there before, or null when the session ended meanwhile. */
@@ -179,7 +180,7 @@ internal class RoomMarkStore(
         if (owner != user) return null
         val before = _marks.value
         val new = next != before
-        if (new || position != this.position) save(JSONObject().put("pos", position).put("window", window).put("marks", next.toJson()).toString())
+        if (new || position != this.position) save(JSONObject().put("version", MARKS_VERSION).put("pos", position).put("window", window).put("marks", next.toJson()).toString())
         this.position = position
         this.window = window
         _marks.value = next
@@ -337,6 +338,7 @@ internal class RoomMarkStore(
 
     private companion object {
         const val TAG = "RoomMarks"
+        const val MARKS_VERSION = 2
         const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
         const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
         /** Marks a saved position as the classic sync's. */
