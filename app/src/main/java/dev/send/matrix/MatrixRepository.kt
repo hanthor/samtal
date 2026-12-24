@@ -2164,14 +2164,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
         val bridge = roomMarks.current().bridge(room.id())
-        val contact = contactOf(info, bridge)
+        val sdkName = room.displayName().orEmpty().ifBlank { room.id() }
+        val contact = contactOf(room, info, bridge, sdkName)
         val direct = contact != null || room.isDirect()
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
-        val person = contact ?: if (direct) info?.heroes?.singleOrNull { it.userId != bridge?.botId } else null
+        val person = if (direct && contact == null) info?.heroes?.singleOrNull { it.userId != bridge?.botId } else null
         val matrixRoom = MatrixRoom(
             id = room.id(),
-            name = titleOf(room.displayName().orEmpty().ifBlank { room.id() }, info, bridge, contact),
+            name = titleOf(sdkName, info, bridge, contact),
             // Asking the server, as isEncrypted() does, for one conversation after another would hold up the whole list.
             encrypted = when (info?.encryptionState) {
                 uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
@@ -2197,8 +2198,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             pinned = info?.isFavourite == true,
             archived = info?.isLowPriority == true,
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
-            dmUserId = person?.userId,
-            avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
+            dmUserId = contact?.userId ?: person?.userId,
+            avatarUrl = info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl,
             movedTo = info?.successorRoom?.roomId,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
@@ -2206,17 +2207,36 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return matrixRoom
     }
 
-    /** [bridgedContact] of a room. */
-    private fun contactOf(info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?): org.matrix.rustcomponents.sdk.RoomHero? {
+    /** The one person a bridged conversation is with, as it is shown. */
+    private class Contact(val userId: String, val title: String, val avatarUrl: String?)
+
+    /** [bridgedContact] of a room, with a name and a picture for them; [sdkName] is what the SDK calls the room. */
+    private suspend fun contactOf(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, sdkName: String): Contact? {
         if (info == null || bridge == null) return null
-        val found = bridgedContact(info.heroes.map { NamedMember(it.userId, it.displayName) }, (info.joinedMembersCount + info.invitedMembersCount).toInt(), bridge)
-        return info.heroes.firstOrNull { it.userId == found?.userId }
+        val found = bridgedContact(info.heroes.map { NamedMember(it.userId, it.displayName) }, (info.joinedMembersCount + info.invitedMembersCount).toInt(), bridge) ?: return null
+        val hero = info.heroes.first { it.userId == found.userId }
+        // A summary often names people by their ID alone; who is in the room is kept here, without asking the server.
+        val member = if (hero.displayName.isNullOrBlank() || hero.avatarUrl == null) {
+            try {
+                room.membersNoSync().use { it.nextChunk(CONTACT_MEMBERS) }.orEmpty().firstOrNull { it.userId == hero.userId }
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Members of ${room.id()} unavailable", error)
+                null
+            }
+        } else {
+            null
+        }
+        val title = contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
+            // Only for one who would otherwise be shown by their ID: this asks the server.
+            ?: withTimeoutOrNull(ENCRYPTION_STATE_MS) { runCatching { room.memberDisplayName(hero.userId) }.getOrNull() }?.takeIf { it.isNotBlank() }
+            ?: hero.userId
+        return Contact(hero.userId, title, hero.avatarUrl ?: member?.avatarUrl ?: bridge.picture)
     }
 
     /** What a room is called: the SDK's [name], unless the room has none of its own and is bridged. */
-    private fun titleOf(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, contact: org.matrix.rustcomponents.sdk.RoomHero?): String {
+    private fun titleOf(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, contact: Contact?): String {
         if (info == null || bridge == null || !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank()) return name
-        if (contact != null) return contact.displayName?.ifBlank { null } ?: contact.userId
+        if (contact != null) return contact.title
         return nameWithoutBot(
             name,
             hasOwnName = false,
@@ -4149,10 +4169,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
-            val contact = contactOf(info, bridge)
+            val sdkName = room.displayName().orEmpty().ifBlank { roomId }
+            val contact = contactOf(room, info, bridge, sdkName)
             val direct = contact != null || room.isDirect()
-            val person = contact ?: if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
-            val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
+            val person = if (direct && contact == null) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
+            val dmUserId = if (direct) contact?.userId ?: person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->
                 try {
                     requireEncryption().userIdentity(userId, true)?.use { identity ->
@@ -4172,9 +4193,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             room.getPowerLevels().use { power ->
                 RoomDetails(
                     roomId = roomId,
-                    name = titleOf(room.displayName().orEmpty().ifBlank { roomId }, info, bridge, contact),
+                    name = titleOf(sdkName, info, bridge, contact),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
-                    avatarUrl = info.avatarUrl ?: person?.avatarUrl,
+                    avatarUrl = info.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl,
                     direct = direct,
                     encrypted = room.isEncrypted(),
                     people = people,
@@ -4554,6 +4575,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
+        /** More than a conversation with one person has in it. */
+        private val CONTACT_MEMBERS = 20u
         /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
         private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20

@@ -42,6 +42,9 @@ data class BridgedNetwork(
     val roomType: String? = null,
     /** The conversation's ID on the network; for a conversation with one person, often theirs. */
     val channel: String? = null,
+    /** What the bridge calls the conversation and pictures it with, where it says. */
+    val title: String? = null,
+    val picture: String? = null,
 )
 
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
@@ -74,15 +77,17 @@ internal fun parseBridge(content: JSONObject?): BridgedNetwork? {
         // The second name tells a group chat without a name apart from a DM; the first calls both "dm".
         roomType = listOf("com.beeper.room_type.v2", "com.beeper.room_type").firstNotNullOfOrNull { (content.opt(it) as? String)?.ifBlank { null } },
         channel = content.optJSONObject("channel")?.opt("id") as? String,
+        title = text(content.optJSONObject("channel"), "displayname"),
+        picture = (content.optJSONObject("channel")?.opt("avatar_url") as? String)?.takeIf { it.startsWith("mxc://") },
     )
 }
 
 internal fun BridgedNetwork.toJson(): JSONObject =
-    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel)
+    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel).put("title", title).put("picture", picture)
 
 internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     fun text(key: String) = json.opt(key) as? String
-    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"))
+    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"), text("title"), text("picture"))
 }
 
 /** Someone a room without a name is called after. */
@@ -104,13 +109,34 @@ internal fun bridgedContact(members: List<NamedMember>, people: Int, bridge: Bri
     return others.singleOrNull() ?: bridge.channel?.let { channel -> others.singleOrNull { it.userId.substringBefore(':').endsWith("_$channel", ignoreCase = true) } }
 }
 
+/** [name] as a person's: null for nothing, a Matrix ID or its local part, or what the SDK says of a room with nobody to name. */
+private fun human(name: String?, userId: String): String? {
+    val trimmed = name?.trim()?.ifBlank { null } ?: return null
+    val none = trimmed.startsWith("@") || trimmed.startsWith("!") || trimmed == userId.removePrefix("@").substringBefore(':') ||
+        trimmed.startsWith("Empty Room", ignoreCase = true) || PEOPLE_ONLY.matches(trimmed)
+    return trimmed.takeUnless { none }
+}
+
+/** The SDK's own wording, whatever the app's language. */
+private val AND_OTHERS = Regex(""",? and \d+ others$""")
+private val PEOPLE_ONLY = Regex("""\d+ people""")
+
+/**
+ * What a conversation with [userId] is called: the name the room's summary gives them ([heroName]), else the one they
+ * have as a member ([memberName]), else the SDK's name for the room without its count of others, else the bridge's.
+ * Null when none of them names a person.
+ */
+internal fun contactTitle(userId: String, heroName: String?, memberName: String?, sdkName: String, bridgeName: String?): String? =
+    human(heroName, userId) ?: human(memberName, userId) ?: human(AND_OTHERS.replace(sdkName, ""), userId) ?: human(bridgeName, userId)
+
 /**
  * The name of a bridged group that has none of its own, without the bridge's bot among [members]; the SDK's [name] when
  * there is no bot or nobody else to name. [others] is how many people are in the room besides this account and the bot.
  */
 internal fun nameWithoutBot(name: String, hasOwnName: Boolean, members: List<NamedMember>, others: Int, botId: String?): String {
     if (hasOwnName || botId == null) return name
-    val names = members.filter { it.userId != botId }.map { it.name?.ifBlank { null } ?: it.userId }
+    // Rather the SDK's name, which may have found them elsewhere, than a Matrix ID.
+    val names = members.filter { it.userId != botId }.map { it.name?.ifBlank { null } ?: return name }
     val more = others - names.size
     return when {
         names.isEmpty() -> name
