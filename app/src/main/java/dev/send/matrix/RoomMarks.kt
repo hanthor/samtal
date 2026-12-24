@@ -24,7 +24,16 @@ internal data class RoomMarks(
     val labelSettings: Map<String, LabelSettings> = emptyMap(),
     /** The networks of bridged conversations, by room ID and then by the state event that says so. */
     val bridges: Map<String, Map<String, BridgedNetwork>> = emptyMap(),
+    /** Conversations muted through [BEEPER_MUTE_EVENT_TYPE]: until when, in milliseconds; negative for good. */
+    val mutes: Map<String, Long> = emptyMap(),
 ) {
+    /** Whether [roomId] is muted that way at [now]. */
+    fun mutedAt(roomId: String, now: Long): Boolean = mutes[roomId]?.let { it < 0 || it > now } == true
+
+    fun mutedRooms(now: Long): Set<String> = mutes.keys.filterTo(HashSet()) { mutedAt(it, now) }
+
+    fun withMute(roomId: String, until: Long): RoomMarks = copy(mutes = if (until == 0L) mutes - roomId else mutes + (roomId to until))
+
     /** The network [roomId] is bridged to; the same one each time if there are several. */
     fun bridge(roomId: String): BridgedNetwork? = bridges[roomId]?.minByOrNull { it.key }?.value
 
@@ -35,7 +44,7 @@ internal data class RoomMarks(
     }
 
     /** Whether the labels of [roomId] let a message notify; [mention] is null when it isn't known. The strictest counts. */
-    fun allowNotification(roomId: String, mention: Boolean?): Boolean = labels[roomId].orEmpty().all { label ->
+    fun allowNotification(roomId: String, mention: Boolean?, now: Long = System.currentTimeMillis()): Boolean = !mutedAt(roomId, now) && labels[roomId].orEmpty().all { label ->
         when (labelSettings[label]?.notifications) {
             NotificationLevel.Off -> false
             NotificationLevel.Mentions -> mention != false
@@ -57,7 +66,9 @@ internal data class RoomMarks(
         }
         val rooms = accountData.optJSONObject("rooms") ?: return next
         for (roomId in rooms.keys()) {
-            val tags = rooms.optJSONArray(roomId).objects().lastOrNull { it.optString("type") == "m.tag" } ?: continue
+            val events = rooms.optJSONArray(roomId).objects()
+            events.lastOrNull { it.optString("type") == BEEPER_MUTE_EVENT_TYPE }?.let { next = next.withMute(roomId, it.optJSONObject("content")?.optLong("muted_until") ?: 0) }
+            val tags = events.lastOrNull { it.optString("type") == "m.tag" } ?: continue
             next = next.withLabels(roomId) { tags.optJSONObject("content")?.optJSONObject("tags")?.keys()?.asSequence().orEmpty().filter(::isLabelTag).toSet() }
         }
         return next
@@ -87,6 +98,7 @@ internal data class RoomMarks(
         })
         .put("labels", JSONObject().also { all -> labels.forEach { (room, tags) -> all.put(room, JSONArray(tags.toList())) } })
         .put("settings", labelSettingsJson(labelSettings))
+        .put("mutes", JSONObject().also { all -> mutes.forEach { (room, until) -> all.put(room, until) } })
 
     companion object {
         fun fromJson(json: JSONObject): RoomMarks {
@@ -95,6 +107,7 @@ internal data class RoomMarks(
             return RoomMarks(
                 labels = labels.keys().asSequence().associateWith { room -> labels.getJSONArray(room).let { tags -> List(tags.length()) { tags.getString(it) }.toSet() } },
                 labelSettings = parseLabelSettings(json.optJSONObject("settings")),
+                mutes = json.optJSONObject("mutes")?.let { mutes -> mutes.keys().asSequence().associateWith { mutes.getLong(it) } }.orEmpty(),
                 bridges = bridges.keys().asSequence().associateWith { room ->
                     bridges.getJSONObject(room).let { byEvent -> byEvent.keys().asSequence().associateWith { bridgeFromJson(byEvent.getJSONObject(it)) } }
                 },
@@ -265,6 +278,15 @@ internal class RoomMarkStore(
         for (roomId in roomIds) relabel(user, roomId, add, remove)
     }
 
+    /** Takes the [BEEPER_MUTE_EVENT_TYPE] mute off [roomId]; nothing to do for a room that has none. */
+    suspend fun unmute(roomId: String) = request { user ->
+        if (roomId !in current().mutes) return@request
+        val path = "/_matrix/client/v3/user/${segment(user)}/rooms/${segment(roomId)}/account_data/$BEEPER_MUTE_EVENT_TYPE"
+        val (code, _) = api("PUT", path, JSONObject().put("muted_until", 0).toString())
+        if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
+        show(user) { it.withMute(roomId, 0) }
+    }
+
     private fun relabel(user: String, roomId: String, add: Set<String>, remove: Set<String>) {
         val labels = current().labels[roomId].orEmpty()
         for (tag in add - labels) {
@@ -338,7 +360,7 @@ internal class RoomMarkStore(
 
     private companion object {
         const val TAG = "RoomMarks"
-        const val MARKS_VERSION = 2
+        const val MARKS_VERSION = 3
         const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
         const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
         /** Marks a saved position as the classic sync's. */

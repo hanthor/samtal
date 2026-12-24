@@ -91,7 +91,7 @@ internal fun classicMarksFilter(): JSONObject {
         .put("account_data", only(listOf(LABELS_EVENT_TYPE)))
         .put(
             "room",
-            JSONObject().put("ephemeral", none()).put("account_data", only(listOf("m.tag"))).put("state", only(BRIDGE_EVENT_TYPES))
+            JSONObject().put("ephemeral", none()).put("account_data", only(listOf("m.tag", BEEPER_MUTE_EVENT_TYPE))).put("state", only(BRIDGE_EVENT_TYPES))
                 // A change of state since the last time can come here instead.
                 .put("timeline", only(BRIDGE_EVENT_TYPES).put("limit", 10)),
         )
@@ -123,7 +123,7 @@ internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
                             when (field) {
                                 // A change of state since the last time can come in the timeline instead.
                                 "state", "timeline" -> json.events { if (it.optString("type") in BRIDGE_EVENT_TYPES) state.put(it) }
-                                "account_data" -> json.events { if (it.optString("type") == "m.tag") tagged.put(it) }
+                                "account_data" -> json.events { if (it.optString("type") == "m.tag" || it.optString("type") == BEEPER_MUTE_EVENT_TYPE) tagged.put(it) }
                                 else -> json.skipValue()
                             }
                         }

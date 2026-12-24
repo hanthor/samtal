@@ -552,6 +552,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             refreshRooms(renamed)
+            if (notificationSettings != null) refreshMutedRooms()
         },
     )
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
@@ -1439,7 +1440,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 val muted = settings.getRoomsWithUserDefinedRules(true).filterTo(mutableSetOf()) { roomId ->
                     runCatching { settings.getUserDefinedRoomNotificationMode(roomId) }.getOrNull() == RoomNotificationMode.MUTE
                 }
-                if (notificationSettings === settings) _mutedRoomIds.value = muted
+                if (notificationSettings === settings) _mutedRoomIds.value = muted + roomMarks.current().mutedRooms(now())
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "Muted conversations could not be read", error)
             }
@@ -1448,6 +1449,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Whether the user muted [roomId]; checked again before posting, as push rules from sync may lag a change. */
     internal suspend fun isRoomMuted(roomId: String): Boolean = withContext(Dispatchers.IO) {
+        if (roomMarks.current().mutedAt(roomId, now())) return@withContext true
         try {
             requireNotificationSettings().getUserDefinedRoomNotificationMode(roomId) == RoomNotificationMode.MUTE
         } catch (error: Exception) {
@@ -1468,6 +1470,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } else {
             val room = requireClient().getRoom(roomId) ?: error(str(R.string.conversation_is_unavailable))
             room.use { settings.unmuteRoom(roomId, it.isEncrypted(), it.activeMembersCount() <= 2uL) }
+            roomMarks.unmute(roomId)
         }
         _mutedRoomIds.value = if (muted) _mutedRoomIds.value + roomId else _mutedRoomIds.value - roomId
     }
