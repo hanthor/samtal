@@ -195,6 +195,8 @@ data class MatrixRoom(
     val movedFrom: String? = null,
     /** The list shows the room it moved to instead ([withReplaced]). */
     val replaced: Boolean = false,
+    /** How many have joined, this account included; 0 while that isn't known. */
+    val people: Int = 0,
     /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
     val alsoIn: List<MatrixRoom> = emptyList(),
 )
@@ -357,6 +359,8 @@ data class MatrixMessage(
     val typed: String? = null,
     /** Names in [text] that mention someone, shown bold. */
     val mentions: List<String> = emptyList(),
+    /** One of them is this account. */
+    val mentionsMe: Boolean = false,
     /** Set for a shared location (`m.location`). */
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
@@ -2149,6 +2153,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             dmUserId = person?.userId,
             avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
             movedTo = info?.successorRoom?.roomId,
+            people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
@@ -3150,6 +3155,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is MessageType.File -> type.content.caption.orEmpty()
             else -> message.body
         }
+        val html = when (val type = message.msgType) {
+            is MessageType.Text -> type.content.formatted?.body
+            is MessageType.Image -> type.content.formattedCaption?.body
+            is MessageType.Video -> type.content.formattedCaption?.body
+            else -> null
+        }
         val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
         return MatrixMessage(
             id = id,
@@ -3163,14 +3174,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             reactions = event.reactions.map { it.key },
                 reactionSenders = reactionSendersOf(event),
             attachment = attachment,
-            mentions = mentionedNames(
-                when (val type = message.msgType) {
-                    is MessageType.Text -> type.content.formatted?.body
-                    is MessageType.Image -> type.content.formattedCaption?.body
-                    is MessageType.Video -> type.content.formattedCaption?.body
-                    else -> null
-                },
-            ),
+            mentions = mentionedNames(html),
+            mentionsMe = ownUserId != null && mentionsPerson(html, message.body, ownUserId),
             location = location,
             unshown = unshownAlbumLine(message.msgType),
             status = status,

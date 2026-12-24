@@ -40,20 +40,21 @@ function phoneKeys(device) {
   }
 }
 
-function unusable() {
-  console.error(JSON.stringify({ message: "push registration unusable" }));
+/** Says which part of the registration is at fault, without saying whose it is. */
+function unusable(device, keys) {
+  console.error(JSON.stringify({ message: "push registration unusable", endpoint: ENDPOINT.test(device?.pushkey ?? ""), keys: keys !== null }));
   return "gone";
 }
 
 /** "sent"; "gone" when this pusher can never work again; "failed" when the homeserver should try again. */
 async function push(device, message, authorization) {
   const keys = phoneKeys(device);
-  if (typeof device?.pushkey !== "string" || !ENDPOINT.test(device.pushkey) || !keys) return unusable();
+  if (typeof device?.pushkey !== "string" || !ENDPOINT.test(device.pushkey) || !keys) return unusable(device, keys);
   let body;
   try {
     body = await encrypt(message, keys.p256dh, keys.auth);
   } catch {
-    return unusable(); // Not a point on the curve.
+    return unusable(device, keys); // Not a point on the curve.
   }
   try {
     const response = await fetch(device.pushkey, {
@@ -73,7 +74,8 @@ async function push(device, message, authorization) {
     await response.body?.cancel();
     if (response.ok) return "sent";
     if (response.status === 404 || response.status === 410) {
-      console.error(JSON.stringify({ message: "push registration gone", status: response.status }));
+      // The homeserver drops the pusher for this, so say why. Only the status: no IDs or addresses.
+      console.error(JSON.stringify({ message: "push subscription gone", status: response.status }));
       return "gone";
     }
     console.error(JSON.stringify({ message: "push refused", status: response.status }));

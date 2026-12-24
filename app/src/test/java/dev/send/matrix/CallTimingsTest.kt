@@ -37,6 +37,18 @@ class CallTimingsTest {
     }
 
     @Test
+    fun theFirstMediaKeyIsNotedOnce() {
+        timings.started("answer")
+        now += 100
+        timings.received("org.example.other")
+        now += 100
+        timings.received("io.element.call.encryption_keys")
+        now += 100
+        timings.received("m.rtc.encryption_key")
+        assertEquals(listOf(Step("started", 0), Step("media key received", 200)), timings.callSteps())
+    }
+
+    @Test
     fun onlyAnEventThatRingsIsLogged() {
         timings.arrived("\$message", "push")
         timings.arrival("\$message", "event read")

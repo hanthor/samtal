@@ -108,8 +108,8 @@ test("says why it rejected a pusher, and not whose", async () => {
   await post(event(device()));
   await post(event(device("https://example.org/fcm/send/abc_DEF")));
   assert.deepEqual(logged.map((line) => JSON.parse(line)), [
-    { message: "push registration gone", status: 410 },
-    { message: "push registration unusable" },
+    { message: "push subscription gone", status: 410 },
+    { message: "push registration unusable", endpoint: false, keys: true },
   ]);
 });
 

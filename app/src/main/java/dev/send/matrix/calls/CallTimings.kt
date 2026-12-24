@@ -36,6 +36,11 @@ internal class CallTimings(private val now: () -> Long = SystemClock::elapsedRea
     /** The call being set up has reached [step]. */
     fun reached(step: String) = synchronized(lock) { call?.let { it.reach(step)?.let { at -> log("${it.kind} +$at $step") } } } ?: Unit
 
+    /** A to-device message of [eventType] arrived. The first media key is a step: what is waited for before it is the way here. */
+    fun received(eventType: String) {
+        if ("encryption_key" in eventType) reached("media key received")
+    }
+
     /** The event [eventId] was announced by a push or came with sync; logged only if it turns out to ring ([ringing]). */
     fun arrived(eventId: String, how: String) = synchronized(lock) {
         if (eventId in arrivals) return
