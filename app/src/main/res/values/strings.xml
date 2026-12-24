@@ -1625,9 +1625,10 @@
     <string name="saved_to_password_manager">Saved to password manager</string>
     <string name="no_password_manager_took_it">No password manager saved it. Copy the key instead.</string>
     <string name="use_saved_recovery_key">Use saved recovery key</string>
-    <string name="no_saved_recovery_key">No saved recovery key found.</string>
-    <string name="that_login_isnt_a_recovery_key">That login isn\'t a recovery key.</string>
+    <string name="no_saved_recovery_key">No saved recovery key found. Copy the key from your password manager and paste it here; you\'ll be offered to save it for next time.</string>
+    <string name="that_login_isnt_a_recovery_key">That login isn\'t your recovery key. Copy the key from your password manager and paste it here; you\'ll be offered to save it for next time.</string>
     <string name="save_this_key_for_next_time">Save this key to your password manager, so next time it\'s one tap.</string>
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal keeps no copy of your recovery key. Check you have it before signing out.</string>
     <string name="check_recovery_key">Check recovery key</string>
+    <string name="paste_key">Paste</string>
 </resources>

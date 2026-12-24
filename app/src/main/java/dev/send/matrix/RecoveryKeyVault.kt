@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import android.content.ClipboardManager
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -149,6 +150,20 @@ internal fun UseSavedRecoveryKeyButton(enabled: Boolean, modifier: Modifier = Mo
         else -> null
     }
     if (note != null) Text(str(note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Puts what was copied into the field beside it: for a key that a password manager keeps and can't fill in itself. */
+@Composable
+internal fun PasteRecoveryKeyButton(enabled: Boolean, onKey: (String) -> Unit) {
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            val copied = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+            if (!copied.isNullOrEmpty()) onKey(copied)
+        },
+        enabled = enabled,
+        modifier = Modifier.padding(end = 4.dp),
+    ) { Text(str(R.string.paste_key)) }
 }
 
 @Composable

@@ -1624,9 +1624,10 @@
     <string name="saved_to_password_manager">Sparad i lösenordshanteraren</string>
     <string name="no_password_manager_took_it">Ingen lösenordshanterare sparade den. Kopiera nyckeln i stället.</string>
     <string name="use_saved_recovery_key">Använd sparad återställningsnyckel</string>
-    <string name="no_saved_recovery_key">Ingen sparad återställningsnyckel hittades.</string>
-    <string name="that_login_isnt_a_recovery_key">Den inloggningen är ingen återställningsnyckel.</string>
+    <string name="no_saved_recovery_key">Ingen sparad återställningsnyckel hittades. Kopiera nyckeln från din lösenordshanterare och klistra in den här. Sedan får du spara den till nästa gång.</string>
+    <string name="that_login_isnt_a_recovery_key">Den inloggningen är inte din återställningsnyckel. Kopiera nyckeln från din lösenordshanterare och klistra in den här. Sedan får du spara den till nästa gång.</string>
     <string name="save_this_key_for_next_time">Spara nyckeln i lösenordshanteraren, så räcker ett tryck nästa gång.</string>
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal sparar ingen kopia av din återställningsnyckel. Se till att du har den innan du loggar ut.</string>
     <string name="check_recovery_key">Kontrollera återställningsnyckeln</string>
+    <string name="paste_key">Klistra in</string>
 </resources>

@@ -1624,9 +1624,10 @@
     <string name="saved_to_password_manager">Im Passwortmanager gespeichert</string>
     <string name="no_password_manager_took_it">Kein Passwortmanager hat ihn gespeichert. Kopiere den Schlüssel stattdessen.</string>
     <string name="use_saved_recovery_key">Gespeicherten Wiederherstellungsschlüssel verwenden</string>
-    <string name="no_saved_recovery_key">Kein gespeicherter Wiederherstellungsschlüssel gefunden.</string>
-    <string name="that_login_isnt_a_recovery_key">Dieser Eintrag ist kein Wiederherstellungsschlüssel.</string>
+    <string name="no_saved_recovery_key">Kein gespeicherter Wiederherstellungsschlüssel gefunden. Kopiere den Schlüssel aus deinem Passwortmanager und füge ihn hier ein; danach kannst du ihn für das nächste Mal speichern.</string>
+    <string name="that_login_isnt_a_recovery_key">Dieser Eintrag ist nicht dein Wiederherstellungsschlüssel. Kopiere den Schlüssel aus deinem Passwortmanager und füge ihn hier ein; danach kannst du ihn für das nächste Mal speichern.</string>
     <string name="save_this_key_for_next_time">Speichere den Schlüssel im Passwortmanager, dann reicht nächstes Mal ein Tippen.</string>
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal bewahrt keine Kopie deines Wiederherstellungsschlüssels auf. Prüfe vor dem Abmelden, dass du ihn hast.</string>
     <string name="check_recovery_key">Wiederherstellungsschlüssel prüfen</string>
+    <string name="paste_key">Einfügen</string>
 </resources>

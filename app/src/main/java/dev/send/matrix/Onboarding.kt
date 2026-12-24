@@ -345,6 +345,7 @@ private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, onSaved: (Str
         },
         isError = mistyped,
         enabled = enabled,
+        trailingIcon = { PasteRecoveryKeyButton(enabled, onKey) },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         shape = RoundedCornerShape(16.dp),
         modifier = modifier.fillMaxWidth().testTag(RECOVERY_KEY_INPUT_TAG).semantics { contentType = RecoveryKeyBesidePassword },
