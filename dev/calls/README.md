@@ -6,9 +6,9 @@ Answer until the two hear each other.
 | | `speed.sh` | `phones.py` |
 | --- | --- | --- |
 | Runs on | an emulator, in the "Call speed" workflow | two phones plugged into a computer |
-| Apps | Send, one build against another | Send, Element X, Element Web, Signal, WhatsApp, any other |
-| Tells | every step inside Send | what a person waits for, from outside the app |
-| Good for | which step to make faster, and whether a change did | how Send compares, on real networks, servers and pushes |
+| Apps | Samtal, one build against another | Samtal, Element X, Element Web, Signal, WhatsApp, any other |
+| Tells | every step inside Samtal | what a person waits for, from outside the app |
+| Good for | which step to make faster, and whether a change did | how Samtal compares, on real networks, servers and pushes |
 
 ## The rig
 
@@ -41,7 +41,7 @@ Then `dev/calls/phones.py check` says whether both can be measured.
 ## A series of calls
 
 ```
-dev/calls/phones.py time --app Send     --server matrix.org  --network home --state closed --sound
+dev/calls/phones.py time --app Samtal   --server matrix.org  --network home --state closed --sound
 dev/calls/phones.py time --app Signal                        --network home --state closed --sound
 dev/calls/phones.py sum calls.jsonl
 ```
@@ -62,7 +62,7 @@ The phones' clocks are compared with the computer's at every call, to about a mi
 the first sound to about 50 ms. The first sound is the one to compare apps by: each app switches its microphone on when it
 sees fit, but one either hears the other or not. The two take turns speaking, so ten calls hear each direction five times.
 
-## What Send can't make faster
+## What Samtal can't make faster
 
 After Answer, most of the wait is the connection to the media server, which Element Call's core and the server make
 between them. One second of it is the server's choice: LiveKit waits that long before it takes the way to a phone behind a
@@ -92,10 +92,10 @@ Change one thing at a time, and let the apps take turns: a series of ten, then t
   | `hotspot.sh <interface> weak` | 250 ms, uneven | 3% lost, 400 kbit/s |
   | the phones' own mobile data | as it comes | `adb shell svc wifi disable`; the only one where the operator's network is tested |
 
-- **Server** (`--server`): Send, Element X and Element Web signed in to the same two accounts, then to two accounts on
+- **Server** (`--server`): Samtal, Element X and Element Web signed in to the same two accounts, then to two accounts on
   another server. The media server (`rtc_foci`) belongs to the homeserver, so it changes with it.
 - **App**: Signal and WhatsApp are the ones to reach. They need accounts with phone numbers, so they are measured only on
   phones that have them. Both can connect directly from phone to phone; on one hotspot that is a shorter way than any
   server's. For a fair comparison put one phone on the hotspot and the other on mobile data.
 
-Runs with Send also keep its own steps (`SendCallTiming`), which say where a slow call lost its time.
+Runs with Samtal also keep its own steps (`SendCallTiming`), which say where a slow call lost its time.
