@@ -1621,4 +1621,13 @@
     <string name="the_push_distributor_couldnt_reach_its_server">The push distributor couldn\'t reach its server.</string>
     <string name="open_your_push_distributor_to_finish_setting">Open your push distributor to finish setting it up.</string>
     <string name="the_push_distributor_refused_the_registration">The push distributor refused the registration.</string>
+    <string name="save_to_password_manager">Save to password manager</string>
+    <string name="saved_to_password_manager">Saved to password manager</string>
+    <string name="no_password_manager_took_it">No password manager saved it. Copy the key instead.</string>
+    <string name="use_saved_recovery_key">Use saved recovery key</string>
+    <string name="no_saved_recovery_key">No saved recovery key found.</string>
+    <string name="that_login_isnt_a_recovery_key">That login isn\'t a recovery key.</string>
+    <string name="save_this_key_for_next_time">Save this key to your password manager, so next time it\'s one tap.</string>
+    <string name="send_keeps_no_copy_of_your_recovery_key">Samtal keeps no copy of your recovery key. Check you have it before signing out.</string>
+    <string name="check_recovery_key">Check recovery key</string>
 </resources>
