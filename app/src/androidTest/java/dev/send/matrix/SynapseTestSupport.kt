@@ -267,6 +267,11 @@ internal class RestDevice(private val user: String) : AutoCloseable {
     /** Closes [roomId] and returns the room that takes its place. */
     fun upgrade(roomId: String): String = request("POST", "/rooms/${roomId.encoded()}/upgrade", JSONObject().put("new_version", "11")).getString("replacement_room")
 
+    /** Says that [roomId] is bridged to [network], as its bridge would. */
+    fun bridge(roomId: String, network: String) {
+        request("PUT", "/rooms/${roomId.encoded()}/state/m.bridge/test", JSONObject().put("protocol", JSONObject().put("id", network)))
+    }
+
     /** Joins the call in [roomId] as an Element Call on this device would, without media. */
     fun joinCall(roomId: String) = setMembership(roomId, callMembership(user, deviceId, roomId, video = false))
 

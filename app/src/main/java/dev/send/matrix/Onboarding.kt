@@ -109,6 +109,8 @@ internal fun SignInScreen(
     onLeave: (() -> Unit)? = null,
     recoveryKey: String = "",
     onRecoveryKey: (String) -> Unit = {},
+    /** The key came out of the password manager, so there is nothing to offer saving. */
+    onSavedKeyUsed: (String) -> Unit = {},
     /** Asks a server how it signs people in; its failures are for the user to read. */
     findWays: suspend (String) -> SignInWays = { SignInWays(browser = true, password = true, qr = true) },
 ) {
@@ -230,7 +232,7 @@ internal fun SignInScreen(
                     ) { step = PASSWORD }
                 }
                 // The browser comes back with the account only; a code brings the keys along.
-                if (found.browser) GivenRecoveryKey(recoveryKey, onRecoveryKey, enabled = !waiting, Modifier.padding(top = 24.dp))
+                if (found.browser) GivenRecoveryKey(recoveryKey, onRecoveryKey, onSavedKeyUsed, enabled = !waiting, Modifier.padding(top = 24.dp))
             }
             else -> {
                 val ready = !waiting && user.isNotBlank() && password.isNotBlank() && effectiveServerInput(homeserver, user).isNotBlank()
@@ -274,7 +276,7 @@ internal fun SignInScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
                     )
-                    GivenRecoveryKey(recoveryKey, onRecoveryKey, enabled = !waiting, Modifier.padding(top = 12.dp))
+                    GivenRecoveryKey(recoveryKey, onRecoveryKey, onSavedKeyUsed, enabled = !waiting, Modifier.padding(top = 12.dp))
                 }
             }
         }
@@ -284,7 +286,7 @@ internal fun SignInScreen(
 
 /** The recovery key, for whoever has it at hand: signing in then unlocks the earlier messages as well. */
 @Composable
-private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, enabled: Boolean, modifier: Modifier) {
+private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, onSaved: (String) -> Unit, enabled: Boolean, modifier: Modifier) {
     val mistyped = recoveryKeyShape(key) == RecoveryKeyShape.Mistyped
     OutlinedTextField(
         value = key,
@@ -295,10 +297,15 @@ private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, enabled: Bool
         },
         isError = mistyped,
         enabled = enabled,
+        trailingIcon = { PasteRecoveryKeyButton(enabled, onKey) },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         shape = RoundedCornerShape(16.dp),
         modifier = modifier.fillMaxWidth().testTag(RECOVERY_KEY_INPUT_TAG).semantics { contentType = RecoveryKeyBesidePassword },
     )
+    UseSavedRecoveryKeyButton(enabled, Modifier.padding(top = 4.dp)) {
+        onSaved(it)
+        onKey(it)
+    }
 }
 
 /** "example.org" for a bare name, an address or a Matrix ID. */

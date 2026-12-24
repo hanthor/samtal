@@ -51,6 +51,8 @@ data class MatrixRoom(
     val movedFrom: String? = null,
     /** The list shows the room it moved to instead ([withReplaced]). */
     val replaced: Boolean = false,
+    /** How many have joined, this account included; 0 while that isn't known. */
+    val people: Int = 0,
     /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
     val alsoIn: List<MatrixRoom> = emptyList(),
 )

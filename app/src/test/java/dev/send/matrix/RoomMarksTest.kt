@@ -108,6 +108,51 @@ class RoomMarksTest {
     }
 
     @Test
+    fun readsTheClassicSyncWhereSlidingSyncLeavesConversationsOut() = runBlocking {
+        val asked = mutableListOf<String>()
+        fun bridged(network: String) = """{"type":"m.bridge","state_key":"x","content":{"protocol":{"id":"$network"}}}"""
+        val answers = ArrayDeque(
+            listOf(
+                400 to "{}",
+                200 to """{"next_batch":"s1","account_data":{"events":[]},"rooms":{"join":{
+                    "!a":{"state":{"events":[${bridged("whatsapp")}]},"account_data":{"events":[{"type":"m.tag","content":{"tags":{"u.Family":{}}}}]}},
+                    "!b":{"state":{"events":[${bridged("signal")}]}}}}}""",
+                // Later, a change comes with the messages, and the rest stays.
+                200 to """{"next_batch":"s2","rooms":{"join":{"!b":{"timeline":{"events":[${bridged("telegram")}]}}}}}""",
+            ),
+        )
+        saved = JSONObject().put("pos", "classic s0").put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
+        val store = RoomMarkStore({ user }, { method, path, _ -> asked += "$method ${java.net.URLDecoder.decode(path, "UTF-8")}"; answers.removeFirst() }, { saved }, { saved = it }, classic = { true })
+        store.refresh()
+        assertTrue(asked[0].startsWith("GET /_matrix/client/v3/sync?") && asked[0].endsWith("&since=s0"))
+        assertFalse("since=" in asked[1])
+        assertEquals(mapOf("!a" to family), store.current().labels)
+        assertEquals("whatsapp", store.current().bridge("!a")?.id)
+        store.refresh()
+        assertTrue(asked[2].endsWith("&since=s1"))
+        assertEquals("whatsapp", store.current().bridge("!a")?.id)
+        assertEquals("telegram", store.current().bridge("!b")?.id)
+    }
+
+    @Test
+    fun aPositionInTheOtherSyncIsNotUsedForTheClassicOne() = runBlocking {
+        val asked = mutableListOf<String>()
+        saved = JSONObject().put("pos", "7").put("marks", JSONObject()).toString()
+        RoomMarkStore({ user }, { _, path, _ -> asked += path; 200 to """{"next_batch":"s1"}""" }, { saved }, { saved = it }, classic = { true }).refresh()
+        assertEquals(1, asked.size)
+        assertFalse("since=" in asked[0])
+    }
+
+    @Test
+    fun aPositionInTheClassicSyncIsNotUsedForTheOtherOne() = runBlocking {
+        // Synapse answers such a position with 400 and another code than for one it forgot.
+        saved = JSONObject().put("pos", "classic s1").put("marks", JSONObject()).toString()
+        val store = RoomMarkStore({ user }, { method, path, body -> if ("classic" in path) 400 to """{"errcode":"M_INVALID_PARAM"}""" else server.api(method, path, body) }, { saved }, { saved = it })
+        store.refresh()
+        assertEquals(setOf("!a", "!c"), store.current().labels.keys)
+    }
+
+    @Test
     fun startsOverWhenTheHomeserverForgotThePosition() = runBlocking {
         saved = JSONObject().put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
         val store = store()
@@ -247,4 +292,54 @@ class RoomMarksTest {
         assertEquals("You already have a label with this name.", labelProblem(" family", listOf("u.Family")))
         assertEquals("This name is too long.", labelProblem("ü".repeat(130), emptyList()))
     }
+
+    /** A first classic sync of a large account from a server that ignores the filter, made as it is read. */
+    private class LargeSync(private val rooms: Int, private val members: Int) : java.io.Reader() {
+        var length = 0L
+            private set
+        private var next = -1
+        private var chunk = ""
+        private var at = 0
+
+        private fun chunk(i: Int): String? = when {
+            i == -1 -> """{"next_batch":"s1","rooms":{"invite":{},"join":{"""
+            i < rooms -> buildString {
+                if (i > 0) append(',')
+                append("\"!room$i:beeper.local\":{\"summary\":{\"m.joined_member_count\":2},\"state\":{\"events\":[")
+                repeat(members) { append("""{"type":"m.room.member","state_key":"@someone_$it:beeper.local","content":{"membership":"join","displayname":"Someone with a name $it","avatar_url":"mxc://beeper.local/abcdefghijklmnopqrstuvwxyz"},"origin_server_ts":1700000000000},""") }
+                append("""{"type":"m.bridge","state_key":"x","content":{"protocol":{"id":"whatsapp"}}}]},"timeline":{"limited":true,"events":[]},""")
+                append(""""account_data":{"events":[{"type":"m.tag","content":{"tags":{"u.Family":{"order":0.5}}}}]}}""")
+            }
+            i == rooms -> "}}}"
+            else -> null
+        }
+
+        override fun read(into: CharArray, off: Int, len: Int): Int {
+            while (at >= chunk.length) {
+                chunk = chunk(next) ?: return -1
+                next++
+                at = 0
+            }
+            val count = minOf(len, chunk.length - at)
+            chunk.toCharArray(into, off, at, at + count)
+            at += count
+            length += count
+            return count
+        }
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun aVeryLargeFirstClassicSyncIsReadPieceByPiece() = runBlocking {
+        val answer = LargeSync(rooms = 2_000, members = 500)
+        val store = RoomMarkStore({ user }, server::api, { saved }, { saved = it }, classic = { true }, stream = { 200 to answer })
+        store.refresh()
+        assertEquals(2_000, store.current().labels.size)
+        assertEquals("whatsapp", store.current().bridge("!room1999:beeper.local")?.id)
+        // Text of this length alone is more than the 256 MB an app gets.
+        assertTrue("${answer.length}", answer.length > 150_000_000)
+        assertTrue(saved!!.contains("classic s1"))
+    }
+
 }

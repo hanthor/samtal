@@ -300,4 +300,19 @@ class AccountsTest {
         scheduled.edit().putString("messages", "[]").commit()
         assertTrue(app.getSharedPreferences("scheduled_messages", Context.MODE_PRIVATE).getString("messages", null).orEmpty().contains("Later"))
     }
+
+    /** As the SDK does to its store while a sync it had begun comes to its end. */
+    @Test
+    fun aStoreStillWrittenToIsDeletedAllTheSame() {
+        val store = File(app.filesDir, "matrix/data").apply { mkdirs() }
+        repeat(500) { File(store, "$it.sqlite3").writeText("state") }
+        val until = System.nanoTime() + 300_000_000
+        val writer = kotlin.concurrent.thread {
+            var written = 0
+            while (System.nanoTime() < until) runCatching { File(store, "late-${written++}").writeText("state") }
+        }
+        app.filesDir.resolve("matrix").deleteStore()
+        writer.join()
+        assertFalse(app.filesDir.resolve("matrix").exists())
+    }
 }

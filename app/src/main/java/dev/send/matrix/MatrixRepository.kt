@@ -292,6 +292,8 @@ data class MatrixMessage(
     val typed: String? = null,
     /** Names in [text] that mention someone, shown bold. */
     val mentions: List<String> = emptyList(),
+    /** One of them is this account. */
+    val mentionsMe: Boolean = false,
     /** Set for a shared location (`m.location`). */
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
@@ -480,8 +482,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal val roomMarks = RoomMarkStore(
         userId = { runCatching { client?.userId() }.getOrNull() },
         api = ::clientApi,
+        stream = ::clientStream,
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
+        classic = { client?.let(::usesClassicSync) == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             renamed.forEach(::refreshRoom)
@@ -959,6 +963,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         threadReads.clear()
         starredWrite = null
         closeSyncRestarts()
+        classicSync?.cancel()
+        classicSync = null
         syncService?.close()
         syncService = null
         syncStarted = false
@@ -1032,7 +1038,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val inbox = inboxConversations(listed, _ignoredUsers.value, trashed.value.keys)
         val push = dev.send.matrix.notifications.PushRegistration.also { it.refreshStatus(accountContext) }.status.value
         listOf(
-            StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') else "not started"),
+            StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') + (if (classicSync != null) ", classic" else "") else "not started"),
             StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
             StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
             StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
@@ -1058,6 +1064,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private suspend fun stopSync() {
         syncRestarts?.end()
         closeSyncRestarts()
+        classicSync?.stop()
+        classicSync = null
         try {
             syncService?.stop()
         } catch (error: Exception) {
@@ -1065,11 +1073,32 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Runs instead of the sync service where that would leave conversations out; see [needsClassicSync]. */
+    @Volatile private var classicSync: ClassicSync? = null
+
+    private suspend fun beginSync(service: org.matrix.rustcomponents.sdk.SyncService) {
+        val classic = classicSync
+        if (classic != null) classic.start() else service.start()
+    }
+
+    private fun usesClassicSync(sdk: Client): Boolean = classicSyncEverywhere || needsClassicSync(sdk.homeserver())
+
+    private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
+        repositoryScope, now = android.os.SystemClock::elapsedRealtime,
+        request = { timeout -> sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)) },
+        arrived = { _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING },
+        failed = { error ->
+            android.util.Log.w(TAG, "The classic sync stopped", error)
+            _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.ERROR
+            syncRestarts?.onState(org.matrix.rustcomponents.sdk.SyncServiceState.ERROR)
+        },
+    )
+
     /** Has [service] started again when it ends by itself; see [SyncRestarts]. */
     private fun watchSync(service: org.matrix.rustcomponents.sdk.SyncService) {
         closeSyncRestarts()
         val restarts = SyncRestarts(repositoryScope, now = android.os.SystemClock::elapsedRealtime) {
-            syncLock.withLock { if (syncService === service && syncStarted) service.start() }
+            syncLock.withLock { if (syncService === service && syncStarted) beginSync(service) }
         }
         syncRestarts = restarts
         syncStateHandle = service.state(object : org.matrix.rustcomponents.sdk.SyncServiceStateObserver {
@@ -1105,11 +1134,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val sdk = requireClient()
             val running = syncService
             if (syncStarted && running != null) {
-                running.start()
+                beginSync(running)
                 sdk.enableAllSendQueues(true)
                 return@withLock
             }
             val service = ensureSyncService(sdk)
+            classicSync = if (usesClassicSync(sdk)) classicSync(sdk) else null
             try {
                 startRoomList(service)
                 watchSync(service)
@@ -1122,7 +1152,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     // Right after signing in, the account's identity isn't known yet; startSecurity tries again.
                     android.util.Log.i(TAG, "Verification is set up after the first sync", error)
                 }
-                service.start()
+                beginSync(service)
                 syncStarted = true
                 watchSendQueues(sdk)
                 sdk.enableAllSendQueues(true)
@@ -1449,6 +1479,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         )
     }
 
+    /** Whether the homeserver has this app's pusher of [pushkey]; null when it doesn't say. */
+    internal suspend fun hasPusher(pushkey: String): Boolean? = withContext(Dispatchers.IO) {
+        val (code, text) = clientApi("GET", "/_matrix/client/v3/pushers", null)
+        if (code !in 200..299) return@withContext null
+        val pushers = org.json.JSONObject(text).optJSONArray("pushers") ?: return@withContext null
+        (0 until pushers.length()).map(pushers::getJSONObject).any { it.optString("pushkey") == pushkey && it.optString("app_id") == PUSHER_APP_ID }
+    }
+
     internal suspend fun deletePusher(pushkey: String) = withContext(Dispatchers.IO) {
         requireClient().deletePusher(PusherIdentifiers(pushkey, PUSHER_APP_ID))
     }
@@ -1713,7 +1751,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun wipeLocalSession() {
-        appContext.filesDir.resolve(STORE_DIR).deleteRecursively()
+        appContext.filesDir.resolve(STORE_DIR).deleteStore()
         mediaFiles.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
@@ -1811,7 +1849,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
-                    _roomListServiceState.value = state
+                    if (classicSync == null) _roomListServiceState.value = state
                 }
             },
         )
@@ -1819,7 +1857,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomList = list
         val generation = synchronized(roomEntries) { roomListGeneration }
         val result = list.entriesWithDynamicAdapters(
-            ROOM_LIST_PAGE.toUInt(),
+            // Further pages come once the server has said how many conversations there are, which the classic sync never does.
+            if (classicSync != null) UInt.MAX_VALUE else ROOM_LIST_PAGE.toUInt(),
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
                 override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
                     repositoryScope.launch {
@@ -2054,6 +2093,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             dmUserId = person?.userId,
             avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
             movedTo = info?.successorRoom?.roomId,
+            people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
@@ -3055,6 +3095,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is MessageType.File -> type.content.caption.orEmpty()
             else -> message.body
         }
+        val html = when (val type = message.msgType) {
+            is MessageType.Text -> type.content.formatted?.body
+            is MessageType.Image -> type.content.formattedCaption?.body
+            is MessageType.Video -> type.content.formattedCaption?.body
+            else -> null
+        }
         val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
         return MatrixMessage(
             id = id,
@@ -3068,14 +3114,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             reactions = event.reactions.map { it.key },
                 reactionSenders = reactionSendersOf(event),
             attachment = attachment,
-            mentions = mentionedNames(
-                when (val type = message.msgType) {
-                    is MessageType.Text -> type.content.formatted?.body
-                    is MessageType.Image -> type.content.formattedCaption?.body
-                    is MessageType.Video -> type.content.formattedCaption?.body
-                    else -> null
-                },
-            ),
+            mentions = mentionedNames(html),
+            mentionsMe = ownUserId != null && mentionsPerson(html, message.body, ownUserId),
             location = location,
             unshown = unshownAlbumLine(message.msgType),
             status = status,
@@ -4248,6 +4288,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** A GET whose body is read as it arrives; closing the reader ends the connection. */
+    private fun clientStream(path: String): Pair<Int, java.io.Reader> {
+        val session = requireClient().session()
+        val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 20_000
+            connection.readTimeout = LARGE_ANSWER_TIMEOUT_MS
+            connection.setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            val code = connection.responseCode
+            val stream = (if (code in 200..299) connection.inputStream else connection.errorStream) ?: "".byteInputStream()
+            return code to object : java.io.FilterReader(stream.bufferedReader()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+            }
+        } catch (error: Throwable) {
+            connection.disconnect()
+            throw error
+        }
+    }
+
     private fun apiError(text: String): String? =
         runCatching { org.json.JSONObject(text).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
 
@@ -4343,7 +4408,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
+        /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
+        private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20
+        /** For tests: [ClassicSync] with servers that don't need it. */
+        @Volatile internal var classicSyncEverywhere = false
         private const val ENCRYPTION_STATE_MS = 1_500L
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
