@@ -1660,4 +1660,14 @@
     <string name="the_push_distributor_couldnt_reach_its_server">Le distributeur push n’a pas pu joindre son serveur.</string>
     <string name="open_your_push_distributor_to_finish_setting">Ouvrez votre distributeur push pour terminer sa configuration.</string>
     <string name="the_push_distributor_refused_the_registration">Le distributeur push a refusé l’inscription.</string>
+    <string name="save_to_password_manager">Enregistrer dans le gestionnaire de mots de passe</string>
+    <string name="saved_to_password_manager">Enregistrée dans le gestionnaire de mots de passe</string>
+    <string name="no_password_manager_took_it">Aucun gestionnaire de mots de passe ne l’a enregistrée. Copiez plutôt la clé.</string>
+    <string name="use_saved_recovery_key">Utiliser la clé de récupération enregistrée</string>
+    <string name="no_saved_recovery_key">Aucune clé de récupération enregistrée. Copiez la clé depuis votre gestionnaire de mots de passe et collez-la ici ; il vous sera proposé de l’enregistrer pour la prochaine fois.</string>
+    <string name="that_login_isnt_a_recovery_key">Cet identifiant n’est pas votre clé de récupération. Copiez la clé depuis votre gestionnaire de mots de passe et collez-la ici ; il vous sera proposé de l’enregistrer pour la prochaine fois.</string>
+    <string name="save_this_key_for_next_time">Enregistrez cette clé dans votre gestionnaire de mots de passe : la prochaine fois, un geste suffira.</string>
+    <string name="send_keeps_no_copy_of_your_recovery_key">Samtal ne garde aucune copie de votre clé de récupération. Vérifiez que vous l’avez avant de vous déconnecter.</string>
+    <string name="check_recovery_key">Vérifier la clé de récupération</string>
+    <string name="paste_key">Coller</string>
 </resources>
