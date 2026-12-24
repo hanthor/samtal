@@ -313,6 +313,8 @@
     <string name="mark_as_unread">Mark as unread</string>
     <string name="none">None</string>
     <string name="close">Close</string>
+    <string name="unpin_conversation">Unpin</string>
+    <string name="pin_conversation">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="pin">Pin</string>
     <string name="more_options">More options</string>
@@ -464,6 +466,7 @@
 
     <!-- EmojiPicker -->
     <string name="recently_used">Recently used</string>
+    <string name="people_emoji">People</string>
     <string name="smileys_emotions">Smileys &amp; emotions</string>
     <string name="animals_nature">Animals &amp; nature</string>
     <string name="food_drink">Food &amp; drink</string>
@@ -574,7 +577,7 @@
     <string name="sends_where_you_are_now_once">Sends where you are now, once.</string>
     <string name="for_text">For %1$s</string>
     <string name="change_how_long">Change how long</string>
-    <string name="selected">Selected</string>
+    <string name="is_selected">Selected</string>
     <string name="min">%1$s min</string>
     <string name="set_custom_duration">Set custom duration</string>
     <string name="use_the_clock">Use the clock</string>

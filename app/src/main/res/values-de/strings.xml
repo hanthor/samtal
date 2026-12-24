@@ -1,0 +1,1614 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything Samtal says. Used through str() and plural() in AppText.kt; see docs/languages.md. -->
+<resources>
+
+    <!-- The home screen widget and shortcuts -->
+    <string name="new_chat">Neuer Chat</string>
+    <string name="new_call">Neuer Anruf</string>
+    <string name="start_chat">Chat starten</string>
+    <string name="search">Suchen</string>
+    <string name="send_selection">Nachricht senden</string>
+    <string name="widget_empty">Deine Unterhaltungen erscheinen hier, sobald Samtal sie hat.</string>
+    <string name="widget_locked">Samtal ist gesperrt. Öffne die App, um deine Unterhaltungen zu sehen.</string>
+    <string name="widget_description">Deine neuesten Unterhaltungen</string>
+    <string name="conversations">Unterhaltungen</string>
+
+    <!-- AccountRecovery -->
+    <string name="sign_in_to_a_matrix_account_first">Melde dich zuerst bei einem Matrix-Konto an.</string>
+    <string name="that_password_isnt_right">Dieses Passwort ist nicht richtig.</string>
+    <string name="s_identity_isnt_known">Die Identität von %1$s ist nicht bekannt.</string>
+    <string name="s_identity_changed_since_you_verified_it">Die Identität von %1$s hat sich geändert, seit du sie verifiziert hast</string>
+    <string name="s_identity_changed">Die Identität von %1$s hat sich geändert</string>
+    <string name="they_may_have_lost_their_devices_and">Vielleicht sind die Geräte dieser Person verloren gegangen und sie hat neu angefangen. Es könnte aber auch jemand anderes ihr Konto benutzen.</string>
+    <string name="to_be_sure_compare_emoji_with_them">Um sicherzugehen, vergleicht eure Emojis.</string>
+    <string name="to_be_sure_ask_them_in_person">Um sicherzugehen, frag persönlich oder bei einem Anruf nach.</string>
+    <string name="verify">Verifizieren</string>
+    <string name="the_reset_couldnt_be_started">Das Zurücksetzen konnte nicht gestartet werden.</string>
+    <string name="the_reset_couldnt_be_finished">Das Zurücksetzen konnte nicht abgeschlossen werden.</string>
+    <string name="you_have_a_new_identity_set_up">Du hast eine neue Identität. Richte jetzt die Wiederherstellung ein, damit du nicht noch einmal von vorn anfangen musst.</string>
+    <string name="the_reset_isnt_finished_your_old_backup">Das Zurücksetzen ist nicht abgeschlossen. Dein altes Backup und dein alter Wiederherstellungsschlüssel sind bereits gelöscht; deine Identität ist noch die alte. Setze sie erneut zurück, um den Vorgang abzuschließen.</string>
+    <string name="change_your_recovery_key">Wiederherstellungsschlüssel ändern</string>
+    <string name="do_this_if_you_lost_your_recovery">Tu das, wenn du deinen Wiederherstellungsschlüssel verloren hast oder jemand anderes ihn gesehen haben könnte. Du bekommst einen neuen, den du speichern musst.</string>
+    <string name="your_old_recovery_key_stops_working_at">Dein alter Wiederherstellungsschlüssel funktioniert ab sofort nicht mehr. Du verlierst keine Nachrichten und deine Geräte bleiben verifiziert.</string>
+    <string name="make_a_new_key">Neuen Schlüssel erstellen</string>
+    <string name="reset_your_identity">Deine Identität zurücksetzen</string>
+    <string name="only_do_this_if_you_have_lost">Tu das nur, wenn du deinen Wiederherstellungsschlüssel und alle verifizierten Geräte verloren hast. Wenn du eines davon noch hast, geh zurück und benutze es.</string>
+    <string name="what_you_lose_for_good">Was du endgültig verlierst</string>
+    <string name="encrypted_messages_that_this_device_cant_read">Verschlüsselte Nachrichten, die dieses Gerät jetzt nicht lesen kann. Ihre Schlüssel waren nur in deinem Backup oder auf deinen anderen Geräten.</string>
+    <string name="your_key_backup_and_your_old_recovery">Dein Schlüssel-Backup und deinen alten Wiederherstellungsschlüssel. Sie werden gelöscht, sobald du beginnst, auch wenn du den Vorgang nicht abschließt.</string>
+    <string name="what_changes">Was sich ändert</string>
+    <string name="your_other_devices_count_as_not_verified">Deine anderen Geräte gelten als nicht verifiziert, bis du sie erneut verifizierst.</string>
+    <string name="people_you_write_with_are_told_that">Personen, mit denen du schreibst, erfahren, dass sich deine Identität geändert hat. Wer dich verifiziert hat, muss das erneut tun, und du sie ebenso.</string>
+    <string name="what_stays">Was bleibt</string>
+    <string name="your_account_your_conversations_and_groups_and">Dein Konto, deine Unterhaltungen und Gruppen und die Nachrichten, die dieses Gerät lesen kann.</string>
+    <string name="i_understand_that_i_cant_get_those">Mir ist klar, dass ich diese Nachrichten nicht zurückbekomme</string>
+    <string name="delete_backup_and_reset">Backup löschen und zurücksetzen</string>
+    <string name="confirm_its_you">Bestätige, dass du es bist</string>
+    <string name="your_old_backup_is_deleted_enter_your">Dein altes Backup ist gelöscht. Gib das Passwort deines Kontos ein, um mit einer neuen Identität abzuschließen. Das ist das Passwort, mit dem du dich anmeldest, nicht dein Wiederherstellungsschlüssel.</string>
+    <string name="password">Passwort</string>
+    <string name="reset_identity">Identität zurücksetzen</string>
+    <string name="confirm_in_your_browser">Im Browser bestätigen</string>
+    <string name="your_old_backup_is_deleted_allow_the">Dein altes Backup ist gelöscht. Erlaube das Zurücksetzen auf der Seite deines Kontos und komm dann hierher zurück, um mit einer neuen Identität abzuschließen.</string>
+    <string name="waiting_for_your_accounts_page">Warten auf die Seite deines Kontos…</string>
+    <string name="no_browser_is_installed_to_open_your">Es ist kein Browser installiert, um die Seite deines Kontos zu öffnen.</string>
+    <string name="open_the_page_again">Seite erneut öffnen</string>
+    <string name="open_the_page">Seite öffnen</string>
+
+    <!-- Accounts -->
+    <plurals name="samtal_holds_up_to_accounts">
+        <item quantity="one">Samtal unterstützt bis zu %1$d Konto.</item>
+        <item quantity="other">Samtal unterstützt bis zu %1$d Konten.</item>
+    </plurals>
+    <string name="the_accounts_could_not_be_saved">Die Konten konnten nicht gespeichert werden.</string>
+
+    <!-- AccountsUi -->
+    <string name="account">Konto</string>
+    <string name="all_accounts">Alle Konten</string>
+    <string name="switch_to">Zu %1$s wechseln</string>
+    <string name="show_all_accounts">Alle Konten anzeigen</string>
+    <plurals name="unread_conversations">
+        <item quantity="one">%1$d ungelesene Unterhaltung</item>
+        <item quantity="other">%1$d ungelesene Unterhaltungen</item>
+    </plurals>
+    <string name="every_conversation_in_one_list">Alle Unterhaltungen in einer Liste</string>
+    <string name="add_another_account">Weiteres Konto hinzufügen</string>
+    <string name="add_account">Konto hinzufügen</string>
+    <string name="options_for">Optionen für %1$s</string>
+    <string name="profile">Profil</string>
+    <string name="security">Sicherheit</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="from">Von %1$s</string>
+    <string name="from_2">Von:</string>
+
+    <!-- AdaptiveLayout -->
+    <string name="pick_a_conversation_to_read_it_here">Wähle eine Unterhaltung aus, um sie hier zu lesen</string>
+
+    <!-- AppLock -->
+    <string name="off">Aus</string>
+    <string name="at_once">Sofort</string>
+    <string name="after_1_minute">Nach 1 Minute</string>
+    <string name="after_1_hour">Nach 1 Stunde</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="that_didnt_work_try_again">Das hat nicht geklappt. Versuch es noch einmal.</string>
+    <string name="samtal_is_locked">Samtal ist gesperrt</string>
+    <string name="this_conversation_is_locked">Diese Unterhaltung ist gesperrt</string>
+    <string name="these_conversations_are_locked">Diese Unterhaltungen sind gesperrt</string>
+    <string name="unlock_samtal">Samtal entsperren</string>
+    <string name="unlock_conversations">Unterhaltungen entsperren</string>
+    <string name="this_conversation_is_locked_2">Diese Unterhaltung ist gesperrt.</string>
+    <string name="lock_this_conversation">Diese Unterhaltung sperren</string>
+    <string name="stop_locking_this_conversation">Diese Unterhaltung nicht mehr sperren</string>
+
+    <!-- AttachmentPanel -->
+    <string name="gallery">Galerie</string>
+    <string name="camera">Kamera</string>
+    <string name="gifs">GIFs</string>
+    <string name="stickers">Sticker</string>
+    <string name="files">Dateien</string>
+    <string name="real_time_location">Echtzeit-Standort</string>
+    <string name="one_time_location">Einmaliger Standort</string>
+    <string name="contacts">Kontakte</string>
+    <string name="poll">Umfrage</string>
+    <string name="schedule_send">Senden planen</string>
+
+    <!-- Bridges -->
+    <plurals name="and_others">
+        <item quantity="one">%2$s und %1$d weitere Person</item>
+        <item quantity="other">%2$s und %1$d weitere Personen</item>
+    </plurals>
+    <string name="and">%1$s und %2$s</string>
+    <string name="messages_are_encrypted_to_the_bridge_not">Nachrichten sind bis zur Bridge verschlüsselt, nicht bis zu den Personen, mit denen du schreibst. Die Bridge gibt sie an %1$s weiter. Wer sie betreibt, kann sie also lesen.</string>
+
+    <!-- BrowserSignIn -->
+    <string name="this_server_doesnt_sign_in_through_the">Bei diesem Server kannst du dich nicht über den Browser anmelden. Verwende deinen Benutzernamen und dein Passwort.</string>
+
+    <!-- CallEvents -->
+    <string name="video_call">Videoanruf</string>
+    <string name="voice_call">Sprachanruf</string>
+    <string name="video_call_in_progress">Laufender Videoanruf</string>
+    <string name="voice_call_in_progress">Laufender Sprachanruf</string>
+    <string name="call_declined">Anruf abgelehnt</string>
+    <string name="no_answer">Keine Antwort</string>
+    <string name="missed_video_call">Verpasster Videoanruf</string>
+    <string name="missed_voice_call">Verpasster Sprachanruf</string>
+
+    <!-- CallUi -->
+    <string name="incoming_video_call">Eingehender Videoanruf</string>
+    <string name="incoming_voice_call">Eingehender Sprachanruf</string>
+    <string name="to">An %1$s</string>
+    <string name="answer_without_video">Ohne Video annehmen</string>
+    <string name="decline">Ablehnen</string>
+    <string name="answer">Annehmen</string>
+    <string name="join">Beitreten</string>
+    <string name="call_back">Zurückrufen</string>
+    <plurals name="people">
+        <item quantity="one">%1$d Person</item>
+        <item quantity="other">%1$d Personen</item>
+    </plurals>
+    <string name="call">Anruf</string>
+    <string name="return_to_call">Zurück zum Anruf</string>
+    <string name="connecting">Verbinden…</string>
+
+    <!-- ChatSettings -->
+    <string name="n_1_hour">1 Stunde</string>
+    <string name="n_8_hours">8 Stunden</string>
+    <string name="n_24_hours">24 Stunden</string>
+    <string name="always">Immer</string>
+    <string name="until_you_turn_it_off">Bis du es ausschaltest</string>
+    <string name="until">Bis %1$s</string>
+    <string name="mute_for">Stummschalten für…</string>
+    <plurals name="mute_chats_for">
+        <item quantity="one">%1$d Chat stummschalten für…</item>
+        <item quantity="other">%1$d Chats stummschalten für…</item>
+    </plurals>
+    <string name="you_wont_get_message_notifications_for_this">So lange bekommst du keine Benachrichtigungen über Nachrichten. Die Unterhaltung bleibt in der Liste und Anrufe klingeln weiterhin.</string>
+    <string name="default_text">Standard</string>
+    <string name="rose">Rosa</string>
+    <string name="coral">Koralle</string>
+    <string name="amber">Bernstein</string>
+    <string name="green">Grün</string>
+    <string name="teal">Blaugrün</string>
+    <string name="violet">Violett</string>
+    <string name="graphite">Graphit</string>
+
+    <!-- ChatThemeScreen -->
+    <string name="dawn">Morgenröte</string>
+    <string name="sunset">Sonnenuntergang</string>
+    <string name="mountains">Berge</string>
+    <string name="ocean">Ozean</string>
+    <string name="forest">Wald</string>
+    <string name="night">Nacht</string>
+    <string name="confetti">Konfetti</string>
+    <string name="lilac">Flieder</string>
+    <string name="slate">Schiefer</string>
+    <string name="this_photo_could_not_be_used">Dieses Foto konnte nicht verwendet werden.</string>
+    <string name="back">Zurück</string>
+    <string name="chat_theme">Chat-Design</string>
+    <string name="only_you_will_see_these_changes">Nur du siehst diese Änderungen</string>
+    <string name="apply">Übernehmen</string>
+    <string name="reset_to_default">Auf Standard zurücksetzen</string>
+    <string name="colors">Farben</string>
+    <string name="wallpapers">Hintergründe</string>
+    <string name="no_photo_picker_is_available">Keine Fotoauswahl verfügbar.</string>
+    <string name="choose_a_photo">Foto auswählen</string>
+    <string name="a_photo_you_choose_stays_on_this">Ein Foto, das du auswählst, bleibt auf diesem Smartphone.</string>
+    <string name="preview">Vorschau: %1$s</string>
+    <string name="picnic_on_sunday">Picknick am Sonntag?</string>
+    <string name="ill_bring_the_cake">Ich bringe Kuchen mit</string>
+
+    <!-- ContactSharing -->
+    <string name="this_contact_couldnt_be_read">Dieser Kontakt konnte nicht gelesen werden.</string>
+    <string name="this_contact_has_no_phone_number">Dieser Kontakt hat keine Telefonnummer.</string>
+
+    <!-- ConversationDetails -->
+    <string name="details_couldnt_be_loaded">Details konnten nicht geladen werden.</string>
+    <string name="only_this_groups_admins_can_add_people">Nur die Admins dieser Gruppe können Personen hinzufügen.</string>
+    <string name="the_group_photo_couldnt_be_changed">Das Gruppenfoto konnte nicht geändert werden.</string>
+    <string name="group_photo_updated">Gruppenfoto aktualisiert</string>
+    <string name="change_group_photo">Gruppenfoto ändern</string>
+    <string name="starred">Markiert</string>
+    <string name="pinned_messages">Angepinnte Nachrichten</string>
+    <string name="view_contact">Kontakt ansehen</string>
+    <string name="add_to_contacts">Zu Kontakten hinzufügen</string>
+    <string name="no_contacts_app_is_available">Keine Kontakte-App verfügbar.</string>
+    <string name="photo">Foto</string>
+    <string name="snooze">Zurückstellen</string>
+    <string name="out_of_the_list_until_later">Bis später aus der Liste</string>
+    <string name="snoozed">Zurückgestellt</string>
+    <string name="unsnooze">Zurückholen</string>
+    <string name="muted_for_now">Vorerst stummgeschaltet</string>
+    <string name="turn_off">Ausschalten</string>
+    <string name="notifications">Benachrichtigungen</string>
+    <string name="translate_messages">Nachrichten übersetzen</string>
+    <string name="group_name">Gruppenname</string>
+    <string name="description">Beschreibung</string>
+    <string name="add_a_description">Beschreibung hinzufügen</string>
+    <string name="archive">Archivieren</string>
+    <string name="trash">Papierkorb</string>
+    <string name="leave_group">Gruppe verlassen</string>
+    <string name="block_report_spam">Blockieren &amp; Spam melden</string>
+    <string name="people_2">Personen</string>
+    <plurals name="other_people">
+        <item quantity="one">%1$d weitere Person</item>
+        <item quantity="other">%1$d weitere Personen</item>
+    </plurals>
+    <string name="create_group">Gruppe erstellen</string>
+    <string name="add_people">Personen hinzufügen</string>
+    <string name="network">Netzwerk</string>
+    <string name="encrypted_to_the_bridge">Bis zur Bridge verschlüsselt</string>
+    <string name="end_to_end_encrypted">Ende-zu-Ende-verschlüsselt</string>
+    <string name="every_new_message">Jede neue Nachricht</string>
+    <string name="only_when_someone_mentions_you">Nur wenn dich jemand erwähnt</string>
+    <string name="no_notifications_from_this_conversation">Keine Benachrichtigungen aus dieser Unterhaltung</string>
+    <string name="notifications_couldnt_be_changed">Benachrichtigungen konnten nicht geändert werden.</string>
+    <string name="your_phone_translates_them_itself_the_text">Dein Smartphone übersetzt sie selbst. Der Text wird nirgendwohin gesendet.</string>
+    <string name="name">Name</string>
+    <string name="save">Speichern</string>
+    <string name="the_group_couldnt_be_renamed">Die Gruppe konnte nicht umbenannt werden.</string>
+    <string name="group_renamed">Gruppe umbenannt</string>
+    <string name="the_description_couldnt_be_changed">Die Beschreibung konnte nicht geändert werden.</string>
+    <string name="description_updated">Beschreibung aktualisiert</string>
+    <string name="matrix_id">Matrix-ID</string>
+    <string name="invite">Einladen</string>
+    <string name="theyll_get_an_invitation_to_join_this">Die Person wird eingeladen, dieser Gruppe beizutreten. Nachrichten, die vor ihrem Beitritt gesendet wurden, bleiben für sie unlesbar.</string>
+    <string name="enter_a_matrix_id_such_as_alice">Gib eine Matrix-ID wie @alice:example.org ein.</string>
+    <string name="they_couldnt_be_invited">Die Person konnte nicht eingeladen werden.</string>
+    <string name="invited">Eingeladen: %1$s</string>
+    <string name="create">Erstellen</string>
+    <string name="starts_a_new_encrypted_group_with_and">Startet eine neue verschlüsselte Gruppe mit %1$s und allen, die du hinzufügst. Diese Unterhaltung bleibt, wie sie ist.</string>
+    <string name="add_someone_other_than">Füge außer %1$s noch jemanden hinzu.</string>
+    <string name="the_group_couldnt_be_created">Die Gruppe konnte nicht erstellt werden.</string>
+    <string name="block">%1$s blockieren?</string>
+    <string name="you_wont_receive_calls_or_messages_from">Du erhältst auf keinem deiner Geräte mehr Anrufe oder Nachrichten von %1$s, und eure gemeinsamen Unterhaltungen verschwinden aus deiner Liste. Unter „Spam &amp; blockiert“ kannst du die Blockierung jederzeit aufheben.</string>
+    <string name="report_as_spam">Als Spam melden</string>
+    <string name="your_homeserver_is_told_that_this_conversation">Deinem Homeserver wird mitgeteilt, dass diese Unterhaltung Spam ist. Nachrichten werden nicht weitergegeben.</string>
+    <string name="yes">Ja</string>
+    <string name="move_chat_to_trash">Chat in den Papierkorb verschieben?</string>
+    <plurals name="move_chats_to_trash">
+        <item quantity="one">%1$d Chat in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d Chats in den Papierkorb verschieben?</item>
+    </plurals>
+    <string name="you_can_restore_it_from_the_trash">Du kannst ihn 30 Tage lang aus dem Papierkorb wiederherstellen. Danach wird er auf allen deinen Geräten endgültig gelöscht.</string>
+    <string name="you_can_restore_them_from_the_trash">Du kannst sie 30 Tage lang aus dem Papierkorb wiederherstellen. Danach werden sie auf allen deinen Geräten endgültig gelöscht.</string>
+    <string name="move_to_trash">In den Papierkorb</string>
+    <string name="leave_this_group">Diese Gruppe verlassen?</string>
+    <string name="youll_stop_getting_its_messages_and_it">Du bekommst ihre Nachrichten nicht mehr, und sie wird auf allen deinen Geräten aus deiner Liste entfernt. Um zurückzukommen, brauchst du eine neue Einladung.</string>
+    <string name="leave">Verlassen</string>
+    <string name="not_encrypted">Nicht verschlüsselt</string>
+    <string name="the_servers_this_conversation_passes_through_can">Die Server, über die diese Unterhaltung läuft, können sie lesen</string>
+    <string name="messages_and_calls_are_encrypted_for_the">Nachrichten und Anrufe sind für die Personen in dieser Gruppe verschlüsselt</string>
+    <string name="you_verified_s_identity">Du hast die Identität von %1$s verifiziert</string>
+    <string name="s_identity_changed_since_you_verified_it_tap">Die Identität von %1$s hat sich geändert, seit du sie verifiziert hast. Tippe, um sie erneut zu verifizieren.</string>
+    <string name="s_identity_isnt_verified_tap_to_compare">Die Identität von %1$s ist nicht verifiziert. Tippe, um Emojis zu vergleichen.</string>
+    <string name="messages_and_calls_are_encrypted">Nachrichten und Anrufe sind verschlüsselt</string>
+    <string name="invited_2">Eingeladen</string>
+    <string name="admin">Admin</string>
+    <string name="moderator">Moderation</string>
+    <string name="you">Du</string>
+    <string name="in_your_contacts_as">In deinen Kontakten als %1$s</string>
+    <string name="message_verb">Nachricht</string>
+    <string name="contact">Kontakt</string>
+    <string name="add_contact">Kontakt hinzufügen</string>
+    <string name="block_2">Blockieren</string>
+
+    <!-- ConversationListManagement -->
+    <plurals name="conversations_archived">
+        <item quantity="one">%1$d Unterhaltung archiviert</item>
+        <item quantity="other">%1$d Unterhaltungen archiviert</item>
+    </plurals>
+    <plurals name="conversations_unarchived">
+        <item quantity="one">%1$d Unterhaltung aus dem Archiv geholt</item>
+        <item quantity="other">%1$d Unterhaltungen aus dem Archiv geholt</item>
+    </plurals>
+    <string name="undo">Rückgängig</string>
+    <string name="snoozed_until">Zurückgestellt bis %1$s</string>
+    <plurals name="conversations_snoozed_until">
+        <item quantity="one">%1$d Unterhaltung zurückgestellt bis %2$s</item>
+        <item quantity="other">%1$d Unterhaltungen zurückgestellt bis %2$s</item>
+    </plurals>
+    <string name="unarchive">Aus Archiv holen</string>
+    <string name="delete">Löschen</string>
+    <string name="mark_as_read">Als gelesen markieren</string>
+    <string name="mark_as_unread">Als ungelesen markieren</string>
+    <string name="none">Keine</string>
+    <string name="close">Schließen</string>
+    <string name="unpin_conversation">Loslösen</string>
+    <string name="pin_conversation">Anpinnen</string>
+    <string name="unpin">Loslösen</string>
+    <string name="pin">Anpinnen</string>
+    <string name="more_options">Weitere Optionen</string>
+    <string name="unmute">Stummschaltung aufheben</string>
+    <string name="mute">Stummschalten</string>
+    <string name="labels">Labels</string>
+    <string name="turn_notifications_back_on">Benachrichtigungen wieder einschalten</string>
+    <plurals name="delete_conversations">
+        <item quantity="one">%1$d Unterhaltung löschen?</item>
+        <item quantity="other">%1$d Unterhaltungen löschen?</item>
+    </plurals>
+    <string name="youll_leave_this_conversation_for_good_and">Du verlässt diese Unterhaltung endgültig, und sie wird auf allen deinen Geräten aus deiner Liste entfernt.</string>
+    <string name="youll_leave_these_conversations_for_good_and">Du verlässt diese Unterhaltungen endgültig, und sie werden auf allen deinen Geräten aus deiner Liste entfernt.</string>
+    <string name="archived">Archiviert</string>
+    <string name="archived_conversations_appear_here">Archivierte Unterhaltungen erscheinen hier</string>
+    <string name="empty_trash">Papierkorb leeren</string>
+    <string name="conversations_in_the_trash_are_deleted_for">Unterhaltungen im Papierkorb werden nach 30 Tagen endgültig gelöscht.</string>
+    <string name="the_trash_is_empty">Der Papierkorb ist leer</string>
+    <string name="restore">Wiederherstellen</string>
+    <string name="deleted">Gelöscht: %1$s</string>
+    <string name="empty_trash_2">Papierkorb leeren?</string>
+    <plurals name="the_conversations_in_the_trash_will_be">
+        <item quantity="one">Die %1$d Unterhaltung im Papierkorb wird auf allen deinen Geräten endgültig gelöscht.</item>
+        <item quantity="other">Die %1$d Unterhaltungen im Papierkorb werden auf allen deinen Geräten endgültig gelöscht.</item>
+    </plurals>
+    <string name="delete_forever">Endgültig löschen</string>
+    <string name="spam_blocked">Spam &amp; blockiert</string>
+    <string name="you_wont_receive_calls_or_messages_from_blocked">Du erhältst auf keinem deiner Geräte Anrufe oder Nachrichten von blockierten oder gemeldeten Kontakten.</string>
+    <string name="no_blocked_contacts_block_or_report_someone">Keine blockierten Kontakte. Du kannst jemanden in den Details einer Unterhaltung oder im Auswahlmenü blockieren oder melden.</string>
+    <string name="unblock">Blockierung aufheben</string>
+    <string name="loading_starred_messages">Markierte Nachrichten werden geladen…</string>
+    <string name="starred_messages_could_not_be_loaded">Markierte Nachrichten konnten nicht geladen werden.</string>
+    <string name="no_starred_messages_touch_and_hold_a">Keine markierten Nachrichten. Halte eine Nachricht gedrückt und tippe dann auf „Markieren“.</string>
+    <string name="message_unavailable">Nachricht nicht verfügbar</string>
+    <string name="unstar">Markierung aufheben</string>
+
+    <!-- ConversationScreen -->
+    <string name="the_selected_file_could_not_be_read">Die ausgewählte Datei konnte nicht gelesen werden.</string>
+    <string name="no_camera_app_is_available">Keine Kamera-App verfügbar.</string>
+    <string name="camera_access_is_needed_to_record_a">Zum Aufnehmen eines Videos wird Zugriff auf die Kamera benötigt.</string>
+    <string name="camera_access_is_needed_to_take_photos">Zum Aufnehmen von Fotos wird Zugriff auf die Kamera benötigt.</string>
+    <string name="location_access_is_needed_to_send_where">Um zu senden, wo du bist, wird Zugriff auf den Standort benötigt.</string>
+    <string name="write_a_message_first_then_schedule_it">Schreib zuerst eine Nachricht und plane sie dann.</string>
+    <string name="microphone_access_is_needed_to_record_voice">Zum Aufnehmen von Sprachnachrichten wird Zugriff auf das Mikrofon benötigt.</string>
+    <string name="message_could_not_be_sent">Nachricht konnte nicht gesendet werden.</string>
+    <string name="too_late_to_undo_it_was_already">Zu spät zum Rückgängigmachen, sie wurde schon gesendet.</string>
+    <string name="the_microphone_could_not_be_started">Das Mikrofon konnte nicht gestartet werden.</string>
+    <string name="voice_message_discarded">Sprachnachricht verworfen</string>
+    <string name="this_recording_could_not_be_played">Diese Aufnahme konnte nicht abgespielt werden.</string>
+    <string name="voice_message_too_short">Sprachnachricht zu kurz</string>
+    <string name="reminder_removed">Erinnerung entfernt</string>
+    <string name="message">Nachricht</string>
+    <string name="some_of_this_cant_be_added_here">Einiges davon kann hier nicht hinzugefügt werden.</string>
+    <string name="messages">Nachrichten</string>
+    <string name="details">Details</string>
+    <string name="show">%1$s anzeigen</string>
+    <string name="threads">Threads</string>
+    <string name="read_unread_aloud">Ungelesene vorlesen</string>
+    <string name="sending_attachment">Anhang wird gesendet…</string>
+    <string name="adding_attachment">Anhang wird hinzugefügt…</string>
+    <string name="editing_message">Nachricht bearbeiten</string>
+    <string name="cancel_edit">Bearbeiten abbrechen</string>
+    <string name="updating_scheduled_message">Geplante Nachricht ändern</string>
+    <string name="scheduled_for_hold_send_to_change">Geplant: %1$s · zum Ändern „Senden“ halten</string>
+    <string name="cancel_update">Änderung abbrechen</string>
+    <string name="replying_to">Antwort an %1$s</string>
+    <string name="cancel_reply">Antwort abbrechen</string>
+    <string name="close_attachments">Anhänge schließen</string>
+    <string name="attach_file">Datei anhängen</string>
+    <string name="send_this_first_or_remove_the_reply">Sende das zuerst oder entferne die Antwort, um das Konto zu wechseln.</string>
+    <string name="send_this_first_or_remove_the_attachments">Sende das zuerst oder entferne die Anhänge, um das Konto zu wechseln.</string>
+    <string name="message_as">Nachricht als %1$s</string>
+    <string name="keyboard">Tastatur</string>
+    <string name="emoji">Emoji</string>
+    <string name="send_voice_message">Sprachnachricht senden</string>
+    <string name="hide_voice_recorder">Sprachaufnahme ausblenden</string>
+    <string name="send">Senden</string>
+    <string name="schedule">Planen</string>
+    <string name="loading_messages">Nachrichten werden geladen</string>
+    <string name="loading_older_messages">Ältere Nachrichten werden geladen</string>
+    <string name="sending">Wird gesendet…</string>
+    <string name="edited">Bearbeitet</string>
+    <string name="this_file_couldnt_be_opened">Diese Datei konnte nicht geöffnet werden.</string>
+    <string name="remind_me">Erinnere mich</string>
+    <string name="set">Festlegen</string>
+    <string name="reminder_set_for">Erinnerung: %1$s</string>
+    <string name="select_message">Nachricht auswählen</string>
+    <string name="reply">Antworten</string>
+    <string name="show_time">Uhrzeit anzeigen</string>
+    <string name="jump_to_newest_message">Zur neuesten Nachricht springen</string>
+    <plurals name="new_messages_jump_to_newest">
+        <item quantity="one">%1$d neue Nachricht, zur neuesten springen</item>
+        <item quantity="other">%1$d neue Nachrichten, zur neuesten springen</item>
+    </plurals>
+    <string name="edit_photo">Foto bearbeiten</string>
+    <string name="remove">%1$s entfernen</string>
+    <string name="not_encrypted_servers_can_read_what_you">Nicht verschlüsselt: Server können lesen, was du hier schreibst</string>
+
+    <!-- ConversationWidget -->
+    <string name="unread">%1$s ungelesen</string>
+
+    <!-- DeviceLinking -->
+    <string name="that_code_didnt_match_so_nothing_was">Dieser Code stimmte nicht überein, deshalb wurde nichts geteilt. Prüfe, ob dein eigenes Gerät den QR-Code gescannt hat, und beginne dann von vorn.</string>
+    <string name="the_qr_code_ran_out_show_a">Der QR-Code ist abgelaufen. Zeige einen neuen an.</string>
+    <string name="it_was_cancelled_on_the_other_device">Der Vorgang wurde auf dem anderen Gerät abgebrochen.</string>
+    <string name="verify_this_device_first_only_then_does">Verifiziere zuerst dieses Gerät: Erst dann hat es die Schlüssel, die geteilt werden sollen.</string>
+    <string name="the_other_device_is_signed_in_already">Das andere Gerät ist bereits angemeldet.</string>
+    <string name="the_other_app_or_your_server_cant">Die andere App oder dein Server kann das noch nicht. Melde dich dort auf andere Weise an.</string>
+    <string name="the_other_device_didnt_finish_signing_in">Das andere Gerät hat die Anmeldung nicht abgeschlossen. Versuch es noch einmal.</string>
+    <string name="the_other_device_couldnt_be_signed_in">Das andere Gerät konnte nicht angemeldet werden. Prüfe beide Verbindungen und versuch es noch einmal.</string>
+    <string name="that_device_isnt_signed_in_show_the">Dieses Gerät ist nicht angemeldet. Zeige den Code auf einem an, das angemeldet ist.</string>
+    <string name="that_code_ran_out_show_a_new">Dieser Code ist abgelaufen. Zeige auf dem anderen Gerät einen neuen an.</string>
+    <string name="the_codes_didnt_match_start_again_on">Die Codes stimmten nicht überein. Beginne auf dem anderen Gerät von vorn.</string>
+    <string name="the_other_app_or_your_server_cant_do">Die andere App oder dein Server kann das noch nicht. Melde dich auf andere Weise an.</string>
+    <string name="qr_sign_in_failed_check_both_connections">QR-Anmeldung fehlgeschlagen. Prüfe beide Verbindungen und versuch es noch einmal.</string>
+    <string name="qr_sign_in_failed">QR-Anmeldung fehlgeschlagen.</string>
+    <string name="qr_code_for_your_other_device">QR-Code für dein anderes Gerät</string>
+    <string name="set_up_a_screen_lock_or_fingerprint">Richte auf diesem Smartphone zuerst eine Displaysperre oder einen Fingerabdruck ein. Ohne sie könnte jede Person, die es in der Hand hat, dein Konto übernehmen.</string>
+    <string name="link_a_device">Gerät verknüpfen</string>
+    <string name="show_a_qr_code_and_scan_it">Zeige einen QR-Code an und scanne ihn auf deinem anderen Gerät mit Samtal oder einer anderen Matrix-App. Es wird in einem Schritt angemeldet und verifiziert und kann deine Nachrichten lesen.</string>
+    <string name="your_server_cant_sign_devices_in_with">Dein Server kann Geräte nicht per QR-Code anmelden. Melde dich auf dem anderen Gerät auf andere Weise an und verwende dann deinen Wiederherstellungsschlüssel.</string>
+    <string name="show_qr_code">QR-Code anzeigen</string>
+    <string name="only_for_a_device_you_have_in">Nur für ein Gerät, das du in der Hand hast. Wer den Code scannt, bekommt dein ganzes Konto. Zeige ihn also nie, weil dich jemand in einem Chat oder am Telefon darum bittet.</string>
+    <string name="making_a_code">Code wird erstellt</string>
+    <string name="one_moment">Einen Moment…</string>
+    <string name="scan_this_code">Scanne diesen Code</string>
+    <string name="on_the_other_device_choose_to_sign">Wähle auf dem anderen Gerät die Anmeldung per QR-Code und richte seine Kamera hierher.</string>
+    <string name="the_code_couldnt_be_checked_start_again">Der Code konnte nicht geprüft werden. Beginne von vorn.</string>
+    <string name="enter_the_code">Code eingeben</string>
+    <string name="type_the_two_digits_that_your_other">Gib die zwei Ziffern ein, die dein anderes Gerät anzeigt. Sie beweisen, dass dieses Gerät und niemand sonst den QR-Code gescannt hat.</string>
+    <string name="continue_text">Weiter</string>
+    <string name="two_digits">Zwei Ziffern</string>
+    <string name="approve_the_sign_in">Anmeldung genehmigen</string>
+    <string name="the_other_device_sent_an_address_that">Das andere Gerät hat eine Adresse gesendet, die nicht sicher geöffnet werden kann. Brich ab und beginne von vorn.</string>
+    <string name="your_server_asks_whether_to_let_the">Dein Server fragt auf %1$s, ob das neue Gerät hereingelassen werden soll. Prüfe, ob der Code dort derselbe ist wie auf dem anderen Gerät.</string>
+    <string name="open_again">Erneut öffnen</string>
+    <string name="open_page">Seite öffnen</string>
+    <string name="almost_there">Fast geschafft</string>
+    <string name="sharing_the_keys_to_your_messages_with">Die Schlüssel zu deinen Nachrichten werden mit dem neuen Gerät geteilt. Lass beide geöffnet.</string>
+    <string name="device_linked">Gerät verknüpft</string>
+    <string name="it_is_signed_in_and_verified_you">Es ist angemeldet und verifiziert. Du kannst es unter „Geräte“ wieder abmelden.</string>
+    <string name="done">Fertig</string>
+    <string name="enter_this_code_on_the_other_device">Gib diesen Code auf dem anderen Gerät ein</string>
+    <string name="approve_on_the_other_device">Auf dem anderen Gerät genehmigen</string>
+    <string name="it_proves_that_you_scanned_the_right">Er beweist, dass du den richtigen QR-Code gescannt hast.</string>
+    <string name="check_that_the_page_there_shows_this">Prüfe, ob die Seite dort diesen Code anzeigt, und genehmige dann.</string>
+    <string name="getting_the_keys_to_your_messages_keep">Die Schlüssel zu deinen Nachrichten werden abgerufen. Lass beide Geräte geöffnet.</string>
+    <string name="cancel_sign_in">Anmeldung abbrechen</string>
+
+    <!-- EmojiPicker -->
+    <string name="recently_used">Zuletzt verwendet</string>
+    <string name="people_emoji">Personen</string>
+    <string name="smileys_emotions">Smileys &amp; Emotionen</string>
+    <string name="animals_nature">Tiere &amp; Natur</string>
+    <string name="food_drink">Essen &amp; Trinken</string>
+    <string name="travel_places">Reisen &amp; Orte</string>
+    <string name="activities">Aktivitäten</string>
+    <string name="objects">Objekte</string>
+    <string name="symbols">Symbole</string>
+    <string name="flags">Flaggen</string>
+    <string name="delete_last_character">Letztes Zeichen löschen</string>
+    <string name="search_emoji">Emojis suchen</string>
+    <string name="clear_search">Suche leeren</string>
+    <string name="no_recently_used_emoji">Keine zuletzt verwendeten Emojis</string>
+    <string name="no_emoji_available">Keine Emojis verfügbar</string>
+    <string name="no_emoji_found">Keine Emojis gefunden</string>
+    <string name="show_variants">Varianten anzeigen</string>
+
+    <!-- Expressive -->
+    <string name="see_who_reacted">Ansehen, wer reagiert hat</string>
+    <string name="reactions">Reaktionen</string>
+    <string name="remove_2">Entfernen</string>
+    <string name="tap_to_remove">Zum Entfernen tippen</string>
+
+    <!-- FormattedText -->
+    <string name="spoiler">Spoiler</string>
+
+    <!-- Labels -->
+    <string name="this_name_is_too_long">Dieser Name ist zu lang.</string>
+    <string name="you_already_have_a_label_with_this">Du hast schon ein Label mit diesem Namen.</string>
+    <plurals name="labels_for_conversations">
+        <item quantity="one">Labels für %1$d Unterhaltung</item>
+        <item quantity="other">Labels für %1$d Unterhaltungen</item>
+    </plurals>
+    <string name="new_label">Neues Label</string>
+    <string name="hold_a_conversation_in_the_list_then">Halte eine Unterhaltung in der Liste gedrückt und wähle dann im Menü „Labels“, um eins zu erstellen.</string>
+    <string name="labels_are_kept_on_your_homeserver_so">Labels werden auf deinem Homeserver gespeichert, damit deine anderen Geräte sie auch haben.</string>
+    <plurals name="conversations_2">
+        <item quantity="one">%1$d Unterhaltung</item>
+        <item quantity="other">%1$d Unterhaltungen</item>
+    </plurals>
+    <string name="hide_from_the_main_list">Aus der Hauptliste ausblenden</string>
+    <string name="the_labels_chip_and_search_still_show">Über den Label-Chip und die Suche sind sie weiterhin zu finden</string>
+    <string name="delete_label">Label löschen</string>
+    <string name="rename_label">Label umbenennen</string>
+    <string name="notifications_for">Benachrichtigungen für %1$s</string>
+    <string name="no_notifications_from_these_conversations">Keine Benachrichtigungen aus diesen Unterhaltungen</string>
+    <string name="calls_still_ring_a_conversation_you_turned">Anrufe klingeln weiterhin. Eine Unterhaltung, die du noch weiter eingeschränkt hast, bleibt so.</string>
+    <string name="delete_2">„%1$s“ löschen?</string>
+    <string name="the_conversations_under_it_stay_without_this">Die zugehörigen Unterhaltungen bleiben ohne dieses Label auf allen deinen Geräten erhalten.</string>
+
+    <!-- LegalDialog -->
+    <string name="about_licenses">Info &amp; Lizenzen</string>
+    <string name="privacy_policy">Datenschutzerklärung</string>
+
+    <!-- ListFilters -->
+    <string name="unread_2">Ungelesen</string>
+    <string name="groups">Gruppen</string>
+
+    <!-- LiveLocation -->
+    <string name="for_1_hour">Für 1 Stunde</string>
+    <string name="today_only">Nur heute</string>
+    <string name="until_you_turn_this_off">Bis du es ausschaltest</string>
+    <string name="custom">Benutzerdefiniert</string>
+    <string name="live_location">Live-Standort</string>
+    <string name="while_you_share_where_you_are">Während du teilst, wo du bist</string>
+    <string name="sharing_your_live_location">Dein Live-Standort wird geteilt</string>
+    <string name="stop_sharing">Teilen beenden</string>
+    <string name="with">Mit %1$s</string>
+    <string name="in_a_conversation">In einer Unterhaltung</string>
+    <plurals name="in_conversations">
+        <item quantity="one">In %1$d Unterhaltung</item>
+        <item quantity="other">In %1$d Unterhaltungen</item>
+    </plurals>
+    <string name="until_you_turn_it_off_2">%1$s, bis du es ausschaltest</string>
+    <string name="until_2">%1$s bis %2$s</string>
+
+    <!-- LocationSharing -->
+    <string name="this_device_has_no_location_service">Dieses Gerät hat keinen Standortdienst.</string>
+    <string name="turn_on_location_in_your_devices_settings">Schalte in den Einstellungen deines Geräts den Standort ein und versuch es dann noch einmal.</string>
+    <string name="your_location_couldnt_be_found_try_again">Dein Standort konnte nicht ermittelt werden. Versuch es draußen oder in der Nähe eines Fensters noch einmal.</string>
+    <string name="no_maps_app_is_available">Keine Karten-App verfügbar.</string>
+    <string name="about_the_map_data">Über die Kartendaten</string>
+    <string name="no_browser_is_available">Kein Browser verfügbar.</string>
+    <string name="your_location">Dein Standort</string>
+    <string name="s_location">Standort von %1$s</string>
+    <string name="show_the_live_map">Live-Karte anzeigen</string>
+    <string name="open_in_maps">In Karten-App öffnen</string>
+    <string name="location_share_ended">Standortfreigabe beendet</string>
+    <string name="location">Standort</string>
+    <string name="waiting_for_the_first_place">Warten auf den ersten Standort…</string>
+    <string name="sharing_until_turned_off">Wird bis zum Ausschalten geteilt</string>
+    <string name="sharing_until">Wird bis %1$s geteilt</string>
+    <plurals name="people_are_sharing_their_location">
+        <item quantity="one">%1$d Person teilt ihren Standort</item>
+        <item quantity="other">%1$d Personen teilen ihren Standort</item>
+    </plurals>
+    <string name="updated_just_now">Gerade aktualisiert</string>
+    <string name="updated_min_ago">Vor %1$s Min. aktualisiert</string>
+    <string name="updated_h_ago">Vor %1$s Std. aktualisiert</string>
+    <string name="stop">Beenden</string>
+    <string name="not_sharing_your_location">Dein Standort wird nicht geteilt</string>
+    <string name="share">Teilen</string>
+    <string name="stop_sharing_your_location">Deinen Standort nicht mehr teilen?</string>
+    <string name="people_in_this_conversation_will_no_longer">Personen in dieser Unterhaltung sehen dann nicht mehr, wo du bist.</string>
+    <string name="your_location_couldnt_be_found">Dein Standort konnte nicht ermittelt werden.</string>
+    <string name="finding_your_location">Dein Standort wird ermittelt…</string>
+    <string name="accurate_to_about_m">Auf etwa %1$s m genau</string>
+    <string name="people_in_this_conversation_can_see_where">Personen in dieser Unterhaltung können sehen, wo du bist, auch während Samtal geschlossen ist, bis die Zeit abgelaufen ist oder du das Teilen beendest.</string>
+    <string name="sends_where_you_are_now_once">Sendet einmalig, wo du gerade bist.</string>
+    <string name="for_text">Für %1$s</string>
+    <string name="change_how_long">Dauer ändern</string>
+    <string name="is_selected">Ausgewählt</string>
+    <string name="min">%1$s Min.</string>
+    <string name="set_custom_duration">Eigene Dauer festlegen</string>
+    <string name="use_the_clock">Uhr verwenden</string>
+    <string name="type_the_time">Zeit eintippen</string>
+
+    <!-- LockUi -->
+    <string name="this_phone_no_longer_has_a_screen">Dieses Smartphone hat keine Displaysperre mehr, deshalb kann Samtal nicht prüfen, ob du es bist. Richte eine ein, um fortzufahren.</string>
+    <string name="unlock">Entsperren</string>
+    <string name="back_to_your_conversations">Zurück zu deinen Unterhaltungen</string>
+    <string name="open_settings">Einstellungen öffnen</string>
+    <string name="app_lock_notifications">App-Sperre: %1$s · Benachrichtigungen: %2$s</string>
+    <string name="privacy">Datenschutz</string>
+    <string name="app_lock">App-Sperre</string>
+    <string name="block_screenshots">Screenshots blockieren</string>
+    <string name="also_keeps_samtal_out_of_screen_recordings">Hält Samtal auch aus Bildschirmaufnahmen und der App-Übersicht heraus</string>
+    <string name="with_the_app_lock_on_samtal_asks">Bei eingeschalteter App-Sperre fragt Samtal nach deinem Fingerabdruck, Gesicht oder deiner Displaysperre, bevor es etwas anzeigt. Nachrichten kommen weiterhin an, und Anrufe klingeln weiterhin und können angenommen werden: Das Klingeln und der Anruf zeigen, wer es ist, nicht die Unterhaltung. Das Widget bleibt leer, und Benachrichtigungen haben weder „Antworten“ noch „Als gelesen markieren“, keine Bubbles und keine Verknüpfungen. Deshalb liest auch Android Auto sie nicht vor.</string>
+    <string name="it_keeps_out_someone_who_holds_your">Sie hält Personen fern, die dein entsperrtes Smartphone in der Hand haben. Sie verschlüsselt nicht mehr, als Samtal es ohnehin immer tut: Wer die Displaysperre deines Smartphones kennt, kann auch Samtal öffnen, und deine anderen Geräte sind nicht gesperrt.</string>
+    <string name="notifications_show">Benachrichtigungen zeigen</string>
+    <string name="with_neither_calls_ring_without_saying_who">Bei „Keins von beiden“ klingeln Anrufe, ohne zu verraten, wer anruft.</string>
+    <string name="locked_conversations">Gesperrte Unterhaltungen</string>
+    <string name="none_lock_one_in_its_details">Keine. Sperren kannst du eine in ihren Details</string>
+    <string name="counted_from_when_you_leave_samtal_it">Gezählt ab dem Moment, in dem du Samtal verlässt. Auch nach einem Neustart wird gefragt. Ein Foto auszuwählen oder aufzunehmen gilt bis zu 2 Minuten lang nicht als Verlassen.</string>
+    <string name="turn_off_the_app_lock">App-Sperre ausschalten</string>
+    <string name="lock_samtal_with_this">Samtal hiermit sperren</string>
+    <string name="set_a_screen_lock_first">Richte zuerst eine Displaysperre ein</string>
+    <string name="samtal_uses_your_phones_pin_pattern_or">Samtal verwendet die PIN, das Muster oder das Passwort deines Smartphones oder den zugehörigen Fingerabdruck oder das zugehörige Gesicht. Auf diesem Smartphone ist noch nichts davon eingerichtet.</string>
+    <string name="not_now">Nicht jetzt</string>
+    <string name="lock_conversation">Unterhaltung sperren</string>
+    <string name="in_locked_conversations_from_your_account_picture">Unter „Gesperrte Unterhaltungen“, erreichbar über dein Kontobild. Benachrichtigungen verraten nicht, wer schreibt oder anruft.</string>
+    <string name="keep_it_in_a_list_of_its">Auf diesem Smartphone in einer eigenen Liste aufbewahren, die nach deinem Fingerabdruck oder deiner Displaysperre fragt</string>
+    <string name="conversations_you_lock_appear_here">Unterhaltungen, die du sperrst, erscheinen hier</string>
+    <string name="in_the_trash_gone_30_days_after">Im Papierkorb, 30 Tage nach dem Löschen endgültig weg</string>
+
+    <!-- MainActivity -->
+    <string name="new_line">Neue Zeile</string>
+    <string name="settings">Einstellungen</string>
+    <string name="draft">Entwurf: %1$s</string>
+    <string name="verify_this_device">Dieses Gerät verifizieren</string>
+    <string name="enter_recovery_key">Wiederherstellungsschlüssel eingeben</string>
+    <string name="conversation_could_not_be_opened">Unterhaltung konnte nicht geöffnet werden.</string>
+    <string name="the_invitation_could_not_be_accepted">Die Einladung konnte nicht angenommen werden.</string>
+    <string name="the_invitation_could_not_be_declined">Die Einladung konnte nicht abgelehnt werden.</string>
+    <string name="could_not_be_blocked">%1$s konnte nicht blockiert werden.</string>
+    <string name="conversation_could_not_be_archived">Unterhaltung konnte nicht archiviert werden.</string>
+    <string name="conversation_could_not_be_unarchived">Unterhaltung konnte nicht aus dem Archiv geholt werden.</string>
+    <string name="conversation_could_not_be_pinned">Unterhaltung konnte nicht angepinnt werden.</string>
+    <string name="conversation_could_not_be_unpinned">Unterhaltung konnte nicht losgelöst werden.</string>
+    <string name="conversation_could_not_be_marked_unread">Unterhaltung konnte nicht als ungelesen markiert werden.</string>
+    <string name="conversation_could_not_be_marked_read">Unterhaltung konnte nicht als gelesen markiert werden.</string>
+    <string name="conversation_could_not_be_muted">Unterhaltung konnte nicht stummgeschaltet werden.</string>
+    <string name="conversation_could_not_be_unmuted">Stummschaltung der Unterhaltung konnte nicht aufgehoben werden.</string>
+    <string name="the_labels_could_not_be_changed">Die Labels konnten nicht geändert werden.</string>
+    <string name="the_label_could_not_be_changed">Das Label konnte nicht geändert werden.</string>
+    <string name="the_label_could_not_be_renamed">Das Label konnte nicht umbenannt werden.</string>
+    <string name="the_label_could_not_be_deleted">Das Label konnte nicht gelöscht werden.</string>
+    <string name="conversation_could_not_be_snoozed">Unterhaltung konnte nicht zurückgestellt werden.</string>
+    <string name="conversation_could_not_be_unsnoozed">Unterhaltung konnte nicht zurückgeholt werden.</string>
+    <string name="conversation_could_not_be_deleted">Unterhaltung konnte nicht gelöscht werden.</string>
+    <string name="the_conversation_could_not_be_reported">Die Unterhaltung konnte nicht gemeldet werden.</string>
+    <string name="the_group_could_not_be_left">Die Gruppe konnte nicht verlassen werden.</string>
+    <string name="the_chat_theme_could_not_be_saved">Das Chat-Design konnte nicht gespeichert werden.</string>
+    <string name="the_translation_setting_could_not_be_saved">Die Übersetzungseinstellung konnte nicht gespeichert werden.</string>
+    <string name="your_homeserver_couldnt_be_reached">Dein Homeserver war nicht erreichbar.</string>
+    <string name="unlocking_your_earlier_messages">Deine früheren Nachrichten werden entsperrt…</string>
+    <string name="youre_signed_in_but_your_earlier_messages">Du bist angemeldet, aber deine früheren Nachrichten sind noch gesperrt. %1$s Du kannst den Schlüssel unter „Sicherheit“ erneut eingeben.</string>
+    <string name="qr_scanning_was_cancelled">Das Scannen des QR-Codes wurde abgebrochen.</string>
+    <string name="scan_the_matrix_login_qr_code">Scanne den QR-Code zur Matrix-Anmeldung</string>
+    <string name="camera_permission_is_required_to_scan_a">Zum Scannen eines QR-Codes zur Matrix-Anmeldung ist die Kameraberechtigung erforderlich.</string>
+    <string name="sso_sign_in_was_cancelled_or_could">Die SSO-Anmeldung wurde abgebrochen oder konnte nicht abgeschlossen werden.</string>
+    <string name="could_not_restore_the_matrix_session">Die Matrix-Sitzung konnte nicht wiederhergestellt werden.</string>
+    <string name="the_new_conversation_could_not_be_opened">Die neue Unterhaltung konnte nicht geöffnet werden.</string>
+    <string name="creating_encrypted_conversation">Verschlüsselte Unterhaltung wird erstellt…</string>
+    <string name="encrypted_conversation_created">Verschlüsselte Unterhaltung erstellt.</string>
+    <string name="conversation_could_not_be_created">Unterhaltung konnte nicht erstellt werden.</string>
+    <string name="creating_encrypted_group">Verschlüsselte Gruppe wird erstellt…</string>
+    <string name="encrypted_group_created">Verschlüsselte Gruppe erstellt.</string>
+    <string name="group_could_not_be_created">Gruppe konnte nicht erstellt werden.</string>
+    <string name="connecting_to_matrix">Verbindung zu Matrix wird hergestellt…</string>
+    <string name="sso_sign_in_was_cancelled">Die SSO-Anmeldung wurde abgebrochen.</string>
+    <string name="could_not_start_sso_sign_in">Die SSO-Anmeldung konnte nicht gestartet werden.</string>
+    <string name="matrix_sign_in_failed">Matrix-Anmeldung fehlgeschlagen.</string>
+    <string name="message_could_not_be_edited">Nachricht konnte nicht bearbeitet werden.</string>
+    <string name="message_could_not_be_deleted">Nachricht konnte nicht gelöscht werden.</string>
+    <string name="the_original_message_isnt_available">Die ursprüngliche Nachricht ist nicht verfügbar.</string>
+    <string name="older_messages_could_not_be_loaded">Ältere Nachrichten konnten nicht geladen werden.</string>
+    <string name="reaction_could_not_be_sent">Reaktion konnte nicht gesendet werden.</string>
+    <string name="open_a_conversation_first">Öffne zuerst eine Unterhaltung.</string>
+    <string name="s_identity_could_not_be_accepted">Die Identität von %1$s konnte nicht akzeptiert werden.</string>
+    <string name="attachment_could_not_be_sent">Anhang konnte nicht gesendet werden.</string>
+    <string name="voice_message_could_not_be_sent">Sprachnachricht konnte nicht gesendet werden.</string>
+    <string name="message_could_not_be_starred">Nachricht konnte nicht markiert werden.</string>
+    <string name="message_could_not_be_unstarred">Markierung der Nachricht konnte nicht aufgehoben werden.</string>
+    <string name="your_live_location_could_not_be_shared">Dein Live-Standort konnte nicht geteilt werden.</string>
+    <string name="your_location_could_not_be_sent">Dein Standort konnte nicht gesendet werden.</string>
+    <string name="your_vote_could_not_be_sent">Deine Stimme konnte nicht gesendet werden.</string>
+    <string name="the_poll_could_not_be_ended">Die Umfrage konnte nicht beendet werden.</string>
+    <plurals name="messages_2">
+        <item quantity="one">%1$d Nachricht</item>
+        <item quantity="other">%1$d Nachrichten</item>
+    </plurals>
+    <string name="message_could_not_be_forwarded">Nachricht konnte nicht weitergeleitet werden.</string>
+    <string name="couldnt_share_to">Teilen mit %1$s fehlgeschlagen.</string>
+    <string name="conversation_could_not_be_restored">Unterhaltung konnte nicht wiederhergestellt werden.</string>
+    <string name="link_a_device_to_your_account">Gerät mit deinem Konto verknüpfen</string>
+    <string name="could_not_be_unblocked">Die Blockierung von %1$s konnte nicht aufgehoben werden.</string>
+    <string name="conversations_could_not_be_marked_as_read">Unterhaltungen konnten nicht als gelesen markiert werden.</string>
+    <string name="chats">Chats</string>
+    <string name="edit_labels">Labels bearbeiten</string>
+    <string name="no_conversations_here">Keine Unterhaltungen vorhanden.</string>
+    <string name="no_results_for">Keine Ergebnisse für „%1$s“.</string>
+    <string name="no_conversations_match">Keine Unterhaltungen passen zu „%1$s“.</string>
+    <string name="your_labels_keep_the_conversations_out_of">Deine Labels blenden die Unterhaltungen aus dieser Liste aus. Wähle oben ein Label, um sie zu sehen.</string>
+    <string name="no_conversations_here_archived_conversations_are_under">Keine Unterhaltungen vorhanden. Archivierte Unterhaltungen findest du im Kontomenü unter „Archiviert“.</string>
+    <string name="no_conversations_here_snoozed_conversations_are_under">Keine Unterhaltungen vorhanden. Zurückgestellte Unterhaltungen findest du im Kontomenü unter „Zurückgestellt“.</string>
+    <string name="no_conversations_are_available_yet">Es sind noch keine Unterhaltungen verfügbar.</string>
+    <string name="tap_start_chat_to_write_to_someone">Tippe auf „Chat starten“, um jemandem zu schreiben. Unterhaltungen von deinen anderen Geräten erscheinen hier, sobald sie geladen sind.</string>
+    <string name="close_search">Suche schließen</string>
+    <string name="search_messages">Nachrichten suchen</string>
+    <string name="clear">Leeren</string>
+    <string name="opening_conversation">Unterhaltung wird geöffnet…</string>
+    <string name="new_group_chat">Neuer Gruppenchat</string>
+    <string name="creating">Wird erstellt…</string>
+    <string name="to_2">An:</string>
+    <string name="name_or_matrix_id">Name oder Matrix-ID</string>
+    <string name="group_name_optional">Gruppenname (optional)</string>
+    <string name="add_everyone_who_should_be_in_it">Füge alle hinzu, die dabei sein sollen. Die Gruppe ist privat und Ende-zu-Ende-verschlüsselt.</string>
+    <string name="enter_a_full_matrix_id_like_bob">Gib eine vollständige Matrix-ID wie @bob:example.org ein, um eine verschlüsselte Unterhaltung zu beginnen.</string>
+    <string name="add">%1$s hinzufügen</string>
+    <string name="create_chat_with">Chat mit %1$s erstellen</string>
+    <string name="open_chat_with">Chat mit %1$s öffnen</string>
+    <string name="searching">Suche läuft…</string>
+    <string name="nobody_found_by_that_name_a_full">Niemand mit diesem Namen gefunden. Eine vollständige Matrix-ID wie @bob:example.org funktioniert immer.</string>
+    <string name="people_you_know">Personen, die du kennst</string>
+    <string name="from_the_directory">Aus dem Verzeichnis</string>
+    <string name="deselect">Auswahl aufheben</string>
+    <string name="select">Auswählen</string>
+    <string name="pinned">Angepinnt</string>
+    <string name="muted">Stummgeschaltet</string>
+    <string name="call_in_progress">Laufender Anruf</string>
+    <string name="not_sent">Nicht gesendet</string>
+    <string name="marked_unread">Als ungelesen markiert</string>
+    <string name="dismiss_suggestion">Vorschlag schließen</string>
+    <string name="now">Jetzt</string>
+
+    <!-- MatrixRepository -->
+    <string name="all_messages">Alle Nachrichten</string>
+    <string name="mentions_only">Nur Erwähnungen</string>
+    <string name="no_saved_session_for">Keine gespeicherte Sitzung für %1$s</string>
+    <string name="that_isnt_a_code_for_signing_in">Das ist kein Code für die Anmeldung bei Matrix.</string>
+    <string name="that_code_doesnt_say_which_server_it">Dieser Code sagt nicht, für welchen Server er ist.</string>
+    <string name="this_homeserver_does_not_support_matrix_qr">Dieser Homeserver unterstützt die Matrix-Anmeldung per QR-Code nicht.</string>
+    <string name="doesnt_answer_like_a_matrix_server_check">%1$s antwortet nicht wie ein Matrix-Server. Prüfe die Adresse.</string>
+    <string name="doesnt_offer_a_way_to_sign_in">%1$s bietet keine Anmeldung an, die Samtal kennt: im Browser, mit einem QR-Code oder mit einem Passwort.</string>
+    <string name="this_sso_sign_in_has_expired_start">Diese SSO-Anmeldung ist abgelaufen. Beginne von vorn.</string>
+    <string name="is_signed_in_to_samtal_already">%1$s ist bereits bei Samtal angemeldet.</string>
+    <string name="this_message_is_no_longer_waiting_to">Diese Nachricht wartet nicht mehr auf das Senden.</string>
+    <string name="conversation_is_unavailable">Unterhaltung ist nicht verfügbar.</string>
+    <string name="the_message_could_not_be_sent">Die Nachricht konnte nicht gesendet werden.</string>
+    <string name="starting">Wird gestartet…</string>
+    <string name="creating_key_backup">Schlüssel-Backup wird erstellt…</string>
+    <string name="creating_recovery_key">Wiederherstellungsschlüssel wird erstellt…</string>
+    <string name="backing_up_keys_of">Schlüssel werden gesichert (%1$s von %2$s)…</string>
+    <string name="some_keys_will_finish_backing_up_in">Einige Schlüssel werden noch im Hintergrund gesichert.</string>
+    <string name="enter_your_recovery_key">Gib deinen Wiederherstellungsschlüssel ein.</string>
+    <string name="your_devices_couldnt_be_loaded">Deine Geräte konnten nicht geladen werden.</string>
+    <string name="the_signed_out_session_could_not_be">Die abgemeldete Sitzung konnte nicht entfernt werden.</string>
+    <string name="the_session_could_not_be_saved">Die Sitzung konnte nicht gespeichert werden.</string>
+    <string name="someone">Jemand</string>
+    <string name="a_group">eine Gruppe</string>
+    <string name="this_invitation_is_no_longer_there">Diese Einladung ist nicht mehr da.</string>
+    <string name="you_already_accepted_this_invitation">Du hast diese Einladung bereits angenommen.</string>
+    <string name="invitation">Einladung</string>
+    <string name="you_2">Du: %1$s</string>
+    <string name="sticker">Sticker</string>
+    <string name="encrypted_message">Verschlüsselte Nachricht</string>
+    <string name="message_deleted">Nachricht gelöscht</string>
+    <string name="add_at_least_one_person_to_the">Füge der Gruppe mindestens eine Person hinzu.</string>
+    <string name="enter_a_matrix_user_id_such_as">Gib eine Matrix-Nutzer-ID wie @alice:example.org ein.</string>
+    <string name="this_conversation_doesnt_say_where_it_went">Diese Unterhaltung verrät nicht, wohin sie umgezogen ist.</string>
+    <string name="you_need_an_invitation_to_the_new">Du brauchst eine Einladung zur neuen Unterhaltung. Frag jemanden, der dabei ist.</string>
+    <string name="the_new_conversation_isnt_here_yet_try">Die neue Unterhaltung ist noch nicht da. Versuch es gleich noch einmal.</string>
+    <string name="the_new_conversation_isnt_encrypted_so_it">Die neue Unterhaltung ist nicht verschlüsselt, deshalb wurde sie nicht geöffnet. Du findest sie in deiner Liste.</string>
+    <string name="the_matrix_sdk_could_not_create_a">Das Matrix-SDK konnte keine Textnachricht erstellen.</string>
+    <string name="this_message_cant_be_forwarded">Diese Nachricht kann nicht weitergeleitet werden.</string>
+    <string name="your_stickers">Deine Sticker</string>
+    <string name="room_pack">Raum-Paket</string>
+    <string name="only_pictures_can_be_added_as_stickers">Nur Bilder können als Sticker hinzugefügt werden.</string>
+    <string name="stickers_can_be_up_to_mb">Sticker dürfen höchstens %1$s MB groß sein.</string>
+    <string name="your_live_location_is_only_shared_where">Dein Live-Standort wird nur dort geteilt, wo Nachrichten verschlüsselt sind.</string>
+    <string name="enter_your_homeserver_address">Gib die Adresse deines Homeservers ein.</string>
+    <string name="enter_a_valid_https_homeserver_url">Gib eine gültige HTTPS-URL eines Homeservers ein.</string>
+    <string name="android_doesnt_trust_s_certificate_browsers_often">Android vertraut dem Zertifikat von %1$s nicht. Browser verbergen das oft: Möglicherweise sendet der Server sein Zwischenzertifikat nicht, oder das Zertifikat gilt für einen anderen Namen oder stammt von einer privaten CA (Android ruft Zertifikate nicht per AIA ab, daher muss die vollständige Kette ausgeliefert werden).</string>
+    <string name="the_name_couldnt_be_looked_up_on">Der Name %1$s konnte auf diesem Gerät nicht aufgelöst werden.</string>
+    <string name="this_device_couldnt_connect_to_a_firewall">Dieses Gerät konnte keine Verbindung zu %1$s herstellen (eine Firewall oder eine IPv6-Adresse, die von hier aus nicht erreichbar ist).</string>
+    <string name="android_reaches_but_the_matrix_engines_tls">Android erreicht %1$s, der TLS-Client der Matrix-Engine (rustls) aber nicht: Möglicherweise bietet der Server nur TLS 1.0/1.1 oder reinen RSA-Schlüsselaustausch an oder trennt Clients, die keine Browser sind.</string>
+    <string name="answers_matrix_client_versions_with_http_so">%1$s antwortet auf /_matrix/client/versions mit HTTP %2$s, unter dieser Adresse ist also möglicherweise kein Matrix-Homeserver.</string>
+    <string name="couldnt_be_reached_from_this_device">%1$s war von diesem Gerät aus nicht erreichbar.</string>
+    <string name="details_matrix_engine">%1$s\n\nDetails: %2$s\nMatrix-Engine: %3$s</string>
+    <string name="enter_a_name">Gib einen Namen ein.</string>
+    <string name="the_photo_could_not_be_read">Das Foto konnte nicht gelesen werden.</string>
+    <string name="that_file_isnt_a_photo">Diese Datei ist kein Foto.</string>
+    <string name="the_photo_could_not_be_prepared">Das Foto konnte nicht vorbereitet werden.</string>
+    <string name="your_sessions_couldnt_be_loaded">Deine Sitzungen konnten nicht geladen werden.</string>
+    <string name="use_sign_out_to_sign_this_device">Verwende „Abmelden“, um dieses Gerät abzumelden.</string>
+    <string name="your_account_page_isnt_available">Deine Kontoseite ist nicht verfügbar.</string>
+    <string name="this_session_couldnt_be_signed_out">Diese Sitzung konnte nicht abgemeldet werden.</string>
+    <string name="your_homeserver_didnt_say_how_to_confirm">Dein Homeserver hat nicht mitgeteilt, wie du bestätigen kannst, dass du es bist.</string>
+    <string name="video">Video</string>
+    <string name="voice_message">Sprachnachricht</string>
+    <string name="audio">Audio</string>
+    <string name="album">Album</string>
+
+    <!-- MediaFiles -->
+    <string name="media_could_not_be_cached">Medien konnten nicht zwischengespeichert werden.</string>
+
+    <!-- MediaViewer -->
+    <string name="show_in_conversation">In Unterhaltung anzeigen</string>
+    <string name="saved_to_movies">In „Movies“ gespeichert</string>
+    <string name="saved_to_pictures">In „Pictures“ gespeichert</string>
+    <string name="couldnt_save">%1$s konnte nicht gespeichert werden</string>
+    <string name="couldnt_load_this_photo">Dieses Foto konnte nicht geladen werden</string>
+    <string name="couldnt_play_this_video">Dieses Video konnte nicht abgespielt werden</string>
+    <string name="pause">Pausieren</string>
+    <string name="play">Abspielen</string>
+    <string name="mediastore_refused">MediaStore hat %1$s abgelehnt</string>
+    <string name="cant_write">%1$s kann nicht geschrieben werden</string>
+
+    <!-- Mentions -->
+    <string name="mention">Erwähnen</string>
+
+    <!-- MessageActions -->
+    <string name="react">Reagieren</string>
+    <string name="more_reactions">Weitere Reaktionen</string>
+    <string name="forward">Weiterleiten</string>
+    <string name="copy">Kopieren</string>
+    <string name="star">Markieren</string>
+    <string name="remove_reminder">Erinnerung entfernen</string>
+    <string name="translate">Übersetzen</string>
+    <string name="read_aloud">Vorlesen</string>
+    <string name="edit">Bearbeiten</string>
+    <string name="select_more">Weitere auswählen</string>
+    <string name="info">Info</string>
+    <string name="delete_message">Nachricht löschen?</string>
+    <plurals name="delete_messages">
+        <item quantity="one">%1$d Nachricht löschen?</item>
+        <item quantity="other">%1$d Nachrichten löschen?</item>
+    </plurals>
+    <string name="this_message_will_be_deleted_for_everyone">Diese Nachricht wird für alle in dieser Unterhaltung gelöscht.</string>
+    <string name="these_messages_will_be_deleted_for_everyone">Diese Nachrichten werden für alle in dieser Unterhaltung gelöscht.</string>
+    <string name="deleted_message">Gelöschte Nachricht</string>
+    <string name="encrypted_message_not_decrypted_yet">Verschlüsselte Nachricht (noch nicht entschlüsselt)</string>
+    <string name="file">Datei</string>
+    <string name="text_message">Textnachricht</string>
+    <string name="type">Typ</string>
+    <string name="from_sender">Von</string>
+    <string name="sent">Gesendet</string>
+    <string name="received">Empfangen</string>
+    <string name="status">Status</string>
+    <string name="encryption">Verschlüsselung</string>
+    <string name="message_details">Nachrichtendetails</string>
+    <string name="read_by">Gelesen von</string>
+    <string name="no_results">Keine Ergebnisse</string>
+    <plurals name="results_found">
+        <item quantity="one">%2$s/%1$d Ergebnis gefunden</item>
+        <item quantity="other">%2$s/%1$d Ergebnisse gefunden</item>
+    </plurals>
+    <string name="older_match">Älterer Treffer</string>
+    <string name="newer_match">Neuerer Treffer</string>
+    <string name="forward_to">Weiterleiten an</string>
+    <string name="no_other_conversations">Keine anderen Unterhaltungen.</string>
+    <string name="tap_to_record_your_voice">Tippe, um deine Stimme aufzunehmen</string>
+    <string name="audio_recording_waveform">Wellenform der Audioaufnahme</string>
+    <string name="restart">Neu starten</string>
+    <string name="start_recording">Aufnahme starten</string>
+    <string name="stop_recording">Aufnahme beenden</string>
+    <string name="attach">Anhängen</string>
+    <string name="pause_recording">Aufnahme pausieren</string>
+    <string name="play_recording">Aufnahme abspielen</string>
+    <string name="noise_cancellation">Rauschunterdrückung</string>
+    <string name="on">ON</string>
+    <string name="off_2">OFF</string>
+    <string name="delete_recording">Aufnahme löschen</string>
+
+    <!-- MessageAttachments -->
+    <string name="no_app_on_this_device_can_open">Keine App auf diesem Gerät kann %1$s öffnen.</string>
+    <string name="this_audio_clip_could_not_be_played">Dieser Audioclip konnte nicht abgespielt werden.</string>
+    <string name="this_attachment_could_not_be_downloaded">Dieser Anhang konnte nicht heruntergeladen werden.</string>
+    <string name="pause_voice_message">Sprachnachricht pausieren</string>
+    <string name="play_voice_message">Sprachnachricht abspielen</string>
+    <string name="transcribing">Wird transkribiert…</string>
+    <string name="try_again">Erneut versuchen</string>
+    <string name="hide_transcript">Transkript ausblenden</string>
+    <string name="view_transcript">Transkript ansehen</string>
+    <string name="record_a_voice_message">Sprachnachricht aufnehmen</string>
+    <string name="record_hands_free">Freihändig aufnehmen</string>
+    <string name="slide_up_to_lock">Zum Sperren nach oben wischen</string>
+    <string name="release_to_cancel">Zum Abbrechen loslassen</string>
+    <string name="slide_to_cancel">Zum Abbrechen wischen</string>
+
+    <!-- MessageDecorations -->
+    <string name="original_message">Ursprüngliche Nachricht</string>
+    <string name="go_to_original_message">Zur ursprünglichen Nachricht</string>
+    <string name="reply_to">Antwort an %1$s</string>
+    <string name="loading">Wird geladen…</string>
+    <string name="typing">Schreibt</string>
+    <string name="is_typing">%1$s schreibt</string>
+    <string name="and_are_typing">%1$s und %2$s schreiben</string>
+    <plurals name="people_are_typing">
+        <item quantity="one">%1$d Person schreibt</item>
+        <item quantity="other">%1$d Personen schreiben</item>
+    </plurals>
+    <string name="open_link">Link öffnen</string>
+    <string name="link_preview">Linkvorschau: %1$s</string>
+    <string name="read">Gelesen</string>
+    <string name="seen_by">Gesehen von %1$s</string>
+
+    <!-- MessageRequests -->
+    <string name="wants_to_chat_with_you">Möchte mit dir chatten</string>
+    <string name="invites_you_to">Lädt dich in „%1$s“ ein</string>
+    <string name="message_request">Nachrichtenanfrage</string>
+    <string name="message_requests">Nachrichtenanfragen</string>
+    <string name="invitations_from_others_appear_here">Einladungen von anderen erscheinen hier</string>
+    <string name="they_cant_tell_that_youve_seen_this">Die andere Seite erfährt erst, dass du das gesehen hast, wenn du annimmst oder ablehnst.</string>
+    <string name="you_already_have_a_conversation_with_them">Du hast bereits eine Unterhaltung mit dieser Person</string>
+    <string name="you_have_no_conversation_with_them_yet">Du hast noch keine Unterhaltung mit dieser Person</string>
+    <string name="this_conversation_isnt_end_to_end_encrypted">Diese Unterhaltung ist nicht Ende-zu-Ende-verschlüsselt. Die Server, über die sie läuft, können sie lesen.</string>
+    <string name="accept">Annehmen</string>
+
+    <!-- MessageSearch -->
+    <string name="searching_messages">Nachrichten werden durchsucht</string>
+    <string name="open_message">Nachricht öffnen</string>
+
+    <!-- MovedRooms -->
+    <string name="this_conversation_has_moved">Diese Unterhaltung ist umgezogen</string>
+    <string name="nobody_writes_here_any_more_it_goes">Hier schreibt niemand mehr. In einer neuen geht es weiter.</string>
+    <string name="joining">Beitritt läuft</string>
+    <string name="go_to_the_new_one">Zur neuen wechseln</string>
+    <string name="open_the_old_conversation">Alte Unterhaltung öffnen</string>
+    <string name="earlier_messages_are_in_the_old_conversation">Frühere Nachrichten sind in der alten Unterhaltung</string>
+
+    <!-- NativeMatrixCallSession -->
+    <string name="calls_need_the_microphone_allow_it_for">Für Anrufe wird das Mikrofon benötigt. Erlaube es für Samtal in den Android-Einstellungen.</string>
+    <string name="samtal_call">Samtal-Anruf</string>
+    <string name="the_call_couldnt_be_placed">Der Anruf konnte nicht gestartet werden</string>
+    <string name="the_connection_was_lost">Die Verbindung wurde unterbrochen</string>
+
+    <!-- NewCall -->
+    <string name="search_people">Personen suchen</string>
+    <string name="people_you_have_an_encrypted_chat_with">Personen, mit denen du einen verschlüsselten Chat hast, erscheinen hier und können angerufen werden.</string>
+    <string name="nobody_matches">Niemand passt zu „%1$s“.</string>
+    <string name="video_call_2">Videoanruf mit %1$s</string>
+    <string name="voice_call_2">Sprachanruf mit %1$s</string>
+
+    <!-- Nudges -->
+    <plurals name="received_days_ago_reply">
+        <item quantity="one">Vor %1$d Tag erhalten. Antworten?</item>
+        <item quantity="other">Vor %1$d Tagen erhalten. Antworten?</item>
+    </plurals>
+    <plurals name="sent_days_ago_follow_up">
+        <item quantity="one">Vor %1$d Tag gesendet. Nachhaken?</item>
+        <item quantity="other">Vor %1$d Tagen gesendet. Nachhaken?</item>
+    </plurals>
+    <string name="replies_and_follow_ups">Antworten und Nachhaken</string>
+    <string name="replies">Antworten</string>
+    <string name="follow_ups">Nachhaken</string>
+    <string name="nudges">Automatische Erinnerungen</string>
+    <string name="suggest_messages_to_reply_to">Nachrichten zum Beantworten vorschlagen</string>
+    <string name="questions_you_havent_answered">Fragen, die du nicht beantwortet hast</string>
+    <string name="suggest_messages_to_follow_up_on">Nachrichten zum Nachhaken vorschlagen</string>
+    <string name="questions_you_havent_had_an_answer_to">Fragen, auf die du keine Antwort bekommen hast</string>
+    <string name="after_three_days_a_question_in_a">Nach drei Tagen kommt eine Frage aus einem Zweier-Chat wieder nach oben in deine Unterhaltungen. Samtal findet sie auf diesem Smartphone.</string>
+
+    <!-- Onboarding -->
+    <string name="couldnt_be_reached">%1$s war nicht erreichbar.</string>
+    <string name="cancel_sso_sign_in">SSO-Anmeldung abbrechen</string>
+    <string name="sign_in">Anmelden</string>
+    <string name="its_conversations_stay_apart_from_those_of">Die Unterhaltungen dieses Kontos bleiben von denen deiner anderen Konten getrennt.</string>
+    <string name="with_your_matrix_account_on_any_server">Mit deinem Matrix-Konto, auf jedem Server.</string>
+    <string name="next">Weiter</string>
+    <string name="matrix_id_or_server">Matrix-ID oder Server</string>
+    <string name="add_your_server_as_in_example_org">Füge deinen Server hinzu, wie in @%1$s:example.org</string>
+    <string name="or_just_your_server_such_as_example">Oder nur deinen Server, z. B. example.org.</string>
+    <string name="scan_qr_code">QR-Code scannen</string>
+    <string name="from_a_device_thats_already_signed_in">Von einem Gerät, das bereits angemeldet ist</string>
+    <string name="use">%1$s verwenden</string>
+    <string name="the_largest_public_server">Der größte öffentliche Server</string>
+    <string name="signing_in_to">Anmeldung: %1$s</string>
+    <string name="continue_with_sso">Weiter mit SSO</string>
+    <string name="sign_in_or_make_an_account_in">Im Browser anmelden oder ein Konto erstellen</string>
+    <string name="use_username_and_password">Benutzername und Passwort verwenden</string>
+    <string name="enter_your_password">Gib dein Passwort ein</string>
+    <string name="username">Benutzername</string>
+    <string name="you_or_you_example_org">du oder @du:example.org</string>
+    <string name="hide_password">Passwort verbergen</string>
+    <string name="show_password">Passwort anzeigen</string>
+    <string name="recovery_key_optional">Wiederherstellungsschlüssel (optional)</string>
+    <string name="a_character_is_wrong_or_missing_compare">Ein Zeichen ist falsch oder fehlt. Vergleiche ihn mit dem, den du gespeichert hast.</string>
+    <string name="unlocks_your_earlier_encrypted_messages_you_can">Entsperrt deine früheren verschlüsselten Nachrichten. Das kannst du auch später tun.</string>
+    <string name="your_server">dein Server</string>
+    <string name="get_notified_about_new_messages">Lass dich über neue Nachrichten benachrichtigen</string>
+    <string name="see_whos_writing_or_calling_and_reply">Sieh, wer schreibt oder anruft, und antworte, ohne Samtal zu öffnen. Nachrichten werden auf diesem Gerät entschlüsselt, und ihr Text bleibt auf dem Sperrbildschirm verborgen.</string>
+    <string name="turn_on">Einschalten</string>
+    <string name="welcome_to_samtal">Willkommen bei Samtal</string>
+    <string name="fast_end_to_end_encrypted_messages_and">Schnelle, Ende-zu-Ende-verschlüsselte Nachrichten und Anrufe, auf dem Matrix-Server deiner Wahl.</string>
+    <string name="get_started">Los geht’s</string>
+    <string name="connecting_2">Verbinden</string>
+
+    <!-- People -->
+    <string name="which_account">Welches Konto?</string>
+
+    <!-- PhoneContacts -->
+    <string name="find_people_in_your_contacts">Personen in deinen Kontakten finden</string>
+    <string name="shows_contacts_with_a_matrix_address_your">Zeigt Kontakte mit einer Matrix-Adresse. Deine Kontakte bleiben auf diesem Smartphone.</string>
+    <string name="none_of_your_contacts_has_a_matrix">Noch keiner deiner Kontakte hat eine Matrix-Adresse. Tippe in einem Chat auf das Bild einer Person, um sie hinzuzufügen.</string>
+
+    <!-- PhotoEditor -->
+    <string name="the_photo_could_not_be_saved">Das Foto konnte nicht gespeichert werden.</string>
+    <string name="white">Weiß</string>
+    <string name="black">Schwarz</string>
+    <string name="red">Rot</string>
+    <string name="yellow">Gelb</string>
+    <string name="blue">Blau</string>
+    <string name="this_photo_cant_be_edited">Dieses Foto kann nicht bearbeitet werden.</string>
+    <string name="discard_changes">Änderungen verwerfen</string>
+    <string name="photo_being_edited">Foto in Bearbeitung</string>
+    <string name="pen">Stift: %1$s</string>
+    <string name="draw">Zeichnen</string>
+    <string name="crop">Zuschneiden</string>
+    <string name="rotate">Drehen</string>
+
+    <!-- PinnedMessages -->
+    <string name="message_could_not_be_pinned">Nachricht konnte nicht angepinnt werden.</string>
+    <string name="message_could_not_be_unpinned">Nachricht konnte nicht losgelöst werden.</string>
+    <string name="go_to_message">Zur Nachricht</string>
+    <string name="pinned_message_of">Angepinnte Nachricht %1$s von %2$s</string>
+    <string name="pinned_message">Angepinnte Nachricht</string>
+    <string name="nothing_is_pinned_touch_and_hold_a">Nichts ist angepinnt. Halte eine Nachricht gedrückt und tippe dann auf „Anpinnen“.</string>
+    <string name="nothing_is_pinned">Nichts ist angepinnt.</string>
+
+    <!-- Polls -->
+    <string name="poll_2">Umfrage: %1$s</string>
+    <string name="the_poll_has_ended">Die Umfrage ist beendet.</string>
+    <string name="no_votes_yet">Noch keine Stimmen</string>
+    <plurals name="people_voted">
+        <item quantity="one">%1$d Person hat abgestimmt</item>
+        <item quantity="other">%1$d Personen haben abgestimmt</item>
+    </plurals>
+    <string name="poll_ended">Umfrage beendet</string>
+    <string name="poll_choose_one">Umfrage · Eine Antwort wählen</string>
+    <string name="poll_choose_one_or_more">Umfrage · Eine oder mehrere wählen</string>
+    <string name="poll_choose_up_to">Umfrage · Bis zu %1$s wählen</string>
+    <string name="results_show_when_the_poll_ends">%1$s · Ergebnisse erscheinen am Ende der Umfrage</string>
+    <string name="end_poll">Umfrage beenden</string>
+    <string name="take_back_vote">Stimme zurückziehen</string>
+    <string name="vote">Abstimmen</string>
+    <string name="most_votes">Meiste Stimmen</string>
+    <plurals name="votes">
+        <item quantity="one">%1$d Stimme</item>
+        <item quantity="other">%1$d Stimmen</item>
+    </plurals>
+    <string name="end_poll_2">Umfrage beenden?</string>
+    <string name="nobody_can_vote_after_that_and_everyone">Danach kann niemand mehr abstimmen, und alle sehen die Ergebnisse.</string>
+    <string name="new_poll">Neue Umfrage</string>
+    <string name="question">Frage</string>
+    <string name="answer_2">Antwort %1$s</string>
+    <string name="remove_answer">Antwort %1$s entfernen</string>
+    <string name="add_answer">Antwort hinzufügen</string>
+    <string name="allow_several_answers">Mehrere Antworten erlauben</string>
+    <string name="show_votes_as_they_come_in">Stimmen laufend anzeigen</string>
+    <string name="everyone_here_sees_who_voted_for_what">Alle hier sehen, wer wofür gestimmt hat</string>
+    <string name="the_totals_show_when_you_end_the">Die Ergebnisse erscheinen, wenn du die Umfrage beendest</string>
+    <string name="the_poll_could_not_be_sent">Die Umfrage konnte nicht gesendet werden.</string>
+    <string name="send_poll">Umfrage senden</string>
+    <string name="discard_poll">Umfrage verwerfen?</string>
+    <string name="what_you_wrote_wont_be_kept">Was du geschrieben hast, wird nicht gespeichert.</string>
+    <string name="discard">Verwerfen</string>
+    <string name="keep_writing">Weiterschreiben</string>
+
+    <!-- PrivacyPolicyDialog -->
+    <string name="open_on_github">Auf GitHub öffnen</string>
+
+    <!-- QuietHoursUi -->
+    <string name="no_days_chosen">Keine Tage ausgewählt</string>
+    <string name="quiet_hours">Ruhezeiten</string>
+    <string name="use_quiet_hours">Ruhezeiten verwenden</string>
+    <string name="messages_still_arrive_and_show_without_a">Nachrichten kommen weiterhin an und werden angezeigt, ohne Ton, Vibration oder Pop-up. Erinnerungen und zurückgestellte Unterhaltungen kommen zu der Zeit zurück, die du dafür gewählt hast.</string>
+    <string name="from_3">Von</string>
+    <string name="to_3">Bis</string>
+    <string name="the_next_day">%1$s, am nächsten Tag</string>
+    <string name="still_alert">Ausnahmen</string>
+    <string name="calls_still_ring">Anrufe klingeln weiterhin</string>
+    <string name="only_for_those_who_still_alert">Nur bei Ausnahmen</string>
+    <string name="starts_on">Beginnt am</string>
+    <string name="choose_at_least_one_day">Wähle mindestens einen Tag</string>
+    <string name="nobody">Niemand</string>
+    <plurals name="chosen">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">%2$s und %1$d weitere</item>
+        <item quantity="other">%2$s und %1$d weitere</item>
+    </plurals>
+    <string name="you_have_no_conversations_yet">Du hast noch keine Unterhaltungen</string>
+    <string name="people_alert_you_in_every_conversation_groups">Personen benachrichtigen dich in jeder Unterhaltung, Gruppen bei jeder Nachricht.</string>
+
+    <!-- ReadAloud -->
+    <string name="the_speech_engine">die Sprachausgabe</string>
+    <string name="this_phones_text_to_speech_isnt_working">Die Sprachausgabe dieses Smartphones funktioniert nicht.</string>
+    <string name="this_message_couldnt_be_read_aloud">Diese Nachricht konnte nicht vorgelesen werden.</string>
+    <string name="there_is_nothing_to_read_here">Hier gibt es nichts vorzulesen.</string>
+    <string name="or">oder</string>
+    <string name="this_phone_has_no_voice_for_androids">Dieses Smartphone hat keine Stimme für %1$s. In den Android-Einstellungen zur Sprachausgabe kannst du eine hinzufügen.</string>
+    <string name="something_else_is_using_the_phones_sound">Etwas anderes verwendet gerade den Ton des Smartphones. Versuch es danach noch einmal.</string>
+    <string name="reading_aloud">Wird vorgelesen</string>
+    <string name="reading_paused">Vorlesen pausiert</string>
+    <string name="pause_reading">Vorlesen pausieren</string>
+    <string name="go_on_reading">Weiter vorlesen</string>
+    <string name="stop_reading">Vorlesen beenden</string>
+    <string name="read_with_an_online_voice">Mit einer Online-Stimme vorlesen?</string>
+    <string name="there_is_no_voice_on_this_phone">Auf diesem Smartphone gibt es für diese Sprache keine Stimme, die sicher offline funktioniert. Möglicherweise sendet %1$s den Text dieser Nachrichten an eigene Server, außerhalb ihrer Verschlüsselung.\n\nStattdessen kannst du in den Android-Einstellungen zur Sprachausgabe eine Stimme herunterladen.</string>
+
+    <!-- RecoveryKeys -->
+    <string name="that_didnt_work">Das hat nicht geklappt: %1$s</string>
+    <string name="a_character_of_that_recovery_key_is">Ein Zeichen dieses Wiederherstellungsschlüssels ist falsch oder fehlt. Vergleiche ihn mit dem, den du gespeichert hast, oder füge ihn aus der Zwischenablage ein.</string>
+    <string name="thats_a_recovery_key_but_not_the">Das ist ein Wiederherstellungsschlüssel, aber nicht der, den dieses Konto jetzt verwendet. Er kann aus der Zeit vor einer Schlüsseländerung oder von einem anderen Konto stammen. Such nach einem neueren oder verifiziere mit einem anderen Gerät und erstelle dort einen neuen Schlüssel.</string>
+    <string name="that_isnt_this_accounts_recovery_key_or">Das ist nicht der Wiederherstellungsschlüssel oder die Sicherheitsphrase dieses Kontos.</string>
+
+    <!-- RoomMarks -->
+    <string name="the_homeserver_answered_http">Der Homeserver hat mit HTTP %1$s geantwortet</string>
+
+    <!-- ScheduledMessages -->
+    <string name="message_not_sent">Nachricht nicht gesendet</string>
+    <string name="scheduled_message_not_sent">Geplante Nachricht nicht gesendet</string>
+
+    <!-- ScheduledSendUi -->
+    <string name="later_today">Später heute</string>
+    <string name="later_tonight">Heute Abend</string>
+    <string name="tomorrow">Morgen</string>
+    <string name="today">Heute</string>
+    <string name="pick_date_and_time">Datum und Uhrzeit wählen</string>
+    <string name="choose_a_time_at_least_a_minute">Wähle eine Zeit, die mindestens eine Minute in der Zukunft liegt.</string>
+    <string name="pick_a_time">Zeit wählen</string>
+    <string name="scheduled_for">Geplant: %1$s</string>
+    <string name="send_now">Jetzt senden</string>
+    <string name="update_message">Nachricht ändern</string>
+    <plurals name="attachments">
+        <item quantity="one">%1$d Anhang</item>
+        <item quantity="other">%1$d Anhänge</item>
+    </plurals>
+    <string name="scheduled_message_options">Optionen für geplante Nachricht</string>
+    <string name="scheduled_message">Geplante Nachricht: %1$s. %2$s</string>
+
+    <!-- SecurityScreens -->
+    <string name="device_verified">Gerät verifiziert</string>
+    <string name="device_not_verified">Gerät nicht verifiziert</string>
+    <string name="checking_device">Gerät wird geprüft</string>
+    <string name="recovery_on">Wiederherstellung an</string>
+    <string name="recovery_off">Wiederherstellung aus</string>
+    <string name="recovery_key_needed">Wiederherstellungsschlüssel erforderlich</string>
+    <string name="checking_recovery">Wiederherstellung wird geprüft</string>
+    <string name="matrix_account">Matrix-Konto</string>
+    <string name="mark_all_as_read">Alle als gelesen markieren</string>
+    <string name="sign_out_2">Abmelden?</string>
+    <string name="sign_out_without_recovery">Ohne Wiederherstellung abmelden?</string>
+    <string name="your_message_keys_are_backed_up_to">Deine Nachrichtenschlüssel sind gesichert. Um deinen Verlauf nach erneuter Anmeldung zu lesen, gib deinen Wiederherstellungsschlüssel ein.</string>
+    <string name="recovery_isnt_set_up_on_this_device">Die Wiederherstellung ist auf diesem Gerät nicht eingerichtet. Wenn du dich abmeldest, verlierst du den Zugriff auf verschlüsselte Nachrichten, die nur dieses Gerät lesen kann.</string>
+    <string name="signing_out">Abmeldung läuft…</string>
+    <string name="your_homeserver_couldnt_sign_this_session_out">Dein Homeserver konnte diese Sitzung nicht abmelden: %1$s</string>
+    <string name="sign_out_on_this_device_only">Nur auf diesem Gerät abmelden</string>
+    <string name="sign_out_anyway">Trotzdem abmelden</string>
+    <string name="set_up_recovery">Wiederherstellung einrichten</string>
+    <string name="confirm_its_you_from_another_session_or">Bestätige in einer anderen Sitzung oder mit deinem Wiederherstellungsschlüssel, dass du es bist, um deine verschlüsselten Nachrichten zu lesen.</string>
+    <string name="waiting_for_this_message">Warten auf diese Nachricht…</string>
+    <string name="the_key_for_this_encrypted_message_hasnt">Der Schlüssel für diese verschlüsselte Nachricht ist noch nicht auf diesem Gerät angekommen.</string>
+    <string name="this_message_was_sent_before_you_joined">Diese Nachricht wurde gesendet, bevor du der Unterhaltung beigetreten bist.</string>
+    <string name="verify_this_device_to_read_messages_sent">Verifiziere dieses Gerät, um Nachrichten zu lesen, die vor deiner Anmeldung gesendet wurden.</string>
+    <string name="messages_sent_before_you_signed_in_here">Nachrichten, die vor deiner Anmeldung hier gesendet wurden, werden mit deinem Wiederherstellungsschlüssel wiederhergestellt.</string>
+    <string name="the_sender_only_shares_messages_with_verified">Wer das gesendet hat, teilt Nachrichten nur mit verifizierten Geräten.</string>
+    <string name="the_sender_didnt_share_this_message_with">Wer diese Nachricht gesendet hat, hat sie nicht mit dir geteilt.</string>
+    <string name="the_senders_verified_identity_changed_so_this">Die verifizierte Identität der sendenden Person hat sich geändert, deshalb wurde diese Nachricht blockiert.</string>
+    <string name="this_was_sent_from_a_device_its">Das wurde von einem Gerät gesendet, das die Person, der es gehört, nicht verifiziert hat. Deshalb wurde es blockiert.</string>
+    <string name="recovery_couldnt_be_set_up">Die Wiederherstellung konnte nicht eingerichtet werden.</string>
+    <string name="recovery_key_accepted_your_message_history_is">Wiederherstellungsschlüssel akzeptiert. Dein Nachrichtenverlauf wird wiederhergestellt.</string>
+    <string name="recovery">Wiederherstellung</string>
+    <string name="the_recovery_key_couldnt_be_changed">Der Wiederherstellungsschlüssel konnte nicht geändert werden.</string>
+    <string name="this_device">Dieses Gerät</string>
+    <string name="verified">Verifiziert</string>
+    <string name="not_verified">Nicht verifiziert</string>
+    <string name="checking">Wird geprüft…</string>
+    <string name="session">Sitzung %1$s</string>
+    <string name="this_device_can_read_your_encrypted_messages">Dieses Gerät kann deine verschlüsselten Nachrichten lesen, und deine Kontakte können ihm vertrauen.</string>
+    <string name="verify_this_device_to_read_your_encrypted">Verifiziere dieses Gerät, um deinen verschlüsselten Verlauf zu lesen und damit deine Kontakte ihm vertrauen können.</string>
+    <string name="verify_with_recovery_key">Mit Wiederherstellungsschlüssel verifizieren</string>
+    <string name="no_other_verified_session_or_recovery_key">Es ist keine andere verifizierte Sitzung und kein Wiederherstellungsschlüssel verfügbar. Wenn du noch ein verifiziertes Gerät hast, öffne dort Samtal oder eine andere Matrix-App.</string>
+    <string name="checking_this_devices_encryption_status">Verschlüsselungsstatus dieses Geräts wird geprüft…</string>
+    <string name="on_2">An</string>
+    <string name="needs_your_recovery_key">Benötigt deinen Wiederherstellungsschlüssel</string>
+    <string name="your_message_keys_are_backed_up_to_your">Deine Nachrichtenschlüssel sind auf deinem Homeserver gesichert, verschlossen mit deinem Wiederherstellungsschlüssel. Verwende ihn, um deinen Verlauf auf einem neuen Gerät wiederherzustellen.</string>
+    <string name="set_up_recovery_so_you_dont_lose">Richte die Wiederherstellung ein, damit du deine verschlüsselten Nachrichten nicht verlierst, wenn du deine Geräte verlierst oder dich von ihnen abmeldest.</string>
+    <string name="recovery_is_set_up_for_your_account">Die Wiederherstellung ist für dein Konto eingerichtet, aber dieses Gerät wurde noch nicht mit deinem Wiederherstellungsschlüssel entsperrt.</string>
+    <string name="checking_recovery_2">Wiederherstellung wird geprüft…</string>
+    <string name="key_backup">Schlüssel-Backup: %1$s</string>
+    <string name="verify_this_device_first_to_set_up">Verifiziere zuerst dieses Gerät, um die Wiederherstellung einzurichten.</string>
+    <string name="change_recovery_key">Wiederherstellungsschlüssel ändern</string>
+    <string name="lost_everything">Alles verloren?</string>
+    <string name="no_verified_device_and_no_recovery_key">Kein verifiziertes Gerät und kein Wiederherstellungsschlüssel</string>
+    <string name="you_can_start_over_with_a_new">Du kannst mit einer neuen Identität von vorn anfangen. Nachrichten, die dieses Gerät jetzt nicht lesen kann, sind endgültig verloren.</string>
+    <string name="turning_on">Wird eingeschaltet…</string>
+    <string name="restoring_keys">Schlüssel werden wiederhergestellt…</string>
+    <string name="turning_off">Wird ausgeschaltet…</string>
+    <string name="off_on_this_device">Auf diesem Gerät aus</string>
+    <string name="setting_up_recovery">Wiederherstellung wird eingerichtet</string>
+    <string name="recovery_couldnt_be_set_up_2">Wiederherstellung konnte nicht eingerichtet werden</string>
+    <string name="save_your_recovery_key">Speichere deinen Wiederherstellungsschlüssel</string>
+    <string name="youll_need_it_to_read_your_encrypted">Du brauchst ihn, um deine verschlüsselten Nachrichten auf einem neuen Gerät zu lesen. Bewahre ihn an einem sicheren Ort auf, etwa in einem Passwortmanager. Samtal zeigt ihn nicht noch einmal an.</string>
+    <string name="copied">Kopiert</string>
+    <string name="ive_saved_my_recovery_key">Ich habe meinen Wiederherstellungsschlüssel gespeichert</string>
+    <string name="recovery_key">Wiederherstellungsschlüssel</string>
+    <string name="enter_your_recovery_key_2">Gib deinen Wiederherstellungsschlüssel ein</string>
+    <string name="use_the_recovery_key_you_saved_when">Verwende den Wiederherstellungsschlüssel, den du beim Einrichten der Wiederherstellung gespeichert hast. Er verifiziert dieses Gerät und stellt deinen verschlüsselten Nachrichtenverlauf wieder her.</string>
+    <string name="verification_request">Verifizierungsanfrage</string>
+    <string name="wants_to_verify_that_you_are_really">%1$s möchte verifizieren, dass ihr wirklich miteinander sprecht. Nimm an, wenn ihr zusammen seid oder telefoniert, damit ihr Emojis vergleichen könnt.</string>
+    <string name="another_session">Eine andere Sitzung</string>
+    <string name="wants_to_verify_with_this_device_accept">%1$s (%2$s) möchte sich mit diesem Gerät verifizieren. Nimm nur an, wenn du die Verifizierung gerade dort gestartet hast.</string>
+    <string name="not_known">Nicht bekannt.</string>
+    <string name="cancel_verification">Verifizierung abbrechen</string>
+    <string name="verify_device">Gerät verifizieren</string>
+    <string name="verify_2">%1$s verifizieren</string>
+    <string name="accept_on_your_other_device">Auf deinem anderen Gerät annehmen</string>
+    <string name="waiting_for_to_accept">Warten, bis %1$s annimmt…</string>
+    <string name="open_samtal_or_another_matrix_app_where">Öffne Samtal oder eine andere Matrix-App dort, wo du angemeldet bist, und nimm die Anfrage zur Verifizierung dieses Geräts an.</string>
+    <string name="do_this_together_or_on_a_call">Macht das zusammen oder bei einem Anruf: Als Nächstes vergleicht ihr beide die Emojis, die ihr seht.</string>
+    <string name="waiting_for_your_other_device">Warten auf dein anderes Gerät…</string>
+    <string name="waiting_for_s_device">Warten auf das Gerät von %1$s…</string>
+    <string name="keep_both_devices_nearby_the_emoji_will">Behalte beide Geräte in der Nähe. Die Emojis erscheinen gleich hier.</string>
+    <string name="the_emoji_will_appear_here_in_a">Die Emojis erscheinen gleich hier.</string>
+    <string name="compare_emoji">Emojis vergleichen</string>
+    <string name="make_sure_the_emoji_below_appear_in">Vergewissere dich, dass die Emojis unten auf deinem anderen Gerät in derselben Reihenfolge erscheinen.</string>
+    <string name="make_sure_the_emoji_below_appear_in_the">Vergewissere dich, dass die Emojis unten auf dem Gerät von %1$s in derselben Reihenfolge erscheinen.</string>
+    <string name="compare_numbers">Zahlen vergleichen</string>
+    <string name="make_sure_these_numbers_appear_in_the">Vergewissere dich, dass diese Zahlen auf deinem anderen Gerät in derselben Reihenfolge erscheinen.</string>
+    <string name="make_sure_these_numbers_appear_in_the_same">Vergewissere dich, dass diese Zahlen auf dem Gerät von %1$s in derselben Reihenfolge erscheinen.</string>
+    <string name="waiting_for_your_other_device_to_confirm">Warten auf Bestätigung durch dein anderes Gerät…</string>
+    <string name="waiting_for_s_device_to_confirm">Warten auf Bestätigung durch das Gerät von %1$s…</string>
+    <string name="the_emoji_must_be_confirmed_on_your">Die Emojis müssen auch auf deinem anderen Gerät bestätigt werden.</string>
+    <string name="the_emoji_must_be_confirmed_on_s">Die Emojis müssen auch auf dem Gerät von %1$s bestätigt werden.</string>
+    <string name="verified_2">%1$s verifiziert</string>
+    <string name="youll_be_told_if_s_identity_ever">Du erfährst es, falls sich die Identität von %1$s jemals ändert.</string>
+    <string name="your_devices_now_trust_each_other_and">Deine Geräte vertrauen einander jetzt und können die Schlüssel zu deinen verschlüsselten Nachrichten teilen.</string>
+    <string name="verification_cancelled">Verifizierung abgebrochen</string>
+    <string name="verification_was_cancelled_on_one_of_the">Die Verifizierung wurde auf einem der Geräte abgebrochen.</string>
+    <string name="verification_failed">Verifizierung fehlgeschlagen</string>
+    <string name="something_went_wrong_try_again">Etwas ist schiefgelaufen. Versuch es noch einmal.</string>
+    <string name="asked">Angefragt: %1$s.</string>
+    <string name="cant_help_because_this_account_hasnt_verified">Können nicht helfen, weil dieses Konto sie nicht verifiziert hat: %1$s.</string>
+    <string name="none_of_your_other_devices_can_verify">Keines deiner anderen Geräte kann dieses verifizieren. Verwende stattdessen deinen Wiederherstellungsschlüssel.</string>
+    <string name="nothing_there_check_that_the_other_app">Nichts zu sehen? Prüfe, ob die andere App geöffnet und als %1$s angemeldet ist. Du kannst das hier auch schließen und deinen Wiederherstellungsschlüssel verwenden.</string>
+    <string name="nothing_there_check_that_the_other_app_is">Nichts zu sehen? Prüfe, ob die andere App geöffnet und bei diesem Konto angemeldet ist. Du kannst das hier auch schließen und deinen Wiederherstellungsschlüssel verwenden.</string>
+    <string name="ask_again">Erneut anfragen</string>
+    <string name="they_dont_match">Stimmen nicht überein</string>
+    <string name="they_match">Stimmen überein</string>
+
+    <!-- SendSettings -->
+    <string name="light">Hell</string>
+    <string name="dark">Dunkel</string>
+    <string name="system_default">Systemstandard</string>
+    <string name="mark_as_read_or_unread">Als gelesen oder ungelesen markieren</string>
+    <string name="optimized_for_chat">Für Chats optimiert</string>
+    <string name="smaller_and_faster_to_send_without_the">Kleiner und schneller zu senden, ohne den Aufnahmeort eines Fotos</string>
+    <string name="original_quality">Originalqualität</string>
+    <string name="the_file_as_it_is_with_everything">Die Datei, wie sie ist, mit allem, was die Kamera darin gespeichert hat</string>
+
+    <!-- SettingsScreens -->
+    <string name="language">Sprache</string>
+    <string name="the_phones_language">Sprache des Smartphones</string>
+    <string name="right_left">Rechts: %1$s · Links: %2$s</string>
+    <string name="swipe_actions">Wischaktionen</string>
+    <string name="swipe_right">Nach rechts wischen</string>
+    <string name="swipe_left">Nach links wischen</string>
+    <string name="automatic_previews">Automatische Vorschau</string>
+    <string name="show_web_link_previews">Vorschau für Weblinks anzeigen</string>
+    <string name="previews_are_fetched_by_your_homeserver_which">Die Vorschau wird von deinem Homeserver abgerufen, der dadurch die Links in deinen Nachrichten erfährt.</string>
+    <string name="show_street_maps">Straßenkarten anzeigen</string>
+    <string name="maps_of_shared_places_come_from_openfreemap">Karten geteilter Orte kommen von OpenFreeMap. Der Dienst erfährt dadurch, welche Gegend du dir ansiehst. Ohne sie zeichnet Samtal eine Skizze.</string>
+    <string name="bubbles">Bubbles</string>
+    <string name="hear_outgoing_and_incoming_message_sounds">Töne für ausgehende und eingehende Nachrichten</string>
+    <string name="pinch_to_zoom_conversation_text">Text in Unterhaltungen mit zwei Fingern zoomen</string>
+    <string name="show_expressive_animations">Ausdrucksstarke Animationen anzeigen</string>
+    <string name="suggest_replies">Antworten vorschlagen</string>
+    <string name="choose_theme">Design auswählen</string>
+    <string name="wallpaper_colors">Hintergrundfarben</string>
+    <string name="use_the_colors_of_your_phones_wallpaper">Farben vom Hintergrundbild deines Smartphones verwenden</string>
+    <string name="photo_quality">Fotoqualität</string>
+    <string name="undo_send">Senden rückgängig machen</string>
+    <string name="messages_wait">Nachrichten warten %1$s</string>
+    <string name="send_read_receipts">Lesebestätigungen senden</string>
+    <string name="show_typing_indicators">Tippanzeige einblenden</string>
+    <string name="devices">Geräte</string>
+    <string name="sessions_signed_in_to_your_account">Bei deinem Konto angemeldete Sitzungen</string>
+    <string name="deleted_conversations_kept_for_30_days">Gelöschte Unterhaltungen, 30 Tage aufbewahrt</string>
+    <string name="samtal_agpl_3_0">Samtal %1$s · AGPL-3.0</string>
+    <string name="developer_options">Entwickleroptionen</string>
+    <string name="sync_status_and_debug_log">Synchronisierungsstatus und Debug-Protokoll</string>
+    <string name="this_device_doesnt_support_bubbles">Dieses Gerät unterstützt keine Bubbles.</string>
+    <string name="dont_show_previews">Keine Vorschau anzeigen</string>
+    <string name="your_photo_couldnt_be_changed">Dein Foto konnte nicht geändert werden.</string>
+    <string name="profile_photo_updated">Profilbild aktualisiert</string>
+    <string name="change_profile_photo">Profilbild ändern</string>
+    <string name="your_photo_couldnt_be_removed">Dein Foto konnte nicht entfernt werden.</string>
+    <string name="profile_photo_removed">Profilbild entfernt</string>
+    <string name="remove_photo">Foto entfernen</string>
+    <string name="people_you_chat_with_see_this_name">Personen, mit denen du chattest, sehen diesen Namen und dieses Foto.</string>
+    <string name="your_name_couldnt_be_changed">Dein Name konnte nicht geändert werden.</string>
+    <string name="name_updated">Name aktualisiert</string>
+    <string name="matrix_id_copied">Matrix-ID kopiert</string>
+    <string name="copy_matrix_id">Matrix-ID kopieren</string>
+    <string name="saving">Wird gespeichert…</string>
+    <string name="signed_out_of">Abgemeldet: %1$s</string>
+    <string name="sessions_signed_in_to_your_matrix_account">Bei deinem Matrix-Konto angemeldete Sitzungen. Melde alle ab, die du nicht erkennst; sie verlieren den Zugriff auf deine Nachrichten.</string>
+    <string name="sign_in_elsewhere_with_a_qr_code">Woanders per QR-Code anmelden</string>
+    <string name="other_devices">Andere Geräte</string>
+    <string name="youre_not_signed_in_anywhere_else">Du bist sonst nirgendwo angemeldet.</string>
+    <string name="your_server_doesnt_tell_apps_when_these">Dein Server teilt Apps nicht mit, wann diese zuletzt aktiv waren. Auf deiner Kontoseite steht es vielleicht.</string>
+    <string name="your_server_doesnt_tell_apps_when_these_were">Dein Server teilt Apps nicht mit, wann diese zuletzt aktiv waren.</string>
+    <string name="open_account_page">Kontoseite öffnen</string>
+    <string name="sign_out_of">%1$s abmelden?</string>
+    <string name="that_session_will_be_signed_out_and">Diese Sitzung wird abgemeldet und verliert den Zugriff auf deine verschlüsselten Nachrichten.</string>
+    <string name="enter_your_account_password_to_sign_out">Gib dein Kontopasswort ein, um %1$s abzumelden.</string>
+    <string name="finish_in_your_browser">Im Browser abschließen</string>
+    <string name="confirm_its_you_on_the_page_that">Bestätige auf der geöffneten Seite, dass du es bist, und komm dann zurück, um die Abmeldung von %1$s abzuschließen.</string>
+    <string name="active_now">Jetzt aktiv</string>
+    <string name="last_active">Zuletzt aktiv: %1$s</string>
+
+    <!-- ShareTarget -->
+    <string name="nothing_to_share">Nichts zu teilen</string>
+    <plurals name="photos">
+        <item quantity="one">%1$d Foto</item>
+        <item quantity="other">%1$d Fotos</item>
+    </plurals>
+    <plurals name="videos">
+        <item quantity="one">%1$d Video</item>
+        <item quantity="other">%1$d Videos</item>
+    </plurals>
+    <plurals name="files_2">
+        <item quantity="one">%1$d Datei</item>
+        <item quantity="other">%1$d Dateien</item>
+    </plurals>
+    <string name="and_a_message">%1$s und eine Nachricht</string>
+    <string name="share_to">Teilen mit</string>
+    <string name="no_conversations_yet">Noch keine Unterhaltungen.</string>
+    <string name="send_to">An %1$s senden?</string>
+    <plurals name="items_couldnt_be_read_and_wont_be">
+        <item quantity="one">%1$d Element konnte nicht gelesen werden und wird nicht gesendet.</item>
+        <item quantity="other">%1$d Elemente konnten nicht gelesen werden und werden nicht gesendet.</item>
+    </plurals>
+    <string name="preview_of">Vorschau von %1$s</string>
+
+    <!-- SharedContent -->
+    <string name="photos_2">Fotos</string>
+    <string name="links">Links</string>
+
+    <!-- SharedContentUi -->
+    <string name="older_messages_couldnt_be_looked_through">Ältere Nachrichten konnten nicht durchsucht werden.</string>
+    <string name="photos_files_and_links">Fotos, Dateien und Links</string>
+    <string name="looking_through_older_messages">Ältere Nachrichten werden durchsucht…</string>
+    <string name="no_recent_photos">Keine aktuellen Fotos</string>
+    <string name="see_all">Alle ansehen</string>
+    <string name="photos_and_videos_in_this_conversation_appear">Fotos und Videos aus dieser Unterhaltung erscheinen hier.</string>
+    <string name="files_in_this_conversation_appear_here">Dateien aus dieser Unterhaltung erscheinen hier.</string>
+    <string name="links_in_this_conversation_appear_here">Links aus dieser Unterhaltung erscheinen hier.</string>
+    <string name="nothing_in_the_newer_messages">Nichts in den neueren Nachrichten.</string>
+    <string name="nothing_more_in_a_long_stretch_of">Nichts Weiteres in einer langen Reihe von Nachrichten.</string>
+    <string name="look_further_back">Weiter zurück suchen</string>
+
+    <!-- SharedRooms -->
+    <string name="send_as_change_account">Senden als %1$s. Konto wechseln</string>
+
+    <!-- Snooze -->
+    <string name="this_morning">Heute Morgen</string>
+    <string name="this_weekend">Dieses Wochenende</string>
+    <string name="next_week">Nächste Woche</string>
+    <string name="snooze_until">Zurückstellen bis</string>
+    <plurals name="snooze_conversations_until">
+        <item quantity="one">%1$d Unterhaltung zurückstellen bis</item>
+        <item quantity="other">%1$d Unterhaltungen zurückstellen bis</item>
+    </plurals>
+    <string name="bring_it_back_early_for_a_new">Bei neuer Nachricht früher zurückholen</string>
+    <string name="new_messages_wont_notify_you_until_then">Bis dahin wirst du über neue Nachrichten nicht benachrichtigt</string>
+    <string name="conversations_you_snooze_wait_here_until_their">Unterhaltungen, die du zurückstellst, warten hier, bis es so weit ist</string>
+    <string name="change">Ändern</string>
+
+    <!-- SnoozeReturns -->
+    <string name="back_in_your_conversations">Wieder in deinen Unterhaltungen</string>
+    <string name="a_snoozed_conversation_is_back">Eine zurückgestellte Unterhaltung ist wieder da</string>
+    <string name="snoozed_until_now">Bis jetzt zurückgestellt</string>
+    <string name="open_samtal_to_do_this">Öffne dafür Samtal</string>
+
+    <!-- StickerPicker -->
+    <string name="stickers_could_not_be_loaded">Sticker konnten nicht geladen werden.</string>
+    <string name="the_picture_could_not_be_added">Das Bild konnte nicht hinzugefügt werden.</string>
+    <string name="the_gif_could_not_be_sent">Das GIF konnte nicht gesendet werden.</string>
+    <string name="the_sticker_could_not_be_sent">Der Sticker konnte nicht gesendet werden.</string>
+    <string name="add_a_gif_from_your_photos">GIF aus deinen Fotos hinzufügen</string>
+    <string name="add_a_sticker_from_your_photos">Sticker aus deinen Fotos hinzufügen</string>
+    <string name="no_gifs_yet">Noch keine GIFs</string>
+    <string name="no_stickers_yet">Noch keine Sticker</string>
+    <string name="add_gifs_from_your_photos_to_send">Füge GIFs aus deinen Fotos hinzu, um sie in jeder Unterhaltung zu senden. Wenn deine Tastatur eine GIF-Suche hat, landet auch das, was du dort auswählst, in deiner Nachricht.</string>
+    <string name="add_stickers_from_your_photos_or_join">Füge Sticker aus deinen Fotos hinzu oder tritt einem Raum bei, der ein Sticker-Paket teilt.</string>
+    <string name="add_gif">GIF hinzufügen</string>
+    <string name="add_sticker">Sticker hinzufügen</string>
+    <string name="search_gifs">GIFs suchen</string>
+    <string name="search_stickers">Sticker suchen</string>
+    <string name="no_gifs_found">Keine GIFs gefunden</string>
+    <string name="no_stickers_found">Keine Sticker gefunden</string>
+    <string name="send_gif">GIF senden: %1$s</string>
+    <string name="send_sticker">Sticker senden: %1$s</string>
+    <string name="remove_from_your_stickers">Aus deinen Stickern entfernen</string>
+    <string name="remove_this_gif">Dieses GIF entfernen?</string>
+    <string name="remove_this_sticker">Diesen Sticker entfernen?</string>
+    <string name="it_leaves_your_gifs_on_every_device">Es verschwindet auf allen Geräten aus deinen GIFs. In Nachrichten, in denen es verwendet wurde, bleibt es erhalten.</string>
+    <string name="it_leaves_your_stickers_on_every_device">Er verschwindet auf allen Geräten aus deinen Stickern. In Nachrichten, in denen er verwendet wurde, bleibt er erhalten.</string>
+    <string name="it_could_not_be_removed">Entfernen fehlgeschlagen.</string>
+
+    <!-- ThreadScreens -->
+    <string name="this_thread_could_not_be_opened">Dieser Thread konnte nicht geöffnet werden.</string>
+    <string name="this_thread_could_not_be_loaded">Dieser Thread konnte nicht geladen werden.</string>
+    <string name="thread">Thread</string>
+    <string name="unread_3">ungelesen</string>
+    <string name="open">Öffnen</string>
+    <string name="new_replies_in_a_thread">Neue Antworten in einem Thread</string>
+    <plurals name="new_replies_in_threads">
+        <item quantity="one">Neue Antworten in %1$d Thread</item>
+        <item quantity="other">Neue Antworten in %1$d Threads</item>
+    </plurals>
+    <string name="there_are_no_threads_here">Hier gibt es keine Threads.</string>
+    <string name="open_thread">Thread öffnen</string>
+
+    <!-- Threads -->
+    <plurals name="replies_2">
+        <item quantity="one">%1$d Antwort</item>
+        <item quantity="other">%1$d Antworten</item>
+    </plurals>
+
+    <!-- TimelineLayout -->
+    <string name="not_sent_2">Nicht gesendet.</string>
+    <string name="check_options">Optionen ansehen</string>
+    <string name="check_your_connection_then_send_it_again">Prüfe deine Verbindung und sende sie dann erneut. Wenn du sie löschst, wird sie von diesem Gerät entfernt; niemand hat sie erhalten.</string>
+    <string name="send_again">Erneut senden</string>
+
+    <!-- Transcription -->
+    <string name="this_voice_message_couldnt_be_transcribed">Diese Sprachnachricht konnte nicht transkribiert werden.</string>
+    <string name="android_needs_the_microphone_permission_for_this">Android benötigt dafür die Mikrofonberechtigung, obwohl nichts aufgenommen wird.</string>
+    <string name="transcribing_took_too_long_try_again">Das Transkribieren hat zu lange gedauert. Versuch es noch einmal.</string>
+    <string name="this_phone_cant_transcribe">Dieses Smartphone kann %1$s nicht transkribieren.</string>
+    <string name="your_phone_is_downloading_speech_recognition_for">Dein Smartphone lädt die Spracherkennung für %1$s herunter. Versuch es in einer Weile noch einmal.</string>
+    <string name="this_phone_cant_transcribe_yet">Dieses Smartphone kann %1$s noch nicht transkribieren.</string>
+    <string name="speech_recognition_is_busy_try_again_in">Die Spracherkennung ist beschäftigt. Versuch es gleich noch einmal.</string>
+    <string name="no_words_were_recognized">Es wurden keine Wörter erkannt.</string>
+    <string name="there_is_no_sound_in_this_voice">Diese Sprachnachricht enthält keinen Ton.</string>
+
+    <!-- Translation -->
+    <string name="when_i_ask">Auf Wunsch</string>
+    <string name="touch_and_hold_a_message">Nachricht gedrückt halten</string>
+    <string name="always_offer">Immer anbieten</string>
+    <string name="under_every_message_in_another_language">Unter jeder Nachricht in einer anderen Sprache</string>
+    <string name="never">Nie</string>
+    <string name="not_in_this_conversation">Nicht in dieser Unterhaltung</string>
+    <string name="your_phone_is_still_downloading_try_again">Dein Smartphone lädt %1$s noch herunter. Versuch es in einer Weile noch einmal.</string>
+    <string name="isnt_on_this_phone_yet_download_it">%1$s ist noch nicht auf diesem Smartphone. Lade es in den Übersetzungseinstellungen von Android herunter.</string>
+    <string name="this_phone_cant_translate">Dieses Smartphone kann %1$s nicht übersetzen.</string>
+    <string name="this_message_couldnt_be_translated">Diese Nachricht konnte nicht übersetzt werden.</string>
+    <string name="your_phones_translation_is_busy_try_again">Die Übersetzung deines Smartphones ist beschäftigt. Versuch es gleich noch einmal.</string>
+    <string name="translating_took_too_long_try_again">Das Übersetzen hat zu lange gedauert. Versuch es noch einmal.</string>
+    <string name="translate_from">Übersetzen aus: %1$s</string>
+    <string name="translating">Wird übersetzt…</string>
+    <string name="translated_from_show_original">Übersetzt aus: %1$s · Original anzeigen</string>
+    <string name="show_translation">Übersetzung anzeigen</string>
+
+    <!-- UndoSend -->
+    <plurals name="seconds">
+        <item quantity="one">%1$d Sekunde</item>
+        <item quantity="other">%1$d Sekunden</item>
+    </plurals>
+    <string name="sending_in_s">Wird in %1$s s gesendet</string>
+    <string name="not_sent_yet_can_be_undone">Noch nicht gesendet, kann rückgängig gemacht werden</string>
+    <string name="sending_2">Wird gesendet</string>
+
+    <!-- UnifiedInbox -->
+    <string name="the_suggestion_could_not_be_dismissed">Der Vorschlag konnte nicht geschlossen werden.</string>
+    <string name="and_2">und</string>
+    <string name="in_accounts">In %1$s</string>
+
+    <!-- UnshownMessages -->
+    <string name="call_that_samtal_cant_answer">Anruf, den Samtal nicht annehmen kann</string>
+    <string name="message_that_samtal_cant_read">Nachricht, die Samtal nicht lesen kann</string>
+    <string name="sticker_that_samtal_cant_show">Sticker, den Samtal nicht anzeigen kann</string>
+    <string name="poll_that_samtal_cant_show">Umfrage, die Samtal nicht anzeigen kann</string>
+    <string name="message_that_samtal_cant_show">Nachricht, die Samtal nicht anzeigen kann</string>
+    <string name="photo_that_samtal_cant_show">Foto, das Samtal nicht anzeigen kann</string>
+    <string name="video_that_samtal_cant_show">Video, das Samtal nicht anzeigen kann</string>
+    <string name="voice_message_that_samtal_cant_show">Sprachnachricht, die Samtal nicht anzeigen kann</string>
+    <string name="audio_that_samtal_cant_show">Audio, das Samtal nicht anzeigen kann</string>
+    <string name="file_that_samtal_cant_show">Datei, die Samtal nicht anzeigen kann</string>
+    <string name="location_that_samtal_cant_show">Standort, den Samtal nicht anzeigen kann</string>
+    <string name="album_that_samtal_cant_show">Album, das Samtal nicht anzeigen kann</string>
+    <plurals name="album_with_items_that_samtal_cant_show">
+        <item quantity="one">Album mit %1$d Element, das Samtal nicht anzeigen kann</item>
+        <item quantity="other">Album mit %1$d Elementen, die Samtal nicht anzeigen kann</item>
+    </plurals>
+
+    <!-- VerificationHelpers -->
+    <string name="unnamed_device">Unbenanntes Gerät</string>
+
+    <!-- WelcomeHero -->
+    <string name="fika_at_three">Fika um drei?</string>
+    <string name="save_me_a_stool">Halt mir einen Hocker frei!</string>
+
+    <!-- CallActivity -->
+    <string name="unmute_microphone">Stummschaltung aufheben</string>
+    <string name="mute_microphone">Stummschalten</string>
+    <string name="end_call">Auflegen</string>
+
+    <!-- CallScreen -->
+    <string name="hide_controls">Steuerung ausblenden</string>
+    <string name="show_controls">Steuerung einblenden</string>
+    <string name="minimize_call">Anruf minimieren</string>
+    <string name="leave_a_video_message">Videonachricht hinterlassen</string>
+    <string name="leave_a_voice_message">Sprachnachricht hinterlassen</string>
+    <string name="calling">Wird angerufen…</string>
+    <string name="calling_2">Wird angerufen</string>
+    <string name="reconnecting">Verbindung wird wiederhergestellt…</string>
+    <string name="reconnecting_2">Verbindung wird wiederhergestellt</string>
+    <string name="call_ended">Anruf beendet</string>
+    <string name="the_call_couldnt_connect">Der Anruf konnte nicht verbunden werden</string>
+    <string name="waiting_for">Warten auf %1$s</string>
+    <string name="nobody_else_is_here_yet">Noch niemand sonst da</string>
+    <string name="connected">Verbunden</string>
+    <string name="more">+%1$s weitere</string>
+    <string name="muted_microphone">Stummgeschaltet</string>
+    <string name="hand_raised">Hand gehoben</string>
+    <string name="s_screen">Bildschirm von %1$s</string>
+    <string name="your_video">Dein Video</string>
+    <string name="switch_camera">Kamera wechseln</string>
+    <string name="shown">Eingeblendet</string>
+    <string name="hidden">Ausgeblendet</string>
+    <string name="react_with">Mit %1$s reagieren</string>
+    <string name="reacted_with">%1$s hat mit %2$s reagiert</string>
+    <string name="lower_hand">Hand senken</string>
+    <string name="raise_hand">Hand heben</string>
+    <string name="in_call_messages">Nachrichten im Anruf</string>
+    <string name="share_screen">Bildschirm teilen</string>
+    <string name="speaker">Lautsprecher</string>
+    <string name="phone">Telefon</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="headset">Headset</string>
+
+    <!-- CallScreenState -->
+    <string name="your_server_took_too_long_to_answer">Dein Server hat zu lange nicht geantwortet</string>
+    <string name="your_server_refused_the_call">Dein Server hat den Anruf abgelehnt</string>
+
+    <!-- SystemCallHandler -->
+    <string name="signed_out">Abgemeldet</string>
+
+    <!-- AccountNotifications -->
+    <string name="notify_for">Benachrichtigen bei</string>
+
+    <!-- IncomingCalls -->
+    <string name="missed_calls">Verpasste Anrufe</string>
+    <string name="calls_you_didnt_answer">Anrufe, die du nicht angenommen hast</string>
+    <string name="group_calls">Gruppenanrufe</string>
+    <string name="calls_that_started_in_your_groups">Anrufe, die in deinen Gruppen gestartet wurden</string>
+    <string name="calls">Anrufe</string>
+    <string name="incoming_voice_and_video_calls">Eingehende Sprach- und Videoanrufe</string>
+    <string name="without_video">Ohne Video</string>
+    <string name="started_a_video_call">%1$s hat einen Videoanruf gestartet</string>
+    <string name="started_a_voice_call">%1$s hat einen Sprachanruf gestartet</string>
+
+    <!-- MessageNotifier -->
+    <string name="new_messages_in_your_conversations">Neue Nachrichten in deinen Unterhaltungen</string>
+    <string name="reminders">Erinnerungen</string>
+    <string name="messages_you_asked_to_be_reminded_of">Nachrichten, an die du erinnert werden wolltest, und zurückgestellte Unterhaltungen, die wiederkommen</string>
+    <string name="reminder">Erinnerung</string>
+    <string name="reminder_2">Erinnerung: %1$s</string>
+    <string name="tap_to_see_the_message">Tippe, um die Nachricht zu sehen</string>
+    <string name="new_message">Neue Nachricht</string>
+    <plurals name="new_messages">
+        <item quantity="one">%1$d neue Nachricht</item>
+        <item quantity="other">%1$d neue Nachrichten</item>
+    </plurals>
+    <string name="conversation">Unterhaltung</string>
+    <string name="copy_2">%1$s kopieren</string>
+
+    <!-- NotificationActions -->
+    <string name="code">Code</string>
+    <string name="reply_not_sent">Antwort nicht gesendet</string>
+    <string name="couldnt_mark_as_read">Konnte nicht als gelesen markiert werden</string>
+    <string name="couldnt_snooze">Zurückstellen fehlgeschlagen</string>
+    <string name="couldnt_accept">Annehmen fehlgeschlagen</string>
+    <string name="couldnt_decline">Ablehnen fehlgeschlagen</string>
+
+    <!-- NotificationRules -->
+    <string name="name_and_message">Name und Nachricht</string>
+    <string name="name_only">Nur Name</string>
+    <string name="neither">Keins von beiden</string>
+    <string name="reply_sent">Antwort gesendet</string>
+
+    <!-- NotificationsUi -->
+    <string name="google_play_services">Google Play-Dienste</string>
+    <string name="push_via">Push über %1$s</string>
+    <string name="connecting_to">Verbinden: %1$s…</string>
+    <string name="background_sync_every_15_minutes">Hintergrundsynchronisierung alle 15 Minuten</string>
+    <string name="new_messages_arrive_instantly_through">Neue Nachrichten kommen sofort über %1$s an.</string>
+    <string name="connecting_to_until_push_is_set_up">Verbinden: %1$s… Bis Push eingerichtet ist, sucht Samtal etwa alle 15 Minuten nach neuen Nachrichten.</string>
+    <string name="push_isnt_working_samtal_checks_for_new">Push funktioniert nicht: %1$s Samtal sucht stattdessen etwa alle 15 Minuten nach neuen Nachrichten.</string>
+    <string name="samtal_checks_for_new_messages_about_every">Samtal sucht etwa alle 15 Minuten nach neuen Nachrichten, wenn es nicht geöffnet ist, und sofort, während es läuft.</string>
+    <string name="notifications_are_off_for_samtal">Benachrichtigungen sind für Samtal ausgeschaltet.</string>
+    <string name="turn_on_notifications">Benachrichtigungen einschalten</string>
+    <string name="sounds_pop_ups_and_lock_screen">Töne, Pop-ups und Sperrbildschirm</string>
+    <string name="incoming_calls_cant_take_over_the_screen">Eingehende Anrufe können nicht den ganzen Bildschirm einnehmen, deshalb klingeln sie nur als Benachrichtigung.</string>
+    <string name="allow_full_screen_calls">Anrufe im Vollbild erlauben</string>
+    <string name="deliver_new_messages_with">Neue Nachrichten zustellen über</string>
+    <string name="background_sync_only">Nur Hintergrundsynchronisierung</string>
+    <string name="google_learns_when_this_phone_gets_a">Google erfährt, wann dieses Smartphone eine Nachricht bekommt, aber nicht, was darin steht oder von wem sie ist. Um Google außen vor zu lassen, installiere einen UnifiedPush-Verteiler wie ntfy und wähle ihn hier aus.</string>
+    <string name="for_instant_notifications_install_a_unifiedpush_distributor">Für sofortige Benachrichtigungen installiere einen UnifiedPush-Verteiler wie ntfy und wähle ihn dann hier aus.</string>
+
+    <!-- PushRegistration -->
+    <string name="this_version_of_samtal_has_no_gateway">Diese Version von Samtal hat kein Gateway für den Push-Dienst von Google.</string>
+    <string name="the_push_registration_came_without_keys">Die Push-Registrierung kam ohne Schlüssel an.</string>
+    <string name="the_homeserver_didnt_accept_the_push_endpoint">Der Homeserver hat den Push-Endpunkt nicht akzeptiert.</string>
+    <string name="google_play_services_didnt_answer">Die Google Play-Dienste haben nicht geantwortet.</string>
+    <string name="the_push_distributor_couldnt_reach_its_server">Der Push-Verteiler konnte seinen Server nicht erreichen.</string>
+    <string name="open_your_push_distributor_to_finish_setting">Öffne deinen Push-Verteiler, um die Einrichtung abzuschließen.</string>
+    <string name="the_push_distributor_refused_the_registration">Der Push-Verteiler hat die Registrierung abgelehnt.</string>
+</resources>

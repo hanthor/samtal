@@ -2951,7 +2951,7 @@ internal fun ConversationRow(
         androidx.compose.animation.Crossfade(targetState = selected, animationSpec = SendMotion.effectsFast(), label = "rowSelection") { checked ->
             if (checked) {
                 Box(
-                    Modifier.size(52.dp).background(colors.primary, CircleShape).clearAndSetSemantics { contentDescription = str(R.string.selected) },
+                    Modifier.size(52.dp).background(colors.primary, CircleShape).clearAndSetSemantics { contentDescription = str(R.string.is_selected) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary)

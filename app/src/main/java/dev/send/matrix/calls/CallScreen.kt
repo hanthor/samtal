@@ -849,7 +849,7 @@ private fun AudioButton(state: CallScreenState, onSelect: (CallAudioDevice) -> U
                 DropdownMenuItem(
                     text = { Text(device.label) },
                     leadingIcon = { Icon(device.type.icon, contentDescription = null) },
-                    trailingIcon = if (device.id == selected?.id) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.selected)) }) else null,
+                    trailingIcon = if (device.id == selected?.id) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.is_selected)) }) else null,
                     onClick = {
                         open = false
                         onSelect(device)

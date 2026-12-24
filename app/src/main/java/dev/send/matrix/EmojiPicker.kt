@@ -117,7 +117,7 @@ private class EmojiSection(@StringRes val title: Int, val icon: ImageVector, val
 private val EmojiSections = listOf(
     EmojiSection(R.string.recently_used, Icons.Outlined.Schedule, null),
     EmojiSection(R.string.smileys_emotions, Icons.Outlined.EmojiEmotions, EmojiPickerR.raw.emoji_category_emotions),
-    EmojiSection(R.string.people_2, Icons.Outlined.EmojiPeople, EmojiPickerR.raw.emoji_category_people_gender_inclusive),
+    EmojiSection(R.string.people_emoji, Icons.Outlined.EmojiPeople, EmojiPickerR.raw.emoji_category_people_gender_inclusive),
     EmojiSection(R.string.animals_nature, Icons.Outlined.EmojiNature, EmojiPickerR.raw.emoji_category_animals_nature),
     EmojiSection(R.string.food_drink, Icons.Outlined.EmojiFoodBeverage, EmojiPickerR.raw.emoji_category_food_drink),
     EmojiSection(R.string.travel_places, Icons.Outlined.EmojiTransportation, EmojiPickerR.raw.emoji_category_travel_places),

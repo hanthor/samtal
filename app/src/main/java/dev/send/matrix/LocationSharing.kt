@@ -645,7 +645,7 @@ internal fun ShareLocationContent(
                                 choosing = false
                                 if (choice == LiveDuration.Custom) settingCustom = true else lasting = choice
                             },
-                            trailingIcon = if (choice == lasting) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.selected)) }) else null,
+                            trailingIcon = if (choice == lasting) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.is_selected)) }) else null,
                         )
                     }
                 }
