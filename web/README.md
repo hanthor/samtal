@@ -38,12 +38,13 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
   calls, screen sharing, reactions, raised hands, and what became of each call in the conversation.
 - Beeper accounts: their server's sliding sync leaves out bridged chats, so they use the older sync (`core/src/classic.rs`). Tried
   against Synapse only, not with a Beeper account.
+- Settings: name and picture, light or dark theme, whether others see what was read, and unblocking people.
 - Dark theme, wide and phone-sized windows, the phone app's languages.
 
 ## What it doesn't do yet
 
-- Searching messages, settings, more than one account. Muting is on or off, not for a while. Someone blocked
-  here can be unblocked in the phone app only.
+- Searching messages, more than one account, and the phone's other settings, such as devices and typing indicators.
+  Muting is on or off, not for a while.
 - Notifications need the page open: there is no push. Chrome on Android shows none for a site that isn't installed.
 - Ringing needs the page open; a page opened or reloaded while it rings shows the running call instead. Leaving a message
   after an unanswered call is the phone's alone, and so is choosing where a call plays.

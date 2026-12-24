@@ -6,9 +6,10 @@
 
 mod calls;
 mod classic;
+mod profile;
 mod rooms;
 
-use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
+use std::{cell::{Cell, RefCell}, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
 
 use futures_util::{StreamExt, pin_mut};
 use imbl::Vector;
@@ -20,7 +21,7 @@ use matrix_sdk::{
     notification_settings::RoomNotificationMode,
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{
-        RoomId, ServerName, UInt, UserId, api::client::receipt::create_receipt::v3::ReceiptType,
+        RoomId, ServerName, UInt, UserId,
         events::{StateEventType, rtc::notification::CallIntent}, events::room::{MediaSource, message::{MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation, TextMessageEventContent}}, OwnedMxcUri,
         EventId, OwnedTransactionId,
     },
@@ -464,6 +465,8 @@ pub struct Session {
     open: Rc<RefCell<Option<Open>>>,
     /// The conversation asked for last, which may still be opening.
     wanted: Rc<RefCell<Option<String>>>,
+    /// Others aren't told what was read.
+    quiet: Cell<bool>,
 }
 
 #[wasm_bindgen(start)]
@@ -540,7 +543,7 @@ impl Session {
         let sync = SyncService::builder(client.clone()).with_offline_mode().build().await.map_err(fail)?;
         let classic = classic::needed(&client).then(|| classic::ClassicSync::start(&client));
         if classic.is_none() { sync.start().await; }
-        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default() })
+        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default(), quiet: Cell::new(false) })
     }
 
     #[wasm_bindgen(js_name = userId)]
@@ -628,10 +631,11 @@ impl Session {
                 ask_for_answers(&items, &answers, &mut asked);
             }
         });
+        let receipt = self.receipt();
         spawn_local(async move {
             timeline.fetch_members().await;
             let _ = timeline.paginate_backwards(PAGE).await;
-            let _ = timeline.mark_as_read(ReceiptType::Read).await;
+            let _ = timeline.mark_as_read(receipt).await;
         });
         Ok(())
     }
@@ -738,7 +742,7 @@ impl Session {
     #[wasm_bindgen(js_name = markRead)]
     pub async fn mark_read(&self, room: String) -> Result<(), JsError> {
         let timeline = self.opened(&room).ok_or_else(|| JsError::new("this conversation isn't open"))?;
-        timeline.mark_as_read(ReceiptType::Read).await.map_err(fail)?;
+        timeline.mark_as_read(self.receipt()).await.map_err(fail)?;
         Ok(())
     }
 

@@ -50,6 +50,13 @@ internal external interface CoreSession : JsAny {
     fun forward(room: String, id: String, to: String): Promise<JsAny?>
     fun sendVoice(room: String, name: String, mime: String, bytes: JsAny, millis: Double, levels: JsAny, replyTo: String?): Promise<JsAny?>
     fun onNews(changed: (String) -> Unit): Promise<JsAny?>
+    fun profile(): Promise<JsString>
+    fun setName(name: String): Promise<JsAny?>
+    fun setPicture(mime: String, bytes: JsAny): Promise<JsAny?>
+    fun removePicture(): Promise<JsAny?>
+    fun blocked(): Promise<JsString>
+    fun unblock(person: String): Promise<JsAny?>
+    fun showRead(on: Boolean)
 }
 
 @Serializable
@@ -68,6 +75,10 @@ internal class CoreAttachment(val name: String, val mime: String?, val size: Dou
 /** Someone the server's directory has. */
 @Serializable
 internal class CorePerson(val id: String, val name: String? = null, val avatar: String? = null)
+
+/** How others see this account. */
+@Serializable
+internal class CoreProfile(val name: String? = null, val avatar: String? = null)
 
 /** A message to tell of. */
 @Serializable

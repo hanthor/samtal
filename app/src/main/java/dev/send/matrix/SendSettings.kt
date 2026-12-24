@@ -13,16 +13,6 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-/** Settings → Choose theme. */
-enum class ThemeChoice(@StringRes private val labelRes: Int) {
-    Light(R.string.light),
-    Dark(R.string.dark),
-    System(R.string.system_default),
-    ;
-
-    val label: String get() = str(labelRes)
-}
-
 /** Settings → Swipe actions: what swiping a conversation row does in each direction. */
 enum class SwipeAction(@StringRes private val labelRes: Int) {
     Archive(R.string.archive),

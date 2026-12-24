@@ -26,6 +26,7 @@ private fun deleteStores(start: String): Unit = js(
 private fun byteCount(bytes: JsAny): Int = js("bytes.length")
 private fun byteAt(bytes: JsAny, at: Int): Byte = js("bytes[at]")
 
+private const val HIDE_READ = "samtal.read.hide"
 private const val SESSION = "samtal.session"
 private const val STORE = "samtal.store"
 private const val SERVER = "samtal.server"
@@ -143,6 +144,8 @@ internal class Account {
             needsRecoveryKey = session.recoveryState() == "incomplete"
         }
         this.session = session
+        session.showRead(showRead)
+        sending.launch { loadProfile() }
         calls.listen(session)
         sending.launch { attempt { it.onNews(::tell).await<JsAny?>() } }
     }
@@ -169,6 +172,8 @@ internal class Account {
         session = null
         rooms = null
         requests = null
+        profile = null
+        blocked = emptyList()
         muted = emptySet()
         Alerts.unread(0)
     }
@@ -260,6 +265,29 @@ internal class Account {
 
     suspend fun sendVoice(room: String, clip: VoiceClip, levels: List<Float>, replyTo: String?) = attempt {
         it.sendVoice(room, clip.name, clip.mime, clip.bytes, clip.millis, levels.map { level -> level.toDouble().toJsNumber() }.toJsArray(), replyTo).await<JsAny?>()
+    }
+
+    // ---- Settings ------------------------------------------------------------------------------------------------
+
+    /** Null until the server has told. */
+    var profile by mutableStateOf<CoreProfile?>(null)
+        private set
+    var blocked by mutableStateOf<List<String>>(emptyList())
+        private set
+    var showRead by mutableStateOf(kept(HIDE_READ) == null)
+        private set
+
+    private suspend fun loadProfile() = attempt { profile = lenient.decodeFromString<CoreProfile>(it.profile().await<JsString>().toString()) }
+    suspend fun setName(name: String) = attempt { it.setName(name).await<JsAny?>() } && loadProfile()
+    suspend fun setPicture(file: PreparedFile) = attempt { it.setPicture(file.mime, file.bytes).await<JsAny?>() } && loadProfile()
+    suspend fun removePicture() = attempt { it.removePicture().await<JsAny?>() } && loadProfile()
+    suspend fun loadBlocked() = attempt { blocked = lenient.decodeFromString<List<String>>(it.blocked().await<JsString>().toString()).sorted() }
+    suspend fun unblock(person: String) = attempt { it.unblock(person).await<JsAny?>() } && loadBlocked()
+
+    fun showRead(on: Boolean) {
+        showRead = on
+        if (on) forget(HIDE_READ) else keep(HIDE_READ, "1")
+        session?.showRead(on)
     }
 
     suspend fun retry(room: String, id: String) = attempt { it.retry(room, id).await<JsAny?>() }

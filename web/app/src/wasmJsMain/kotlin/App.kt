@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +29,7 @@ import kotlinx.coroutines.launch
 internal fun App() {
     val account = remember { Account() }
     LaunchedEffect(Unit) { account.start() }
-    MaterialTheme(if (isSystemInDarkTheme()) PlumDarkColors else PlumLightColors, typography = SendTypography) {
+    MaterialTheme(if (Look.dark()) PlumDarkColors else PlumLightColors, typography = SendTypography) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
             val session = account.session
             val scope = rememberCoroutineScope()

@@ -196,3 +196,10 @@ internal fun RowAccountLine(key: String) = Unit
 @Composable
 internal fun rememberPredictiveBack(onBack: () -> Unit) = OnBack(onBack = onBack)
 internal fun Modifier.predictiveBack(state: Unit): Modifier = this
+
+/** A browser on a computer has nothing to vibrate with. */
+internal object Haptics {
+    fun toggle(on: Boolean) = Unit
+}
+
+internal fun rememberHaptics(): Haptics = Haptics

@@ -10,7 +10,7 @@ use matrix_sdk::{
     notification_settings::{IsEncrypted, IsOneToOne, RoomNotificationMode},
     ruma::{
         OwnedUserId, RoomId, UInt, UserId,
-        api::client::{receipt::create_receipt::v3::ReceiptType, room::create_room::v3::{Request as CreateRoom, RoomPreset}},
+        api::client::room::create_room::v3::{Request as CreateRoom, RoomPreset},
         events::{
             AnySyncMessageLikeEvent, InitialStateEvent,
             room::{encryption::RoomEncryptionEventContent, message::{MessageType, RoomMessageEventContent}},
@@ -128,7 +128,7 @@ impl Session {
         let room = self.room(&room)?;
         room.set_unread_flag(on).await.map_err(fail)?;
         if !on {
-            room.timeline().await.map_err(fail)?.mark_as_read(ReceiptType::Read).await.map_err(fail)?;
+            room.timeline().await.map_err(fail)?.mark_as_read(self.receipt()).await.map_err(fail)?;
         }
         Ok(())
     }

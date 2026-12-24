@@ -73,7 +73,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What the place of the list shows. */
-private enum class ChatsPage { List, Archived, Requests, NewChat }
+private enum class ChatsPage { List, Archived, Requests, NewChat, Settings }
 
 /** The list of chats and the pages that take its place. */
 @Composable
@@ -106,6 +106,7 @@ internal fun ChatsPane(account: Account) {
             onBack = toList, error = account.error,
         )
         ChatsPage.NewChat -> NewChat(account, onDone = toList)
+        ChatsPage.Settings -> Settings(account, onArchived = { page = ChatsPage.Archived }, onBack = toList)
     }
 }
 
@@ -144,10 +145,11 @@ private fun ChatList(account: Account, onOpen: (String) -> Unit, onPage: (ChatsP
                 IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Search, contentDescription = str(R.string.search), tint = colors.onSurfaceVariant) }
                 Box {
                     val user = account.session?.userId().orEmpty()
-                    IconButton(onClick = { menu = true }) { Avatar(user.removePrefix("@"), 32.dp) }
+                    IconButton(onClick = { menu = true }) { Avatar(account.profile?.name ?: user.removePrefix("@"), 32.dp, account.profile?.avatar) }
                     SendDropdownMenu(menu, onDismissRequest = { menu = false }) {
                         Text(user, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                         SendMenuItem(str(R.string.archived)) { menu = false; onPage(ChatsPage.Archived) }
+                        SendMenuItem(str(R.string.settings)) { menu = false; onPage(ChatsPage.Settings) }
                         SendMenuItem(str(R.string.sign_out)) { menu = false; account.sending.launch { account.signOut() } }
                     }
                 }
