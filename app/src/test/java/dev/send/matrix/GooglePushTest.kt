@@ -172,6 +172,28 @@ class GooglePushTest {
     }
 
     @Test
+    fun anotherGatewayKeyMeansAnotherEndpoint() {
+        installPlayServices()
+        PushRegistration.start(app)
+        val first = registrations().last().getStringExtra("token")
+        val prefs = app.getSharedPreferences("send_push", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("endpoint", "https://fcm.googleapis.com/fcm/send/token").commit()
+        PushRegistration.start(app)
+        assertEquals("the same key keeps the registration", first, registrations().last().getStringExtra("token"))
+        assertEquals("https://fcm.googleapis.com/fcm/send/token", prefs.getString("endpoint", null))
+        val other = VAPID.dropLast(1) + if (VAPID.last() == 'A') 'B' else 'A'
+        GooglePush.gateway = PushGateway("https://push.example.org/_matrix/push/v1/notify", other)
+        PushRegistration.start(app)
+        val asked = registrations().last()
+        assertEquals(own to other, asked.`package` to asked.getStringExtra("vapid"))
+        assertTrue("registered anew", asked.getStringExtra("token") != first)
+        assertEquals(own, PushRegistration.status.value.distributor)
+        // No push until Google answers; the old pusher is remembered, to be removed then.
+        assertNull(prefs.getString("endpoint", null))
+        assertEquals("https://fcm.googleapis.com/fcm/send/token", prefs.getString("stale_endpoint", null))
+    }
+
+    @Test
     fun theGatewayGetsTheKeysToEncryptFor() {
         val payload = JSONObject(GooglePush.payload(PublicKeySet("public", "secret")))
         assertEquals(setOf("p256dh", "auth"), payload.keys().asSequence().toSet())
