@@ -582,6 +582,9 @@ private fun SendApp(
     var password by remember { mutableStateOf("") }
     /** Given along with signing in, and used up right after it; never saved. */
     var recoveryKey by remember { mutableStateOf("") }
+    var keyFromManager by remember { mutableStateOf("") }
+    /** A key typed while signing in that worked: offered to the password manager once. */
+    var keyToSave by remember { mutableStateOf<String?>(null) }
     var loading by rememberSaveable { mutableStateOf(true) }
     var error by rememberSaveable { mutableStateOf("") }
     var waitingForSso by rememberSaveable { mutableStateOf(false) }
@@ -1252,6 +1255,8 @@ private fun SendApp(
                 user = ""
                 password = ""
                 recoveryKey = ""
+                keyFromManager = ""
+                keyToSave = null
                 signedIn = false
                 activity.pendingShare.value = null
             } catch (cancelled: CancellationException) {
@@ -1273,6 +1278,8 @@ private fun SendApp(
             try {
                 repository.recoverAfterSignIn(key)
                 notice = ""
+                if (key != keyFromManager) keyToSave = key
+                keyFromManager = ""
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -1575,6 +1582,7 @@ private fun SendApp(
                 onLeave = onLeaveSignIn,
                 recoveryKey = recoveryKey,
                 onRecoveryKey = { recoveryKey = it },
+                onSavedKeyUsed = { keyFromManager = it },
                 findWays = repository::signInWays,
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
@@ -1839,6 +1847,7 @@ private fun SendApp(
                 onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
                 live = LiveLocationActions(
                     shares = liveShares,
                     onShare = if (!canShareLive) null else ({ place, duration ->
@@ -1915,6 +1924,7 @@ private fun SendApp(
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
                 scheduled = scheduledMessages,
                 holdSeconds = undoSendSeconds,
                 onClose = { openThread = null },
@@ -2237,7 +2247,11 @@ private fun SendApp(
             }
             if (contactsRefused) ContactRowsDialog(takenBack = false, onDismiss = { contactsRefused = false })
             else if (contactRowsLost && !activity.bubble) ContactRowsDialog(takenBack = true, onDismiss = { settings.setContactRowsLost(false) })
+            val typedKey = keyToSave
+            val ownId = account?.userId
+            if (typedKey != null && ownId != null) SaveTypedKeyDialog(ownId, typedKey, onDismiss = { keyToSave = null })
             if (showSignOut) {
+                val security = remember(repository) { activity.security(repository.accountId) }
                 SignOutDialog(
                     recoveryEnabled = recoveryState == RecoveryState.ENABLED,
                     busy = signingOut,
@@ -2246,6 +2260,9 @@ private fun SendApp(
                     onSignOut = { signOut(serverSide = true) },
                     onSignOutLocally = { signOut(serverSide = false) },
                     onDismiss = { showSignOut = false },
+                    onCheckKey = if (recoveryState == RecoveryState.ENABLED || recoveryState == RecoveryState.INCOMPLETE) {
+                        { showSignOut = false; security.open(SecurityPage.EnterKey); showSecurity = true }
+                    } else null,
                 )
             }
         }

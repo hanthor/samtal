@@ -99,3 +99,26 @@ Change one thing at a time, and let the apps take turns: a series of ten, then t
   server's. For a fair comparison put one phone on the hotspot and the other on mobile data.
 
 Runs with Samtal also keep its own steps (`SendCallTiming`), which say where a slow call lost its time.
+
+### The wait for the other side's media key
+
+Nothing is heard until the other phone's key is here. Three steps split that wait:
+
+| Step | On | |
+| --- | --- | --- |
+| `sendToDeviceMessage(<type>) asked`, `answered` | the phone that sends its key | the homeserver has taken it when answered |
+| `media key received` | the other phone | the key came with sync, decrypted |
+| `others' media decrypted` | the other phone | it is used |
+
+`<type>` is the key's event type. Each step is logged the first time only, and both phones send a key, so read each
+direction from one sender and the other receiver:
+
+- **send**: `asked` to `answered`, on the sender;
+- **delivery** (federation and sync): `answered` on the sender to `media key received` on the receiver;
+- **handling**: `media key received` to `others' media decrypted`, on the receiver. It also holds any wait for the other's
+  media itself to arrive.
+
+The `+` numbers count from each phone's own tap, so compare the two phones by the time of day: `adb logcat -v epoch -s
+SendCallTiming` (the `steps` in `calls.jsonl` have it). Take from each time how far that phone's clock is off, which
+`dev/calls/phones.py check` says; run it right after the calls. A delivery time near zero, or below, means the key was
+there before the sender had its answer.

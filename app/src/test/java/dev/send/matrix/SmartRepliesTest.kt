@@ -44,4 +44,27 @@ class SmartRepliesTest {
         )
         for (case in unanswered) assertEquals(emptyList<String>(), smartReplies(case, now))
     }
+
+    @Test
+    fun inALargeRoomOnlyWhatIsMeantForThisAccountIsAnswered() {
+        val question = message("Can you send me the link?")
+        assertTrue(!isLargeRoom(0) && !isLargeRoom(10) && isLargeRoom(11))
+        assertEquals(emptyList<String>(), smartReplies(question, now, largeRoom = true))
+        val answered = smartReplies(question, now)
+        assertTrue(answered.isNotEmpty())
+        assertEquals(answered, smartReplies(question.copy(mentionsMe = true), now, largeRoom = true))
+        val quote = ReplyQuote("\$q", "Me", own = true, text = "It's online")
+        assertEquals(answered, smartReplies(question.copy(replyTo = quote), now, largeRoom = true))
+        assertEquals(emptyList<String>(), smartReplies(question.copy(replyTo = quote.copy(own = false)), now, largeRoom = true))
+    }
+
+    @Test
+    fun knowsWhetherAMessageIsAddressedToSomeone() {
+        val me = "@ada:example.org"
+        assertTrue(mentionsPerson("""<a href="https://matrix.to/#/@ada:example.org">Ada</a>: can you?""", "Ada: can you?", me))
+        assertTrue(mentionsPerson("""<a href='https://matrix.to/#/%40ada%3Aexample.org'>Ada</a>""", "Ada", me))
+        assertTrue(mentionsPerson(null, "ask @ada:example.org.", me))
+        assertTrue(!mentionsPerson("""<a href="https://matrix.to/#/@ada:example.organic">Ada</a>""", "@ada:example.organic", me))
+        assertTrue(!mentionsPerson(null, "Ada, can you?", me))
+    }
 }
