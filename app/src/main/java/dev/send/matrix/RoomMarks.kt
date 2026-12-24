@@ -1,6 +1,8 @@
 package dev.send.matrix
 
 import java.io.IOException
+import java.io.Reader
+import java.io.StringReader
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +124,8 @@ internal class RoomMarkStore(
     private val changed: (renamed: Set<String>) -> Unit = {},
     /** The server's sliding sync isn't to be relied on; see [needsClassicSync]. */
     private val classic: () -> Boolean = { false },
+    /** A GET whose answer is too large to hold as text: path to status code and the body as it arrives. */
+    private val stream: (path: String) -> Pair<Int, Reader> = { path -> api("GET", path, null).let { (code, text) -> code to StringReader(text) } },
 ) {
     private val _marks = MutableStateFlow(RoomMarks())
     val marks: StateFlow<RoomMarks> = _marks.asStateFlow()
@@ -229,11 +233,13 @@ internal class RoomMarkStore(
     /** [fetch] over the classic sync, which gives everything at once. A position that came from the other one starts over. */
     private fun fetchClassic(base: RoomMarks, from: String?, spans: Int): Triple<RoomMarks, String, Int>? {
         val since = from?.let { if (it.startsWith(CLASSIC_POSITION)) it.removePrefix(CLASSIC_POSITION) else return null }
-        val (code, text) = api("GET", "$CLASSIC_SYNC_PATH?timeout=0&filter=${segment(classicMarksFilter().toString())}" + since?.let { "&since=${segment(it)}" }.orEmpty(), null)
-        val answer = runCatching { JSONObject(text) }.getOrNull()
-        if (since != null && code == 400) return null
-        if (code !in 200..299 || answer == null) throw IOException(str(R.string.the_homeserver_answered_http, code))
-        return Triple(base.updatedBy(classicMarks(answer, first = since == null)), CLASSIC_POSITION + answer.getString("next_batch"), 0)
+        val (code, body) = stream("$CLASSIC_SYNC_PATH?timeout=0&filter=${segment(classicMarksFilter().toString())}" + since?.let { "&since=${segment(it)}" }.orEmpty())
+        body.use {
+            if (since != null && code == 400) return null
+            if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
+            val answer = readClassicMarks(it, first = since == null)
+            return Triple(base.updatedBy(answer.marks), CLASSIC_POSITION + answer.nextBatch, 0)
+        }
     }
 
     private fun request(window: Int) = JSONObject()
