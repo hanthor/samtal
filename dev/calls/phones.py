@@ -26,12 +26,14 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 
 PACKAGES = {
-    "Send": "dev.send.matrix",
+    "Samtal": "dev.send.matrix",
     "Element X": "io.element.android.x",
     "Element Web": "com.android.chrome",
     "Signal": "org.thoughtcrime.securesms",
     "WhatsApp": "com.whatsapp",
 }
+# What Samtal was called until 0.1.0-rc.36.
+FORMER_NAMES = {"Send": "Samtal"}
 
 # What is compared, in the order in which it happens. The first word says who waits.
 TIMES = {
@@ -316,7 +318,7 @@ class Rig:
                 result.setdefault("failed", "nothing was heard")
         self._tap(caller, "hang up", f"Hang up on the {caller.name}.", lambda since: first(caller.events(since), "microphone off", package=package), 45)
         result["clocks"] = [round(phone.clock()[1] * 1000, 1) for phone in (caller, called)]
-        if package == PACKAGES["Send"]:
+        if package == PACKAGES["Samtal"]:
             result["steps"] = [phone.shell("logcat -d -v epoch -s SendCallTiming | tail -n 60") for phone in (caller, called)]
         return result
 
@@ -346,6 +348,7 @@ def measure(arguments):
     caller = arguments.caller or serials[0]
     if caller not in serials:
         sys.exit(f"{caller} isn't plugged in.")
+    arguments.app = FORMER_NAMES.get(arguments.app, arguments.app)
     package = arguments.package or PACKAGES.get(arguments.app)
     if not package:
         sys.exit(f"Which package is {arguments.app}? Add --package.")
@@ -407,7 +410,7 @@ def main():
     commands = parser.add_subparsers(required=True)
     commands.add_parser("check").set_defaults(run=check)
     timing = commands.add_parser("time")
-    timing.add_argument("--app", required=True, help="Send, Element X, Element Web, Signal, WhatsApp or another name")
+    timing.add_argument("--app", required=True, help="Samtal, Element X, Element Web, Signal, WhatsApp or another name")
     timing.add_argument("--package", help="the app's package, for another one")
     timing.add_argument("--network", required=True, help="what the phones are connected through, in a word")
     timing.add_argument("--server", default="", help="the Matrix server, where there is a choice")

@@ -2,6 +2,7 @@
 
     python3 -m unittest discover -s dev/calls -p 'test_*.py'
 """
+import argparse
 import datetime
 import json
 import pathlib
@@ -122,16 +123,36 @@ class CallTest(unittest.TestCase):
         self.addCleanup(setattr, owner, name, before)
 
 
+class NamesTest(unittest.TestCase):
+    def test_samtal_is_measured_under_its_old_name_too(self):
+        asked = []
+
+        class Asked(Exception): pass
+
+        def phone(serial):
+            asked.append(serial)
+            raise Asked
+        for name, value in (("phones", lambda: ["1", "2"]), ("Phone", phone)):
+            self.addCleanup(setattr, phones, name, getattr(phones, name))
+            setattr(phones, name, value)
+        for name in ("Samtal", "Send"):
+            arguments = argparse.Namespace(app=name, package=None, caller=None, sound=False)
+            # It gets as far as the phones: the app is known.
+            self.assertRaises(Asked, phones.measure, arguments)
+            self.assertEqual("Samtal", arguments.app)
+        self.assertEqual("dev.send.matrix", phones.PACKAGES["Samtal"])
+
+
 class SummaryTest(unittest.TestCase):
     def test_apps_side_by_side(self):
         call = {"server": "", "network": "home", "state": "closed"}
         lines = [json.dumps({**call, "app": app, **times}) for app, times in [
-            ("Send", {"ringing": 2100}), ("Send", {"ringing": 1900}), ("Send", {"failed": "it didn't ring"}), ("Signal", {"ringing": 900}),
+            ("Samtal", {"ringing": 2100}), ("Samtal", {"ringing": 1900}), ("Samtal", {"failed": "it didn't ring"}), ("Signal", {"ringing": 900}),
         ]]
         text = phones.summary(lines)
-        self.assertIn("| | Network | Other phone | Send | Signal |", text)
+        self.assertIn("| | Network | Other phone | Samtal | Signal |", text)
         self.assertIn("| Tap on Call until the other phone rings | home | closed | 2000 (1900 to 2100) | 900 (900 to 900) |", text)
-        self.assertIn("- Send: 3 calls, 1 failed (it didn't ring)", text)
+        self.assertIn("- Samtal: 3 calls, 1 failed (it didn't ring)", text)
 
 
 class SoundTest(unittest.TestCase):
