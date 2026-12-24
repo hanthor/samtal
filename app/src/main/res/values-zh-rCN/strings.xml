@@ -191,6 +191,15 @@
     <string name="picnic_on_sunday">周日去野餐吗？</string>
     <string name="ill_bring_the_cake">我带蛋糕</string>
 
+    <!-- ContactRows -->
+    <string name="message_on_samtal">通过 Samtal 发消息</string>
+    <string name="show_samtal_in_your_contacts">在联系人中显示 Samtal</string>
+    <string name="adds_a_row_to_contacts_with_a">为拥有 Matrix ID 的联系人添加“%1$s”。需要访问你的联系人。</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal 已不在你的联系人中</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal 无法显示在你的联系人中</string>
+    <string name="it_may_not_use_your_contacts_any">Samtal 不再有权访问你的联系人，因此已移除其中由它添加的条目。你的联系人保持原样。你可以在设置中重新开启此功能。</string>
+    <string name="it_needs_access_to_your_contacts_for">此功能需要访问你的联系人。如果 Android 没有询问，你可以在手机设置的应用权限中允许访问。</string>
+
     <!-- ContactSharing -->
     <string name="this_contact_couldnt_be_read">无法读取此联系人。</string>
     <string name="this_contact_has_no_phone_number">此联系人没有电话号码。</string>

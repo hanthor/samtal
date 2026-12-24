@@ -201,6 +201,15 @@
     <string name="picnic_on_sunday">Pique-nique dimanche ?</string>
     <string name="ill_bring_the_cake">J’apporte le gâteau</string>
 
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Message sur Samtal</string>
+    <string name="show_samtal_in_your_contacts">Afficher Samtal dans vos contacts</string>
+    <string name="adds_a_row_to_contacts_with_a">Ajoute « %1$s » aux contacts ayant un identifiant Matrix. Nécessite l’accès à vos contacts.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal n’est plus dans vos contacts</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal ne peut pas apparaître dans vos contacts</string>
+    <string name="it_may_not_use_your_contacts_any">Samtal n’a plus accès à vos contacts et en a donc retiré ses entrées. Vos contacts sont tels qu’ils étaient. Vous pouvez réactiver cette option dans les paramètres.</string>
+    <string name="it_needs_access_to_your_contacts_for">Samtal a besoin pour cela d’accéder à vos contacts. Si Android ne vous le demande pas, vous pouvez l’autoriser dans les paramètres de votre téléphone, parmi les autorisations de l’application.</string>
+
     <!-- ContactSharing -->
     <string name="this_contact_couldnt_be_read">Impossible de lire ce contact.</string>
     <string name="this_contact_has_no_phone_number">Ce contact n’a pas de numéro de téléphone.</string>

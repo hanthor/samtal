@@ -53,9 +53,9 @@ class ContactsAndKeyboardTest {
         override fun onCreate() = true
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor =
             MatrixCursor(projection).apply {
-                addRow(arrayOf<Any>("https://matrix.to/#/@maya:example.org", "Maya Chen", 7L, "key7"))
-                addRow(arrayOf<Any>("https://example.org/blog", "Sam", 8L, "key8"))
-                addRow(arrayOf<Any>("@noor:example.org", "Noor", 9L, "key9"))
+                addRow(arrayOf<Any>("https://matrix.to/#/@maya:example.org", "Maya Chen", 7L, "key7", 70L))
+                addRow(arrayOf<Any>("https://example.org/blog", "Sam", 8L, "key8", 80L))
+                addRow(arrayOf<Any>("@noor:example.org", "Noor", 9L, "key9", 90L))
             }
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null

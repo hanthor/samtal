@@ -208,6 +208,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     internal var pendingNewChatText: String? = null
     /** The person a link asked to write to. */
     internal var pendingNewChatWith: String? = null
+    /** Whose "Message on Samtal" was tapped in the contacts app: SendApp opens the chat with them. */
+    internal val pendingContact = mutableStateOf<String?>(null)
     /** A place in Send asked for from Android: a launcher shortcut, its settings, or the keyboard. */
     internal val pendingPlace = mutableStateOf<Place?>(null)
     /** The message requests were asked for, from a notification. */
@@ -225,7 +227,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         else savedInstanceState?.getString(MessageNotifier.EXTRA_ACCOUNT_ID)?.let { shownAccount.value = it }
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptPerson(intent) && !acceptRequests(intent) && !acceptPlace(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptContactRow(intent) && !acceptPerson(intent) && !acceptRequests(intent) && !acceptPlace(intent)) acceptShare(intent)
             // The window that asked was closed while the browser was open.
             if (BrowserSignIns.waiting != null) acceptSsoCallback(intent.data)
         } else {
@@ -345,7 +347,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         }
         resumes.intValue += 1
         // Someone may have just been added in the contacts app, or the permission taken back.
-        if (PhoneContacts.allowed(this) || PhoneContacts.people.value != null) lifecycleScope.launch { PhoneContacts.refresh(applicationContext) }
+        if (SendSettings.get(this).contactRows.value) lifecycleScope.launch { ContactRows.reconcile(applicationContext) }
+        else if (PhoneContacts.allowed(this) || PhoneContacts.people.value != null) lifecycleScope.launch { PhoneContacts.refresh(applicationContext) }
         conversationVisible(NotificationRouter.openRoomId)
     }
 
@@ -388,7 +391,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptPlace(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptContactRow(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptPlace(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -418,6 +421,13 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         if (intent?.action != android.content.Intent.ACTION_VIEW && intent?.action != android.content.Intent.ACTION_SENDTO) return false
         pendingNewChatWith = matrixIdIn(intent.dataString) ?: return false
         pendingNewChat.value = true
+        return true
+    }
+
+    /** "Message on Samtal" on a contact's card. A row that isn't Send's own, or names nobody, does nothing. */
+    private fun acceptContactRow(intent: android.content.Intent?): Boolean {
+        if (intent == null || !ContactRows.isTap(intent)) return false
+        lifecycleScope.launch { ContactRows.personIn(applicationContext, intent.data)?.let { pendingContact.value = it } }
         return true
     }
 
@@ -689,6 +699,13 @@ private fun SendApp(
     val typingIndicators by settings.typingIndicators.collectAsState()
     val photoQuality by settings.photoQuality.collectAsState()
     val undoSendSeconds by settings.undoSendSeconds.collectAsState()
+    val contactRows by settings.contactRows.collectAsState()
+    val contactRowsLost by settings.contactRowsLost.collectAsState()
+    var contactsRefused by rememberSaveable { mutableStateOf(false) }
+    // The window's scope: leaving Settings doesn't stop it halfway.
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (ContactRows.allowed(activity)) activity.lifecycleScope.launch { ContactRows.turnOn(activity.applicationContext) } else contactsRefused = true
+    }
     val ownProfile by repository.ownProfile.collectAsState()
     val pushStatus by PushRegistration.status.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -963,6 +980,23 @@ private fun SendApp(
         showSettings = false; showDevices = false; showProfile = false; showRequests = false; showArchived = false; showBlocked = false; showTrash = false; showSnoozed = false
         showPrivacy = false; showLockedList = false
         if (!twoPane && timeline != null) closeConversation()
+    }
+    // "Message on Samtal" in the contacts app: the chat there is, or New chat with them filled in.
+    val contactRequested = activity.pendingContact.value
+    LaunchedEffect(sessionLive, contactRequested) {
+        val userId = contactRequested ?: return@LaunchedEffect
+        if (!sessionLive) return@LaunchedEffect
+        val chat = chatOfContact(userId, repository.accountId, AccountRegistry.get(activity).state.value.accounts.map { it.id }) { accountId, person ->
+            // Another account's session may not be open yet.
+            MatrixRepository.forAccount(activity, accountId).takeIf { it.restore() }?.existingDirectRoom(person)
+        }
+        if (chat != null) activity.openConversationOf(chat.first, chat.second)
+        else {
+            activity.pendingNewChatWith = userId
+            activity.pendingNewChat.value = true
+        }
+        // Cleared only once handled, as clearing it ends this.
+        activity.pendingContact.value = null
     }
     // Search, Settings or its notifications page, asked for outside the app or with a key.
     val placeRequested = activity.pendingPlace.value
@@ -1989,6 +2023,11 @@ private fun SendApp(
                     onTypingIndicators = settings::setTypingIndicators,
                     undoSendSeconds = undoSendSeconds,
                     onUndoSend = settings::setUndoSendSeconds,
+                    contactRows = contactRows,
+                    onContactRows = { on ->
+                        if (on) contactsPermission.launch(ContactRows.PERMISSIONS)
+                        else activity.lifecycleScope.launch(Dispatchers.IO) { ContactRows.turnOff(activity.applicationContext) }
+                    },
                     onBubbles = { openBubbleSettings(activity) },
                     securitySummary = securitySummary(verificationState, recoveryState),
                     onSecurity = { showSecurity = true },
@@ -2196,6 +2235,8 @@ private fun SendApp(
                     },
                 )
             }
+            if (contactsRefused) ContactRowsDialog(takenBack = false, onDismiss = { contactsRefused = false })
+            else if (contactRowsLost && !activity.bubble) ContactRowsDialog(takenBack = true, onDismiss = { settings.setContactRowsLost(false) })
             if (showSignOut) {
                 SignOutDialog(
                     recoveryEnabled = recoveryState == RecoveryState.ENABLED,

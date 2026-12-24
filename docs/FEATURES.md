@@ -148,6 +148,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   answered by it; each account can be kept quiet, and has quiet hours of its own.
 - A one-time code in a message has its own Copy button in the notification, which
   asks for your screen lock on a locked phone.
+- "Message on Samtal" on the cards of contacts with a Matrix ID, in the phone's contacts app: opens
+  your chat with them. Off until you turn on Settings → Show Samtal in your contacts.
 - Share text, photos and files into Samtal from other apps, or select text
   anywhere and choose Send message.
 

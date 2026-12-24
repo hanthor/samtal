@@ -178,8 +178,12 @@ In this order; each step needs the one before it.
 - [x] **App lock** and notifications that keep quiet about the content ([#148](https://github.com/hanthor/send-android/issues/148))
 - [x] **Change the recovery key**, and start over when everything is lost ([#149](https://github.com/hanthor/send-android/issues/149))
 
-### 16. The phone's contacts — accepted, not built
-- [ ] **Message on Send** in the contacts app, for contacts with a Matrix ID; a switch in Settings, off by default ([#159](https://github.com/hanthor/send-android/issues/159), [RFC 0007](docs/rfcs/0007-send-in-contacts.md))
+### 16. The phone's contacts
+Steps of [RFC 0007](docs/rfcs/0007-send-in-contacts.md) ([#159](https://github.com/hanthor/send-android/issues/159)).
+- [x] **Message on Samtal** in the contacts app, for contacts with a Matrix ID; a switch in Settings, off by default. (`ContactRowsTest`, `ContactRowsDeviceTest`; not yet tried in Google Contacts, Samsung's contacts app or on a phone.)
+- [ ] **Voice call** and **Video call** rows
+- [ ] Offer to replace the matrix.to website fields that older versions saved
+- [ ] Before targeting Android 18: move the rows to People Directory, or take the switch out and remove what it wrote
 
 Phases 13–15 don't depend on each other or on several accounts. Snoozes, labels,
 quiet hours, dismissed nudges and held messages are kept per account, and the

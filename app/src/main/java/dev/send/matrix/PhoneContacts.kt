@@ -45,13 +45,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Someone in the phone's contacts who has a Matrix address there. */
-internal data class PhoneContact(val userId: String, val name: String, val lookupUri: Uri?)
+internal data class PhoneContact(
+    val userId: String,
+    val name: String,
+    val lookupUri: Uri?,
+    /** The raw contact that holds the Matrix ID; Send's own is joined to it ([ContactRows]). */
+    val rawContactId: Long? = null,
+)
 
 /**
  * The phone's own contacts, where one has a Matrix address: kept as the plain Matrix ID in a chat (IM) field
  * named "Matrix", which the contacts app opens in Send (imto://matrix/…). Matrix links saved as a website, as Send
  * did before, are found too. Adding someone needs no permission (the contacts app does it); finding them asks for it first.
- * What is read stays in memory on the phone.
+ * What is read stays in memory on the phone, unless [ContactRows] is on.
  */
 internal object PhoneContacts {
     private val _people = MutableStateFlow<Map<String, PhoneContact>?>(null)
@@ -62,26 +68,32 @@ internal object PhoneContacts {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** Reads them again: contacts may have changed, or the permission been taken back. */
-    suspend fun refresh(context: Context) = withContext(Dispatchers.IO) { _people.value = read(context) }
+    suspend fun refresh(context: Context) = withContext(Dispatchers.IO) { readNow(context) }
+
+    /** [refresh] for a thread that may wait: what it found, or null when Send may not look or couldn't. */
+    fun readNow(context: Context): Map<String, PhoneContact>? = read(context).also { _people.value = it }
 
     /** The contact with [userId], also in a process that has only just started. Not for the main thread. */
-    fun find(context: Context, userId: String): PhoneContact? = (_people.value ?: read(context).also { _people.value = it })?.get(userId)
+    fun find(context: Context, userId: String): PhoneContact? = (_people.value ?: readNow(context))?.get(userId)
 
     private fun read(context: Context): Map<String, PhoneContact>? {
         if (!allowed(context)) return null
         return try {
             val found = linkedMapOf<String, PhoneContact>()
-            context.contentResolver.query(
+            val rows = context.contentResolver.query(
                 ContactsContract.Data.CONTENT_URI,
-                arrayOf(ContactsContract.Data.DATA1, ContactsContract.Data.DISPLAY_NAME, ContactsContract.Data.CONTACT_ID, ContactsContract.Data.LOOKUP_KEY),
-                "${ContactsContract.Data.MIMETYPE} IN (?, ?)",
-                arrayOf(Website.CONTENT_ITEM_TYPE, Im.CONTENT_ITEM_TYPE),
-                "${ContactsContract.Data.DISPLAY_NAME} COLLATE LOCALIZED ASC",
-            )?.use { row ->
+                arrayOf(ContactsContract.Data.DATA1, ContactsContract.Data.DISPLAY_NAME, ContactsContract.Data.CONTACT_ID, ContactsContract.Data.LOOKUP_KEY, ContactsContract.Data.RAW_CONTACT_ID),
+                // Send's own rows are no source, or they would keep themselves; a contact kept only on the phone has no account type.
+                "${ContactsContract.Data.MIMETYPE} IN (?, ?) AND (${ContactsContract.RawContacts.ACCOUNT_TYPE} IS NULL OR ${ContactsContract.RawContacts.ACCOUNT_TYPE} != ?)",
+                arrayOf(Website.CONTENT_ITEM_TYPE, Im.CONTENT_ITEM_TYPE, ContactRows.ACCOUNT_TYPE),
+                // The raw contact settles ties, so that the same one is found every time.
+                "${ContactsContract.Data.DISPLAY_NAME} COLLATE LOCALIZED ASC, ${ContactsContract.Data.RAW_CONTACT_ID} ASC",
+            ) ?: return null
+            rows.use { row ->
                 while (row.moveToNext()) {
                     val userId = matrixIdIn(row.getString(0)) ?: continue
                     val lookup = row.getString(3)?.let { ContactsContract.Contacts.getLookupUri(row.getLong(2), it) }
-                    found.getOrPut(userId) { PhoneContact(userId, row.getString(1)?.ifBlank { null } ?: userId, lookup) }
+                    found.getOrPut(userId) { PhoneContact(userId, row.getString(1)?.ifBlank { null } ?: userId, lookup, row.getLong(4)) }
                 }
             }
             found

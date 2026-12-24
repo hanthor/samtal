@@ -53,6 +53,8 @@ android {
     defaultConfig {
         applicationId = "dev.send.matrix"
         minSdk = 34
+        // Before this goes to Android 18: WRITE_CONTACTS stops working for apps that target it, so the rows in the
+        // phone's contacts (ContactRows.kt) have to move to People Directory or be removed (docs/rfcs/0007).
         targetSdk = 37
         versionCode = sendVersion.second
         versionName = sendVersion.first

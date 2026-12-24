@@ -17,8 +17,10 @@
          heads-up notification, and Account → Notifications links to the setting. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Calls register with Android's Telecom service, so watches, cars and headsets can handle them. -->
-    <!-- Asked for only from New chat, "Find people in your contacts". -->
+    <!-- Asked for only from New chat, "Find people in your contacts", and with the next one. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Asked for only when Settings → "Show Samtal in your contacts" is turned on (ContactRows.kt). -->
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <!-- Core-Telecom asks for it for Android versions older than Send supports. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
@@ -102,6 +104,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="imto" android:host="matrix" />
             </intent-filter>
+            <!-- "Message on Samtal" in the contacts app (ContactRows.ROW_TYPE). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.item/vnd.dev.send.matrix.message" />
+            </intent-filter>
             <!-- Links to someone on Matrix: from other apps, and from contacts that Send saved before as a matrix.to website. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -164,6 +172,23 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Send's rows in the phone's contacts, while Settings → "Show Samtal in your contacts" is on: the account they
+             belong to, and the sync adapter through which the contacts app finds what they look like. Only Android
+             itself binds the first; the second is exported because contacts apps read its description, and whoever
+             binds it can only have Send look at the contacts again. -->
+        <service android:name=".ContactsAuthenticatorService" android:exported="false">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/contacts_authenticator" />
+        </service>
+        <service android:name=".ContactsSyncService" android:exported="true" tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data android:name="android.content.SyncAdapter" android:resource="@xml/contacts_sync_adapter" />
+            <meta-data android:name="android.provider.CONTACTS_STRUCTURE" android:resource="@xml/contacts_structure" />
+        </service>
         <!-- Quick Settings: Start chat. -->
         <service
             android:name=".NewChatTile"

@@ -206,6 +206,15 @@
     <string name="picnic_on_sunday">Пикник в воскресенье?</string>
     <string name="ill_bring_the_cake">С меня торт</string>
 
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Написать в Samtal</string>
+    <string name="show_samtal_in_your_contacts">Показывать Samtal в контактах</string>
+    <string name="adds_a_row_to_contacts_with_a">Добавляет «%1$s» к контактам с Matrix ID. Нужен доступ к контактам.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal больше нет в ваших контактах</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal не может появиться в ваших контактах</string>
+    <string name="it_may_not_use_your_contacts_any">У Samtal больше нет доступа к контактам, поэтому приложение убрало из них свои записи. Сами контакты остались прежними. Снова включить эту функцию можно в настройках.</string>
+    <string name="it_needs_access_to_your_contacts_for">Для этого Samtal нужен доступ к контактам. Если Android не спросит об этом, разрешите доступ в настройках телефона, в разделе разрешений приложения.</string>
+
     <!-- ContactSharing -->
     <string name="this_contact_couldnt_be_read">Не удалось прочитать этот контакт.</string>
     <string name="this_contact_has_no_phone_number">У этого контакта нет номера телефона.</string>
