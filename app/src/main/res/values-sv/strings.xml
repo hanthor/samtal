@@ -196,6 +196,15 @@
     <string name="picnic_on_sunday">Picknick på söndag?</string>
     <string name="ill_bring_the_cake">Jag tar med kakan</string>
 
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Meddelande i Samtal</string>
+    <string name="show_samtal_in_your_contacts">Visa Samtal bland dina kontakter</string>
+    <string name="adds_a_row_to_contacts_with_a">Lägger till ”%1$s” för kontakter med ett Matrix-ID. Behöver åtkomst till dina kontakter.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal finns inte längre bland dina kontakter</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal kan inte visas bland dina kontakter</string>
+    <string name="it_may_not_use_your_contacts_any">Samtal får inte längre använda dina kontakter och har därför tagit bort sina rader från dem. Dina kontakter är som de var. Du kan slå på det igen i inställningarna.</string>
+    <string name="it_needs_access_to_your_contacts_for">Samtal behöver åtkomst till dina kontakter för det. Om Android inte frågar kan du tillåta det bland appens behörigheter i telefonens inställningar.</string>
+
     <!-- ContactSharing -->
     <string name="this_contact_couldnt_be_read">Kontakten kunde inte läsas.</string>
     <string name="this_contact_has_no_phone_number">Kontakten har inget telefonnummer.</string>

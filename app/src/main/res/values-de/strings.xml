@@ -196,6 +196,15 @@
     <string name="picnic_on_sunday">Picknick am Sonntag?</string>
     <string name="ill_bring_the_cake">Ich bringe Kuchen mit</string>
 
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Nachricht über Samtal</string>
+    <string name="show_samtal_in_your_contacts">Samtal in deinen Kontakten anzeigen</string>
+    <string name="adds_a_row_to_contacts_with_a">Fügt Kontakten mit einer Matrix-ID „%1$s“ hinzu. Benötigt Zugriff auf deine Kontakte.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal ist nicht mehr in deinen Kontakten</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal kann nicht in deinen Kontakten erscheinen</string>
+    <string name="it_may_not_use_your_contacts_any">Samtal darf nicht mehr auf deine Kontakte zugreifen und hat deshalb seine Einträge daraus entfernt. Deine Kontakte sind so, wie sie vorher waren. Du kannst das in den Einstellungen wieder aktivieren.</string>
+    <string name="it_needs_access_to_your_contacts_for">Dafür braucht Samtal Zugriff auf deine Kontakte. Falls Android nicht danach fragt, kannst du ihn in den Einstellungen deines Smartphones unter den Berechtigungen der App erlauben.</string>
+
     <!-- ContactSharing -->
     <string name="this_contact_couldnt_be_read">Dieser Kontakt konnte nicht gelesen werden.</string>
     <string name="this_contact_has_no_phone_number">Dieser Kontakt hat keine Telefonnummer.</string>

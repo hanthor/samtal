@@ -494,9 +494,12 @@ internal object LiveKitServer {
     private const val SECRET = "send-ci-livekit-secret-0123456789abcdef"
 
     /** Everyone in any call, as LiveKit's `ParticipantInfo`: `state` is ACTIVE once their media connection stands. */
-    fun participants(): List<JSONObject> {
+    fun participants(): List<JSONObject> = calls().flatten()
+
+    /** The same, call by call. */
+    fun calls(): List<List<JSONObject>> {
         val rooms = request("ListRooms", JSONObject(), JSONObject().put("roomList", true)).objects("rooms").map { it.getString("name") }
-        return rooms.flatMap { room ->
+        return rooms.map { room ->
             // A call that ended in between is gone.
             runCatching { request("ListParticipants", JSONObject().put("room", room), JSONObject().put("roomAdmin", true).put("room", room)).objects("participants") }
                 .getOrDefault(emptyList())

@@ -207,6 +207,11 @@ internal class AccountRegistry(
     @Synchronized
     fun left(id: String) {
         wipe(id)
+        // The rows in the phone's contacts are for all accounts. Before it is saved: an interruption comes back here.
+        if (_state.value.accounts.none { it.id != id }) {
+            ContactRows.turnOff(app)
+            step("contacts")
+        }
         save(_state.value.without(id))
     }
 

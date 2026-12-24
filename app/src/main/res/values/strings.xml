@@ -197,6 +197,15 @@
     <string name="picnic_on_sunday">Picnic on Sunday?</string>
     <string name="ill_bring_the_cake">I\'ll bring the cake</string>
 
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Message on Samtal</string>
+    <string name="show_samtal_in_your_contacts">Show Samtal in your contacts</string>
+    <string name="adds_a_row_to_contacts_with_a">Adds “%1$s” to contacts with a Matrix ID. Needs access to your contacts.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal is no longer in your contacts</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal can\'t show in your contacts</string>
+    <string name="it_may_not_use_your_contacts_any">It may not use your contacts any more, so it took its rows out of them. Your contacts are as they were. You can turn this on again in Settings.</string>
+    <string name="it_needs_access_to_your_contacts_for">It needs access to your contacts for that. If Android doesn\'t ask, you can allow it under the app\'s permissions in your phone\'s settings.</string>
+
     <!-- ContactSharing -->
     <string name="this_contact_couldnt_be_read">This contact couldn\'t be read.</string>
     <string name="this_contact_has_no_phone_number">This contact has no phone number.</string>

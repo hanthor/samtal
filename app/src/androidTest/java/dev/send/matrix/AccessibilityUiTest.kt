@@ -339,7 +339,7 @@ class AccessibilityUiTest {
     @Test
     fun darkSettings() {
         showSettings(ThemeChoice.Dark, fontScale = 1f)
-        composeRule.onNodeWithText("Choose theme").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose theme").performScrollTo().assertIsDisplayed()
         shot("dark-settings")
     }
 }

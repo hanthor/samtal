@@ -1,11 +1,13 @@
 package dev.send.matrix
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,6 +35,8 @@ class ZZUndoSendIntegrationTest {
     fun off() = SendSettings.get(context).setUndoSendSeconds(0)
 
     private fun shown(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    /** Without a touch: the keyboard is still sliding in and takes the button along, so a touch can land beside it. */
+    private fun tapSend() = composeRule.onNodeWithContentDescription("Send").performSemanticsAction(SemanticsActions.OnClick)
     private fun sent(text: String) = repository.messages.value.filter { it.text == text }
 
     @Test
@@ -47,14 +51,14 @@ class ZZUndoSendIntegrationTest {
 
         val undone = "Undone $stamp"
         composeRule.onNode(hasSetTextAction()).performTextInput(undone)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        tapSend()
         composeRule.waitUntil(5_000) { shown("Undo") }
         composeRule.onNodeWithText("Undo").performClick()
         composeRule.waitUntil(5_000) { !shown("Undo") && shown(undone) }
 
         val kept = "Kept $stamp"
         composeRule.onNode(hasSetTextAction()).performTextReplacement(kept)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        tapSend()
         composeRule.waitUntil(60_000) { sent(kept).any { it.id.startsWith("$") } }
         // The job for it, and the app's own ticker, have come round by now.
         runBlocking { delay(15_000) }

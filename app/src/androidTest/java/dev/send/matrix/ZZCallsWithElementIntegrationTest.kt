@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -202,7 +203,10 @@ class ZZCallsWithElementIntegrationTest {
         return alice.getString("sid")
     }
 
-    private fun alice() = LiveKitServer.participants().firstOrNull { it.optString("identity").startsWith(ALICE) }
+    /** Alice in the call with Frank: one she hung up before it was connected can still come up elsewhere, and closes itself. */
+    private fun alice() = LiveKitServer.calls().firstOrNull { call -> call.any { it.isOf(FRANK) } }?.firstOrNull { it.isOf(ALICE) }
+
+    private fun JSONObject.isOf(user: String) = optString("identity").startsWith(user)
 
     /** Hung up before the media server has answered: the connection that comes up after that must not stay. */
     @Test

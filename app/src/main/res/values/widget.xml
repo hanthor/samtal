@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The app's name, for the account in the phone's settings (xml/contacts_authenticator). -->
+    <string name="contacts_account" translatable="false">Samtal</string>
     <style name="WidgetName">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
