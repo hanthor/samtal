@@ -40,7 +40,8 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
 
 ## What it doesn't do yet
 
-- Searching messages, settings, more than one account. Muting is on or off, not for a while.
+- Searching messages, settings, more than one account. Muting is on or off, not for a while. Someone blocked
+  here can be unblocked in the phone app only.
 - Notifications need the page open: there is no push. Chrome on Android shows none for a site that isn't installed.
 - Ringing needs the page open; a page opened or reloaded while it rings shows the running call instead. Leaving a message
   after an unanswered call is the phone's alone, and so is choosing where a call plays.
