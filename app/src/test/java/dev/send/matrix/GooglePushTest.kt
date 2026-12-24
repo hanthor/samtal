@@ -7,7 +7,6 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
-import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -193,26 +192,7 @@ class GooglePushTest {
         assertEquals(asked, registrations().size)
     }
 
-    /** The embedded distributor says it has unsubscribed, which it does once Google has answered. */
-    private fun unsubscribed() {
-        app.sendBroadcast(Intent(UNREGISTERED).setPackage(own).putExtra("token", "old"))
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
     private fun googleRegistrations() = registrations().count { it.`package` == own }
-
-    @Test
-    fun subscribingAgainWaitsForTheUnsubscription() {
-        installPlayServices()
-        PushRegistration.useDistributor(app, own)
-        PushRegistration.useBackgroundSync(app)
-        val asked = googleRegistrations()
-        PushRegistration.useDistributor(app, own)
-        PushRegistration.retry(app)
-        assertEquals("Google hasn't answered yet", asked, googleRegistrations())
-        unsubscribed()
-        await("registered once Google answered") { googleRegistrations() == asked + 1 }
-    }
 
     @Test
     fun comingBackFromAnotherDistributorWaitsToo() {
@@ -222,8 +202,9 @@ class GooglePushTest {
         PushRegistration.useDistributor(app, NTFY)
         val asked = googleRegistrations()
         PushRegistration.useDistributor(app, own)
-        assertEquals(asked, googleRegistrations())
-        unsubscribed()
+        PushRegistration.retry(app)
+        assertEquals("Google hasn't answered yet", asked, googleRegistrations())
+        answerUnregistrations()
         await("registered once Google answered") { googleRegistrations() == asked + 1 }
     }
 
@@ -358,7 +339,6 @@ class GooglePushTest {
         const val NTFY = "io.heckel.ntfy"
         const val REGISTER = "org.unifiedpush.android.distributor.REGISTER"
         const val UNREGISTER = "org.unifiedpush.android.distributor.UNREGISTER"
-        const val UNREGISTERED = "org.unifiedpush.android.connector.UNREGISTERED"
         const val ENDPOINT = "https://fcm.googleapis.com/fcm/send/token"
         const val VAPID = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
     }

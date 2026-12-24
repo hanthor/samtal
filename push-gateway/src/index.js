@@ -40,21 +40,24 @@ function phoneKeys(device) {
   }
 }
 
+/** `test` alone would take a list of one address for the address. */
+const isEndpoint = (pushkey) => typeof pushkey === "string" && ENDPOINT.test(pushkey);
+
 /** Says which part of the registration is at fault, without saying whose it is. */
 function unusable(device, keys) {
-  console.error(JSON.stringify({ message: "push registration unusable", endpoint: ENDPOINT.test(device?.pushkey ?? ""), keys: keys !== null }));
+  console.error(JSON.stringify({ message: "push registration unusable", endpoint: isEndpoint(device?.pushkey), keys: keys !== null }));
   return "gone";
 }
 
 /** "sent"; "gone" when this pusher can never work again; "failed" when the homeserver should try again. */
 async function push(device, message, authorization) {
   const keys = phoneKeys(device);
-  if (typeof device?.pushkey !== "string" || !ENDPOINT.test(device.pushkey) || !keys) return unusable(device, keys);
+  if (!isEndpoint(device?.pushkey) || !keys) return unusable(device, keys);
   let body;
   try {
     body = await encrypt(message, keys.p256dh, keys.auth);
   } catch {
-    return unusable(device, keys); // Not a point on the curve.
+    return unusable(device, null); // Not a point on the curve.
   }
   try {
     const response = await fetch(device.pushkey, {

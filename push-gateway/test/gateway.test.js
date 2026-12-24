@@ -107,10 +107,18 @@ test("says why it rejected a pusher, and not whose", async () => {
   answer = () => new Response(null, { status: 410 });
   await post(event(device()));
   await post(event(device("https://example.org/fcm/send/abc_DEF")));
+  await post(event(device([TOKEN])));
+  await post(event(device(TOKEN, null)));
+  // The right length and prefix, but not a point on the curve: only encrypting finds that out.
+  await post(event(device(TOKEN, { p256dh: toBase64Url(new Uint8Array(65).fill(4)), auth: toBase64Url(auth) })));
   assert.deepEqual(logged.map((line) => JSON.parse(line)), [
     { message: "push subscription gone", status: 410 },
     { message: "push registration unusable", endpoint: false, keys: true },
+    { message: "push registration unusable", endpoint: false, keys: true },
+    { message: "push registration unusable", endpoint: true, keys: false },
+    { message: "push registration unusable", endpoint: true, keys: false },
   ]);
+  for (const line of logged) assert.doesNotMatch(line, /abc_DEF|room|event|example/);
 });
 
 test("the homeserver tries again when Google can't take it now", async () => {
