@@ -282,7 +282,7 @@ internal fun CallHost(account: Account, content: @Composable () -> Unit) {
             Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(interactionSource = null, indication = null) {}, contentAlignment = Alignment.Center) {
                 Box(if (wide) Modifier.size(400.dp, 600.dp).clip(RoundedCornerShape(28.dp)) else Modifier) {
                     IncomingCallScreen(
-                        ringing.room.name, roomName = null, video = ringing.video, avatarUrl = ringing.room.avatarUrl, onAnswer = { calls.answer(ringing, ringing.video) },
+                        ringing.room.name, roomName = null, video = ringing.video, callerAvatarUrl = ringing.room.avatarUrl, onAnswer = { calls.answer(ringing, ringing.video) },
                         onDecline = { calls.decline(ringing) }, onAnswerWithoutVideo = { calls.answer(ringing, video = false) },
                     )
                 }

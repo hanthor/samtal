@@ -1,5 +1,10 @@
 package dev.send.matrix
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
@@ -113,4 +118,12 @@ private object PhoneEmoji : EmojiSource {
             .filter { it.isNotEmpty() }
             .distinct()
     }
+}
+
+/** Whether the ring may move: Settings → Show expressive animations, and Android's own animations on. */
+@Composable
+internal fun ringMoves(): Boolean {
+    val context = LocalContext.current
+    val expressive by remember(context) { SendSettings.get(context) }.expressiveAnimations.collectAsState()
+    return expressive && remember { ValueAnimator.areAnimatorsEnabled() }
 }

@@ -1,5 +1,8 @@
 package dev.send.matrix.calls
 
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -144,6 +147,7 @@ internal class CallScreenActions(
     val onRaiseHand: (Boolean) -> Unit = {},
     /** Opens the conversation beside the running call. */
     val onMessages: () -> Unit = {},
+    val onVerify: () -> Unit = {},
     /** Leaves a voice or video message in place of the call nobody answers. */
     val onLeaveMessage: () -> Unit = {},
 )
@@ -198,6 +202,7 @@ private fun CallStage(
     now: () -> Long,
 ) {
     val watching = state.showsVideo && !state.ended
+    val phone = state.phoneCall
     val settled = state.phase == CallPhase.Connected || state.phase == CallPhase.Reconnecting
     var shown by remember { mutableStateOf(true) }
     var more by remember { mutableStateOf(false) }
@@ -247,9 +252,9 @@ private fun CallStage(
                     CallGrid(state.others + listOfNotNull(self), video)
                 }
             } else if (pictures) CallGrid(if (alone) listOfNotNull(self) else state.others, video)
-            else SpokenCall(state, settled, now)
+            else SpokenCall(state, settled, now, phone)
         }
-        if (settled && !alone && self != null && !(watching && several)) {
+        if (!phone && settled && !alone && self != null && !(watching && several)) {
             FloatingSelf(self, video, bottomReserved = if (controls) 96.dp else 0.dp, onSwitchCamera = actions.onSwitchCamera.takeIf { state.canSwitchCamera && state.cameraOn })
         }
         AnimatedVisibility(
@@ -269,12 +274,21 @@ private fun CallStage(
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     // Until the call stands, the name and what it is doing are large in the middle instead.
                     androidx.compose.animation.AnimatedVisibility(
-                        settled || watching,
+                        !phone && (settled || watching),
                         enter = fadeIn(SendMotion.effectsDefault()) + scaleIn(SendMotion.spatialDefault(), initialScale = 0.9f),
                         exit = fadeOut(SendMotion.effectsDefault()),
                     ) { CallPill(state, now) }
                 }
-                if (state.choosesSound) AudioButton(state, onSelect = { touches++; actions.onAudioDevice(it) })
+                if (phone) {
+                    // Sound has its own large button below; the rest of the toolbar is up here.
+                    if (settled && !state.ended && state.reactions.isNotEmpty()) {
+                        CallRoundButton(Icons.Outlined.AddReaction, str(R.string.reactions), { reacting = !reacting }, on = reacting, state = if (reacting) str(R.string.shown) else str(R.string.hidden))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    CallRoundButton(Icons.Filled.MoreVert, str(R.string.more_options), { reacting = false; more = true }, enabled = !state.ended)
+                } else {
+                    if (state.choosesSound) AudioButton(state, onSelect = { touches++; actions.onAudioDevice(it) })
+                }
             }
         }
         AnimatedVisibility(
@@ -300,7 +314,18 @@ private fun CallStage(
                         Text(if (state.video) str(R.string.leave_a_video_message) else str(R.string.leave_a_voice_message))
                     }
                 }
-                CallToolbar(state, actions, reacting && settled, onReact = { reacting = !reacting }, onMore = { reacting = false; more = true }, onTouched = { touches++ })
+                if (phone) PhoneControls(state, actions)
+                else CallToolbar(state, actions, reacting && settled, onReact = { reacting = !reacting }, onMore = { reacting = false; more = true }, onTouched = { touches++ })
+            }
+        }
+        if (!state.ended) Column(
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(start = 16.dp, end = 16.dp, top = 80.dp).widthIn(max = 480.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.deviceUnverified) CallWarning(str(R.string.this_device_isnt_verified), str(R.string.others_cant_hear_or_see_you_until), actions.onVerify)
+            if (state.unheard.isNotEmpty()) state.unheard.joinToString().let { names ->
+                CallWarning(str(R.string.cant_hear_or_see, names), str(R.string.their_device_isnt_verified_ask_them), onAction = null)
             }
         }
         MoreSheet(more, state, actions, onClose = { more = false })
@@ -309,12 +334,13 @@ private fun CallStage(
 
 /** The person in the middle; while the call is being set up (or is over) with their name and what is happening. */
 @Composable
-private fun SpokenCall(state: CallScreenState, settled: Boolean, now: () -> Long) {
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp, bottom = 96.dp), contentAlignment = Alignment.Center) {
+private fun SpokenCall(state: CallScreenState, settled: Boolean, now: () -> Long, phone: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp, bottom = if (phone) 120.dp else 96.dp), contentAlignment = Alignment.Center) {
         val low = maxHeight < 360.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CallPeople(state, avatar = if (low) 80.dp else 128.dp)
-            if (!settled) {
+            // A phone call keeps the name and the time in the middle for as long as it lasts.
+            if (phone || !settled) {
                 Spacer(Modifier.height(if (low) 8.dp else 32.dp))
                 CallTitle(state, now)
             }
@@ -836,29 +862,32 @@ private fun MoreTile(icon: ImageVector, label: String, modifier: Modifier = Modi
     }
 }
 
-/** Speaker on or off; with a headset around, a choice of where the call plays. */
+/** Speaker on or off; with a headset around, a choice of where the call plays. [button] draws the switch itself. */
 @Composable
-private fun AudioButton(state: CallScreenState, onSelect: (CallSound) -> Unit) {
+private fun AudioChoice(
+    state: CallScreenState,
+    onSelect: (CallSound) -> Unit,
+    button: @Composable (icon: ImageVector, description: String, spoken: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) -> Unit,
+) {
     val devices = state.audioDevices
     val selected = state.audioDevice
     val speaker = devices.firstOrNull { it.type == CallSoundKind.SPEAKER }
     val choice = devices.any { !it.type.isBuiltIn }
     var open by remember { mutableStateOf(false) }
     Box {
-        CallRoundButton(
-            icon = selected?.type?.takeIf { !it.isBuiltIn }?.icon ?: Icons.AutoMirrored.Filled.VolumeUp,
-            description = if (choice) str(R.string.audio) else str(R.string.speaker),
-            state = if (choice) selected?.label ?: str(R.string.off) else if (selected?.type == CallSoundKind.SPEAKER) str(R.string.on_2) else str(R.string.off),
-            on = selected?.type == CallSoundKind.SPEAKER,
-            enabled = !state.ended && devices.isNotEmpty(),
-            onClick = {
-                when {
-                    choice -> open = true
-                    selected?.type == CallSoundKind.SPEAKER -> devices.firstOrNull { it.type != CallSoundKind.SPEAKER }?.let(onSelect)
-                    speaker != null -> onSelect(speaker)
-                }
-            },
-        )
+        button(
+            selected?.type?.takeIf { !it.isBuiltIn }?.icon ?: Icons.AutoMirrored.Filled.VolumeUp,
+            if (choice) str(R.string.audio) else str(R.string.speaker),
+            if (choice) selected?.label ?: str(R.string.off) else if (selected?.type == CallSoundKind.SPEAKER) str(R.string.on_2) else str(R.string.off),
+            selected?.type == CallSoundKind.SPEAKER,
+            !state.ended && devices.isNotEmpty(),
+        ) {
+            when {
+                choice -> open = true
+                selected?.type == CallSoundKind.SPEAKER -> devices.firstOrNull { it.type != CallSoundKind.SPEAKER }?.let(onSelect)
+                speaker != null -> onSelect(speaker)
+            }
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(24.dp)) {
             for (device in devices) {
                 DropdownMenuItem(
@@ -871,6 +900,107 @@ private fun AudioButton(state: CallScreenState, onSelect: (CallSound) -> Unit) {
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AudioButton(state: CallScreenState, onSelect: (CallSound) -> Unit) {
+    AudioChoice(state, onSelect) { icon, description, spoken, on, enabled, onClick ->
+        CallRoundButton(icon, description, onClick, on = on, enabled = enabled, state = spoken)
+    }
+}
+
+/** A phone's in-call controls: large, named switches in reach of a thumb, and the red button under them. */
+@Composable
+private fun PhoneControls(state: CallScreenState, actions: CallScreenActions) {
+    val live = !state.ended
+    val end = @Composable {
+        PhoneKey(
+            Icons.Filled.CallEnd, if (state.ended) str(R.string.close) else str(R.string.end_call), label = null,
+            enabled = !(state.phase == CallPhase.Ended && !state.offersMessage), fill = EndCallRed, ink = Color.White, onClick = actions.onHangUp,
+        )
+    }
+    BoxWithConstraints(
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(horizontal = 16.dp, vertical = 16.dp).widthIn(max = 480.dp).fillMaxWidth(),
+    ) {
+        // On its side the phone has no room for two rows.
+        val oneRow = maxHeight < 480.dp
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                PhoneSwitch(if (state.muted) Icons.Filled.MicOff else Icons.Filled.Mic, str(R.string.mute_microphone), str(R.string.mute_microphone), state.muted, live) { actions.onMute(!state.muted) }
+                if (state.choosesSound) AudioChoice(state, actions.onAudioDevice) { icon, description, spoken, on, enabled, onClick ->
+                    PhoneSwitch(icon, description, str(R.string.speaker), on, enabled, spoken, onClick)
+                }
+                PhoneSwitch(Icons.Filled.Videocam, str(R.string.video), str(R.string.video), state.cameraOn, live) { actions.onCamera(!state.cameraOn) }
+                if (oneRow) end()
+            }
+            if (!oneRow) end()
+        }
+    }
+}
+
+@Composable
+private fun PhoneSwitch(icon: ImageVector, description: String, label: String, on: Boolean, enabled: Boolean, spoken: String? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    PhoneKey(
+        icon, description, label, enabled,
+        fill = if (on) colors.primary else colors.surfaceContainerHighest,
+        ink = if (on) colors.onPrimary else colors.onSurface,
+        state = spoken ?: if (on) str(R.string.on_2) else str(R.string.off), role = Role.Switch, onClick = onClick,
+    )
+}
+
+@Composable
+private fun PhoneKey(
+    icon: ImageVector,
+    description: String,
+    label: String?,
+    enabled: Boolean,
+    fill: Color,
+    ink: Color,
+    state: String? = null,
+    role: Role = Role.Button,
+    onClick: () -> Unit,
+) {
+    val shownFill by animateColorAsState(fill, SendMotion.effectsFast(), label = "fill")
+    val shownInk by animateColorAsState(ink, SendMotion.effectsFast(), label = "ink")
+    val faded = if (enabled) 1f else 0.38f
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(width = if (label == null) 96.dp else 72.dp, height = 72.dp).clip(CircleShape)
+                .background(shownFill.copy(alpha = faded))
+                .clickable(enabled = enabled, role = role, onClick = onClick)
+                .semantics {
+                    contentDescription = description
+                    if (state != null) stateDescription = state
+                },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, tint = shownInk.copy(alpha = faded), modifier = Modifier.size(32.dp)) }
+        // The button says what it is; the word under it is for the eyes.
+        if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp).widthIn(max = 104.dp).clearAndSetSemantics {})
+    }
+}
+
+/** Why somebody can't be heard, and what to do about it: one line, so the call stays in view, with the rest behind a tap. */
+@Composable
+private fun CallWarning(title: String, body: String, onAction: (() -> Unit)?) {
+    var open by remember(title) { mutableStateOf(false) }
+    Surface(
+        onClick = { open = !open },
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp)) {
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (onAction != null) TextButton(onClick = onAction) { Text(str(R.string.verify)) }
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+            }
+            AnimatedVisibility(open) { Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp, bottom = 12.dp)) }
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,8 +58,12 @@ class IncomingCallActivity : ComponentActivity() {
                     startActivity(if (locked) CallActivity.answerIntent(account, call.roomId, video) else IncomingCalls.answerIntent(account, call, video))
                     finish()
                 }
-                IncomingCallScreen(
+                // The ring may be all that runs in this process: the session is restored before the picture is asked for.
+                val repository = remember { MatrixRepository.get(account) }
+                val pictures: AvatarLoader = remember { { url, size -> if (repository.restore()) repository.avatarBitmap(url, size) else null } }
+                CompositionLocalProvider(LocalAvatarLoader provides pictures) { IncomingCallScreen(
                     callerName = call.callerName,
+                    callerAvatarUrl = call.callerAvatarUrl,
                     roomName = call.roomName.takeIf { it != call.callerName },
                     video = call.video,
                     account = account.accountLabel(),
@@ -68,7 +73,7 @@ class IncomingCallActivity : ComponentActivity() {
                         IncomingCalls.decline(account, call.roomId, call.eventId)
                         finish()
                     },
-                )
+                ) }
             }
         }
     }

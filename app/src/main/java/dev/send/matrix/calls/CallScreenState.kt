@@ -22,7 +22,7 @@ internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScree
 )
 
 /** Element Call's snapshot as Send's call screen shows it. */
-internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList()): CallScreenState {
+internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList(), refusedSenders: Set<String> = emptySet()): CallScreenState {
     val direct = room?.direct ?: call.isDm
     fun tile(tile: MatrixRtcTile, local: Boolean): CallTile {
         val member = call.roomMembers[tile.userId]
@@ -61,6 +61,8 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, react
         failure = (connection as? ElementCallConnection.Failed)?.let { callFailure(it.failure) },
         connectedAt = call.connectedAtElapsedMs,
         others = others,
+        unheard = call.roster.ranked.map { it.userId }.distinct().filter { it.value in refusedSenders }
+            .map { id -> call.roomMembers[id]?.displayName?.takeIf { it.isNotBlank() } ?: id.value.removePrefix("@").substringBefore(':') },
         self = call.ownTile?.let { tile(it, local = true) },
         muted = call.isMicrophoneMuted,
         cameraOn = call.isCameraEnabled && call.isCameraPermissionGranted,

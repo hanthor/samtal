@@ -203,3 +203,8 @@ internal object Haptics {
 }
 
 internal fun rememberHaptics(): Haptics = Haptics
+
+/** Whether the ring may move: not where the system asks for less motion. */
+internal fun ringMoves(): Boolean = !prefersLessMotion()
+
+private fun prefersLessMotion(): Boolean = js("matchMedia('(prefers-reduced-motion: reduce)').matches")
