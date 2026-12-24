@@ -1560,7 +1560,6 @@
     <string name="calls_that_started_in_your_groups">Anrufe, die in deinen Gruppen gestartet wurden</string>
     <string name="calls">Anrufe</string>
     <string name="incoming_voice_and_video_calls">Eingehende Sprach- und Videoanrufe</string>
-    <string name="without_video">Ohne Video</string>
     <string name="started_a_video_call">%1$s hat einen Videoanruf gestartet</string>
     <string name="started_a_voice_call">%1$s hat einen Sprachanruf gestartet</string>
 

@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -75,6 +76,8 @@ import org.matrix.rustcomponents.sdk.TimelineListener
  * Every [Context] here is an account's; with several accounts, rooms are told apart by their [accountKey].
  */
 internal object IncomingCalls {
+    private const val PICTURE_WAIT_MS = 10_000L
+    private const val PICTURE_SIZE_PX = 192
     const val CHANNEL_CALLS = "calls"
     const val CHANNEL_MISSED_CALLS = "missed_calls"
     const val CHANNEL_GROUP_CALLS = "group_calls"
@@ -94,6 +97,7 @@ internal object IncomingCalls {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val watchers = ConcurrentHashMap<String, Job>()
+    private val ringLock = Any()
     private val _ringing = MutableStateFlow<Map<String, ParsedNotification.IncomingCall>>(emptyMap())
     /** Rings shown right now, by the room's [accountKey]. */
     val ringing: StateFlow<Map<String, ParsedNotification.IncomingCall>> = _ringing.asStateFlow()
@@ -153,6 +157,7 @@ internal object IncomingCalls {
                 _ringing.update { it + (context.accountKey(call.roomId) to call) }
                 val shown = AppLock.rules(context).apply(call)
                 show(context, shown, remaining, silent)
+                showPicture(context, call, shown, silent)
                 CallTimings.shared.ringing(call.eventId)
                 repository.expectCall(call.roomId)
                 // Telecom would ring on a watch or in a car.
@@ -186,8 +191,7 @@ internal object IncomingCalls {
      */
     fun stop(context: Context, roomId: String, end: SystemCallEnd? = SystemCallEnd.Remote) {
         val key = context.accountKey(roomId)
-        val call = _ringing.value[key]
-        _ringing.update { it - key }
+        val call = synchronized(ringLock) { _ringing.value[key].also { _ringing.update { it - key } } }
         if (call != null) _ended.update { it + context.accountKey(call.eventId) }
         if (call != null && end != null) {
             TelecomCalls.get(context).end(key, end)
@@ -270,7 +274,34 @@ internal object IncomingCalls {
         )
     }
 
-    internal fun show(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean = false) {
+    /**
+     * The ring is up at once with the caller's initial; their picture joins it when it is here, without ringing anew.
+     * Not for a ring the app lock shows under no name.
+     */
+    private fun showPicture(context: Context, call: ParsedNotification.IncomingCall, shown: ParsedNotification.IncomingCall, silent: Boolean) {
+        val url = call.callerAvatarUrl ?: return
+        if (shown.callerName != call.callerName) return
+        val appContext = AccountContext.of(context)
+        scope.launch {
+            val picture = try {
+                withTimeoutOrNull(PICTURE_WAIT_MS) { MatrixRepository.get(appContext).avatarBitmap(url, PICTURE_SIZE_PX) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "The caller's picture could not be read", error)
+                null
+            } ?: return@launch
+            // Under the lock that stop() takes, so an ended ring isn't posted again.
+            synchronized(ringLock) {
+                val remaining = call.expiresAtMillis - System.currentTimeMillis()
+                if (_ringing.value[appContext.accountKey(call.roomId)]?.eventId == call.eventId && remaining > 0) {
+                    show(appContext, shown, remaining, silent, picture)
+                }
+            }
+        }
+    }
+
+    internal fun show(context: Context, call: ParsedNotification.IncomingCall, remaining: Long, silent: Boolean = false, picture: Bitmap? = null) {
         ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -278,7 +309,7 @@ internal object IncomingCalls {
             .setKey(call.callerId)
             .setUri(PhoneContacts.find(context, call.callerId)?.lookupUri?.toString())
             .setName(call.callerName)
-            .setIcon(IconCompat.createWithBitmap(MessageNotifier.avatarBitmap(call.callerName, adaptive = false)))
+            .setIcon(IconCompat.createWithBitmap(picture ?: MessageNotifier.avatarBitmap(call.callerName, adaptive = false)))
             .setImportant(true)
             .build()
         // A lock doesn't stop a call: it opens on its own screen, without the conversation.
@@ -317,10 +348,12 @@ internal object IncomingCalls {
             .setSilent(silent)
             .setOngoing(true)
             .setAutoCancel(false)
+            // The picture arriving is no second ring.
+            .setOnlyAlertOnce(picture != null)
             .setTimeoutAfter(remaining)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
-            .apply { if (call.video) addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, str(R.string.without_video), answer(1, video = false)).build()) }
+            .apply { if (call.video) addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, str(R.string.audio), answer(1, video = false)).build()) }
             .build()
         // Rings until answered, declined or timed out rather than playing the ringtone once.
         if (!silent) notification.flags = notification.flags or Notification.FLAG_INSISTENT

@@ -1634,7 +1634,6 @@
     <string name="calls_that_started_in_your_groups">Звонки, начатые в ваших группах</string>
     <string name="calls">Звонки</string>
     <string name="incoming_voice_and_video_calls">Входящие аудио- и видеозвонки</string>
-    <string name="without_video">Без видео</string>
     <string name="started_a_video_call">%1$s начинает видеозвонок</string>
     <string name="started_a_voice_call">%1$s начинает аудиозвонок</string>
 

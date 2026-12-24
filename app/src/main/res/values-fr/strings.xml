@@ -1597,7 +1597,6 @@
     <string name="calls_that_started_in_your_groups">Appels lancés dans vos groupes</string>
     <string name="calls">Appels</string>
     <string name="incoming_voice_and_video_calls">Appels vocaux et vidéo entrants</string>
-    <string name="without_video">Sans vidéo</string>
     <string name="started_a_video_call">%1$s a lancé un appel vidéo</string>
     <string name="started_a_voice_call">%1$s a lancé un appel vocal</string>
 
