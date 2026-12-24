@@ -5,7 +5,9 @@ import dev.send.matrix.calls.probeConnection
 import dev.send.matrix.calls.warmConnection
 import java.net.ServerSocket
 import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +60,29 @@ class ColdRingConnectionTest {
         assertFalse(never.isCompleted)
         never.complete(Unit)
         settle()
+    }
+
+    @Test
+    fun theStartIsRecordedBeforeTheRestoreGoesOn() {
+        // A scope that hasn't got round to its coroutines yet.
+        val busy = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = Unit
+        }
+        CoroutineScope(busy).warmConnection("\$ring", timings, detailed = false, request = {}, probe = {})
+        assertEquals(listOf("warm-up sent"), steps())
+    }
+
+    @Test
+    fun aWarmUpThatGetsNoAnswerIsGivenUp() {
+        val never = CompletableDeferred<Unit>()
+        var cancelled = false
+        scope.warmConnection(
+            "\$ring", timings, detailed = false, probe = {}, limitMillis = 50,
+            request = { try { never.await() } finally { cancelled = true } },
+        )
+        settle()
+        assertTrue(cancelled)
+        assertEquals(listOf("warm-up sent", "warm-up over"), steps())
     }
 
     @Test
