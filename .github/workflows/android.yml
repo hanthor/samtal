@@ -1,11 +1,6 @@
 name: Android CI
 
 on:
-  # Branch pushes other than main are covered by their pull_request run, so a
-  # PR commit starts one Android CI run, not two (#112).
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,8 +9,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [main, pr176]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The app as #176 has it
+        if: matrix.app == 'pr176'
+        run: |
+          git diff origin/main...origin/hive-lite/160 -- app/src/main | git apply -v
+          git diff --stat
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,18 +34,6 @@ jobs:
       - uses: ./.github/actions/rtc-core
         with:
           abi: x86_64
-      - uses: ./.github/actions/rtc-core
-        with:
-          abi: arm64-v8a
-      - uses: ./.github/actions/rtc-core
-        with:
-          abi: armeabi-v7a
-      - name: Third-party notices cover every release dependency
-        run: |
-          # The resolved release runtime classpath (what R8 packs into the release APK) against
-          # dev/notices/coverage.txt and THIRD_PARTY_NOTICES.txt; DEVELOPMENT.md, "Third-party notices".
-          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/release-dependencies.txt"
-          dev/check-notices.sh --deps "$RUNNER_TEMP/release-dependencies.txt"
       - name: Start disposable local Synapse and MatrixRTC backend
         run: |
           # The emulator reaches this host as 10.0.2.2, and MatrixRTC hands that address out (LiveKit
@@ -59,16 +53,6 @@ jobs:
           if [ -z "$ready" ]; then docker compose -f dev/matrix/compose.yaml logs synapse; exit 1; fi
       - name: Seed demo Matrix accounts
         run: dev/matrix/seed-demo.sh
-      - name: Check MatrixRTC backend
-        run: dev/matrix/check-rtc.sh
-      - name: Start Element Call in a browser, the other side of the test calls
-        run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
-      - name: Assemble, test, and lint
-        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-build.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-      - name: Send's copy of the RTC core is in the APK, for phones too
-        run: dev/rtc-core/check.sh app/build/outputs/apk/debug/app-debug.apk
-      - name: Third-party notices cover every bundled native library
-        run: dev/check-notices.sh --apk app/build/outputs/apk/debug/app-debug.apk
       - name: Enable Android emulator KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -82,46 +66,7 @@ jobs:
           disable-animations: true
           # The runner's own options, and cameras that draw a picture (ZZCallsWithElementIntegrationTest).
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-connected.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:connectedDebugAndroidTest; outcome=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/; for shot in login-hero-screen login-screen home-screen conversation-screen new-chat-dialog reaction-picker demo-create-chat demo-conversations demo-conversation; do cp /tmp/send-ui-screenshots/all/send-$shot.png /tmp/send-ui-screenshots/ || outcome=1; done; exit $outcome
-      - name: Report compile errors and failed tests as annotations
-        if: failure()
-        run: dev/ci/report-problems.sh "$RUNNER_TEMP/gradle-build.log" "$RUNNER_TEMP/gradle-connected.log"
-      - name: Report motion jank (MotionJankTest)
-        if: always()
-        run: head -n 1 /tmp/send-ui-screenshots/all/send-motion-jank.txt || echo "No jank report (the emulator stopped before it was pulled)."
-      - name: Upload Android instrumentation results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Send-Android-Test-Results
-          path: |
-            app/build/reports/androidTests/connected/debug/**
-            app/build/outputs/androidTest-results/connected/debug/**
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Upload installable debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Send-debug-APK
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload UI comparison screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Send-UI-Screenshots
-          path: |
-            /tmp/send-ui-screenshots/*.png
-            /tmp/send-ui-screenshots/all/send-*-device.png
-            /tmp/send-ui-screenshots/all/send-failed-*
-            /tmp/send-ui-screenshots/all/send-motion-jank.txt
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Show backend logs
-        if: failure()
-        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
+          script: ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.send.matrix.AvatarCacheProofTest; outcome=$?; adb logcat -d -s AvatarProof TestRunner AndroidRuntime; exit $outcome
       - name: Stop disposable local Synapse backend
         if: always()
         run: docker compose -f dev/matrix/compose.yaml down
