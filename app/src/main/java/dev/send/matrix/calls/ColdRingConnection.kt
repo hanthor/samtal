@@ -6,36 +6,14 @@ import java.net.Socket
 import java.net.URI
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * A push that finds Send closed reads the ring over a connection that doesn't exist yet. [request], which needs no
- * sign-in, opens it on the SDK's client while the session is restored. Nothing waits for it, and its failure says
- * nothing that the ring read won't. It is given up after [limitMillis], so that an SDK that goes on retrying doesn't
- * hold the client. With [detailed] logging, [probe] also times a connection of its own.
+ * With [detailed] logging, a push that finds Send closed also runs [probe], which times a connection of its own to the
+ * homeserver. Nothing waits for it.
  */
-internal fun CoroutineScope.warmConnection(
-    eventId: String,
-    timings: CallTimings,
-    detailed: Boolean,
-    request: suspend () -> Unit,
-    probe: suspend () -> Unit,
-    limitMillis: Long = WARM_UP_LIMIT_MILLIS,
-) {
-    // Recorded here, not in the coroutine: that may start only after the restore has got further.
-    timings.arrival(eventId, "warm-up sent")
-    launch {
-        try {
-            withTimeoutOrNull(limitMillis) { request() }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-        }
-        timings.arrival(eventId, "warm-up over")
-    }
+internal fun CoroutineScope.probeBeside(detailed: Boolean, probe: suspend () -> Unit) {
     if (detailed) launch { probe() }
 }
 
@@ -81,5 +59,4 @@ internal fun probeConnection(homeserver: String, now: () -> Long, log: (String) 
     }
 }
 
-private const val WARM_UP_LIMIT_MILLIS = 10_000L
 private const val PROBE_TIMEOUT_MILLIS = 10_000

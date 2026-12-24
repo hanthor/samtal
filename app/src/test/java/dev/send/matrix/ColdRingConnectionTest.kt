@@ -1,13 +1,10 @@
 package dev.send.matrix
 
-import dev.send.matrix.calls.CallTimings
+import dev.send.matrix.calls.probeBeside
 import dev.send.matrix.calls.probeConnection
-import dev.send.matrix.calls.warmConnection
 import java.net.ServerSocket
 import kotlin.concurrent.thread
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,67 +19,33 @@ import org.junit.Test
 
 class ColdRingConnectionTest {
     private var now = 1_000L
-    private val timings = CallTimings({ now }, {}).apply { arrived("\$ring", "push") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private fun steps() = timings.ringSteps("\$ring").map { it.name }
     private fun settle() = runBlocking { withTimeout(5_000) { scope.coroutineContext[Job]!!.children.toList().joinAll() } }
 
     @Test
-    fun theWarmUpIsRecordedAndNobodyIsProbedWithoutDetailedLogging() {
+    fun nobodyIsProbedWithoutDetailedLogging() {
         var probed = false
-        scope.warmConnection("\$ring", timings, detailed = false, request = { now += 30 }, probe = { probed = true })
+        scope.probeBeside(detailed = false) { probed = true }
         settle()
-        assertEquals(listOf("warm-up sent", "warm-up over"), steps())
-        assertEquals(30L, timings.ringSteps("\$ring").last().atMillis)
         assertFalse(probed)
     }
 
     @Test
     fun detailedLoggingProbes() {
         var probed = false
-        scope.warmConnection("\$ring", timings, detailed = true, request = {}, probe = { probed = true })
+        scope.probeBeside(detailed = true) { probed = true }
         settle()
         assertTrue(probed)
     }
 
     @Test
-    fun aFailingWarmUpIsIgnored() {
-        scope.warmConnection("\$ring", timings, detailed = false, request = { error("no") }, probe = {})
-        settle()
-        assertEquals(listOf("warm-up sent", "warm-up over"), steps())
-    }
-
-    @Test
-    fun aHangingWarmUpOrProbeHoldsNothingUp() {
+    fun aHangingProbeHoldsNothingUp() {
         val never = CompletableDeferred<Unit>()
         // Returns at once: the restore that called it goes on.
-        scope.warmConnection("\$ring", timings, detailed = true, request = { never.await() }, probe = { never.await() })
+        scope.probeBeside(detailed = true) { never.await() }
         assertFalse(never.isCompleted)
         never.complete(Unit)
         settle()
-    }
-
-    @Test
-    fun theStartIsRecordedBeforeTheRestoreGoesOn() {
-        // A scope that hasn't got round to its coroutines yet.
-        val busy = object : CoroutineDispatcher() {
-            override fun dispatch(context: CoroutineContext, block: Runnable) = Unit
-        }
-        CoroutineScope(busy).warmConnection("\$ring", timings, detailed = false, request = {}, probe = {})
-        assertEquals(listOf("warm-up sent"), steps())
-    }
-
-    @Test
-    fun aWarmUpThatGetsNoAnswerIsGivenUp() {
-        val never = CompletableDeferred<Unit>()
-        var cancelled = false
-        scope.warmConnection(
-            "\$ring", timings, detailed = false, probe = {}, limitMillis = 50,
-            request = { try { never.await() } finally { cancelled = true } },
-        )
-        settle()
-        assertTrue(cancelled)
-        assertEquals(listOf("warm-up sent", "warm-up over"), steps())
     }
 
     @Test

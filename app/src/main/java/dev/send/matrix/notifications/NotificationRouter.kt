@@ -12,8 +12,8 @@ import dev.send.matrix.MatrixRepository
 import dev.send.matrix.QuietHoursStore
 import dev.send.matrix.accountId
 import dev.send.matrix.calls.CallTimings
+import dev.send.matrix.calls.probeBeside
 import dev.send.matrix.calls.probeConnection
-import dev.send.matrix.calls.warmConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,12 +69,10 @@ internal object NotificationRouter {
      */
     suspend fun fetchAndRoute(context: Context, roomId: String, eventId: String): Boolean {
         val repository = MatrixRepository.get(context)
-        val restored = repository.restore { sdk, homeserver ->
-            scope.warmConnection(
-                eventId, CallTimings.shared, CallTimings.isDetailed,
-                request = { sdk.serverVendorInfo() },
-                probe = { probeConnection(homeserver, SystemClock::elapsedRealtime) { Log.i(CallTimings.TAG, it) } },
-            )
+        val restored = repository.restore { homeserver ->
+            scope.probeBeside(CallTimings.isDetailed) {
+                probeConnection(homeserver, SystemClock::elapsedRealtime) { Log.i(CallTimings.TAG, it) }
+            }
         }
         if (!restored) return false
         CallTimings.shared.arrival(eventId, "session open")

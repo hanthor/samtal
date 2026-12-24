@@ -748,10 +748,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Reopens the session saved at sign-in (or on the last token refresh) on the existing store, as on a
-     * cold start. Returns false when there is nothing to restore. When there is a client to build, [beside] gets it
-     * before the session is restored on it; it mustn't wait or throw.
+     * cold start. Returns false when there is nothing to restore. When there is a client to build, [beside] gets the
+     * session's homeserver before the session is restored; it mustn't wait or throw.
      */
-    suspend fun restore(beside: (Client, homeserver: String) -> Unit = { _, _ -> }): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restore(beside: (homeserver: String) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         restoreLock.withLock {
             if (client != null) return@withLock true
             if (hasUnencryptedLegacyStore()) {
@@ -763,7 +763,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val session = savedSession() ?: return@withLock false
             val sdk = createClient(session.homeserverUrl)
             try {
-                beside(sdk, session.homeserverUrl)
+                beside(session.homeserverUrl)
                 sdk.restoreSession(session)
                 client = sdk
                 attachNotificationHandler(sdk)

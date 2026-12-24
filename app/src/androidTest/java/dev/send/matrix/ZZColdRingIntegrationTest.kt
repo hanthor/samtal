@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A push that finds Send closed warms a connection while the session is restored. The pushed events here don't exist:
+ * A push that finds Send closed probes the homeserver, only with detailed logging. The pushed events here don't exist:
  * what is looked at happens before an event is read, whatever it turns out to be.
  */
 @RunWith(AndroidJUnit4::class)
@@ -39,21 +39,21 @@ class ZZColdRingIntegrationTest {
     }
 
     @Test
-    fun theSessionIsRestoredOnlyAfterWhatRunsBesideItHasStarted() {
+    fun onlyAColdRestoreTellsTheHomeserver() {
         signInAndClose()
-        var sessionOpenAlready: Boolean? = null
-        val restored = runBlocking { repository.restore { sdk, _ -> sessionOpenAlready = runCatching { sdk.userId() }.isSuccess } }
-        assertTrue(restored)
-        assertEquals(false, sessionOpenAlready)
+        val told = mutableListOf<String>()
+        repeat(2) { assertTrue(runBlocking { repository.restore { told += it } }) }
+        assertEquals(1, told.size)
+        assertTrue(told.single(), told.single().startsWith("http"))
     }
 
     @Test
-    fun aPushWarmsTheConnectionAndProbesOnlyWithDetailedLogging() {
+    fun aPushProbesOnlyWithDetailedLogging() {
         signInAndClose()
         shellCommand("setprop log.tag.${CallTimings.TAG} INFO")
         val probesBefore = probeLines().size
         pushed("quiet")
-        // A probe would have started with the warm-up; time for it to have said something.
+        // Time for a probe to have said something, had one started.
         Thread.sleep(2_000)
         assertEquals(probesBefore, probeLines().size)
 
@@ -73,16 +73,14 @@ class ZZColdRingIntegrationTest {
         runBlocking { repository.close() }
     }
 
-    /** What a push does with its event, and the warm-up it starts on the way. */
+    /** What a push does with its event, from a closed Send. */
     private fun pushed(what: String) {
         val event = "\$cold-ring-$what-${System.nanoTime()}"
         CallTimings.shared.arrived(event, "push")
         // Reading an event there isn't may fail.
         runBlocking { runCatching { withTimeout(60_000) { NotificationRouter.fetchAndRoute(context, "!nowhere:send.test", event) } } }
-        fun steps() = CallTimings.shared.ringSteps(event).map { it.name }
-        waitUntil("the warm-up", { "${steps()}" }) { "warm-up over" in steps() }
-        assertTrue("${steps()}", "session open" in steps())
-        assertTrue("${steps()}", steps().indexOf("warm-up sent") in 0 until steps().indexOf("session open"))
+        val steps = CallTimings.shared.ringSteps(event).map { it.name }
+        assertTrue("$steps", "session open" in steps)
     }
 
     private fun probeLines() = shellCommand("logcat -d -s ${CallTimings.TAG}").lines().filter { "probe: " in it }
