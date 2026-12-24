@@ -218,6 +218,7 @@ class GooglePushTest {
         val asked = registrations().size
         PushRegistration.start(app)
         // Not before Google has dropped the old one: it would drop the new one with it.
+        await("asked to drop the old subscription") { GoogleUnregistrations.busy }
         shadowOf(android.os.Looper.getMainLooper()).idle()
         Thread.sleep(200)
         assertEquals(asked, registrations().size)
@@ -238,6 +239,8 @@ class GooglePushTest {
         prefs().edit().remove("subscription").commit()
         val asked = registrations().size
         PushRegistration.start(app)
+        // The homeserver is asked about the pusher first, off this thread: an answer before the question is lost.
+        await("asked to drop the old subscription") { GoogleUnregistrations.busy }
         answerUnregistrations()
         await("registered anew") { registrations().size > asked }
         assertTrue(registrations().last().getStringExtra("token") != first)
