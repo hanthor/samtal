@@ -12,15 +12,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [main, pr176]
+        app: [main, shared]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: The app as #176 has it
-        if: matrix.app == 'pr176'
+      - name: The app with shared fetches
+        if: matrix.app == 'shared'
         run: |
-          git diff origin/main...origin/hive-lite/160 -- app/src/main | git apply -v
+          git diff origin/main...origin/claude/share-avatar-fetches -- app/src/main | git apply -v
           git diff --stat
       - uses: actions/setup-java@v4
         with:
