@@ -1542,6 +1542,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         )
     }
 
+    /** Whether the homeserver has this app's pusher of [pushkey]; null when it doesn't say. */
+    internal suspend fun hasPusher(pushkey: String): Boolean? = withContext(Dispatchers.IO) {
+        val (code, text) = clientApi("GET", "/_matrix/client/v3/pushers", null)
+        if (code !in 200..299) return@withContext null
+        val pushers = org.json.JSONObject(text).optJSONArray("pushers") ?: return@withContext null
+        (0 until pushers.length()).map(pushers::getJSONObject).any { it.optString("pushkey") == pushkey && it.optString("app_id") == PUSHER_APP_ID }
+    }
+
     internal suspend fun deletePusher(pushkey: String) = withContext(Dispatchers.IO) {
         requireClient().deletePusher(PusherIdentifiers(pushkey, PUSHER_APP_ID))
     }
