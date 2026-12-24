@@ -195,6 +195,8 @@ data class MatrixRoom(
     val movedFrom: String? = null,
     /** The list shows the room it moved to instead ([withReplaced]). */
     val replaced: Boolean = false,
+    /** How many have joined, this account included; 0 while that isn't known. */
+    val people: Int = 0,
     /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
     val alsoIn: List<MatrixRoom> = emptyList(),
 )
@@ -357,6 +359,8 @@ data class MatrixMessage(
     val typed: String? = null,
     /** Names in [text] that mention someone, shown bold. */
     val mentions: List<String> = emptyList(),
+    /** One of them is this account. */
+    val mentionsMe: Boolean = false,
     /** Set for a shared location (`m.location`). */
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
@@ -545,6 +549,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal val roomMarks = RoomMarkStore(
         userId = { runCatching { client?.userId() }.getOrNull() },
         api = ::clientApi,
+        stream = ::clientStream,
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { client?.let(::usesClassicSync) == true },
@@ -2150,6 +2155,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             dmUserId = person?.userId,
             avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
             movedTo = info?.successorRoom?.roomId,
+            people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
@@ -3151,6 +3157,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is MessageType.File -> type.content.caption.orEmpty()
             else -> message.body
         }
+        val html = when (val type = message.msgType) {
+            is MessageType.Text -> type.content.formatted?.body
+            is MessageType.Image -> type.content.formattedCaption?.body
+            is MessageType.Video -> type.content.formattedCaption?.body
+            else -> null
+        }
         val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
         return MatrixMessage(
             id = id,
@@ -3164,14 +3176,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             reactions = event.reactions.map { it.key },
                 reactionSenders = reactionSendersOf(event),
             attachment = attachment,
-            mentions = mentionedNames(
-                when (val type = message.msgType) {
-                    is MessageType.Text -> type.content.formatted?.body
-                    is MessageType.Image -> type.content.formattedCaption?.body
-                    is MessageType.Video -> type.content.formattedCaption?.body
-                    else -> null
-                },
-            ),
+            mentions = mentionedNames(html),
+            mentionsMe = ownUserId != null && mentionsPerson(html, message.body, ownUserId),
             location = location,
             unshown = unshownAlbumLine(message.msgType),
             status = status,
@@ -4344,6 +4350,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** A GET whose body is read as it arrives; closing the reader ends the connection. */
+    private fun clientStream(path: String): Pair<Int, java.io.Reader> {
+        val session = requireClient().session()
+        val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 20_000
+            connection.readTimeout = LARGE_ANSWER_TIMEOUT_MS
+            connection.setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            val code = connection.responseCode
+            val stream = (if (code in 200..299) connection.inputStream else connection.errorStream) ?: "".byteInputStream()
+            return code to object : java.io.FilterReader(stream.bufferedReader()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+            }
+        } catch (error: Throwable) {
+            connection.disconnect()
+            throw error
+        }
+    }
+
     private fun apiError(text: String): String? =
         runCatching { org.json.JSONObject(text).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
 
@@ -4439,6 +4470,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
+        /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
+        private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false

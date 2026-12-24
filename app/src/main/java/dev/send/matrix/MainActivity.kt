@@ -1864,6 +1864,7 @@ private fun SendApp(
                 onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
                 live = LiveLocationActions(
                     shares = liveShares,
                     onShare = if (!canShareLive) null else ({ place, duration ->
@@ -1940,6 +1941,7 @@ private fun SendApp(
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
                 scheduled = scheduledMessages,
                 holdSeconds = undoSendSeconds,
                 onClose = { openThread = null },

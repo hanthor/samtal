@@ -83,6 +83,13 @@ internal fun mentionedNames(html: String?): List<String> =
     if (html == null) emptyList()
     else MENTION_LINK.findAll(html).map { unescapeHtml(it.groupValues[1]).trim() }.filter { it.isNotEmpty() }.distinct().toList()
 
+private val MENTION_TARGET = Regex("""href=["']https://matrix\.to/#/((?:@|%40)[^"'?/]*)""", RegexOption.IGNORE_CASE)
+
+/** Whether a received message is addressed to [userId], by a mention or with the whole Matrix ID in its [text]. */
+internal fun mentionsPerson(html: String?, text: String, userId: String): Boolean =
+    MENTION_TARGET.findAll(html.orEmpty()).any { it.groupValues[1].replace("%40", "@").replace("%3A", ":", ignoreCase = true) == userId } ||
+        Regex(Regex.escape(userId) + "(?![\\w.-]*\\w)").containsMatchIn(text)
+
 private fun escapeHtml(text: String): String =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 

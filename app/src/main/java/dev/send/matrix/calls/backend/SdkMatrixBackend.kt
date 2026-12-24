@@ -146,7 +146,12 @@ class SdkMatrixBackend(
     }
 
     override fun subscribeToDevice(eventTypes: List<String>, sink: ToDeviceSink): BackendSubscription =
-        JobSubscription(sessionScope.deliver("to-device $eventTypes", client.toDeviceMessages(eventTypes, dispatchers).onEach(refusedKeys::see), sink::onToDeviceMessage))
+        JobSubscription(
+            sessionScope.deliver("to-device $eventTypes", client.toDeviceMessages(eventTypes, dispatchers).onEach(refusedKeys::see)) {
+                CallTimings.shared.received(it.eventType)
+                sink.onToDeviceMessage(it)
+            },
+        )
 
     /**
      * `Room.loadOrFetchEventWithRelations` returns typed content, with neither raw JSON nor encryption info, so a hand raised
