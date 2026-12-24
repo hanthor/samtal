@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -27,6 +28,7 @@ import dev.send.matrix.notifications.automaticDistributor
 import dev.send.matrix.notifications.notificationSummary
 import dev.send.matrix.notifications.parsePushPayload
 import dev.send.matrix.notifications.PushedEvent
+import java.time.Duration
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +86,7 @@ class GooglePushTest {
 
     @After
     fun tearDown() {
+        PushRegistration.forgetUnsubscribing()
         GooglePush.gateway = before
         PushRegistration.keys = keysBefore
     }
@@ -153,6 +156,51 @@ class GooglePushTest {
         assertEquals(asked, registrations().size)
     }
 
+    /** The embedded distributor says it has unsubscribed, which it does once Google has answered. */
+    private fun unsubscribed() {
+        app.sendBroadcast(Intent(UNREGISTERED).setPackage(own).putExtra("token", "old"))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun googleRegistrations() = registrations().count { it.`package` == own }
+
+    @Test
+    fun subscribingAgainWaitsForTheUnsubscription() {
+        installPlayServices()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useBackgroundSync(app)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.retry(app)
+        assertEquals("Google hasn't answered yet", asked, googleRegistrations())
+        unsubscribed()
+        assertEquals(asked + 1, googleRegistrations())
+    }
+
+    @Test
+    fun comingBackFromAnotherDistributorWaitsToo() {
+        installPlayServices()
+        installNtfy()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useDistributor(app, NTFY)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        assertEquals(asked, googleRegistrations())
+        unsubscribed()
+        assertEquals(asked + 1, googleRegistrations())
+    }
+
+    @Test
+    fun anUnsubscriptionThatIsNeverConfirmedDoesNotHoldPushForGood() {
+        installPlayServices()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useBackgroundSync(app)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(16))
+        assertEquals(asked + 1, googleRegistrations())
+    }
+
     @Test
     fun registeringIsTriedAgainUntilThereIsPush() {
         installPlayServices()
@@ -203,6 +251,7 @@ class GooglePushTest {
         const val NTFY = "io.heckel.ntfy"
         const val REGISTER = "org.unifiedpush.android.distributor.REGISTER"
         const val UNREGISTER = "org.unifiedpush.android.distributor.UNREGISTER"
+        const val UNREGISTERED = "org.unifiedpush.android.connector.UNREGISTERED"
         const val VAPID = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
     }
 }

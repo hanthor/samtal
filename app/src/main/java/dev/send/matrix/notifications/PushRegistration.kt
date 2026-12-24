@@ -97,6 +97,7 @@ internal object PushRegistration {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val unsubscriptions = Unsubscriptions()
     private val _status = MutableStateFlow(PushStatus(null, null, null, null))
     /** How messages of the account on screen arrive. */
     val status: StateFlow<PushStatus> = _status.asStateFlow()
@@ -128,6 +129,10 @@ internal object PushRegistration {
     /** The user picked [packageName] in the Notifications dialog, for every account. */
     fun useDistributor(context: Context, packageName: String) {
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, false).apply()
+        // Saving another distributor unregisters from the one before.
+        if (!GooglePush.isOwn(context, packageName) && GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) {
+            unsubscriptions.began(context, accounts(context).size)
+        }
         UnifiedPush.saveDistributor(context, packageName)
         accounts(context).forEach(::register)
         refreshStatus(context)
@@ -137,6 +142,7 @@ internal object PushRegistration {
     fun useBackgroundSync(context: Context) {
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, true).apply()
         val accounts = accounts(context)
+        if (GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) unsubscriptions.began(context, accounts.size)
         accounts.forEach { UnifiedPush.unregister(it.applicationContext, instanceOf(it.accountId), keys(context)) }
         UnifiedPush.removeDistributor(context.applicationContext)
         refreshStatus(context)
@@ -218,7 +224,10 @@ internal object PushRegistration {
 
     /** After sign-out: the distributor registration ends with the session, and background sync with the last one. */
     fun onSignedOut(context: Context) {
-        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
+        UnifiedPush.getAckDistributor(context)?.let { distributor ->
+            if (GooglePush.isOwn(context, distributor)) unsubscriptions.began(context, 1)
+            UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
+        }
         val background = devicePrefs(context).getBoolean(KEY_BACKGROUND, false)
         prefs(context).edit().clear().commit()
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, background).commit()
@@ -242,11 +251,22 @@ internal object PushRegistration {
         scope.launch { block() }
     }
 
+    /** Tests end with unsubscriptions that nothing will confirm. */
+    internal fun forgetUnsubscribing() = unsubscriptions.forget()
+
     /** Asks the saved distributor for an endpoint; it answers through [SendPushService.onNewEndpoint]. */
     private fun register(context: Context) {
+        // Google's waits until the unsubscriptions are through, which would otherwise take the new one with them.
+        if (GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context)) && unsubscriptions.hold(instanceOf(context.accountId())) { registerHeld(context) }) return
         // Only Google's push takes signed pushes; other distributors would then refuse the unsigned ones they get.
         val vapid = GooglePush.gateway?.vapid?.takeIf { GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context)) }
         UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Samtal", vapid, keys(context))
+    }
+
+    /** A held [register], unless the account or the choice of Google's push is gone by now. */
+    private fun registerHeld(context: Context) {
+        if (accountOf(context, instanceOf(context.accountId())) == null) return
+        if (GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) register(context)
     }
 
     private fun accounts(context: Context): List<AccountContext> = AccountRegistry.get(context).state.value.accounts.map { AccountContext(context, it.id) }

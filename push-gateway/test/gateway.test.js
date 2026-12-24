@@ -103,6 +103,16 @@ test("a token Google has dropped is rejected", async () => {
   assert.deepEqual(await (await post(event(device(), device(`${TOKEN}2`)))).json(), { rejected: [TOKEN] });
 });
 
+test("says why it rejected a pusher, and not whose", async () => {
+  answer = () => new Response(null, { status: 410 });
+  await post(event(device()));
+  await post(event(device("https://example.org/fcm/send/abc_DEF")));
+  assert.deepEqual(logged.map((line) => JSON.parse(line)), [
+    { message: "push registration gone", status: 410 },
+    { message: "push registration unusable" },
+  ]);
+});
+
 test("the homeserver tries again when Google can't take it now", async () => {
   for (const status of [403, 429, 500, 302]) {
     answer = () => new Response(null, { status });
