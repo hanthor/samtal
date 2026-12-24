@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
+import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.calls.ROOM_KEY_AHEAD_DELAY_MS
 import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.calls.backend.toJson
@@ -268,8 +269,12 @@ class ZZRtcCallsIntegrationTest {
                 composeRule.onAllNodesWithText("Call declined").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // The room key was shared ahead of that ring with a delayed event (#194), which has to be cancelled: the
-        // homeserver holds none of it any more, so it never reaches the timeline.
+        // The room key was shared ahead of that ring (#194): the step is recorded once the homeserver has taken the
+        // delayed event, in a coroutine of its own.
+        waitFor("the room key to be shared ahead of the ring", 30_000, { "steps=${CallTimings.shared.callSteps()}" }) {
+            CallTimings.shared.callSteps().any { it.name == "room key shared ahead" }
+        }
+        // That event has to be cancelled: the homeserver holds none of it any more, so it never reaches the timeline.
         waitFor("the room key placeholder to be cancelled", 30_000, { "scheduled=${alicesDelayedEvents()}" }) {
             alicesDelayedEvents().none { it.getString("room_id") == roomId && it.getLong("delay") == ROOM_KEY_AHEAD_DELAY_MS }
         }

@@ -11,6 +11,7 @@ import dev.send.matrix.calls.CallHeadStart
 import dev.send.matrix.calls.CallTimings
 import dev.send.matrix.calls.ROOM_KEY_AHEAD_DELAY_MS
 import dev.send.matrix.calls.ROOM_KEY_AHEAD_TYPE
+import dev.send.matrix.calls.callRings
 import dev.send.matrix.calls.shareRoomKeyAhead
 import dev.send.matrix.calls.CallServiceContext
 import dev.send.matrix.calls.MediaAhead
@@ -231,7 +232,8 @@ class NativeMatrixCallSession(
             answeringRoomId = if (answering) roomId else null
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
             CallTimings.shared.reached("room read")
-            sessionScope.launch(Dispatchers.IO) { shareKeyForRing(roomId, answering, ongoing) }
+            val rings = callRings(answering, direct, ongoing)
+            sessionScope.launch(Dispatchers.IO) { shareKeyForRing(roomId, rings) }
             // Beside the rest, which takes longer; only the audio has to wait for Telecom.
             telecomStart = sessionScope.async {
                 val call = systemCall(roomId, video)
@@ -243,8 +245,8 @@ class NativeMatrixCallSession(
                 ElementCallData(
                     RoomId(roomId),
                     intent = if (video) MatrixRtcCallIntent.VIDEO else MatrixRtcCallIntent.AUDIO,
-                    // Decides who is rung: nobody when answering, nor when a group's call is already going on.
-                    isStartingCall = !answering && (direct || !ongoing),
+                    // Decides who is rung.
+                    isStartingCall = rings,
                     isDm = direct,
                     skipsLobby = true,
                 ),
@@ -263,9 +265,8 @@ class NativeMatrixCallSession(
     private suspend fun roomFacts(roomId: String): Pair<Boolean, Boolean> =
         runCatching { client.getRoom(roomId)?.use { it.isDirect() to it.hasActiveRoomCall() } }.getOrNull() ?: (true to false)
 
-    private suspend fun shareKeyForRing(roomId: String, answering: Boolean, ongoing: Boolean) = shareRoomKeyAhead(
-        answering,
-        ongoing,
+    private suspend fun shareKeyForRing(roomId: String, rings: Boolean) = shareRoomKeyAhead(
+        rings,
         encrypted = { isEncrypted(roomId) },
         send = {
             checkNotNull(client.getRoom(roomId)).use { it.sendDelayedEvent(ROOM_KEY_AHEAD_TYPE, "{}", ROOM_KEY_AHEAD_DELAY_MS.toULong()) }
