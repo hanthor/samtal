@@ -27,7 +27,8 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
 - Lists chats, and shows and sends messages, encrypted ones included; takes the recovery key.
 - Starts chats with people one knows, whom the server's directory has or by Matrix ID, and opens the one there is
   already; starts groups. Invitations wait above the list to be accepted, declined or blocked.
-- Finds chats by name. Right-click a chat, or hold it down, to pin, mute, archive or leave it or mark it unread.
+- Finds chats by name, and messages by their words: those this browser has, encrypted ones included, and through the
+  server older ones that aren't encrypted. A click goes to the message. Right-click a chat, or hold it down, to pin, mute, archive or leave it or mark it unread.
 - Replies, reactions with any emoji, forwarding, editing, deleting and copying, from the phone's menu: right-click a message, or hold it down.
 - Photos, videos, recordings and files: picked, dropped on the page or pasted. Photos are made smaller and lose what the
   camera stored in them, such as the place, as on the phone.
@@ -45,7 +46,9 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
 
 ## What it doesn't do yet
 
-- Searching messages, more than one account, and the phone's other settings, such as devices and typing indicators.
+- Finding encrypted messages from before this browser signed in that haven't been scrolled to yet; the phone fetches them
+  while it searches.
+- More than one account, and the phone's other settings, such as devices and typing indicators.
   Muting is on or off, not for a while.
 - Notifications need the page open: there is no push. Chrome on Android shows none for a site that isn't installed.
 - Ringing needs the page open; a page opened or reloaded while it rings shows the running call instead. Leaving a message

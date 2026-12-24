@@ -8,6 +8,7 @@ mod calls;
 mod classic;
 mod profile;
 mod rooms;
+mod search;
 
 use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Weak}, time::Duration};
 
@@ -477,6 +478,7 @@ pub struct Session {
     wanted: Rc<RefCell<Option<String>>>,
     /// Others aren't told what was read.
     quiet: Cell<bool>,
+    search: RefCell<Option<Rc<search::Search>>>,
 }
 
 #[wasm_bindgen(start)]
@@ -553,7 +555,7 @@ impl Session {
         let sync = SyncService::builder(client.clone()).with_offline_mode().build().await.map_err(fail)?;
         let classic = classic::needed(&client).then(|| classic::ClassicSync::start(&client));
         if classic.is_none() { sync.start().await; }
-        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default(), quiet: Cell::new(false) })
+        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default(), quiet: Cell::new(false), search: RefCell::default() })
     }
 
     #[wasm_bindgen(js_name = userId)]

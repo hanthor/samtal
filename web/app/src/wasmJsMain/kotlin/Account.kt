@@ -34,6 +34,9 @@ private const val SERVER = "samtal.server"
 /** How far back to look for something before giving up. */
 internal const val PAGES_TO_SEARCH = 10
 
+/** The same for a message that a search found, which can be from long ago. */
+internal const val PAGES_TO_FOUND = 50
+
 /** An error from the SDK comes wrapped in words of Kotlin's own. */
 private val WRAPPED = Regex("^Non-Kotlin exception (?:Error: )?(.*) of type '.*'$", RegexOption.DOT_MATCHES_ALL)
 
@@ -87,7 +90,8 @@ internal class Account {
     /** The open conversation has nothing older. */
     var reachedStart by mutableStateOf(false)
         private set
-    private var loadingOlder = false
+    var loadingOlder by mutableStateOf(false)
+        private set
     private var askedMeanwhile = false
 
     /** Signs in with what the server's page sent back, or continues where this browser was. */
@@ -189,7 +193,11 @@ internal class Account {
         ended()
     }
 
-    suspend fun open(id: String) {
+    /** A message to go to once its conversation shows. */
+    var wanted by mutableStateOf<String?>(null)
+
+    suspend fun open(id: String, message: String? = null) {
+        wanted = message
         if (openId == id) return
         val session = session ?: return
         openId = id

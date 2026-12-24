@@ -57,6 +57,9 @@ internal external interface CoreSession : JsAny {
     fun blocked(): Promise<JsString>
     fun unblock(person: String): Promise<JsAny?>
     fun showRead(on: Boolean)
+    fun openSearch(changed: (String) -> Unit)
+    fun search(words: String)
+    fun closeSearch()
 }
 
 @Serializable
@@ -83,6 +86,12 @@ internal class CoreProfile(val name: String? = null, val avatar: String? = null)
 /** A message to tell of. */
 @Serializable
 internal class CoreNews(val room: String, val id: String, val sender: String, val name: String?, val kind: String, val text: String)
+
+@Serializable
+internal class CoreHit(val room: String, val id: String, val sender: String, val name: String?, val text: String, val timestamp: Double)
+
+@Serializable
+internal class CoreFound(val query: String, val hits: List<CoreHit>, val loading: Boolean)
 
 /** [sender] is null while the message loads and empty when it can't be had. */
 @Serializable

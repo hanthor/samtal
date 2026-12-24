@@ -22,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -151,7 +150,7 @@ private fun MessageHitRow(room: MatrixRoom, hit: MessageHit, query: String, onCl
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(room.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    conversationTimestamp(LocalContext.current, hit.timestampMillis),
+                    listTimestamp(hit.timestampMillis),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 8.dp),

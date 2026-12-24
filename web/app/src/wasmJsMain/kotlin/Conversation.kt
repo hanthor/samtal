@@ -94,6 +94,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.await
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val canRecord by lazy { VoiceScript.possible() }
@@ -208,12 +209,25 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
             if (last != null && count > 0 && last >= count - 8) account.older()
         }
     }
-    suspend fun goTo(id: String) {
-        repeat(PAGES_TO_SEARCH) {
+    /** Whether it was found. */
+    suspend fun goTo(id: String, pages: Int = PAGES_TO_SEARCH): Boolean {
+        repeat(pages) {
+            // While it opens, or somebody scrolls, that is on its way already.
+            snapshotFlow { (account.messages.isNotEmpty() || account.reachedStart) && !account.loadingOlder }.first { it }
             val at = account.messages.asReversed().indexOfFirst { it.id == id }
-            if (at >= 0) return list.animateScrollToItem(at)
+            if (at >= 0) {
+                list.animateScrollToItem(at)
+                return true
+            }
             account.older()
         }
+        return false
+    }
+    LaunchedEffect(room.id, account.wanted) {
+        val id = account.wanted ?: return@LaunchedEffect
+        // Its time shows which one it is.
+        if (goTo(id, PAGES_TO_FOUND)) timeShown = account.messages.firstOrNull { it.id == id }?.key
+        account.wanted = null
     }
     Scaffold(
         containerColor = colors.surfaceContainer,

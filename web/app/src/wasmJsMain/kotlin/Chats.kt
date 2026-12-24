@@ -44,7 +44,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +89,7 @@ internal fun ChatsPane(account: Account) {
     // Not of this place's own: in a narrow window it goes away as the conversation comes.
     val open: (String) -> Unit = { account.sending.launch { account.open(it) } }
     when (page) {
-        ChatsPage.List -> ChatList(account, open, onPage = { page = it })
+        ChatsPage.List -> ChatList(account, open, onOpenMessage = { room, id -> account.sending.launch { account.open(room, id) } }, onPage = { page = it })
         ChatsPage.Archived -> ArchivedChats(account, open, onBack = toList)
         ChatsPage.Requests -> MessageRequestsScreen(
             account.requests.orEmpty(), knownUserIds = account.rooms.orEmpty().mapNotNull { it.dmUserId }.toSet(),
@@ -111,7 +113,7 @@ internal fun ChatsPane(account: Account) {
 }
 
 @Composable
-private fun ChatList(account: Account, onOpen: (String) -> Unit, onPage: (ChatsPage) -> Unit) {
+private fun ChatList(account: Account, onOpen: (String) -> Unit, onOpenMessage: (room: String, message: String) -> Unit, onPage: (ChatsPage) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -124,6 +126,16 @@ private fun ChatList(account: Account, onOpen: (String) -> Unit, onPage: (ChatsP
     // The SDK can hand out a new message before it moves its conversation up.
     val shown = remember(rooms, words) { inOrder(rooms.orEmpty().filter { if (words.isEmpty()) !it.archived else it.isCalled(words) }) }
     if (query != null) OnBack { query = null }
+    val search = if (query == null) null else account.session?.let { session -> remember(session) { CoreMessageSearch(session) } }
+    if (search != null) DisposableEffect(search) { onDispose { search.close() } }
+    val messageQuery = words.takeIf { it.length >= MIN_MESSAGE_QUERY }.orEmpty()
+    LaunchedEffect(search, messageQuery) {
+        delay(200)
+        search?.query(messageQuery)
+    }
+    val found = search?.state?.collectAsState()?.value?.takeIf { messageQuery.isNotEmpty() } ?: MessageSearchState()
+    val byId = remember(rooms) { rooms.orEmpty().associateBy { it.id } }
+    val messagesFound = found.hits.any { it.roomId in byId }
     Scaffold(
         containerColor = colors.surfaceContainer,
         snackbarHost = { if (account.openId == null) Hints(account) },
@@ -175,8 +187,10 @@ private fun ChatList(account: Account, onOpen: (String) -> Unit, onPage: (ChatsP
                     }
                     if (requests.isNotEmpty()) item(key = "requests") { MessageRequestsRow(requests, onClick = { onPage(ChatsPage.Requests) }) }
                 }
-                if (shown.isEmpty()) item(key = "empty") { EmptyListText(if (words.isEmpty()) str(R.string.no_conversations_yet) else str(R.string.no_conversations_match, words)) }
+                if (shown.isEmpty() && !messagesFound && !found.loading) item(key = "empty") { EmptyListText(if (words.isEmpty()) str(R.string.no_conversations_yet) else str(R.string.no_results_for, words)) }
+                if (shown.isNotEmpty() && messagesFound) item(key = "rooms-title") { SearchSectionTitle(str(R.string.conversations)) }
                 items(shown, key = { it.id }) { room -> ChatRow(account, room, onOpen) }
+                if (messageQuery.isNotEmpty()) messageHitRows(found, byId, messageQuery, onMore = {}, onOpen = { room, hit -> onOpenMessage(room.id, hit.eventId) })
             }
         }
     }
