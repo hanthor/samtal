@@ -79,10 +79,16 @@ internal class SharedPaging(private val page: suspend () -> Boolean) {
     private val _state = MutableStateFlow(SharedContentState(emptyList(), false))
     val state: StateFlow<SharedContentState> = _state.asStateFlow()
 
-    /** Changes the list that mirrors the timeline, oldest first, with null for what shares nothing. */
-    fun update(change: MutableList<SharedItem?>.() -> Unit) = synchronized(items) {
+    private var restarts = 0
+
+    /**
+     * Changes the list that mirrors the timeline, oldest first, with null for what shares nothing. [restarted] when it
+     * begins again from its newest messages, as after a gap in the sync: the older ones have to be looked up once more.
+     */
+    fun update(restarted: Boolean = false, change: MutableList<SharedItem?>.() -> Unit) = synchronized(items) {
         items.change()
-        publish(_state.value.complete)
+        if (restarted) restarts++
+        publish(_state.value.complete && !restarted)
     }
 
     private fun publish(complete: Boolean) {
@@ -93,13 +99,15 @@ internal class SharedPaging(private val page: suspend () -> Boolean) {
         val before = state.value.count(kind)
         var pages = 0
         var start = state.value.complete
+        var known = synchronized(items) { restarts }
         while (!start && pages < MAX_PAGES && state.value.count(kind) < before + SCREENFUL) {
+            known = synchronized(items) { restarts }
             start = page()
             pages++
         }
         // The last page may still be on its way to the listener; "nothing here" must not flash up before it.
         if (pages > 0 && state.value.count(kind) == before) withTimeoutOrNull(SETTLE_MS) { state.first { it.count(kind) != before } }
-        if (start) synchronized(items) { publish(true) }
+        if (start) synchronized(items) { if (restarts == known) publish(true) }
     }
 
     companion object {
@@ -126,7 +134,7 @@ internal class SdkSharedContent private constructor(
 
     private suspend fun listen() {
         listener = timeline.addListener(object : TimelineListener {
-            override fun onUpdate(diff: List<TimelineDiff>) = paging.update {
+            override fun onUpdate(diff: List<TimelineDiff>) = paging.update(restarted = diff.any { it is TimelineDiff.Clear || it is TimelineDiff.Reset }) {
                 diff.forEach { change -> applyDiff(change) { item -> item.asEvent()?.let(::sharedItem) } }
             }
         })
