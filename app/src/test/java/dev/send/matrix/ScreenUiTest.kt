@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -201,6 +203,21 @@ class ScreenUiTest {
         )
         compose.onNodeWithText("Not delivered", substring = true).assertIsDisplayed().performClick()
         compose.onNodeWithText("Send again").assertDoesNotExist()
+    }
+
+    @Test
+    fun aDeletedMessageTheBridgeFailedLeavesNoEmptyLabel() {
+        showChat(
+            listOf(
+                message("1", "", own = true).copy(deleted = true, bridged = BridgeDelivery.Failed),
+                message("2", "And this?", own = true, minute = 1),
+            ),
+        )
+        compose.onNodeWithText("Not delivered", substring = true).assertDoesNotExist()
+        val emptyText = SemanticsMatcher("has an empty text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.isEmpty() } == true
+        }
+        compose.onAllNodes(emptyText, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

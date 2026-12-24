@@ -4328,7 +4328,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** A client-server API call with this session's access token; returns the status code and body. */
     /** What the bridge's [botId] last reported in [roomId], from the newest reports; null when they can't be had. */
     internal suspend fun sendStatuses(roomId: String, botId: String): Map<String, SendStatusReport>? = withContext(Dispatchers.IO) {
         try {
@@ -4343,6 +4342,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** A client-server API call with this session's access token; returns the status code and body. */
     private fun clientApi(method: String, path: String, body: String?): Pair<Int, String> {
         val session = requireClient().session()
         val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
