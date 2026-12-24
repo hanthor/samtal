@@ -162,6 +162,8 @@ dependencies {
     implementation(libs.matrix.sdk)
     implementation(libs.zxing.embedded)
     implementation(libs.androidx.browser)
+    // Saves and reads the recovery key in the phone's password manager; minSdk 34 needs no Play services adapter.
+    implementation(libs.androidx.credentials)
     implementation(libs.androidx.core)
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.work)
