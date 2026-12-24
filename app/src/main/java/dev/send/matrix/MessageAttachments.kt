@@ -24,7 +24,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,7 +37,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,8 +81,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -651,25 +647,6 @@ private fun TranscriptPart(transcripts: Transcripts, messageId: String, content:
                     shown != null -> str(R.string.hide_transcript)
                     else -> str(R.string.view_transcript)
                 },
-            )
-        }
-    }
-}
-
-@Composable
-internal fun Waveform(samples: List<Float>, progress: Float, played: Color, pending: Color, modifier: Modifier) {
-    val bars = if (samples.isEmpty()) List(32) { 0.25f } else samples
-    Canvas(modifier) {
-        val gap = 2.dp.toPx()
-        val barWidth = ((size.width - gap * (bars.size - 1)) / bars.size).coerceAtLeast(1f)
-        bars.forEachIndexed { index, sample ->
-            val barHeight = (size.height * sample.coerceIn(0.08f, 1f))
-            val x = index * (barWidth + gap)
-            drawRoundRect(
-                color = if ((index + 0.5f) / bars.size <= progress) played else pending,
-                topLeft = Offset(x, (size.height - barHeight) / 2f),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 2f),
             )
         }
     }

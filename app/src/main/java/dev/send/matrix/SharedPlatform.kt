@@ -1,6 +1,9 @@
 package dev.send.matrix
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.icu.lang.UCharacter
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.util.Log
@@ -8,10 +11,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.emoji2.emojipicker.R as EmojiLists
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
+import java.util.Locale
 
 // What the screens in shared/ need from Android; web/app has its own (shared/README.md).
 
@@ -44,3 +49,68 @@ internal typealias CallSound = CallAudioDevice
 internal typealias CallSoundKind = CallAudioDeviceType
 internal typealias CallTileId = MatrixRtcTileId
 internal typealias CallTileKind = MatrixRtcTileKind
+
+internal fun keptText(file: String, key: String): String? = AppText.context.getSharedPreferences(file, Context.MODE_PRIVATE).getString(key, null)
+
+internal fun keepText(file: String, key: String, value: String) =
+    AppText.context.getSharedPreferences(file, Context.MODE_PRIVATE).edit().putString(key, value).apply()
+
+internal suspend fun emojiSource(): EmojiSource = PhoneEmoji
+
+/** The lists that come with AndroidX's emoji picker, and Android's own names. */
+private object PhoneEmoji : EmojiSource {
+    private val paint = Paint()
+
+    override val categories: List<List<String>> by lazy {
+        listOf(
+            EmojiLists.raw.emoji_category_emotions,
+            EmojiLists.raw.emoji_category_people_gender_inclusive,
+            EmojiLists.raw.emoji_category_animals_nature,
+            EmojiLists.raw.emoji_category_food_drink,
+            EmojiLists.raw.emoji_category_travel_places,
+            EmojiLists.raw.emoji_category_activity,
+            EmojiLists.raw.emoji_category_objects,
+            EmojiLists.raw.emoji_category_symbols,
+            EmojiLists.raw.emoji_category_flags,
+        ).map { list -> AppText.context.resources.openRawResource(list).bufferedReader().useLines { it.toList() } }
+    }
+
+    override fun drawn(emoji: String): Boolean = paint.hasGlyph(emoji)
+
+    /** Lowercase search words from ICU character names, plus country names for flags. */
+    override fun words(emoji: String): List<String> {
+        val name = StringBuilder()
+        val regional = StringBuilder()
+        val tag = StringBuilder()
+        var i = 0
+        while (i < emoji.length) {
+            val codePoint = emoji.codePointAt(i)
+            i += Character.charCount(codePoint)
+            when (codePoint) {
+                in 0x1F1E6..0x1F1FF -> regional.append('a' + (codePoint - 0x1F1E6))
+                in 0xE0061..0xE007A -> tag.append('a' + (codePoint - 0xE0061))
+                in 0xE0020..0xE007F, in 0x1F3FB..0x1F3FF, 0x200D, 0xFE0E, 0xFE0F -> Unit
+                0x20E3 -> name.append(" keycap")
+                else -> UCharacter.getName(codePoint)?.let { name.append(' ').append(it) }
+            }
+        }
+        val region = when {
+            regional.length == 2 -> regional.toString()
+            tag.length >= 2 -> tag.substring(0, 2)
+            else -> null
+        }
+        if (region != null) {
+            name.append(" flag ").append(region)
+            val locale = runCatching { Locale.Builder().setRegion(region.uppercase(Locale.ROOT)).build() }.getOrNull()
+            if (locale != null) {
+                name.append(' ').append(locale.getDisplayCountry(Locale.getDefault()))
+                name.append(' ').append(locale.getDisplayCountry(Locale.ENGLISH))
+            }
+        }
+        return name.toString()
+            .lowercase(Locale.ROOT)
+            .split(' ', '-', ',', '(', ')', '.')
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+}

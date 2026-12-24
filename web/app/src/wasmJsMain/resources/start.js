@@ -1,3 +1,5 @@
+import './typing.js';
+
 // Loads the Matrix SDK, then the app. One tab at a time: two would write the same encryption keys over each other.
 const say = text => { document.getElementById('starting').textContent = text; };
 
@@ -6,11 +8,13 @@ async function start() {
     const app = document.createElement('link');
     Object.assign(app, { rel: 'preload', as: 'script', href: 'samtal.js' });
     document.head.append(app);
-    const [core, files, calls] = await Promise.all([import('./samtal_core.js'), import('./files.js'), import('./calls.js')]);
+    const [core, files, calls, alerts, voice] = await Promise.all(['samtal_core', 'files', 'calls', 'alerts', 'voice'].map(name => import(`./${name}.js`)));
     await core.default();
     globalThis.samtalCore = core;
     globalThis.samtalFiles = files;
     globalThis.samtalCalls = calls;
+    globalThis.samtalAlerts = alerts;
+    globalThis.samtalVoice = voice;
     // The app has a menu of its own on messages.
     addEventListener('contextmenu', event => { if (!event.target.closest?.('dialog')) event.preventDefault(); });
     const script = document.createElement('script');

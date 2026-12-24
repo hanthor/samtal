@@ -5,6 +5,7 @@
 #![recursion_limit = "512"]
 
 mod calls;
+mod rooms;
 
 use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
 
@@ -15,6 +16,7 @@ use matrix_sdk::{
     Client, Room as SdkRoom,
     authentication::matrix::MatrixSession,
     encryption::{BackupDownloadStrategy, EncryptionSettings},
+    notification_settings::RoomNotificationMode,
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{
         RoomId, ServerName, UInt, UserId, api::client::receipt::create_receipt::v3::ReceiptType,
@@ -59,6 +61,7 @@ enum Kind {
     Image,
     Video,
     Audio,
+    Voice,
     File,
     Location,
     Sticker,
@@ -92,6 +95,13 @@ struct Room {
     /// How many are on it.
     on_call: usize,
     avatar: Option<String>,
+    muted: bool,
+    /// The other person of a conversation of two.
+    person: Option<String>,
+    /// Who invites, while that isn't answered.
+    inviter: Option<String>,
+    inviter_name: Option<String>,
+    people: u32,
 }
 
 /// A photo, video, recording or file; [`Session::media`] fetches it.
@@ -105,6 +115,10 @@ struct Attachment {
     height: Option<f64>,
     /// There is a small picture of it, made by the sender or by the server.
     preview: bool,
+    /// How long a recording is, in milliseconds.
+    duration: Option<f64>,
+    /// How loud a voice message is all along, from 0 to 1; nothing for other recordings.
+    levels: Option<Vec<f32>>,
 }
 
 /// The message a reply answers; without a sender while it loads, without a kind when it can't be had.
@@ -214,7 +228,12 @@ fn carried(content: &TimelineItemContent) -> Option<(Attachment, MediaSource, Op
             MessageType::File(file) => Some(of!(file)),
             MessageType::Audio(audio) => {
                 let info = audio.info.as_deref();
-                let attachment = Attachment { name: audio.filename().to_owned(), mime: info.and_then(|i| i.mimetype.clone()), size: info.and_then(|i| i.size).map(number), ..Default::default() };
+                let attachment = Attachment {
+                    name: audio.filename().to_owned(), mime: info.and_then(|i| i.mimetype.clone()), size: info.and_then(|i| i.size).map(number),
+                    duration: info.and_then(|i| i.duration).or_else(|| audio.audio.as_ref().map(|audio| audio.duration)).map(|length| length.as_millis() as f64),
+                    levels: audio.voice.as_ref().map(|_| audio.audio.iter().flat_map(|audio| &audio.waveform).map(|level| (number(level.get()) / 1024.0).min(1.0) as f32).collect()),
+                    ..Default::default()
+                };
                 Some((attachment, audio.source.clone(), None))
             }
             _ => None,
@@ -224,7 +243,7 @@ fn carried(content: &TimelineItemContent) -> Option<(Attachment, MediaSource, Op
             let source: MediaSource = content.source.clone().into();
             let attachment = Attachment {
                 name: content.body.clone(), mime: content.info.mimetype.clone(), size: content.info.size.map(number),
-                width: content.info.width.map(number), height: content.info.height.map(number), preview: true,
+                width: content.info.width.map(number), height: content.info.height.map(number), preview: true, ..Default::default()
             };
             Some((attachment, source, content.info.thumbnail_source.clone()))
         }
@@ -260,6 +279,7 @@ fn told(content: &TimelineItemContent) -> (Kind, String) {
                 T::Emote(_) => Kind::Emote,
                 T::Image(_) => Kind::Image,
                 T::Video(_) => Kind::Video,
+                T::Audio(audio) if audio.voice.is_some() => Kind::Voice,
                 T::Audio(_) => Kind::Audio,
                 T::File(_) => Kind::File,
                 T::Location(_) => Kind::Location,
@@ -307,7 +327,19 @@ async fn describe(room: &SdkRoom) -> Room {
         call: room.has_active_room_call(),
         on_call: room.active_room_call_participants().iter().collect::<HashSet<_>>().len(),
         avatar: room.avatar_url().map(|url| url.to_string()),
+        muted: room.cached_user_defined_notification_mode() == Some(RoomNotificationMode::Mute),
+        person: None,
+        inviter: None,
+        inviter_name: None,
+        people: room.joined_members_count().min(u64::from(u32::MAX)) as u32,
     };
+    if out.direct {
+        out.person = room.direct_targets().iter().next().map(ToString::to_string);
+    }
+    if out.invited && let Ok(invite) = room.invite_details().await {
+        out.inviter = Some(invite.inviter_id.to_string());
+        out.inviter_name = invite.inviter.and_then(|member| member.display_name().map(ToOwned::to_owned));
+    }
     if out.avatar.is_none() && out.direct {
         out.avatar = room.heroes().await.into_iter().next().and_then(|hero| hero.avatar_url).map(|url| url.to_string());
     }

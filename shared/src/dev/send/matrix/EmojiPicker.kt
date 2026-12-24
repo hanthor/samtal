@@ -1,9 +1,5 @@
 package dev.send.matrix
 
-import android.content.Context
-import android.graphics.Paint
-import android.icu.lang.UCharacter
-import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -72,7 +68,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -87,16 +82,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.emoji2.emojipicker.R as EmojiPickerR
 
 /** Test tag of the "Search emoji" field (its merged node also carries the placeholder text). */
 internal const val EmojiSearchFieldTag = "emoji_search_field"
 
-private const val PREFS_NAME = "emoji_picker"
+private const val KEPT_IN = "emoji_picker"
 private const val KEY_RECENTS = "recents"
 private const val KEY_STICKY_VARIANTS = "sticky_variants"
 private const val MAX_RECENTS = 36
@@ -108,23 +101,20 @@ private const val PAIR_SEPARATOR = '\u001E'
 private val EmojiCellSize = 40.dp
 private val EmojiGlyphSize = 28.dp
 
-private class EmojiSection(@StringRes val title: Int, val icon: ImageVector, val rawRes: Int?)
+private class EmojiSection(val title: Int, val icon: ImageVector)
 
-/**
- * Tabs in Messages' order. Category contents come from the emoji2-emojipicker
- * bundled, Unicode-ordered category lists (the same data EmojiPickerView uses).
- */
+/** Tabs in Messages' order; the first is what was used last, and the others are [EmojiSource.categories]. */
 private val EmojiSections = listOf(
-    EmojiSection(R.string.recently_used, Icons.Outlined.Schedule, null),
-    EmojiSection(R.string.smileys_emotions, Icons.Outlined.EmojiEmotions, EmojiPickerR.raw.emoji_category_emotions),
-    EmojiSection(R.string.people_emoji, Icons.Outlined.EmojiPeople, EmojiPickerR.raw.emoji_category_people_gender_inclusive),
-    EmojiSection(R.string.animals_nature, Icons.Outlined.EmojiNature, EmojiPickerR.raw.emoji_category_animals_nature),
-    EmojiSection(R.string.food_drink, Icons.Outlined.EmojiFoodBeverage, EmojiPickerR.raw.emoji_category_food_drink),
-    EmojiSection(R.string.travel_places, Icons.Outlined.EmojiTransportation, EmojiPickerR.raw.emoji_category_travel_places),
-    EmojiSection(R.string.activities, Icons.Outlined.EmojiEvents, EmojiPickerR.raw.emoji_category_activity),
-    EmojiSection(R.string.objects, Icons.Outlined.EmojiObjects, EmojiPickerR.raw.emoji_category_objects),
-    EmojiSection(R.string.symbols, Icons.Outlined.EmojiSymbols, EmojiPickerR.raw.emoji_category_symbols),
-    EmojiSection(R.string.flags, Icons.Outlined.EmojiFlags, EmojiPickerR.raw.emoji_category_flags),
+    EmojiSection(R.string.recently_used, Icons.Outlined.Schedule),
+    EmojiSection(R.string.smileys_emotions, Icons.Outlined.EmojiEmotions),
+    EmojiSection(R.string.people_emoji, Icons.Outlined.EmojiPeople),
+    EmojiSection(R.string.animals_nature, Icons.Outlined.EmojiNature),
+    EmojiSection(R.string.food_drink, Icons.Outlined.EmojiFoodBeverage),
+    EmojiSection(R.string.travel_places, Icons.Outlined.EmojiTransportation),
+    EmojiSection(R.string.activities, Icons.Outlined.EmojiEvents),
+    EmojiSection(R.string.objects, Icons.Outlined.EmojiObjects),
+    EmojiSection(R.string.symbols, Icons.Outlined.EmojiSymbols),
+    EmojiSection(R.string.flags, Icons.Outlined.EmojiFlags),
 )
 
 /**
@@ -140,13 +130,7 @@ internal fun EmojiPickerPanel(
     /** Shows a backspace beside the categories (the composer's panel). */
     onBackspace: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    val session by produceState<EmojiPickerSession?>(initialValue = null, context) {
-        val appContext = context.applicationContext
-        value = withContext(Dispatchers.IO) {
-            EmojiPickerSession(EmojiDataStore.load(appContext), EmojiPrefs(appContext))
-        }
-    }
+    val session by produceState<EmojiPickerSession?>(initialValue = null) { value = EmojiPickerSession(EmojiDataStore.load()) }
     val currentOnEmoji by rememberUpdatedState(onEmoji)
     var query by rememberSaveable { mutableStateOf("") }
 
@@ -185,12 +169,12 @@ private fun EmojiPickerContent(
         mutableStateMapOf<String, String>().apply { putAll(session.initialStickyVariants) }
     }
     val pick: (String) -> Unit = { emoji ->
-        session.prefs.addRecent(emoji)
+        EmojiPrefs.addRecent(emoji)
         onEmoji(emoji)
     }
     val pickVariant: (String, String) -> Unit = { base, variant ->
         sticky[base] = variant
-        session.prefs.saveStickyVariants(sticky.toMap())
+        EmojiPrefs.saveStickyVariants(sticky.toMap())
         pick(variant)
     }
     // Recents are a snapshot taken when the panel opens so cells never move under the finger.
@@ -597,7 +581,7 @@ private class EmojiSearchHit(val emoji: String, val variants: List<String>, val 
 private class EmojiData(val categories: List<List<EmojiEntry>>, private val index: List<EmojiSearchHit>) {
     /** Every query word must prefix a word of the emoji's Unicode name (or flag country name). */
     fun search(query: String): List<EmojiSearchHit> {
-        val tokens = query.lowercase(Locale.ROOT).split(' ', '-', ',').filter { it.isNotEmpty() }
+        val tokens = query.lowercase().split(' ', '-', ',').filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
         val matches = ArrayList<Pair<Int, EmojiSearchHit>>()
         for (hit in index) {
@@ -618,24 +602,19 @@ private class EmojiData(val categories: List<List<EmojiEntry>>, private val inde
     }
 }
 
-private class EmojiPickerSession(val data: EmojiData, val prefs: EmojiPrefs) {
-    val recents: List<String> = prefs.recents()
-    val initialStickyVariants: Map<String, String> = prefs.stickyVariants()
+private class EmojiPickerSession(val data: EmojiData) {
+    val recents: List<String> = EmojiPrefs.recents()
+    val initialStickyVariants: Map<String, String> = EmojiPrefs.stickyVariants()
 }
 
-private class EmojiPrefs(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+private object EmojiPrefs {
+    fun recents(): List<String> = keptText(KEPT_IN, KEY_RECENTS)?.split(ITEM_SEPARATOR)?.filter { it.isNotEmpty() }.orEmpty()
 
-    fun recents(): List<String> =
-        prefs.getString(KEY_RECENTS, null)?.split(ITEM_SEPARATOR)?.filter { it.isNotEmpty() }.orEmpty()
-
-    fun addRecent(emoji: String) {
-        val updated = (listOf(emoji) + recents().filter { it != emoji }).take(MAX_RECENTS)
-        prefs.edit().putString(KEY_RECENTS, updated.joinToString(ITEM_SEPARATOR.toString())).apply()
-    }
+    fun addRecent(emoji: String) =
+        keepText(KEPT_IN, KEY_RECENTS, (listOf(emoji) + recents().filter { it != emoji }).take(MAX_RECENTS).joinToString(ITEM_SEPARATOR.toString()))
 
     fun stickyVariants(): Map<String, String> =
-        prefs.getString(KEY_STICKY_VARIANTS, null)
+        keptText(KEPT_IN, KEY_STICKY_VARIANTS)
             ?.split(ITEM_SEPARATOR)
             ?.mapNotNull { pair ->
                 val split = pair.indexOf(PAIR_SEPARATOR)
@@ -644,109 +623,52 @@ private class EmojiPrefs(context: Context) {
             ?.toMap()
             .orEmpty()
 
-    fun saveStickyVariants(variants: Map<String, String>) {
-        val encoded = variants.entries.joinToString(ITEM_SEPARATOR.toString()) { (base, variant) ->
-            "$base$PAIR_SEPARATOR$variant"
-        }
-        prefs.edit().putString(KEY_STICKY_VARIANTS, encoded).apply()
-    }
+    fun saveStickyVariants(variants: Map<String, String>) =
+        keepText(KEPT_IN, KEY_STICKY_VARIANTS, variants.entries.joinToString(ITEM_SEPARATOR.toString()) { (base, variant) -> "$base$PAIR_SEPARATOR$variant" })
 }
 
-/** Parses the bundled category lists once per process, keeping only emoji the platform font renders. */
+/** What each platform knows of emoji. */
+internal interface EmojiSource {
+    /** The emoji of each category, in [EmojiSections]' order: lines of an emoji and its variants, with commas between. */
+    val categories: List<List<String>>
+    /** Whether the font here has it. */
+    fun drawn(emoji: String): Boolean
+    /** Lowercase words to find it by. */
+    fun words(emoji: String): List<String>
+}
+
+/** Reads the lists once, keeping only emoji the font has. */
 private object EmojiDataStore {
-    @Volatile
     private var cached: EmojiData? = null
 
-    fun load(context: Context): EmojiData =
-        cached ?: synchronized(this) { cached ?: parse(context).also { cached = it } }
+    suspend fun load(): EmojiData = cached ?: withContext(Dispatchers.Default) { read(emojiSource()) }.also { cached = it }
 
-    private fun parse(context: Context): EmojiData {
-        val paint = Paint()
-        val categories = EmojiSections.mapNotNull { it.rawRes }.map { rawRes ->
-            context.resources.openRawResource(rawRes).bufferedReader(Charsets.UTF_8).useLines { lines ->
-                lines.mapNotNull { line -> parseLine(line, paint) }.toList()
-            }
-        }
+    private fun read(source: EmojiSource): EmojiData {
+        val categories = source.categories.map { lines -> lines.mapNotNull { entry(it, source) } }
         val index = ArrayList<EmojiSearchHit>()
         val seen = HashSet<String>()
         for (entries in categories) {
             for (entry in entries) {
+                val tones = entry.variants.groupBy(::withoutSkinTones)
                 for (emoji in entry.variants) {
-                    if (hasSkinTone(emoji) || !seen.add(emoji)) continue
-                    val skinTones = entry.variants.filter { it == emoji || stripSkinTones(it) == emoji }
-                    index += EmojiSearchHit(emoji, skinTones, nameWords(emoji))
+                    if (withoutSkinTones(emoji) != emoji || !seen.add(emoji)) continue
+                    index += EmojiSearchHit(emoji, tones.getValue(emoji), source.words(emoji))
                 }
             }
         }
         return EmojiData(categories, index)
     }
 
-    /** CSV line: base emoji followed by its variants (the base may repeat). */
-    private fun parseLine(line: String, paint: Paint): EmojiEntry? {
+    /** The base may come again among its variants. */
+    private fun entry(line: String, source: EmojiSource): EmojiEntry? {
         val parts = line.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val base = parts.firstOrNull() ?: return null
-        if (!paint.hasGlyph(base)) return null
-        val variants = (listOf(base) + parts.drop(1)).distinct().filter { it == base || paint.hasGlyph(it) }
-        return EmojiEntry(base, variants)
+        if (!source.drawn(base)) return null
+        return EmojiEntry(base, (listOf(base) + parts.drop(1)).distinct().filter { it == base || source.drawn(it) })
     }
 
-    private fun isSkinTone(codePoint: Int) = codePoint in 0x1F3FB..0x1F3FF
+    /** The five skin tones, U+1F3FB to U+1F3FF, as they are in a text. */
+    private val SKIN_TONE = Regex("\uD83C[\uDFFB-\uDFFF]")
 
-    private fun hasSkinTone(emoji: String): Boolean {
-        var i = 0
-        while (i < emoji.length) {
-            val codePoint = emoji.codePointAt(i)
-            if (isSkinTone(codePoint)) return true
-            i += Character.charCount(codePoint)
-        }
-        return false
-    }
-
-    private fun stripSkinTones(emoji: String): String {
-        val out = StringBuilder(emoji.length)
-        var i = 0
-        while (i < emoji.length) {
-            val codePoint = emoji.codePointAt(i)
-            if (!isSkinTone(codePoint)) out.appendCodePoint(codePoint)
-            i += Character.charCount(codePoint)
-        }
-        return out.toString()
-    }
-
-    /** Lowercase search words from ICU character names, plus country names for flags. */
-    private fun nameWords(emoji: String): List<String> {
-        val name = StringBuilder()
-        val regional = StringBuilder()
-        val tag = StringBuilder()
-        var i = 0
-        while (i < emoji.length) {
-            val codePoint = emoji.codePointAt(i)
-            i += Character.charCount(codePoint)
-            when (codePoint) {
-                in 0x1F1E6..0x1F1FF -> regional.append('a' + (codePoint - 0x1F1E6))
-                in 0xE0061..0xE007A -> tag.append('a' + (codePoint - 0xE0061))
-                in 0xE0020..0xE007F, in 0x1F3FB..0x1F3FF, 0x200D, 0xFE0E, 0xFE0F -> Unit
-                0x20E3 -> name.append(" keycap")
-                else -> UCharacter.getName(codePoint)?.let { name.append(' ').append(it) }
-            }
-        }
-        val region = when {
-            regional.length == 2 -> regional.toString()
-            tag.length >= 2 -> tag.substring(0, 2)
-            else -> null
-        }
-        if (region != null) {
-            name.append(" flag ").append(region)
-            val locale = runCatching { Locale.Builder().setRegion(region.uppercase(Locale.ROOT)).build() }.getOrNull()
-            if (locale != null) {
-                name.append(' ').append(locale.getDisplayCountry(Locale.getDefault()))
-                name.append(' ').append(locale.getDisplayCountry(Locale.ENGLISH))
-            }
-        }
-        return name.toString()
-            .lowercase(Locale.ROOT)
-            .split(' ', '-', ',', '(', ')', '.')
-            .filter { it.isNotEmpty() }
-            .distinct()
-    }
+    private fun withoutSkinTones(emoji: String): String = emoji.replace(SKIN_TONE, "")
 }

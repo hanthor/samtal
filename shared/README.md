@@ -5,5 +5,5 @@ Only what Jetpack Compose and Compose Multiplatform both have can be used here, 
 
 What differs between the two has one name and two versions, in `app/src/main/java/dev/send/matrix/SharedPlatform.kt`
 and `web/app/src/wasmJsMain/kotlin/Platform.kt`: `Picture`, `shown()`, `note()`, `listTimestamp()`,
-`clockTime()`, `sinceBoot()`, `OnBack`, `CallTheme` and the types a call screen is told of (`CallSound`, `CallTileId`). Texts are
+`clockTime()`, `sinceBoot()`, `keptText()`, `keepText()`, `emojiSource()`, `OnBack`, `CallTheme` and the types a call screen is told of (`CallSound`, `CallTileId`). Texts are
 `R.string` on both; the web app's `R` is made from the phone app's `strings.xml`.

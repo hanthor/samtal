@@ -11,9 +11,10 @@ import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.await
+import kotlinx.coroutines.launch
 
-private fun keep(key: String, value: String): Unit = js("localStorage.setItem(key, value)")
-private fun kept(key: String): String? = js("localStorage.getItem(key)")
+internal fun keep(key: String, value: String): Unit = js("localStorage.setItem(key, value)")
+internal fun kept(key: String): String? = js("localStorage.getItem(key)")
 private fun forget(key: String): Unit = js("localStorage.removeItem(key)")
 private fun here(): String = js("location.origin + location.pathname")
 private fun go(address: String): Unit = js("location.assign(address)")
@@ -48,6 +49,15 @@ internal class Account {
     var error by mutableStateOf("")
     /** Null until the first list is there. */
     var rooms by mutableStateOf<List<MatrixRoom>?>(null)
+        private set
+    /** Invitations not answered yet; null until the first list is there. */
+    var requests by mutableStateOf<List<MessageRequest>?>(null)
+        private set
+    /** Those that were told of. */
+    private val announced = mutableSetOf<String>()
+    /** Somebody wants to see them. */
+    var wantsRequests by mutableStateOf(false)
+    var muted by mutableStateOf<Set<String>>(emptySet())
         private set
     var openId by mutableStateOf<String?>(null)
         private set
@@ -119,13 +129,31 @@ internal class Account {
         save(session)
         session.onTokens { signedOut -> if (signedOut) ended() else save(session) }
         session.onRooms { json ->
-            val all = lenient.decodeFromString<List<CoreRoom>>(json).filter { !it.invited }
+            val (invited, all) = lenient.decodeFromString<List<CoreRoom>>(json).partition { it.invited }
+            val first = requests == null
+            requests = invited.map { it.toRequest() }
+            // Who invites and to what can come a moment after the invitation itself.
+            for (request in requests.orEmpty()) if (request.inviterId != null && announced.add(request.roomId) && !first) {
+                Alerts.tell(request.inviterName, requestText(request), request.roomId) { wantsRequests = true }
+            }
+            muted = all.filter { it.muted }.mapTo(mutableSetOf()) { it.id }
+            Alerts.unread(all.count { (it.unread > 0 || it.markedUnread) && !it.muted && !it.archived })
             rooms = all.map { it.toRoom() }
             onCall = all.filter { it.call }.associate { it.id to it.onCall }
             needsRecoveryKey = session.recoveryState() == "incomplete"
         }
-        calls.listen(session)
         this.session = session
+        calls.listen(session)
+        sending.launch { attempt { it.onNews(::tell).await<JsAny?>() } }
+    }
+
+    /** Shows a message outside the page, unless the page is being looked at. */
+    private fun tell(json: String) {
+        val news = lenient.decodeFromString<CoreNews>(json)
+        val room = rooms?.firstOrNull { it.id == news.room } ?: return
+        val from = nameOf(news.sender, news.name)
+        val words = said(news.kind, news.text, from) ?: return
+        Alerts.tell(room.name, if (room.direct || news.kind == "emote") words else "$from: $words", room.id) { sending.launch { open(room.id) } }
     }
 
     private fun save(session: CoreSession) {
@@ -140,6 +168,9 @@ internal class Account {
         close()
         session = null
         rooms = null
+        requests = null
+        muted = emptySet()
+        Alerts.unread(0)
     }
 
     suspend fun signOut() {
@@ -166,6 +197,8 @@ internal class Account {
             }.await<JsAny?>()
             // The newest page may hold nothing to show, such as who joined; a conversation can also be empty.
             for (page in 1..PAGES_TO_SEARCH) if (openId == id && messages.isEmpty() && !reachedStart) older()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
             error = failure.words()
         }
@@ -197,6 +230,38 @@ internal class Account {
     suspend fun react(room: String, id: String, emoji: String) = attempt { it.react(room, id, emoji).await<JsAny?>() }
     suspend fun edit(room: String, id: String, text: String) = attempt { it.edit(room, id, text).await<JsAny?>() }
     suspend fun delete(room: String, id: String) = attempt { it.delete(room, id).await<JsAny?>() }
+    suspend fun pin(room: String, on: Boolean) = attempt { it.pin(room, on).await<JsAny?>() }
+    suspend fun archive(room: String, on: Boolean) = attempt { it.archive(room, on).await<JsAny?>() }
+    suspend fun markUnread(room: String, on: Boolean) = attempt { it.markUnread(room, on).await<JsAny?>() }
+    suspend fun mute(room: String, on: Boolean) = attempt { it.mute(room, on).await<JsAny?>() }
+    suspend fun forward(room: String, id: String, to: String) = attempt { it.forward(room, id, to).await<JsAny?>() }
+    suspend fun accept(room: String) = attempt { it.accept(room).await<JsAny?>() }
+    suspend fun block(room: String, person: String, report: Boolean) = attempt { it.block(room, person, report).await<JsAny?>() }
+
+    /** Leaves a conversation, or declines the invitation to it. */
+    suspend fun leave(room: String): Boolean {
+        if (openId == room) close()
+        return attempt { it.leave(room).await<JsAny?>() }
+    }
+
+    suspend fun findPeople(words: String): List<CorePerson> = try {
+        session?.findPeople(words)?.await<JsString>()?.let { lenient.decodeFromString(it.toString()) } ?: emptyList()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        note("Account", "Directory unavailable: ${failure.message}")
+        emptyList()
+    }
+
+    /** Opens the conversation with one person, or a new group of several; [group] is its name, empty for one without. */
+    suspend fun startChat(people: List<String>, group: String?): Boolean = attempt { session ->
+        open(session.startChat(people.map { it.toJsString() }.toJsArray(), group).await<JsString>().toString())
+    }
+
+    suspend fun sendVoice(room: String, clip: VoiceClip, levels: List<Float>, replyTo: String?) = attempt {
+        it.sendVoice(room, clip.name, clip.mime, clip.bytes, clip.millis, levels.map { level -> level.toDouble().toJsNumber() }.toJsArray(), replyTo).await<JsAny?>()
+    }
+
     suspend fun retry(room: String, id: String) = attempt { it.retry(room, id).await<JsAny?>() }
 
     /**
@@ -234,6 +299,12 @@ internal class Account {
             note("Account", "No preview: ${failure.message}")
             null
         }
+    }
+
+    suspend fun recording(room: String, message: CoreMessage): JsAny? {
+        var bytes: JsAny? = null
+        attempt { bytes = it.media(room, message.id, small = false).await<JsAny>() }
+        return bytes
     }
 
     /** Opens a picture, video or recording over the page; saves anything else. */

@@ -257,7 +257,7 @@ impl Seen {
 
 /// Gives `take` an event once it can be read. The key to one often comes just after it: messages and keys are synced
 /// apart. What is older than a call takes to be missed isn't waited for.
-fn readable(event: Raw<AnySyncMessageLikeEvent>, info: Option<EncryptionInfo>, room: Room, take: impl FnOnce(Raw<AnySyncMessageLikeEvent>, Option<EncryptionInfo>) + 'static) {
+pub(crate) fn readable(event: Raw<AnySyncMessageLikeEvent>, info: Option<EncryptionInfo>, room: Room, take: impl FnOnce(Raw<AnySyncMessageLikeEvent>, Option<EncryptionInfo>) + 'static) {
     if event.get_field::<String>("type").ok().flatten().as_deref() != Some("m.room.encrypted") {
         return take(event, info);
     }

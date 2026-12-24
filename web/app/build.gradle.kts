@@ -1,5 +1,6 @@
 @file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 
+import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -16,6 +17,13 @@ val texts = tasks.register<Texts>("texts") {
     code.set(layout.buildDirectory.dir("texts/code"))
     files.set(layout.buildDirectory.dir("texts/files"))
 }
+/** The emoji lists of the phone app's picker. */
+val emojiLists = configurations.create("emojiLists")
+dependencies { emojiLists(variantOf(libs.androidx.emoji2.emojipicker) { artifactType("aar") }) { isTransitive = false } }
+val emoji = tasks.register<Emoji>("emoji") {
+    picker.from(emojiLists)
+    files.set(layout.buildDirectory.dir("emoji"))
+}
 val core = rootDir.resolve("core/dist")
 
 kotlin {
@@ -30,6 +38,7 @@ kotlin {
             kotlin.srcDir(rootDir.resolve("../shared/src"))
             kotlin.srcDir(texts.flatMap { it.code })
             resources.srcDir(texts.flatMap { it.files })
+            resources.srcDir(emoji.flatMap { it.files })
             resources.srcDir(core)
             dependencies {
                 val compose = "1.13.0"
@@ -48,6 +57,7 @@ kotlin {
 
 tasks.named<Copy>("wasmJsProcessResources") {
     from(phone.resolve("res/font")) { into("font") }
+    from(rootDir.resolve("../docs/brand/send-icon-rounded.svg")) { rename { "icon.svg" } }
 }
 
 /**
@@ -129,5 +139,41 @@ abstract class Texts : DefaultTask() {
             else -> append(c)
         }
         append('"')
+    }
+}
+
+/** emoji.json: the picker's lists in its order of tabs, and words to find each emoji by from Unicode's names. */
+@CacheableTask
+abstract class Emoji : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val picker: ConfigurableFileCollection
+    @get:OutputDirectory abstract val files: DirectoryProperty
+
+    @TaskAction
+    fun make() {
+        val lists = ZipFile(picker.singleFile).use { zip ->
+            listOf("emotions", "people_gender_inclusive", "animals_nature", "food_drink", "travel_places", "activity", "objects", "symbols", "flags").map { name ->
+                zip.getInputStream(zip.getEntry("res/raw/emoji_category_$name.csv")).bufferedReader().readLines().filter { it.isNotBlank() }
+            }
+        }
+        val names = lists.flatten().flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() && it.codePoints().noneMatch { code -> code in 0x1F3FB..0x1F3FF } }.distinct()
+        files.get().file("emoji.json").asFile.writeText(
+            lists.joinToString(",", "{\"categories\":[", "],") { list -> list.joinToString(",", "[", "]") { "\"$it\"" } } +
+                names.joinToString(",", "\"names\":{", "}}") { "\"$it\":\"${words(it)}\"" },
+        )
+    }
+
+    /** As the phone app has them; a flag's country goes by its two letters, which the browser knows the names of. */
+    private fun words(emoji: String): String {
+        val name = StringBuilder()
+        val region = StringBuilder()
+        for (code in emoji.codePoints()) when (code) {
+            in 0x1F1E6..0x1F1FF -> region.append('a' + (code - 0x1F1E6))
+            in 0xE0061..0xE007A -> region.append('a' + (code - 0xE0061))
+            in 0xE0020..0xE007F, 0x200D, 0xFE0E, 0xFE0F -> Unit
+            0x20E3 -> name.append(" keycap")
+            else -> Character.getName(code)?.let { name.append(' ').append(it) }
+        }
+        if (region.length >= 2) name.append(" flag ").append(region, 0, 2)
+        return name.toString().lowercase().split(' ', '-', ',', '(', ')', '.').filter { it.isNotEmpty() }.distinct().joinToString(" ")
     }
 }

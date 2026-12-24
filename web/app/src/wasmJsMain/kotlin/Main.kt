@@ -13,7 +13,7 @@ import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 
 private fun wanted(): String = js("navigator.languages.join(',')")
-private fun fetchText(address: String): Promise<JsString> = js("fetch(address).then(answer => answer.text())")
+internal fun fetchText(address: String): Promise<JsString> = js("fetch(address).then(answer => answer.text())")
 private fun fetchBytes(address: String): Promise<JsAny> = js("fetch(address).then(answer => answer.arrayBuffer()).then(bytes => new Int8Array(bytes))")
 private fun length(bytes: JsAny): Int = js("bytes.length")
 private fun at(bytes: JsAny, index: Int): Byte = js("bytes[index]")

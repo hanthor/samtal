@@ -113,10 +113,13 @@ internal class Calls(private val account: Account) {
         if (incoming != null || current?.room?.id == ring.room) return@onRings
         val room = account.rooms?.firstOrNull { it.id == ring.room } ?: return@onRings
         incoming = IncomingCall(room, ring.id, ring.video)
-        CallScript.ring("${if (ring.video) str(R.string.incoming_video_call) else str(R.string.incoming_voice_call)} – ${room.name}")
+        val what = if (ring.video) str(R.string.incoming_video_call) else str(R.string.incoming_voice_call)
+        CallScript.ring("$what – ${room.name}")
+        Alerts.tell(room.name, what, ring.id) {}
     }
 
     private fun stopRinging() {
+        incoming?.let { Alerts.take(it.id) }
         incoming = null
         CallScript.stopRinging()
     }

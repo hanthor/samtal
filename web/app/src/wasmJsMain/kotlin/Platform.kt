@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalWasmJsInterop::class)
+
 package dev.send.matrix
 
 import androidx.compose.material3.MaterialTheme
@@ -9,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.await
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -156,3 +159,40 @@ internal data class CallSound(val id: Int, val type: CallSoundKind, val productN
 
 internal enum class CallTileKind { PERSON, SCREEN_SHARE }
 internal data class CallTileId(val memberId: String, val kind: CallTileKind)
+
+// ---- Kept texts, emoji ------------------------------------------------------------------------------------------
+
+internal fun keptText(file: String, key: String): String? = kept("samtal.$file.$key")
+internal fun keepText(file: String, key: String, value: String) = keep("samtal.$file.$key", value)
+
+private fun regionName(language: String, region: String): String =
+    js("{ try { return new Intl.DisplayNames([language], {type: 'region'}).of(region) ?? ''; } catch { return ''; } }")
+
+/** resources/emoji.json, which the build makes: the phone's lists, and Unicode's names as words to search by. */
+@Serializable
+internal class WebEmoji(override val categories: List<List<String>>, private val names: Map<String, String>) : EmojiSource {
+    /** Compose fetches a font that has them all. */
+    override fun drawn(emoji: String): Boolean = true
+
+    override fun words(emoji: String): List<String> {
+        val words = names[emoji].orEmpty().split(' ')
+        val region = words.getOrNull(words.indexOf("flag") + 1)?.takeIf { "flag" in words && it.length == 2 } ?: return words
+        return (words + regionName(language, region.uppercase()).lowercase().split(' ', '-') + regionName("en", region.uppercase()).lowercase().split(' ', '-')).filter { it.isNotEmpty() }.distinct()
+    }
+}
+
+internal suspend fun emojiSource(): EmojiSource = lenient.decodeFromString<WebEmoji>(fetchText("emoji.json").await<JsString>().toString())
+
+// ---- What only the phone has: several accounts in one list, and a gesture that goes back --------------------------
+
+internal fun splitAccountKey(key: String): Pair<String, String> = "" to key
+
+@Composable
+internal fun OfAccount(accountId: String, content: @Composable () -> Unit) = content()
+
+@Composable
+internal fun RowAccountLine(key: String) = Unit
+
+@Composable
+internal fun rememberPredictiveBack(onBack: () -> Unit) = OnBack(onBack = onBack)
+internal fun Modifier.predictiveBack(state: Unit): Modifier = this

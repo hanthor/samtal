@@ -25,17 +25,23 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
 
 - Signs in with a password or through the server's own page (SSO), and stays signed in.
 - Lists chats, and shows and sends messages, encrypted ones included; takes the recovery key.
-- Replies, reactions, editing, deleting and copying, from the phone's menu: right-click a message, or hold it down.
+- Starts chats with people one knows, whom the server's directory has or by Matrix ID, and opens the one there is
+  already; starts groups. Invitations wait above the list to be accepted, declined or blocked.
+- Finds chats by name. Right-click a chat, or hold it down, to pin, mute, archive or leave it or mark it unread.
+- Replies, reactions with any emoji, forwarding, editing, deleting and copying, from the phone's menu: right-click a message, or hold it down.
 - Photos, videos, recordings and files: picked, dropped on the page or pasted. Photos are made smaller and lose what the
   camera stored in them, such as the place, as on the phone.
+- Voice messages, recorded and played. Browsers record Ogg, MP4 or WebM; the first of these that this one can is sent.
+- Notifications of messages, invitations and calls while the page is open but not in front, by the account's own rules,
+  and the number of unread chats in the tab's title.
 - Voice and video calls, encrypted, of the kind the phone app and Element Call make (so far only tried between two browsers): ringing, declining, group
   calls, screen sharing, reactions, raised hands, and what became of each call in the conversation.
 - Dark theme, wide and phone-sized windows, the phone app's languages.
 
 ## What it doesn't do yet
 
-- Recording voice messages, any emoji as a reaction (only the seven quick ones), forwarding, search, notifications, starting a chat, settings, more than
-  one account.
+- Searching messages, settings, more than one account. Muting is on or off, not for a while.
+- Notifications need the page open: there is no push. Chrome on Android shows none for a site that isn't installed.
 - Ringing needs the page open; a page opened or reloaded while it rings shows the running call instead. Leaving a message
   after an unanswered call is the phone's alone, and so is choosing where a call plays.
 - Password managers find nothing to fill in: Compose draws its text fields itself, with no form field on the page.
@@ -57,3 +63,9 @@ carrying sound and pictures.
 
 A browser that hasn't been given the recovery key can't be trusted with a call's keys, so it asks for that first. The
 home server needs a LiveKit service, as for the phone app; `dev/matrix/` sets one up.
+
+## Typing
+
+Compose reads keys from a hidden field and writes its text back into it a frame or two later, so letters typed quickly
+came out in the wrong order, and deleting everything at once could leave the field dead. `resources/typing.js` corrects
+what Compose is told (seen with Compose Multiplatform 1.13.0; try without it after an update).

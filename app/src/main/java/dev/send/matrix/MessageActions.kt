@@ -4,7 +4,6 @@ import androidx.compose.ui.zIndex
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,9 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -469,26 +465,6 @@ private fun NoiseCancellationChip(on: Boolean, onChange: (Boolean) -> Unit) {
         }
     }
 }
-
-/** The live microphone level as Messages' dotted line: one dot per slot, stretched into a bar by louder samples, newest on the right. */
-@Composable
-private fun LevelDots(levels: List<Float>, color: Color, modifier: Modifier) {
-    Canvas(modifier) {
-        val dot = 3.dp.toPx()
-        val step = size.width / LIVE_LEVELS
-        val mid = size.height / 2f
-        val offset = LIVE_LEVELS - levels.size
-        for (slot in 0 until LIVE_LEVELS) {
-            val level = levels.getOrNull(slot - offset) ?: 0f
-            val height = (size.height * level.coerceIn(0f, 1f)).coerceAtLeast(dot)
-            val x = step * slot + (step - dot) / 2f
-            drawRoundRect(color, topLeft = Offset(x, mid - height / 2f), size = Size(dot, height), cornerRadius = CornerRadius(dot / 2f))
-        }
-    }
-}
-
-/** How many recent levels [LevelDots] shows across its width. */
-internal const val LIVE_LEVELS = 53
 
 /** A finished clip attached to the composer, sent with the round send button. */
 @Composable

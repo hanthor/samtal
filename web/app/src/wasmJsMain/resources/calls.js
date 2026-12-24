@@ -1,5 +1,7 @@
 // Calls: Element's call engine (matrix-rust-rtc), the one the phone app has, with LiveKit's client for sound and
 // pictures. The engine speaks to Matrix through the core's Session. Loaded with the first call.
+import { flash } from './alerts.js';
+
 let engine;
 
 const load = () => engine ??= (async () => {
@@ -323,7 +325,6 @@ let ringing;
 /** Rings until told to stop. A page nobody has touched yet may not make a sound; its title says it then. */
 export function ring(title) {
     stopRinging();
-    const before = document.title;
     const sound = new AudioContext();
     const volume = new GainNode(sound, { gain: 0 });
     volume.connect(sound.destination);
@@ -333,6 +334,7 @@ export function ring(title) {
         tone.start();
         return tone;
     });
+    let named = false;
     const chime = () => {
         for (const at of [0, 0.4]) {
             const from = sound.currentTime + at;
@@ -340,7 +342,8 @@ export function ring(title) {
             volume.gain.linearRampToValueAtTime(0.12, from + 0.03);
             volume.gain.exponentialRampToValueAtTime(0.001, from + 0.36);
         }
-        document.title = document.title === title ? before : title;
+        named = !named;
+        flash(named ? title : undefined);
     };
     chime();
     const again = setInterval(chime, 1500);
@@ -348,7 +351,7 @@ export function ring(title) {
         clearInterval(again);
         tones.forEach(tone => tone.stop());
         sound.close();
-        document.title = before;
+        flash();
     };
 }
 

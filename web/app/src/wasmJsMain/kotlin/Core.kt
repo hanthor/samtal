@@ -38,6 +38,18 @@ internal external interface CoreSession : JsAny {
     fun onRings(changed: (String) -> Unit)
     fun declineCall(room: String, ring: String): Promise<JsAny?>
     fun people(room: String): Promise<JsString>
+    fun findPeople(words: String): Promise<JsString>
+    fun startChat(people: JsArray<JsString>, name: String?): Promise<JsString>
+    fun accept(room: String): Promise<JsAny?>
+    fun leave(room: String): Promise<JsAny?>
+    fun block(room: String, person: String, report: Boolean): Promise<JsAny?>
+    fun pin(room: String, on: Boolean): Promise<JsAny?>
+    fun archive(room: String, on: Boolean): Promise<JsAny?>
+    fun markUnread(room: String, on: Boolean): Promise<JsAny?>
+    fun mute(room: String, on: Boolean): Promise<JsAny?>
+    fun forward(room: String, id: String, to: String): Promise<JsAny?>
+    fun sendVoice(room: String, name: String, mime: String, bytes: JsAny, millis: Double, levels: JsAny, replyTo: String?): Promise<JsAny?>
+    fun onNews(changed: (String) -> Unit): Promise<JsAny?>
 }
 
 @Serializable
@@ -47,11 +59,19 @@ internal class SignInWays(val password: Boolean, val sso: Boolean, val homeserve
 internal class CoreRoom(
     val id: String, val name: String, val encrypted: Boolean, val direct: Boolean, val invited: Boolean, val kind: String?, val text: String?, val own: Boolean,
     val sender: String?, val failed: Boolean, val timestamp: Double?, val unread: Int, val markedUnread: Boolean, val pinned: Boolean, val archived: Boolean,
-    val call: Boolean, val onCall: Int, val avatar: String?,
+    val call: Boolean, val onCall: Int, val avatar: String?, val muted: Boolean, val person: String?, val inviter: String?, val inviterName: String?, val people: Int,
 )
 
 @Serializable
-internal class CoreAttachment(val name: String, val mime: String?, val size: Double?, val width: Double?, val height: Double?, val preview: Boolean)
+internal class CoreAttachment(val name: String, val mime: String?, val size: Double?, val width: Double?, val height: Double?, val preview: Boolean, val duration: Double? = null, val levels: List<Float>? = null)
+
+/** Someone the server's directory has. */
+@Serializable
+internal class CorePerson(val id: String, val name: String? = null, val avatar: String? = null)
+
+/** A message to tell of. */
+@Serializable
+internal class CoreNews(val room: String, val id: String, val sender: String, val name: String?, val kind: String, val text: String)
 
 /** [sender] is null while the message loads and empty when it can't be had. */
 @Serializable
@@ -115,6 +135,7 @@ internal fun said(kind: String?, text: String?, sender: String?): String? = when
     "image" -> text?.ifBlank { null } ?: str(R.string.photo)
     "video" -> text?.ifBlank { null } ?: str(R.string.video)
     "audio" -> text?.ifBlank { null } ?: str(R.string.audio)
+    "voice" -> text?.ifBlank { null } ?: str(R.string.voice_message)
     "file" -> text?.ifBlank { null } ?: str(R.string.file)
     "location" -> str(R.string.location)
     "sticker" -> str(R.string.sticker)
@@ -135,6 +156,11 @@ internal fun CoreRoom.toRoom(): MatrixRoom {
             else -> "$sender: $words"
         },
         lastTimestampMillis = timestamp?.toLong(), unreadCount = unread, callActive = call, pinned = pinned, archived = archived,
-        markedUnread = markedUnread, avatarUrl = avatar, lastMessageFailed = failed, lastMessageOwn = own,
+        markedUnread = markedUnread, dmUserId = person.takeIf { direct }, avatarUrl = avatar, lastMessageFailed = failed, lastMessageOwn = own,
     )
 }
+
+internal fun CoreRoom.toRequest() = MessageRequest(
+    roomId = id, name = name, direct = direct, encrypted = encrypted, inviterId = inviter, inviterName = inviter?.let { nameOf(it, inviterName) } ?: name,
+    inviterAvatarUrl = avatar.takeIf { direct }, memberCount = people,
+)

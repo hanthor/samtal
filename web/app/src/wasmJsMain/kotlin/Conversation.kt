@@ -37,20 +37,22 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -82,12 +84,19 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
+
+private val canRecord by lazy { VoiceScript.possible() }
 
 /** Neighbours in one cluster of bubbles: the same person on the same day, as in the phone's `sameCluster`. */
 private fun together(older: CoreMessage?, newer: CoreMessage?): Boolean =
@@ -120,6 +129,8 @@ private class Writing {
         asks++
     }
 
+    fun ask() { asks++ }
+
     /** Leaves the reply or the edit; what was being written before an edit comes back. */
     fun cancel() {
         if (editing != null) draft.setTextAndPlaceCursorAtEnd(beforeEdit)
@@ -143,6 +154,8 @@ private class Writing {
         replyTo = answered
     }
 
+    fun replyDone() { replyTo = null }
+
     fun clear() {
         draft.clearText()
         files = emptyList()
@@ -151,10 +164,13 @@ private class Writing {
     }
 }
 
+/** What the core can pass on; not a poll, for one, which belongs to where it was asked. */
+private val FORWARDABLE = setOf("text", "emote", "image", "video", "audio", "voice", "file", "location", "sticker")
+
 private fun actionsFor(message: CoreMessage) = MessageActionSet(
     reply = message.readable && message.sent, copy = message.words.isNotBlank(),
     edit = message.own && message.editable && message.sent && (message.kind == "text" || message.kind == "emote"),
-    delete = message.own && !message.deleted && message.kind != "call", forward = false, react = message.readable && message.sent, star = false,
+    delete = message.own && !message.deleted && message.kind != "call", forward = message.sent && message.kind in FORWARDABLE, react = message.readable && message.sent, star = false,
 )
 
 @OptIn(ExperimentalWasmJsInterop::class)
@@ -172,11 +188,13 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     val places = remember(room.id) { mutableStateMapOf<String, Rect>() }
     var menuFor by remember(room.id) { mutableStateOf<String?>(null) }
     var deleting by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
-    val hints = remember { SnackbarHostState() }
-    LaunchedEffect(account.error) {
-        if (account.error.isBlank()) return@LaunchedEffect
-        hints.showSnackbar(account.error, withDismissAction = true)
-        account.error = ""
+    var forwarding by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
+    var reactingTo by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
+    val player = remember(room.id) { VoicePlayer(account) }
+    val recording = remember(room.id) { Recording() }
+    DisposableEffect(room.id) {
+        Alerts.take(room.id)
+        onDispose { player.stop(); recording.leave() }
     }
     DroppedFiles(writing::add)
     LaunchedEffect(newestFirst.firstOrNull()?.key) {
@@ -199,7 +217,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     }
     Scaffold(
         containerColor = colors.surfaceContainer,
-        snackbarHost = { SnackbarHost(hints, Modifier.padding(bottom = 72.dp)) },
+        snackbarHost = { Hints(account, Modifier.padding(bottom = 72.dp)) },
         topBar = {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) } else Spacer(Modifier.width(8.dp))
@@ -250,14 +268,21 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                                 },
                                 onMenu = { menuFor = message.key }, onPlace = { places[message.key] = it },
                                 onQuote = { id -> scope.launch { goTo(id) } }, onReact = { emoji -> scope.launch { account.react(room.id, message.id, emoji) } },
-                                loadPreview = { account.preview(message) }, onOpen = { account.openAttachment(room.id, message) },
+                                player = player, room = room.id, loadPreview = { account.preview(message) }, onOpen = { account.openAttachment(room.id, message) },
                                 modifier = Modifier.animateItem(placementSpec = SendMotion.placement()),
                             )
                         }
                     }
                 }
-                Composer(
-                    writing,
+                if (recording.running != null) RecordingBar(recording) {
+                    val replyTo = writing.replyTo
+                    account.sending.launch {
+                        val clip = recording.finish()
+                        if (clip == null) account.error = str(R.string.voice_message_too_short)
+                        else if (account.sendVoice(room.id, clip, fewer(recording.levels), replyTo?.id) && writing.replyTo === replyTo) writing.replyDone()
+                    }
+                } else Composer(
+                    writing, onRecord = if (canRecord) ({ scope.launch { recording.start(account) } }) else null,
                     onSend = {
                         val text = writing.draft.text.trim().toString()
                         val (files, replyTo, editing) = Triple(writing.files, writing.replyTo, writing.editing)
@@ -285,10 +310,25 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
         fun then(act: () -> Unit): () -> Unit = { menuFor = null; act() }
         MessageActionsOverlay(
             bubbles = listOf(place), alignEnd = chosen.own, actions = actionsFor(chosen), onDismiss = { menuFor = null },
-            onReact = { emoji -> menuFor = null; scope.launch { account.react(room.id, chosen.id, emoji) } }, onMoreReactions = null,
-            onReply = then { writing.reply(chosen) }, onForward = {}, onCopy = then { copyText(chosen.words) },
+            onReact = { emoji -> menuFor = null; scope.launch { account.react(room.id, chosen.id, emoji) } }, onMoreReactions = { menuFor = null; reactingTo = chosen },
+            onReply = then { writing.reply(chosen) }, onForward = then { forwarding = chosen }, onCopy = then { copyText(chosen.words) },
             onEdit = then { writing.edit(chosen) }, onDelete = then { deleting = chosen }, onInfo = null,
         )
+    }
+    forwarding?.let { message ->
+        ForwardDialog(account, room.id, said(message.kind, message.text, message.name).orEmpty(), onPick = { to ->
+            forwarding = null
+            account.sending.launch { if (account.forward(room.id, message.id, to.id)) account.open(to.id) }
+        }, onDismiss = { forwarding = null })
+    }
+    reactingTo?.let { message ->
+        Dialog(onDismissRequest = { reactingTo = null }) {
+            EmojiCard { emoji ->
+                reactingTo = null
+                // What one reacted with already stays; the pill under the message takes it back.
+                if (message.reactions.none { it.emoji == emoji && it.own }) scope.launch { account.react(room.id, message.id, emoji) }
+            }
+        }
     }
     deleting?.let { message ->
         DeleteMessageDialog(
@@ -312,11 +352,12 @@ private fun ColumnScope.DayHeader(at: Long) = Text(
 @Composable
 private fun TimelineRow(
     message: CoreMessage, me: String, first: Boolean, last: Boolean, group: Boolean, header: Boolean, showTime: Boolean, onClick: () -> Unit, onMenu: () -> Unit,
-    onPlace: (Rect) -> Unit, onQuote: (id: String) -> Unit, onReact: (emoji: String) -> Unit, loadPreview: suspend () -> ImageBitmap?, onOpen: suspend () -> Unit, modifier: Modifier,
+    onPlace: (Rect) -> Unit, onQuote: (id: String) -> Unit, onReact: (emoji: String) -> Unit, player: VoicePlayer, room: String,
+    loadPreview: suspend () -> ImageBitmap?, onOpen: suspend () -> Unit, modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val has = actionsFor(message)
-    val menu = { if (has.reply || has.copy || has.edit || has.delete || has.react) onMenu() }
+    val menu = { if (has.reply || has.copy || has.edit || has.delete || has.react || has.forward) onMenu() }
     Column(modifier.fillMaxWidth().padding(top = if (first) 8.dp else 0.dp)) {
         if (header) DayHeader(message.at)
         val beside = group && !message.own
@@ -330,7 +371,7 @@ private fun TimelineRow(
                 val quote = message.reply?.shown(me)
                 val words = if (attachment == null) said(message.kind, message.text, message.name).orEmpty() else message.words
                 if (attachment != null) AttachmentPart(
-                    message, attachment, quote, shape = bubbleShape(message.own, first, last && words.isEmpty()), onQuote = onQuote, loadPreview = loadPreview, onOpen = onOpen, onMenu = menu,
+                    message, attachment, quote, shape = bubbleShape(message.own, first, last && words.isEmpty()), onQuote = onQuote, player = player, room = room, loadPreview = loadPreview, onOpen = onOpen, onMenu = menu,
                     modifier = Modifier.onGloballyPositioned { onPlace(it.screenBounds()) }.then(pressed),
                 )
                 if (words.isNotEmpty()) MessageBubble(
@@ -367,8 +408,8 @@ private fun TimelineRow(
 /** A picture or video as a rounded thumbnail, and anything else as a row with its name, as on the phone. */
 @Composable
 private fun AttachmentPart(
-    message: CoreMessage, attachment: CoreAttachment, quote: ReplyQuote?, shape: Shape, onQuote: (id: String) -> Unit, loadPreview: suspend () -> ImageBitmap?,
-    onOpen: suspend () -> Unit, onMenu: () -> Unit, modifier: Modifier,
+    message: CoreMessage, attachment: CoreAttachment, quote: ReplyQuote?, shape: Shape, onQuote: (id: String) -> Unit, player: VoicePlayer, room: String,
+    loadPreview: suspend () -> ImageBitmap?, onOpen: suspend () -> Unit, onMenu: () -> Unit, modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -414,7 +455,8 @@ private fun AttachmentPart(
                 }
                 if (busy || shown == null && !failed) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = if (message.kind == "video") Color.White else colors.primary)
             }
-        } else Surface(modifier.widthIn(max = 280.dp).clip(shape).then(press), shape = shape, color = container, contentColor = content) {
+        } else if (message.kind == "voice") VoicePart(player, room, message, attachment, shape, container, content, modifier.clip(shape).combinedClickable(onLongClick = onMenu, onClick = {}))
+        else Surface(modifier.widthIn(max = 280.dp).clip(shape).then(press), shape = shape, color = container, contentColor = content) {
             Row(Modifier.padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).background(content.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -430,9 +472,14 @@ private fun AttachmentPart(
     }
 }
 
+@Composable
+private fun EmojiCard(onEmoji: (String) -> Unit) = Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
+    EmojiPickerPanel(onEmoji, Modifier.size(360.dp, 400.dp).padding(8.dp))
+}
+
 /** The phone's pill; Enter sends, Shift+Enter starts a line and Escape leaves a reply or an edit, as people expect at a keyboard. */
 @Composable
-private fun Composer(writing: Writing, onSend: () -> Unit, onAttach: () -> Unit) {
+private fun Composer(writing: Writing, onRecord: (() -> Unit)?, onSend: () -> Unit, onAttach: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val draft = writing.draft
     val focus = remember { FocusRequester() }
@@ -460,7 +507,7 @@ private fun Composer(writing: Writing, onSend: () -> Unit, onAttach: () -> Unit)
             Surface(Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainer) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     IconButton(onClick = onAttach, modifier = Modifier.padding(4.dp)) { Icon(Icons.Outlined.AddCircleOutline, contentDescription = str(R.string.attach_file), tint = colors.onSurfaceVariant) }
-                    Box(Modifier.weight(1f).padding(end = 20.dp, top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.weight(1f).padding(top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.CenterStart) {
                         if (draft.text.isEmpty()) Text(str(R.string.message), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                         BasicTextField(
                             draft, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
@@ -477,9 +524,19 @@ private fun Composer(writing: Writing, onSend: () -> Unit, onAttach: () -> Unit)
                             },
                         )
                     }
+                    Box(Modifier.padding(4.dp)) {
+                        var picking by remember { mutableStateOf(false) }
+                        IconButton(onClick = { picking = true }) { Icon(Icons.Outlined.EmojiEmotions, contentDescription = str(R.string.emoji), tint = colors.onSurfaceVariant) }
+                        if (picking) Popup(Alignment.BottomEnd, IntOffset(0, with(LocalDensity.current) { -56.dp.roundToPx() }), onDismissRequest = { picking = false; writing.ask() }, properties = PopupProperties(focusable = true)) {
+                            EmojiCard { emoji -> draft.edit { replace(selection.min, selection.max, emoji) } }
+                        }
+                    }
                 }
             }
-            FilledIconButton(onClick = onSend, enabled = draft.text.isNotBlank() || writing.files.isNotEmpty(), modifier = Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = str(R.string.send)) }
+            val empty = draft.text.isBlank() && writing.files.isEmpty()
+            if (empty && onRecord != null && writing.editing == null) {
+                FilledTonalIconButton(onClick = onRecord, modifier = Modifier.size(56.dp)) { Icon(Icons.Outlined.Mic, contentDescription = str(R.string.record_a_voice_message)) }
+            } else FilledIconButton(onClick = onSend, enabled = !empty, modifier = Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = str(R.string.send)) }
         }
     }
 }
