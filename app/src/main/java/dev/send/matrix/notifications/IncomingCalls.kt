@@ -92,6 +92,7 @@ internal object IncomingCalls {
     private const val EXTRA_CALLER_ID = "dev.send.matrix.extra.CALLER_ID"
     private const val EXTRA_CALLER_NAME = "dev.send.matrix.extra.CALLER_NAME"
     private const val EXTRA_ROOM_NAME = "dev.send.matrix.extra.ROOM_NAME"
+    private const val EXTRA_CALLER_AVATAR = "dev.send.matrix.extra.CALLER_AVATAR"
     private const val EXTRA_EXPIRES_AT = "dev.send.matrix.extra.EXPIRES_AT"
     private const val ACCENT = 0xFF7A3158.toInt()
 
@@ -255,6 +256,7 @@ internal object IncomingCalls {
         .putExtra(EXTRA_CALLER_ID, call.callerId)
         .putExtra(EXTRA_CALLER_NAME, call.callerName)
         .putExtra(EXTRA_ROOM_NAME, call.roomName)
+        .putExtra(EXTRA_CALLER_AVATAR, call.callerAvatarUrl)
         .putExtra(EXTRA_VIDEO, call.video)
         .putExtra(EXTRA_EXPIRES_AT, call.expiresAtMillis)
 
@@ -268,6 +270,7 @@ internal object IncomingCalls {
             callerId = callerId,
             callerName = intent.getStringExtra(EXTRA_CALLER_NAME) ?: callerId,
             roomName = intent.getStringExtra(EXTRA_ROOM_NAME).orEmpty(),
+            callerAvatarUrl = intent.getStringExtra(EXTRA_CALLER_AVATAR),
             ring = true,
             video = intent.getBooleanExtra(EXTRA_VIDEO, false),
             expiresAtMillis = intent.getLongExtra(EXTRA_EXPIRES_AT, 0L),
