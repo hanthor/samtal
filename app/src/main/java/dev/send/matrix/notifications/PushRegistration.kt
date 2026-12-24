@@ -118,6 +118,11 @@ internal object PushRegistration {
         refreshStatus(context)
     }
 
+    /** [start] again for an account that has no push yet: registering may have failed, offline say, or never begun. */
+    fun retry(context: Context) {
+        if (prefs(context).getString(KEY_ENDPOINT, null) == null) start(context)
+    }
+
     /** The user picked [packageName] in the Notifications dialog, for every account. */
     fun useDistributor(context: Context, packageName: String) {
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, false).apply()
@@ -419,6 +424,7 @@ class BackgroundSyncWorker(context: Context, params: WorkerParameters) : Corouti
         return try {
             if (!repository.restore()) return true
             repository.startSync()
+            PushRegistration.retry(repository.accountContext)
             withTimeoutOrNull(SYNC_READY_TIMEOUT_MS) { repository.roomListServiceState.first { it == RoomListServiceState.RUNNING } }
             delay(CATCH_UP_MS)
             true

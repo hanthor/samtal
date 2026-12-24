@@ -41,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.data.PublicKeySet
 import org.unifiedpush.android.connector.keys.KeyManager
 import org.unifiedpush.android.embedded_fcm_distributor.EmbeddedDistributorReceiver
@@ -105,7 +106,7 @@ class GooglePushTest {
     fun aDistributorOfOnesOwnComesBeforeGoogle() {
         assertEquals("nothing else is there", own, automaticDistributor(listOf(own), own, backgroundChosen = false))
         assertEquals(NTFY, automaticDistributor(listOf(NTFY, own), own, backgroundChosen = false))
-        assertNull("which of them is for the person to say", automaticDistributor(listOf(NTFY, "other", own), own, backgroundChosen = false))
+        assertEquals("one of several rather than none", NTFY, automaticDistributor(listOf(NTFY, "other", own), own, backgroundChosen = false))
         assertNull(automaticDistributor(emptyList(), own, backgroundChosen = false))
         assertNull("background sync was chosen", automaticDistributor(listOf(own), own, backgroundChosen = true))
         assertNull(automaticDistributor(listOf(NTFY), own, backgroundChosen = true))
@@ -150,6 +151,24 @@ class GooglePushTest {
         PushRegistration.start(app)
         assertNull(PushRegistration.status.value.distributor)
         assertEquals(asked, registrations().size)
+    }
+
+    @Test
+    fun registeringIsTriedAgainUntilThereIsPush() {
+        installPlayServices()
+        PushRegistration.start(app)
+        PushRegistration.onRegistrationFailed(app, FailedReason.NETWORK)
+        val asked = registrations().size
+        PushRegistration.retry(app)
+        assertEquals(asked + 1, registrations().size)
+        val prefs = app.getSharedPreferences("send_push", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("endpoint", "https://fcm.googleapis.com/fcm/send/token").commit()
+        PushRegistration.retry(app)
+        assertEquals("has push", asked + 1, registrations().size)
+        prefs.edit().remove("endpoint").commit()
+        PushRegistration.useBackgroundSync(app)
+        PushRegistration.retry(app)
+        assertEquals("background sync was chosen", asked + 1, registrations().size)
     }
 
     @Test
