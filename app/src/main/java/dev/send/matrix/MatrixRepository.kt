@@ -1155,7 +1155,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
         repositoryScope, now = android.os.SystemClock::elapsedRealtime,
-        request = { timeout -> sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)) },
+        request = { timeout -> refreshSynced(sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)).rooms.joined) },
         arrived = { _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING },
         failed = { error ->
             android.util.Log.w(TAG, "The classic sync stopped", error)
@@ -1384,7 +1384,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         eventId = eventId,
                         callerId = callerId,
                         callerName = callerName,
-                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl(),
+                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl() ?: _joinedRooms.value.firstOrNull { it.id == room.id() }?.avatarUrl,
                         roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
@@ -2201,7 +2201,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             archived = info?.isLowPriority == true,
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
             dmUserId = contact?.userId ?: person?.userId,
-            avatarUrl = info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl,
+            avatarUrl = info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(room.id(), it.userId) },
             movedTo = info?.successorRoom?.roomId,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
@@ -2232,7 +2232,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // Only for one who would otherwise be shown by their ID: this asks the server.
             ?: withTimeoutOrNull(ENCRYPTION_STATE_MS) { runCatching { room.memberDisplayName(hero.userId) }.getOrNull() }?.takeIf { it.isNotBlank() }
             ?: hero.userId
-        return Contact(hero.userId, title, hero.avatarUrl ?: member?.avatarUrl ?: bridge.picture)
+        return Contact(hero.userId, title, hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture)
     }
 
     /** What a room is called: the SDK's [name], unless the room has none of its own and is bridged. */
@@ -2297,12 +2297,47 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * read under [roomEntriesLock], like list diffs are: read outside it, a summary taken just before sync applied
      * the receipt could be published after (and over) the diff carrying the cleared count, leaving the badge stuck.
      */
-    private fun refreshRoom(roomId: String) = refreshRooms(setOf(roomId))
+    private val syncedRooms = LinkedHashSet<String>()
+    private var syncedRefresh: Job? = null
+
+    /**
+     * Reads the conversations of a classic sync's answer again. The SDK's list drops its notice of a change when many
+     * come at once ("Lag when receiving room info notable update"), and would show such a conversation as it was.
+     */
+    private fun refreshSynced(roomIds: List<String>) = synchronized(syncedRooms) {
+        syncedRooms += roomIds
+        if (syncedRooms.isEmpty() || syncedRefresh != null) return@synchronized
+        syncedRefresh = repositoryScope.launch {
+            // The latest message of each is worked out after the answer is in.
+            delay(SYNCED_SETTLE_MS)
+            while (true) {
+                val listed = synchronized(roomEntries) { roomEntries.mapTo(HashSet()) { it.id } }
+                val next = synchronized(syncedRooms) {
+                    val some = syncedRooms.asSequence().filter { it in listed }.take(SYNCED_AT_ONCE).toSet()
+                    if (some.isEmpty()) {
+                        syncedRooms.clear()
+                        syncedRefresh = null
+                    } else {
+                        syncedRooms -= some
+                    }
+                    some
+                }
+                if (next.isEmpty()) break
+                refreshRooms(next).join()
+            }
+        }
+    }
+
+    /** The other person's own picture, asked of the server where the room's summary and the store have none. */
+    private val memberPictures = MemberPictures(repositoryScope, { roomId, userId ->
+        client?.getRoom(roomId)?.use { it.memberAvatarUrl(userId) }
+    }, arrived = { refreshRoom(it) })
+
+    private fun refreshRoom(roomId: String) { refreshRooms(setOf(roomId)) }
 
     /** [refreshRoom] for many at once: the list is put together once, not once for every room of a large account. */
-    private fun refreshRooms(roomIds: Set<String>) {
-        if (roomIds.isEmpty()) return
-        repositoryScope.launch {
+    private fun refreshRooms(roomIds: Set<String>): Job {
+        return repositoryScope.launch {
             roomEntriesLock.withLock {
                 val updated = HashMap<String, MatrixRoom>()
                 for (roomId in roomIds) {
@@ -2349,7 +2384,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.map(marks::applyTo).let(::withReplaced)
+        }.map(marks::applyTo).let(::withReplaced).let { if (classicSync != null) newestFirst(it) else it }
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -4126,7 +4161,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? {
         val side = sizePx.coerceIn(32, 512).toULong()
         return avatarFetches.get("$url@$side") {
-            val bytes = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side, side) }
+            val bytes = MediaSource.fromUrl(url).use { source ->
+                try {
+                    requireClient().getMediaThumbnail(source, side, side)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Some servers have the picture of a bridge's user but no thumbnail of it.
+                    requireClient().getMediaContent(source, null)
+                }
+            }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
     }
@@ -4579,6 +4623,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_SETTLE_MS = 300L
         /** More than a conversation with one person has in it. */
         private val CONTACT_MEMBERS = 20u
+        private const val SYNCED_SETTLE_MS = 1_500L
+        private const val SYNCED_AT_ONCE = 50
         /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
         private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20
