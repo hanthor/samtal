@@ -183,6 +183,8 @@ internal fun ConversationScreen(
     onReact: (String, String) -> Unit,
     /** Starts a MatrixRTC call here: false for voice, true for video. */
     onCall: (video: Boolean) -> Unit,
+    /** False where a bridge stands between, so a call would ring nobody ([callsReach]). */
+    callsReach: Boolean = true,
     /** Sends a photo, video or file the composer staged (a cache copy; the sender deletes it). */
     onSendAttachment: (SharedFile) -> Unit,
     onSendVoice: (VoiceRecording) -> Unit,
@@ -1066,10 +1068,10 @@ internal fun ConversationScreen(
                             }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
-                        if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(true) }) {
+                        if (threadOf == null && encrypted && moved == null && callsReach) IconButton(onClick = { onCall(true) }) {
                             Icon(imageVector = Icons.Outlined.Videocam, contentDescription = str(R.string.video_call))
                         }
-                        if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(false) }) {
+                        if (threadOf == null && encrypted && moved == null && callsReach) IconButton(onClick = { onCall(false) }) {
                             Icon(imageVector = Icons.Outlined.Call, contentDescription = str(R.string.voice_call))
                         }
                         Box {
@@ -1800,6 +1802,7 @@ internal fun ConversationScreen(
                 shared = shared,
                 loadMedia = loadMedia,
                 onCall = { video -> showDetails = false; onCall(video) },
+                callsReach = callsReach,
                 onSearch = {
                     showDetails = false
                     searching = true

@@ -1629,6 +1629,7 @@ private fun SendApp(
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
                 encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
+                callsReach = rooms.firstOrNull { it.id == shownRoomId }?.callsReach != false,
                 unreadCount = unreadOnOpen,
                 jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
                 onJumped = { jumpTarget = null },

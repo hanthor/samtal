@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -229,5 +231,17 @@ class BridgesTest {
         compose.onNodeWithText("Slack · Acme").assertIsDisplayed()
         compose.onNodeWithText("whoever runs it can read them", substring = true).assertIsDisplayed()
         compose.onNodeWithText("End-to-end encrypted").assertDoesNotExist()
+    }
+
+    @Test
+    fun callsAreOfferedOnlyWhereSomeoneCanHearThem() {
+        val whatsapp = network("whatsapp", "WhatsApp")
+        val chat = MatrixRoom("!a", "Maya", encrypted = true, direct = true)
+        assertTrue(chat.callsReach)
+        assertTrue(chat.copy(bridgedAccount = true).callsReach)
+        assertFalse(chat.copy(bridge = whatsapp).callsReach)
+        assertFalse(chat.copy(bridge = whatsapp, direct = false, bridgedAccount = true).callsReach)
+        // A bridged group on an ordinary server may have Matrix users in it.
+        assertTrue(chat.copy(bridge = whatsapp, direct = false).callsReach)
     }
 }

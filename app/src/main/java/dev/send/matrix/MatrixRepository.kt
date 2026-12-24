@@ -179,6 +179,8 @@ data class MatrixRoom(
     val hiddenByLabel: Boolean = false,
     /** The network a bridge brings it from; null for a conversation on Matrix itself. */
     val bridge: BridgedNetwork? = null,
+    /** Its account's server brings everything through bridges (Beeper), groups as much as chats of two. */
+    val bridgedAccount: Boolean = false,
     /** [lastMessage] is this account's own. */
     val lastMessageOwn: Boolean = false,
     /** [lastMessage] is still on its way out: [lastTimestampMillis] is this phone's, not yet the homeserver's. */
@@ -2169,6 +2171,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
             },
             direct = direct,
+            bridgedAccount = needsClassicSync(requireClient().homeserver()),
             lastMessage = snippet?.text,
             lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
