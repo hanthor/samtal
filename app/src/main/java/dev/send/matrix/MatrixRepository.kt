@@ -856,6 +856,39 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Asks [server] (a name, an address or a Matrix ID) how it signs people in. Nothing is kept of it on this device. */
+    internal suspend fun signInWays(server: String): SignInWays = withContext(Dispatchers.IO) {
+        val url = resolveHomeserverUrl(server)
+        val name = serverLabel(server)
+        val ways = try {
+            reaching(url) {
+                ClientBuilder().homeserverUrl(url).slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE).inMemoryStore().build().use { sdk ->
+                    val found = sdk.homeserverLoginDetails().use {
+                        SignInWays(browser = it.supportsOauthLogin() || it.supportsSsoLogin(), password = it.supportsPasswordLogin(), qr = false)
+                    }
+                    try {
+                        found.copy(qr = sdk.isLoginWithQrCodeSupported())
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        // The login details don't tell a server without any from one that didn't answer; this does.
+                        if (!found.any) throw failure
+                        found
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (explained: IllegalStateException) {
+            throw explained
+        } catch (failure: Exception) {
+            android.util.Log.w(TAG, "The server's ways to sign in could not be read", failure)
+            throw IllegalStateException("$name doesn't answer like a Matrix server. Check the address.", failure)
+        }
+        check(ways.any) { "$name doesn't offer a way to sign in that Samtal knows: in the browser, with a QR code or with a password." }
+        ways
+    }
+
     @Volatile private var ssoClient: Client? = null
     /** Null while signing in on an OAuth server, where the client itself takes the callback. */
     @Volatile private var ssoHandler: SsoHandler? = null
@@ -1601,6 +1634,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val key = recoveryKey.trim()
         require(key.isNotEmpty()) { "Enter your recovery key." }
         requireEncryption().recover(key)
+    }
+
+    /** [recover] with a key given while signing in: only once the new device has set itself up. */
+    internal suspend fun recoverAfterSignIn(recoveryKey: String) = withContext(Dispatchers.IO) {
+        requireEncryption().waitForE2eeInitializationTasks()
+        recover(recoveryKey)
     }
 
     /** This account's identity was replaced: the verification controller still holds the old one. */

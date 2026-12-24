@@ -33,3 +33,23 @@ internal fun String.isValidServerName(): Boolean =
  */
 internal fun effectiveServerInput(homeserver: String, user: String): String =
     homeserver.trim().ifBlank { serverNameFromMxid(user).orEmpty() }
+
+/** What a server lets people sign in with. */
+internal data class SignInWays(val browser: Boolean, val password: Boolean, val qr: Boolean) {
+    val any get() = browser || password || qr
+    /** Nothing to choose between. */
+    val onlyPassword get() = password && !browser && !qr
+}
+
+/** Whether [value] says which server is meant, so that it can be asked how it signs people in. */
+internal fun namesServer(value: String): Boolean {
+    val input = value.trim()
+    if (serverNameFromMxid(input) != null) return true
+    return !input.startsWith("@") && ("://" in input || ('.' in input || ':' in input) && input.substringBefore('/').isValidServerName())
+}
+
+/** The Matrix ID in [value], with the `@` that may have been left out; null when it is only a server. */
+internal fun typedMxid(value: String): String? {
+    val input = value.trim()
+    return if (serverNameFromMxid(input) != null) "@" + input.removePrefix("@") else null
+}

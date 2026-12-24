@@ -113,6 +113,9 @@ private const val NO_ANSWER_MS = 20_000L
 /** One object, so that a password manager is told the same thing each time. */
 internal val RecoveryKeyContentType = ContentType.Password + ContentType(RECOVERY_KEY_HINT)
 
+/** Beside the password while signing in: as a password too, it would be filled with the account's own. */
+internal val RecoveryKeyBesidePassword = ContentType(RECOVERY_KEY_HINT)
+
 internal const val DECRYPTION_ACTION_TAG = "decryptionAction"
 
 /** One-line state for the account menu's Security row. */

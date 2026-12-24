@@ -153,9 +153,12 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Link another device from Settings → Devices: Samtal shows a QR code, after your
   fingerprint, that signs the other device in and verifies it (on servers that
   support it).
-- Sign in with a QR code, in the browser (OAuth or SSO) or with a password. Type a bare server
-  (`example.org`), a Matrix ID (`@you:example.org`) or a URL — the server is
-  found via `.well-known`, and password managers can fill the Matrix ID alone.
+- Sign in with your Matrix ID (`@you:example.org`), a bare server (`example.org`) or a URL — the
+  server is found via `.well-known`. It is asked how it signs people in, and only that is
+  offered: in the browser (OAuth or SSO), with a QR code or with a password.
+- Give the recovery key along with signing in, and your earlier encrypted messages unlock right
+  after. Password managers can fill the Matrix ID and the password, and the recovery key if they
+  know Element Web's field for it.
 - Several accounts (up to five) in one Samtal, each with its own data and keys:
   add one on the account page, switch there or by swiping the picture at the
   top, and choose whose conversation a share becomes. The page lists them all

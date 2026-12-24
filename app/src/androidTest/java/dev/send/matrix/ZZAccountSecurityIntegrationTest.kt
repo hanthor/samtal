@@ -225,6 +225,23 @@ class ZZAccountSecurityIntegrationTest {
             composeRule.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(message).assertIsDisplayed()
+
+        // 7. Once more, with the recovery key given along with the password: verified without being asked.
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("the list", 30_000, ::timelineState) { composeRule.onAllNodesWithContentDescription("Account").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithContentDescription("Account").performClick()
+        composeRule.onNodeWithText("Sign out").performClick()
+        composeRule.onNodeWithText("Sign out?").assertIsDisplayed()
+        composeRule.onNodeWithText("Sign out").performClick()
+        waitFor("the welcome page", 90_000, ::timelineState) { composeRule.onAllNodesWithText("Get started").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.enterPasswordSignIn(SYNAPSE_URL, ALICE, DEMO_PASSWORD)
+        composeRule.onNodeWithTag(RECOVERY_KEY_INPUT_TAG).performScrollTo().performTextInput(recoveryKey)
+        composeRule.onNode(signInButton).performClick()
+        waitFor("the key to verify the new device", 120_000, {
+            "verification=${repository.verificationState.value} recovery=${repository.recoveryState.value}"
+        }) {
+            repository.verificationState.value == VerificationState.VERIFIED && repository.recoveryState.value == RecoveryState.ENABLED
+        }
     }
 
     private val repository get() = MatrixRepository.get(context)

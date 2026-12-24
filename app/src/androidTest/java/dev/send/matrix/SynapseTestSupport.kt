@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.ComposeTimeoutException
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -108,15 +107,25 @@ internal fun ComposeTestRule.signInAsAliceIfNeeded() {
 /** Walks through setup from the welcome page to a filled-in password page, over what an earlier sign-in left there. */
 internal fun ComposeTestRule.enterPasswordSignIn(server: String, user: String, password: String) {
     onNodeWithText("Get started").performClick()
-    onNodeWithText("Another server").performScrollTo().performClick()
     waitForIdle()
+    nameServer(server)
+    onNode(hasSetTextAction() and hasText("Username")).performScrollTo().performTextReplacement(user)
+    onNode(hasSetTextAction() and hasText("Password")).performScrollTo().performTextReplacement(password)
+}
+
+/** From the page that asks who is signing in to the password page, once [server] has said that it takes one. */
+internal fun ComposeTestRule.nameServer(server: String) {
     onNode(hasSetTextAction()).performScrollTo().performTextReplacement(server)
     onNodeWithText("Next").performClick()
-    onNodeWithText("Use username and password").performScrollTo().performClick()
+    waitUntil(timeoutMillis = 60_000) {
+        onAllNodesWithText("Use username and password").fetchSemanticsNodes().isNotEmpty() || onAllNodesWithText("Enter your password").fetchSemanticsNodes().isNotEmpty()
+    }
     waitForIdle()
-    onAllNodes(hasSetTextAction()).assertCountEquals(2)
-    onAllNodes(hasSetTextAction()).get(0).performScrollTo().performTextReplacement(user)
-    onAllNodes(hasSetTextAction()).get(1).performScrollTo().performTextReplacement(password)
+    // A server that only takes passwords goes straight there.
+    if (onAllNodesWithText("Use username and password").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithText("Use username and password").performScrollTo().performClick()
+        waitForIdle()
+    }
 }
 
 /** The password page's button (the page before it has the same words as its title). */

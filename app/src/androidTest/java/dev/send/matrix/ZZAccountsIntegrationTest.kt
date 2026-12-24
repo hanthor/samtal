@@ -268,15 +268,10 @@ class ZZAccountsIntegrationTest {
 
         composeRule.onNodeWithContentDescription("Account").performClick()
         composeRule.onNodeWithText("Add account").performScrollTo().performClick()
-        waitForUi("the server page", 30_000) { has("Add another account") }
-        composeRule.onNodeWithText("Another server").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNode(hasSetTextAction()).performScrollTo().performTextInput(SYNAPSE_URL)
-        composeRule.onNodeWithText("Next").performClick()
-        composeRule.onNodeWithText("Use username and password").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onAllNodes(hasSetTextAction())[0].performScrollTo().performTextInput(BOB)
-        composeRule.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput(DEMO_PASSWORD)
+        waitForUi("the first sign-in page", 30_000) { has("Add another account") }
+        composeRule.nameServer(SYNAPSE_URL)
+        composeRule.onNode(hasSetTextAction() and hasText("Username")).performScrollTo().performTextInput(BOB)
+        composeRule.onNode(hasSetTextAction() and hasText("Password")).performScrollTo().performTextInput(DEMO_PASSWORD)
         composeRule.onNode(signInButton).performClick()
         waitForUi("Bob's list", 60_000) { registry.state.value.active.userId == BOB && composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() }
         bobId = registry.state.value.activeId

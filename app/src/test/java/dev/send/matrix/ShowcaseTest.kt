@@ -226,10 +226,10 @@ class ShowcaseTest {
 
     @Test
     fun welcome() {
-        // The welcome picture never stops moving.
+        // The typing dots never stop by themselves; the picture is at rest after four seconds.
         compose.mainClock.autoAdvance = false
         show { SignInScreen("", {}, "", {}, "", {}, false, "", {}, ssoPending = false, onCancelSso = {}, onQrLogin = {}, onSsoLogin = {}, onLogin = {}) }
-        repeat(8) { compose.mainClock.advanceTimeBy(150); compose.waitForIdle() }
+        repeat(40) { compose.mainClock.advanceTimeBy(150); compose.waitForIdle() }
         compose.onNodeWithText("Get started").assertExists()
         shots("welcome")
     }

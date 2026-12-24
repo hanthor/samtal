@@ -204,7 +204,7 @@ class AccountsUiTest {
         }
         compose.onNodeWithText("Add another account").assertIsDisplayed()
         shot("accounts-add")
-        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithText("Use matrix.org").performClick()
         compose.onNodeWithText("Signing in to matrix.org").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()

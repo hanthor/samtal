@@ -75,4 +75,22 @@ class HomeserverDiscoveryTest {
         assertEquals("", effectiveServerInput("", "james"))
         assertEquals("", effectiveServerInput("", ""))
     }
+
+    @Test
+    fun aServerHasToBeNamedBeforeItIsAsked() {
+        for (enough in listOf("@james:reilly.asia", "james:reilly.asia", "reilly.asia", " reilly.asia:8448 ", "localhost:8008", "https://matrix.example.org", "http://10.0.2.2:8008")) {
+            assertTrue("'$enough' names a server", namesServer(enough))
+        }
+        for (little in listOf("", "james", "@james", "@james:", "you@mail.example.org", "two words.org")) {
+            assertFalse("'$little' names none", namesServer(little))
+        }
+    }
+
+    @Test
+    fun whoIsSigningInComesOutOfTheMatrixId() {
+        assertEquals("@james:reilly.asia", typedMxid(" james:reilly.asia "))
+        assertEquals("@james:reilly.asia", typedMxid("@james:reilly.asia"))
+        assertNull(typedMxid("reilly.asia"))
+        assertNull(typedMxid("http://10.0.2.2:8008"))
+    }
 }

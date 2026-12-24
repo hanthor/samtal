@@ -17,12 +17,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -70,7 +64,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
@@ -121,12 +114,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -157,9 +148,6 @@ import dev.send.matrix.notifications.markNotificationPermissionPrompted
 import dev.send.matrix.notifications.notificationPermissionPrompted
 import dev.send.matrix.notifications.notificationSummary
 import dev.send.matrix.notifications.notificationsAllowed
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -578,6 +566,8 @@ private fun SendApp(
     var homeserver by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    /** Given along with signing in, and used up right after it; never saved. */
+    var recoveryKey by remember { mutableStateOf("") }
     var loading by rememberSaveable { mutableStateOf(true) }
     var error by rememberSaveable { mutableStateOf("") }
     var waitingForSso by rememberSaveable { mutableStateOf(false) }
@@ -1223,6 +1213,7 @@ private fun SendApp(
                 homeserver = ""
                 user = ""
                 password = ""
+                recoveryKey = ""
                 signedIn = false
                 activity.pendingShare.value = null
             } catch (cancelled: CancellationException) {
@@ -1231,6 +1222,24 @@ private fun SendApp(
                 signOutError = failure.message ?: "Your homeserver couldn't be reached."
             } finally {
                 signingOut = false
+            }
+        }
+    }
+    /** Signed in is signed in: a wrong key says so on the list, where Security takes another one. */
+    fun unlockWithGivenKey() {
+        val key = recoveryKey
+        recoveryKey = ""
+        if (key.isBlank()) return
+        notice = "Unlocking your earlier messages…"
+        scope.launch {
+            try {
+                repository.recoverAfterSignIn(key)
+                notice = ""
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                notice = ""
+                error = "You're signed in, but your earlier messages are still locked. ${recoveryFailure(key, failure)} You can enter the key again under Security."
             }
         }
     }
@@ -1243,6 +1252,8 @@ private fun SendApp(
             activeJob = scope.launch {
                 try {
                     repository.qrLogin(scannedBytes(result.originalIntent, payload)) { step -> scope.launch { if (activeJob?.isActive == true) qrSignIn = step } }
+                    // The other device handed over the keys themselves.
+                    recoveryKey = ""
                     signedIn = true
                     repository.startSync()
                 } catch (cancelled: CancellationException) {
@@ -1274,6 +1285,7 @@ private fun SendApp(
                 repository.finishSsoLogin(callback.toString())
                 signedIn = true
                 repository.startSync()
+                unlockWithGivenKey()
             } catch (failure: Exception) {
                 repository.cancelSsoLogin()
                 error = failure.message ?: "SSO sign-in was cancelled or could not be completed."
@@ -1514,6 +1526,7 @@ private fun SendApp(
                             signedIn = true
                             password = ""
                             repository.startSync()
+                            unlockWithGivenKey()
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -1522,6 +1535,9 @@ private fun SendApp(
                     }
                 },
                 onLeave = onLeaveSignIn,
+                recoveryKey = recoveryKey,
+                onRecoveryKey = { recoveryKey = it },
+                findWays = repository::signInWays,
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
@@ -2222,80 +2238,6 @@ internal fun SendBrandLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier
         }
     }
 }
-
-@Composable
-internal fun PixelOnboardingHero(modifier: Modifier = Modifier) {
-    // Pixel hero: rotating 8-sided Material scallop, sinusoidally bobbing orbital
-    // chat bubbles, and a softly orbiting E2EE lock badge.
-    val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "PixelHero")
-    val rotation by transition.animateFloat(initialValue = 0f, targetValue = 360f, animationSpec = infiniteRepeatable(animation = tween(24000, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "ScallopRotation")
-    val bobA by transition.animateFloat(initialValue = -1f, targetValue = 1f, animationSpec = infiniteRepeatable(animation = tween(1800, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "BobA")
-    val bobB by transition.animateFloat(initialValue = 1f, targetValue = -1f, animationSpec = infiniteRepeatable(animation = tween(2200, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "BobB")
-    val orbit by transition.animateFloat(initialValue = 0f, targetValue = (2f * PI).toFloat(), animationSpec = infiniteRepeatable(animation = tween(9000, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "LockOrbit")
-    Box(modifier = Modifier.size(280.dp).then(modifier), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val baseR = size.minDimension * 0.38f
-            val points = 8
-            val scallop = Path()
-            val steps = points * 16
-            for (i in 0..steps) {
-                val angle = (i.toFloat() / steps) * 2f * PI.toFloat()
-                val lobe = 0.5f + 0.5f * cos(points * angle)
-                val r = baseR * (0.86f + 0.14f * lobe)
-                val x = cx + r * cos(angle)
-                val y = cy + r * sin(angle)
-                if (i == 0) scallop.moveTo(x, y) else scallop.lineTo(x, y)
-            }
-            scallop.close()
-            drawPath(path = scallop, color = colors.primaryContainer.copy(alpha = 0.75f))
-            rotate(degrees = 22.5f) {
-                drawPath(path = scallop, color = colors.secondaryContainer.copy(alpha = 0.35f))
-            }
-        }
-        // Behind the bubbles, so it never covers their words.
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val orbitR = with(LocalDensity.current) { 96.dp.toPx() }
-            Surface(
-                shape = CircleShape,
-                color = colors.primary,
-                contentColor = colors.onPrimary,
-                tonalElevation = 4.dp,
-                modifier = Modifier.graphicsLayer {
-                    translationX = cos(orbit) * orbitR
-                    translationY = sin(orbit) * orbitR
-                }.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(imageVector = Icons.Filled.Lock, contentDescription = "End-to-end encrypted", modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        val bubbleOffsetA = (bobA * 10f).dp
-        val bubbleOffsetB = (bobB * 12f).dp
-        Surface(
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 20.dp),
-            color = colors.surfaceContainerHigh,
-            tonalElevation = 2.dp,
-            modifier = Modifier.align(Alignment.TopStart).padding(top = 36.dp, start = 8.dp).offset(y = bubbleOffsetA),
-        ) {
-            Text(text = "Hey, are we still on? ✨", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
-        }
-        Surface(
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-            tonalElevation = 2.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 52.dp, end = 4.dp).offset(y = bubbleOffsetB),
-        ) {
-            Text(text = "Absolutely 🙌", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
-        }
-        SendBrandLogo(size = 64.dp, modifier = Modifier.align(Alignment.Center))
-    }
-}
-
 
 @Composable
 internal fun HomeScreen(
