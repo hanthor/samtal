@@ -306,7 +306,7 @@ internal fun SignOutDialog(
 
 /** Messages-style banner at the top of the conversation list while this session is unverified. */
 @Composable
-internal fun VerifyDeviceBanner(onVerify: () -> Unit, onDismiss: () -> Unit) {
+internal fun VerifyDeviceBanner(onVerify: () -> Unit, onDismiss: () -> Unit, account: String? = null) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -319,7 +319,7 @@ internal fun VerifyDeviceBanner(onVerify: () -> Unit, onDismiss: () -> Unit) {
                 Icon(Icons.Outlined.GppMaybe, contentDescription = null)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(str(R.string.verify_this_device), style = MaterialTheme.typography.titleMedium)
+                    Text(if (account == null) str(R.string.verify_this_device) else str(R.string.verify_this_device_for, account), style = MaterialTheme.typography.titleMedium)
                     Text(
                         str(R.string.confirm_its_you_from_another_session_or),
                         style = MaterialTheme.typography.bodyMedium,

@@ -1214,7 +1214,7 @@
     <string name="sign_out_on_this_device_only">Выйти только на этом устройстве</string>
     <string name="sign_out_anyway">Всё равно выйти</string>
     <string name="set_up_recovery">Настроить восстановление</string>
-    <string name="confirm_its_you_from_another_session_or">Чтобы читать свои зашифрованные сообщения, подтвердите, что это вы, из другого сеанса или с помощью ключа восстановления.</string>
+    <string name="confirm_its_you_from_another_session_or">Пока вы этого не сделаете, вас не услышат и не увидят в звонках. Подтвердите, что это вы, в другом сеансе или ключом восстановления.</string>
     <string name="waiting_for_this_message">Ожидание этого сообщения…</string>
     <string name="the_key_for_this_encrypted_message_hasnt">Ключ к этому зашифрованному сообщению ещё не поступил на это устройство.</string>
     <string name="this_message_was_sent_before_you_joined">Это сообщение отправлено до того, как вы присоединились к чату.</string>
@@ -1696,4 +1696,9 @@
     <string name="the_push_distributor_couldnt_reach_its_server">Дистрибьютору push не удалось связаться со своим сервером.</string>
     <string name="open_your_push_distributor_to_finish_setting">Чтобы завершить настройку, откройте дистрибьютор push.</string>
     <string name="the_push_distributor_refused_the_registration">Дистрибьютор push отклонил регистрацию.</string>
+    <string name="verify_this_device_for">Подтвердите это устройство для %1$s</string>
+    <string name="this_device_isnt_verified">Это устройство не подтверждено</string>
+    <string name="others_cant_hear_or_see_you_until">Пока вы его не подтвердите, вас не услышат и не увидят в звонках.</string>
+    <string name="cant_hear_or_see">Вы не слышите и не видите: %1$s</string>
+    <string name="their_device_isnt_verified_ask_them">Samtal не может подтвердить, что устройство собеседника проверено, и не принимает его ключ звонка. Попросите открыть раздел «Безопасность»: если там уже всё подтверждено, значит, сервер это не передаёт.</string>
 </resources>

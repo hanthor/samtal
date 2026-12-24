@@ -1072,6 +1072,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requestEntriesResult = null
         roomList?.close()
         roomList = null
+        backfill?.cancel()
+        synchronized(followedRooms) { shownRooms = emptyList() }
+        synchronized(backfilled) { backfilled.clear() }
         roomListService?.close()
         roomListService = null
         roomsOnServer = null
@@ -1881,13 +1884,46 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         sendFollowedRooms()
     }
 
+    /** The rows of the conversation list on screen; guarded by [followedRooms]. */
+    private var shownRooms = emptyList<String>()
+    private val backfilled = HashSet<String>()
+    private var backfill: Job? = null
+
+    /**
+     * The rows [roomIds] are on screen: has the homeserver send their newest messages, and where a row still has
+     * nothing to show, loads a little history, once, without the conversation being opened.
+     */
+    internal fun showRooms(roomIds: List<String>) {
+        synchronized(followedRooms) {
+            if (roomIds == shownRooms) return
+            shownRooms = roomIds
+        }
+        sendFollowedRooms()
+        backfill?.cancel()
+        if (roomIds.isEmpty()) return
+        backfill = repositoryScope.launch(Dispatchers.IO) {
+            // The subscription often brings the message by itself.
+            delay(PREVIEW_WAIT_MS)
+            for (id in roomsToBackfill(roomIds, _joinedRooms.value, synchronized(backfilled) { backfilled.toSet() })) {
+                try {
+                    client?.getRoom(id)?.use { room -> room.timeline().use { it.paginateBackwards(PREVIEW_EVENTS) } }
+                    synchronized(backfilled) { backfilled += id }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "No preview could be loaded", error)
+                }
+            }
+        }
+    }
+
     private fun sendFollowedRooms() {
         repositoryScope.launch {
             // One at a time, so that the last change is also the last one sent.
             followedRoomsLock.withLock {
                 val service = roomListService ?: return@withLock
                 try {
-                    service.setRoomSubscriptions(synchronized(followedRooms) { followedRooms.keys.toList() })
+                    service.setRoomSubscriptions(synchronized(followedRooms) { (followedRooms.keys + shownRooms).distinct() })
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -1901,7 +1937,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private suspend fun startRoomList(sync: org.matrix.rustcomponents.sdk.SyncService) {
         val service = sync.roomListService()
         roomListService = service
-        if (synchronized(followedRooms) { followedRooms.isNotEmpty() }) sendFollowedRooms()
+        if (synchronized(followedRooms) { followedRooms.isNotEmpty() || shownRooms.isNotEmpty() }) sendFollowedRooms()
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
@@ -4621,3 +4657,13 @@ private fun MutableList<LiveLocationShare>.applyUpdate(update: LiveLocationShare
         is LiveLocationShareUpdate.Truncate -> while (size > update.length.toInt()) removeAt(lastIndex)
     }
 }
+
+/** Of the rows [shown], the ones still without a newest message that haven't been tried: a few at a time. */
+internal fun roomsToBackfill(shown: List<String>, rooms: List<MatrixRoom>, tried: Set<String>): List<String> {
+    val silent = rooms.filter { it.lastTimestampMillis == null }.mapTo(HashSet()) { it.id }
+    return shown.filter { it in silent && it !in tried }.take(PREVIEW_BATCH)
+}
+
+private const val PREVIEW_BATCH = 10
+private const val PREVIEW_WAIT_MS = 1_500L
+private val PREVIEW_EVENTS: UShort = 20u.toUShort()
