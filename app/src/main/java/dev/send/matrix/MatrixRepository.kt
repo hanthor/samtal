@@ -3978,11 +3978,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     // ---- Conversation details, profile and sessions (phase 6) ----
 
+    /** Avatars being fetched; the SDK keeps those it has, encrypted and over restarts, but fetches one twice for two who ask at once. */
+    private val avatarFetches = SharedFetches<String, Bitmap?>()
+
     /** An avatar (`mxc://`) as a homeserver thumbnail about [sizePx] square, decoded for display. */
-    suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? {
         val side = sizePx.coerceIn(32, 512).toULong()
-        val bytes = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side, side) }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        return avatarFetches.get("$url@$side") {
+            val bytes = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side, side) }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
     }
 
     /** Everything conversation details shows: name, topic, people, notification level, what this account may change. */
