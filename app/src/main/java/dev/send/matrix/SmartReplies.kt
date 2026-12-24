@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.dp
 /** A message older than this isn't answered with a quick word any more. */
 private const val REPLY_WITHIN_MS = 24 * 3_600_000L
 private const val LONGEST_ANSWERED = 160
+/** With more people than this, most messages aren't meant for this account. */
+private const val LARGE_ROOM = 10
+
+internal fun isLargeRoom(people: Int): Boolean = people > LARGE_ROOM
 
 private class ReplyRule(pattern: String, vararg val replies: String) {
     val pattern = Regex(pattern)
@@ -62,9 +66,13 @@ private val REPLY_RULES = listOf(
     ReplyRule("""^(hi|hey|hello|hiya)( there| \w+)?[!. ]*$""", "Hey!", "Hi, how are you?", "What's up?"),
 )
 
-/** Up to three short answers to [message], or none when it isn't one to answer that way. */
-internal fun smartReplies(message: MatrixMessage?, nowMillis: Long): List<String> {
+/**
+ * Up to three short answers to [message], or none when it isn't one to answer that way. In a [largeRoom] only what
+ * mentions this account or replies to it gets any.
+ */
+internal fun smartReplies(message: MatrixMessage?, nowMillis: Long, largeRoom: Boolean = false): List<String> {
     if (message == null || message.own || message.deleted || message.call != null || message.decryptionFailure != null) return emptyList()
+    if (largeRoom && !message.mentionsMe && message.replyTo?.own != true) return emptyList()
     if (message.attachment != null || message.location != null || message.live != null || message.poll != null || message.unshown != null) return emptyList()
     if (nowMillis - message.timestampMillis > REPLY_WITHIN_MS || message.text.length > LONGEST_ANSWERED) return emptyList()
     val text = message.text.trim().lowercase().replace('’', '\'')
