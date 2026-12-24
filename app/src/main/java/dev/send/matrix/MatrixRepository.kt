@@ -545,6 +545,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal val roomMarks = RoomMarkStore(
         userId = { runCatching { client?.userId() }.getOrNull() },
         api = ::clientApi,
+        stream = ::clientStream,
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { client?.let(::usesClassicSync) == true },
@@ -4342,6 +4343,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** A GET whose body is read as it arrives; closing the reader ends the connection. */
+    private fun clientStream(path: String): Pair<Int, java.io.Reader> {
+        val session = requireClient().session()
+        val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 20_000
+            connection.readTimeout = LARGE_ANSWER_TIMEOUT_MS
+            connection.setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            val code = connection.responseCode
+            val stream = (if (code in 200..299) connection.inputStream else connection.errorStream) ?: "".byteInputStream()
+            return code to object : java.io.FilterReader(stream.bufferedReader()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+            }
+        } catch (error: Throwable) {
+            connection.disconnect()
+            throw error
+        }
+    }
+
     private fun apiError(text: String): String? =
         runCatching { org.json.JSONObject(text).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
 
@@ -4437,6 +4463,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
+        /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
+        private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
