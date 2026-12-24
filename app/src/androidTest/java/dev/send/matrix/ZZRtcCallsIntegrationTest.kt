@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
+import dev.send.matrix.calls.ROOM_KEY_AHEAD_DELAY_MS
 import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.calls.backend.toJson
 import dev.send.matrix.notifications.IncomingCalls
@@ -267,6 +268,12 @@ class ZZRtcCallsIntegrationTest {
                 composeRule.onAllNodesWithText("Call declined").fetchSemanticsNodes().isNotEmpty()
         }
 
+        // The room key was shared ahead of that ring with a delayed event (#194), which has to be cancelled: the
+        // homeserver holds none of it any more, so it never reaches the timeline.
+        waitFor("the room key placeholder to be cancelled", 30_000, { "scheduled=${alicesDelayedEvents()}" }) {
+            alicesDelayedEvents().none { it.getString("room_id") == roomId && it.getLong("delay") == ROOM_KEY_AHEAD_DELAY_MS }
+        }
+
         // 4. The conversation shows the three calls as call rows from the real events. The first ring can sit before
         // the page the timeline loaded when Answer opened the conversation (call memberships, declines and the later
         // rings fill it), so older history is loaded the way a user would: scrolling up to the oldest loaded message,
@@ -289,6 +296,23 @@ class ZZRtcCallsIntegrationTest {
         assertEquals(listOf(firstRing, secondRing, aliceRing), rows.map { it.id }.filter { it in setOf(firstRing, secondRing, aliceRing) })
         assertTrue(rows.first { it.id == firstRing }.call!!.declined)
         assertTrue(rows.first { it.id == aliceRing }.call!!.let { it.declined && it.outgoing })
+    }
+
+    /** The delayed events the homeserver still holds for Alice, asked as a device of its own. */
+    private fun alicesDelayedEvents(): List<JSONObject> {
+        val login = httpJson(
+            "POST", "$SYNAPSE_URL/_matrix/client/v3/login", null,
+            JSONObject().put("type", "m.login.password").put("password", DEMO_PASSWORD)
+                .put("identifier", JSONObject().put("type", "m.id.user").put("user", ALICE)),
+        )
+        val token = login.getString("access_token")
+        try {
+            val events = httpJson("GET", "$SYNAPSE_URL/_matrix/client/unstable/org.matrix.msc4140/delayed_events", token)
+                .getJSONArray("delayed_events")
+            return List(events.length()) { events.getJSONObject(it) }
+        } finally {
+            httpJson("POST", "$SYNAPSE_URL/_matrix/client/v3/logout", token, JSONObject())
+        }
     }
 
     /** Keeps the ring in [notification], if it is one; returns the event's ID when it is still encrypted. */

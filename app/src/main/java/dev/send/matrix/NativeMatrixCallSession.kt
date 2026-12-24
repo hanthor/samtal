@@ -9,6 +9,9 @@ import dev.send.matrix.calls.CallAudio
 import dev.send.matrix.calls.CallAudioFocus
 import dev.send.matrix.calls.CallHeadStart
 import dev.send.matrix.calls.CallTimings
+import dev.send.matrix.calls.ROOM_KEY_AHEAD_DELAY_MS
+import dev.send.matrix.calls.ROOM_KEY_AHEAD_TYPE
+import dev.send.matrix.calls.shareRoomKeyAhead
 import dev.send.matrix.calls.CallServiceContext
 import dev.send.matrix.calls.MediaAhead
 import dev.send.matrix.calls.ScreenOffByEar
@@ -57,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.Client
+import org.matrix.rustcomponents.sdk.DelayedEventUpdateAction
 import org.matrix.rustcomponents.sdk.TimelineDiff
 import org.matrix.rustcomponents.sdk.TimelineItem
 
@@ -227,6 +231,7 @@ class NativeMatrixCallSession(
             answeringRoomId = if (answering) roomId else null
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
             CallTimings.shared.reached("room read")
+            sessionScope.launch(Dispatchers.IO) { shareKeyForRing(roomId, answering, ongoing) }
             // Beside the rest, which takes longer; only the audio has to wait for Telecom.
             telecomStart = sessionScope.async {
                 val call = systemCall(roomId, video)
@@ -257,6 +262,17 @@ class NativeMatrixCallSession(
     /** Whether the room is a 1:1 conversation, and whether a call is going on in it. */
     private suspend fun roomFacts(roomId: String): Pair<Boolean, Boolean> =
         runCatching { client.getRoom(roomId)?.use { it.isDirect() to it.hasActiveRoomCall() } }.getOrNull() ?: (true to false)
+
+    private suspend fun shareKeyForRing(roomId: String, answering: Boolean, ongoing: Boolean) = shareRoomKeyAhead(
+        answering,
+        ongoing,
+        encrypted = { isEncrypted(roomId) },
+        send = {
+            checkNotNull(client.getRoom(roomId)).use { it.sendDelayedEvent(ROOM_KEY_AHEAD_TYPE, "{}", ROOM_KEY_AHEAD_DELAY_MS.toULong()) }
+                .also { CallTimings.shared.reached("room key shared ahead") }
+        },
+        cancel = { client.updateDelayedEvent(it, DelayedEventUpdateAction.CANCEL) },
+    )
 
     /** Whether what is said in the room is encrypted; null when the room, or that, isn't known yet. */
     private suspend fun isEncrypted(roomId: String): Boolean? =
