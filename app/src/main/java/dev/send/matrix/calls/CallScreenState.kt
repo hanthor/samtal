@@ -2,6 +2,8 @@ package dev.send.matrix.calls
 
 import dev.send.matrix.MatrixRoom
 import dev.send.matrix.PendingCall
+import dev.send.matrix.R
+import dev.send.matrix.str
 import dev.send.matrix.video
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallFailure
@@ -66,7 +68,7 @@ internal data class CallScreenState(
 
 /** What a call is before Element Call has anything to say about it. */
 internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScreenState(
-    title = room?.name.orEmpty().ifBlank { "Samtal call" },
+    title = room?.name.orEmpty().ifBlank { str(R.string.samtal_call) },
     avatarUrl = room?.avatarUrl,
     direct = room?.direct ?: true,
     video = call.video,
@@ -95,7 +97,7 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, react
         // The shared screen is what everyone is there to see.
         .sortedByDescending { it.screenShare }
     return CallScreenState(
-        title = (room?.name ?: call.roomName).orEmpty().ifBlank { "Samtal call" },
+        title = (room?.name ?: call.roomName).orEmpty().ifBlank { str(R.string.samtal_call) },
         avatarUrl = room?.avatarUrl,
         direct = direct,
         video = call.video,
@@ -130,10 +132,10 @@ internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, react
 
 /** Why the call failed, in words for the person on it. */
 internal fun callFailure(failure: ElementCallFailure): String? = when (failure) {
-    is ElementCallFailure.ConnectionLost -> "The connection was lost"
-    ElementCallFailure.JoinTimedOut -> "Your server took too long to answer"
-    is ElementCallFailure.JoinRefused -> "Your server refused the call"
-    ElementCallFailure.MicrophoneRefused -> "Calls need the microphone. Allow it for Samtal in Android's settings."
+    is ElementCallFailure.ConnectionLost -> str(R.string.the_connection_was_lost)
+    ElementCallFailure.JoinTimedOut -> str(R.string.your_server_took_too_long_to_answer)
+    is ElementCallFailure.JoinRefused -> str(R.string.your_server_refused_the_call)
+    ElementCallFailure.MicrophoneRefused -> str(R.string.calls_need_the_microphone_allow_it_for)
     is ElementCallFailure.Other -> null
 }
 

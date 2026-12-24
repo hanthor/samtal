@@ -2,7 +2,9 @@ package dev.send.matrix.calls
 
 import dev.send.matrix.AccountContext
 import dev.send.matrix.AppLock
+import dev.send.matrix.R
 import dev.send.matrix.notifications.NotificationContent
+import dev.send.matrix.str
 import io.element.android.call.api.ElementCallRoomContext
 import io.element.android.call.api.ElementCallRoomContextProvider
 import io.element.android.call.api.rtc.id.RoomId
@@ -15,6 +17,6 @@ import kotlinx.coroutines.flow.combine
  */
 internal class QuietRoomContext(private val account: AccountContext, private val rooms: ElementCallRoomContextProvider) : ElementCallRoomContextProvider {
     override fun roomContext(roomId: RoomId): Flow<ElementCallRoomContext> = combine(rooms.roomContext(roomId), AppLock.get(account).rules) { room, _ ->
-        if (AppLock.rules(account).contentFor(roomId.value) == NotificationContent.Hidden) room.copy(displayName = "Samtal call") else room
+        if (AppLock.rules(account).contentFor(roomId.value) == NotificationContent.Hidden) room.copy(displayName = str(R.string.samtal_call)) else room
     }
 }

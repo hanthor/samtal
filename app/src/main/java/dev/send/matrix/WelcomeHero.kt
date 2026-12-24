@@ -149,12 +149,12 @@ internal fun WelcomeHero(played: Boolean, onPlayed: () -> Unit, modifier: Modifi
             },
         )
         HeroBubble(
-            "Fika at three?", typing = written < 1, color = colors.surfaceBright, ink = colors.onSurface,
+            str(R.string.fika_at_three), typing = written < 1, color = colors.surfaceBright, ink = colors.onSurface,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 24.dp),
             modifier = Modifier.align(Alignment.TopStart).offset(x = 4.dp, y = 20.dp).popping(question, TransformOrigin(0f, 1f)),
         )
         HeroBubble(
-            "Save me a stool!", typing = written < 2, color = colors.primary, ink = colors.onPrimary,
+            str(R.string.save_me_a_stool), typing = written < 2, color = colors.primary, ink = colors.onPrimary,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 6.dp),
             modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-4).dp, y = (-16).dp).popping(answer, TransformOrigin(1f, 1f)),
         )

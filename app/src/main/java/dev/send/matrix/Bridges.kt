@@ -88,15 +88,15 @@ internal fun nameWithoutBot(name: String, hasOwnName: Boolean, members: List<Nam
     val more = others - names.size
     return when {
         names.isEmpty() -> name
-        more > 0 -> "${names.joinToString(", ")} and $more ${if (more == 1) "other" else "others"}"
+        more > 0 -> plural(R.plurals.and_others, more, names.joinToString(", "))
         names.size == 1 -> names[0]
-        else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
+        else -> str(R.string.and, names.dropLast(1).joinToString(", "), names.last())
     }
 }
 
 /** What Details says in place of "End-to-end encrypted" for a bridged conversation. */
 internal fun bridgeEncryptionSummary(network: BridgedNetwork): String =
-    "Messages are encrypted to the bridge, not all the way to whoever you write with. The bridge passes them on to ${network.name}, so whoever runs it can read them."
+    str(R.string.messages_are_encrypted_to_the_bridge_not, network.name)
 
 /** The picture a network's bridge gives, once it is there; null without one. */
 @Composable

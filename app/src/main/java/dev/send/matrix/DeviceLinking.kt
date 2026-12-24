@@ -91,27 +91,27 @@ internal sealed interface QrSignInStep {
 /** Why another device couldn't be signed in, in words that say what to do. */
 internal fun linkFailure(error: Throwable): String = when (error) {
     is HumanQrGrantLoginException.InvalidCheckCode, is HumanQrGrantLoginException.ConnectionInsecure ->
-        "That code didn't match, so nothing was shared. Check that your own device scanned the QR code, then start again."
-    is HumanQrGrantLoginException.Expired, is HumanQrGrantLoginException.NotFound -> "The QR code ran out. Show a new one."
-    is HumanQrGrantLoginException.Cancelled -> "It was cancelled on the other device."
-    is HumanQrGrantLoginException.MissingSecretsBackup -> "Verify this device first: only then does it have the keys to share."
-    is HumanQrGrantLoginException.OtherDeviceAlreadySignedIn -> "The other device is signed in already."
+        str(R.string.that_code_didnt_match_so_nothing_was)
+    is HumanQrGrantLoginException.Expired, is HumanQrGrantLoginException.NotFound -> str(R.string.the_qr_code_ran_out_show_a)
+    is HumanQrGrantLoginException.Cancelled -> str(R.string.it_was_cancelled_on_the_other_device)
+    is HumanQrGrantLoginException.MissingSecretsBackup -> str(R.string.verify_this_device_first_only_then_does)
+    is HumanQrGrantLoginException.OtherDeviceAlreadySignedIn -> str(R.string.the_other_device_is_signed_in_already)
     is HumanQrGrantLoginException.UnsupportedProtocol, is HumanQrGrantLoginException.UnsupportedQrCodeType ->
-        "The other app or your server can't do this yet. Sign in there another way."
-    is HumanQrGrantLoginException.DeviceNotFound -> "The other device didn't finish signing in. Try again."
-    else -> "The other device couldn't be signed in. Check both connections and try again."
+        str(R.string.the_other_app_or_your_server_cant)
+    is HumanQrGrantLoginException.DeviceNotFound -> str(R.string.the_other_device_didnt_finish_signing_in)
+    else -> str(R.string.the_other_device_couldnt_be_signed_in)
 }
 
 /** The same for this device, when it scanned the code. */
 internal fun qrSignInFailure(error: Throwable): String = when (error) {
-    is HumanQrLoginException.OtherDeviceNotSignedIn -> "That device isn't signed in. Show the code on one that is."
-    is HumanQrLoginException.Expired, is HumanQrLoginException.NotFound -> "That code ran out. Show a new one on the other device."
-    is HumanQrLoginException.Cancelled, is HumanQrLoginException.Declined -> "It was cancelled on the other device."
-    is HumanQrLoginException.ConnectionInsecure -> "The codes didn't match. Start again on the other device."
+    is HumanQrLoginException.OtherDeviceNotSignedIn -> str(R.string.that_device_isnt_signed_in_show_the)
+    is HumanQrLoginException.Expired, is HumanQrLoginException.NotFound -> str(R.string.that_code_ran_out_show_a_new)
+    is HumanQrLoginException.Cancelled, is HumanQrLoginException.Declined -> str(R.string.it_was_cancelled_on_the_other_device)
+    is HumanQrLoginException.ConnectionInsecure -> str(R.string.the_codes_didnt_match_start_again_on)
     is HumanQrLoginException.UnsupportedQrCodeType, is HumanQrLoginException.LinkingNotSupported ->
-        "The other app or your server can't do this yet. Sign in another way."
-    is HumanQrLoginException -> "QR sign-in failed. Check both connections and try again."
-    else -> error.message ?: "QR sign-in failed."
+        str(R.string.the_other_app_or_your_server_cant_do)
+    is HumanQrLoginException -> str(R.string.qr_sign_in_failed_check_both_connections)
+    else -> error.message ?: str(R.string.qr_sign_in_failed)
 }
 
 /** The bytes in a scanned code. They aren't text: what the scanner makes of them as text has some of them changed. */
@@ -131,7 +131,7 @@ internal fun qrMatrix(data: ByteArray): BitMatrix = QRCodeWriter().encode(
 internal fun QrCode(data: ByteArray, modifier: Modifier = Modifier) {
     val matrix = remember(data) { qrMatrix(data) }
     Box(modifier.clip(RoundedCornerShape(24.dp)).background(Color.White)) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = "QR code for your other device" }) {
+        Canvas(Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = str(R.string.qr_code_for_your_other_device) }) {
             // The empty edge, four modules wide, belongs to the code. Whole pixels leave no hairlines between modules.
             val module = floor(size.minDimension / (matrix.width + 8))
             val edge = ceil((size.minDimension - module * matrix.width) / 2)
@@ -189,7 +189,7 @@ internal fun LinkDevicePage(
                     Unlock.Done -> Unit
                     Unlock.Cancelled -> return@launch
                     Unlock.NoScreenLock -> {
-                        error = "Set up a screen lock or fingerprint on this phone first. Without one, anyone holding it could take over your account."
+                        error = str(R.string.set_up_a_screen_lock_or_fingerprint)
                         return@launch
                     }
                     is Unlock.Failed -> {
@@ -214,30 +214,30 @@ internal fun LinkDevicePage(
     if (now != null && now != LinkStep.Done) KeepOffPictures()
     val leave = { stop(); onBack() }
     BackHandler { if (now == LinkStep.Done) onLinked() else leave() }
-    val cancel = SetupButton("Cancel", onClick = leave)
+    val cancel = SetupButton(str(R.string.cancel), onClick = leave)
     when (now) {
         null -> SetupPage(
             icon = Icons.Outlined.QrCode2,
-            title = "Link a device",
-            description = "Show a QR code and scan it with Samtal or another Matrix app on your other device. It is signed in and verified in one go, and can read your messages.",
-            error = if (possible == false) "Your server can't sign devices in with a QR code. Sign in on the other device another way, then use your recovery key." else error,
-            primary = SetupButton("Show QR code", enabled = possible == true) { start() },
+            title = str(R.string.link_a_device),
+            description = str(R.string.show_a_qr_code_and_scan_it),
+            error = if (possible == false) str(R.string.your_server_cant_sign_devices_in_with) else error,
+            primary = SetupButton(str(R.string.show_qr_code), enabled = possible == true) { start() },
             onBack = leave,
         ) {
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 Text(
-                    "Only for a device you have in your hands. Whoever scans the code gets your whole account, so never show it because someone in a chat or on the phone asks you to.",
+                    str(R.string.only_for_a_device_you_have_in),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(16.dp),
                 )
             }
         }
-        LinkStep.Starting -> SetupPage(icon = Icons.Outlined.QrCode2, title = "Making a code", description = "One moment…", busy = true, secondary = cancel)
+        LinkStep.Starting -> SetupPage(icon = Icons.Outlined.QrCode2, title = str(R.string.making_a_code), description = str(R.string.one_moment), busy = true, secondary = cancel)
         is LinkStep.Code -> SetupPage(
             icon = Icons.Outlined.QrCode2,
-            title = "Scan this code",
-            description = "On the other device, choose to sign in with a QR code and point its camera here.",
+            title = str(R.string.scan_this_code),
+            description = str(R.string.on_the_other_device_choose_to_sign),
             secondary = cancel,
         ) { QrCode(now.data, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 320.dp)) }
         is LinkStep.EnterCode -> {
@@ -253,22 +253,22 @@ internal fun LinkDevicePage(
                         throw cancelled
                     } catch (_: Exception) {
                         stop()
-                        error = "The code couldn't be checked. Start again."
+                        error = str(R.string.the_code_couldnt_be_checked_start_again)
                     }
                 }
             }
             SetupPage(
                 icon = Icons.Outlined.Password,
-                title = "Enter the code",
-                description = "Type the two digits that your other device shows. They prove that it, and no one else, scanned the QR code.",
+                title = str(R.string.enter_the_code),
+                description = str(R.string.type_the_two_digits_that_your_other),
                 busy = sent,
-                primary = SetupButton("Continue", enabled = digits.length == 2 && !sent, onClick = ::send),
+                primary = SetupButton(str(R.string.continue_text), enabled = digits.length == 2 && !sent, onClick = ::send),
                 secondary = cancel,
             ) {
                 OutlinedTextField(
                     value = digits,
                     onValueChange = { typed -> digits = typed.filter { it in '0'..'9' }.take(2) },
-                    label = { Text("Two digits") },
+                    label = { Text(str(R.string.two_digits)) },
                     singleLine = true,
                     enabled = !sent,
                     textStyle = MaterialTheme.typography.displaySmall.copy(textAlign = TextAlign.Center),
@@ -284,11 +284,11 @@ internal fun LinkDevicePage(
             var told by remember(now) { mutableStateOf(false) }
             SetupPage(
                 icon = Icons.Outlined.OpenInBrowser,
-                title = "Approve the sign-in",
-                description = if (page == null) "The other device sent an address that can't be opened safely. Cancel and start again."
-                else "Your server asks whether to let the new device in, on ${page.host}. Check that the code there is the one on the other device.",
+                title = str(R.string.approve_the_sign_in),
+                description = if (page == null) str(R.string.the_other_device_sent_an_address_that)
+                else str(R.string.your_server_asks_whether_to_let_the, page.host.orEmpty()),
                 busy = told,
-                primary = SetupButton(if (told) "Open again" else "Open page", enabled = page != null) {
+                primary = SetupButton(if (told) str(R.string.open_again) else str(R.string.open_page), enabled = page != null) {
                     AppLock.get(context).expectResult()
                     if (openPage != null) openPage(now.url) else CustomTabsIntent.Builder().build().launchUrl(context, page!!)
                     if (!told) {
@@ -299,12 +299,12 @@ internal fun LinkDevicePage(
                 secondary = cancel,
             )
         }
-        LinkStep.Sharing -> SetupPage(icon = Icons.Outlined.Devices, title = "Almost there", description = "Sharing the keys to your messages with the new device. Keep both open.", busy = true)
+        LinkStep.Sharing -> SetupPage(icon = Icons.Outlined.Devices, title = str(R.string.almost_there), description = str(R.string.sharing_the_keys_to_your_messages_with), busy = true)
         LinkStep.Done -> SetupPage(
             icon = Icons.Outlined.CheckCircle,
-            title = "Device linked",
-            description = "It is signed in and verified. You can sign it out again under Devices.",
-            primary = SetupButton("Done", onClick = onLinked),
+            title = str(R.string.device_linked),
+            description = str(R.string.it_is_signed_in_and_verified_you),
+            primary = SetupButton(str(R.string.done), onClick = onLinked),
         )
     }
 }
@@ -331,17 +331,17 @@ internal fun QrSignInPage(step: QrSignInStep, onCancel: () -> Unit) {
     SetupPage(
         icon = if (code == null) Icons.Outlined.Devices else Icons.Outlined.Password,
         title = when (step) {
-            is QrSignInStep.Digits -> "Enter this code on the other device"
-            is QrSignInStep.Compare -> "Approve on the other device"
-            QrSignInStep.Finishing -> "Almost there"
+            is QrSignInStep.Digits -> str(R.string.enter_this_code_on_the_other_device)
+            is QrSignInStep.Compare -> str(R.string.approve_on_the_other_device)
+            QrSignInStep.Finishing -> str(R.string.almost_there)
         },
         description = when (step) {
-            is QrSignInStep.Digits -> "It proves that you scanned the right QR code."
-            is QrSignInStep.Compare -> "Check that the page there shows this code, then approve."
-            QrSignInStep.Finishing -> "Getting the keys to your messages. Keep both devices open."
+            is QrSignInStep.Digits -> str(R.string.it_proves_that_you_scanned_the_right)
+            is QrSignInStep.Compare -> str(R.string.check_that_the_page_there_shows_this)
+            QrSignInStep.Finishing -> str(R.string.getting_the_keys_to_your_messages_keep)
         },
         busy = true,
-        secondary = SetupButton("Cancel sign-in", onClick = onCancel),
+        secondary = SetupButton(str(R.string.cancel_sign_in), onClick = onCancel),
         content = if (code == null) null else {
             {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

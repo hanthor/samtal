@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.work.workDataOf
@@ -20,7 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class AccountsTest {
     private val app: Context get() = RuntimeEnvironment.getApplication()
 

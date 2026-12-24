@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.content.Intent
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.view.WindowManager
@@ -35,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Signing another device in with a QR code (Settings → Devices → Link a device), and scanning one to sign in here. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class DeviceLinkingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

@@ -29,14 +29,14 @@ data class CallEvent(
 
     val label: String
         get() {
-            val kind = if (video) "Video call" else "Voice call"
+            val kind = if (video) str(R.string.video_call) else str(R.string.voice_call)
             return when {
-                ongoing -> "$kind in progress"
-                declined -> "Call declined"
+                ongoing -> if (video) str(R.string.video_call_in_progress) else str(R.string.voice_call_in_progress)
+                declined -> str(R.string.call_declined)
                 answered && durationMillis != null -> "$kind · ${callDuration(durationMillis)}"
                 answered -> kind
-                outgoing -> "$kind · No answer"
-                else -> if (video) "Missed video call" else "Missed voice call"
+                outgoing -> "$kind · ${str(R.string.no_answer)}"
+                else -> if (video) str(R.string.missed_video_call) else str(R.string.missed_voice_call)
             }
         }
 }

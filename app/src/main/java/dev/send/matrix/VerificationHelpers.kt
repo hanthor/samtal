@@ -18,7 +18,7 @@ internal fun parseVerificationHelpers(response: JSONObject, userId: String, ownD
         val device = devices?.optJSONObject(id) ?: continue
         // A dehydrated device only collects keys while the account is signed out; no one can answer there.
         if (id == ownDeviceId || device.optBoolean("dehydrated")) continue
-        val name = device.optJSONObject("unsigned")?.optString("device_display_name")?.trim().orEmpty().ifEmpty { names[id] ?: "Unnamed device" }
+        val name = device.optJSONObject("unsigned")?.optString("device_display_name")?.trim().orEmpty().ifEmpty { names[id] ?: str(R.string.unnamed_device) }
         val signed = signer != null && device.optJSONObject("signatures")?.optJSONObject(userId)?.has(signer) == true
         (if (signed) asked else notAsked) += name
     }

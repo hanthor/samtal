@@ -128,7 +128,7 @@ internal fun pollDraft(question: String, answers: List<String>, several: Boolean
 }
 
 /** A poll in the conversation list, notifications and quotes. */
-internal fun pollSummary(question: String): String = "Poll: $question"
+internal fun pollSummary(question: String): String = str(R.string.poll_2, question)
 
 internal fun MsgLikeKind.Poll.toPoll(): Poll = Poll(
     question = question,
@@ -155,7 +155,7 @@ internal suspend fun Timeline.vote(room: Room, pollId: String, optionIds: List<S
 
 internal suspend fun Timeline.finishPoll(room: Room, pollId: String) = withContext(Dispatchers.IO) {
     // The text is for apps that don't know polls.
-    endPoll(pollId, "The poll has ended.")
+    endPoll(pollId, str(R.string.the_poll_has_ended))
 }
 
 /** What a conversation does with polls. */
@@ -174,9 +174,8 @@ internal sealed interface PollTap {
 }
 
 internal fun peopleVoted(count: Int): String = when (count) {
-    0 -> "No votes yet"
-    1 -> "1 person voted"
-    else -> "$count people voted"
+    0 -> str(R.string.no_votes_yet)
+    else -> plural(R.plurals.people_voted, count)
 }
 
 /** The question, its answers to choose from, and how the vote stands as far as the poll shows that. */
@@ -202,16 +201,16 @@ internal fun PollBubble(
         color = if (isFromMe) colors.primaryContainer else colors.surfaceContainer,
         contentColor = content,
         modifier = modifier.widthIn(max = 300.dp).clip(shape)
-            .combinedClickable(onClickLabel = "Show time", onClick = onTap, onLongClickLabel = "Select message", onLongClick = onLongPress),
+            .combinedClickable(onClickLabel = str(R.string.show_time), onClick = onTap, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress),
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Text(poll.question, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
             Text(
                 when {
-                    poll.ended -> "Poll ended"
-                    !poll.several -> "Poll · Choose one"
-                    poll.maxSelections >= poll.options.size -> "Poll · Choose one or more"
-                    else -> "Poll · Choose up to ${poll.maxSelections}"
+                    poll.ended -> str(R.string.poll_ended)
+                    !poll.several -> str(R.string.poll_choose_one)
+                    poll.maxSelections >= poll.options.size -> str(R.string.poll_choose_one_or_more)
+                    else -> str(R.string.poll_choose_up_to, poll.maxSelections)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = content.copy(alpha = 0.75f),
@@ -231,14 +230,14 @@ internal fun PollBubble(
                 TextButton(onClick = { onPoll(PollTap.ShowVotes) }, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) { Text(summary) }
             } else {
                 Text(
-                    if (poll.resultsShown) summary else "$summary · Results show when the poll ends",
+                    if (poll.resultsShown) summary else str(R.string.results_show_when_the_poll_ends, summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = content.copy(alpha = 0.75f),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             if (isFromMe && !poll.ended && onPoll != null) {
-                TextButton(onClick = { onPoll(PollTap.End) }, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) { Text("End poll") }
+                TextButton(onClick = { onPoll(PollTap.End) }, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) { Text(str(R.string.end_poll)) }
             }
         }
     }
@@ -255,9 +254,9 @@ private fun PollOptionRow(poll: Poll, option: PollOption, mine: Boolean, onVote:
     }
     val tap = if (onVote == null) Modifier else Modifier.combinedClickable(
         role = if (poll.several) Role.Checkbox else Role.RadioButton,
-        onClickLabel = if (mine) "Take back vote" else "Vote",
+        onClickLabel = if (mine) str(R.string.take_back_vote) else str(R.string.vote),
         onClick = onVote,
-        onLongClickLabel = "Select message",
+        onLongClickLabel = str(R.string.select_message),
         onLongClick = onLongPress,
     )
     Row(
@@ -274,14 +273,14 @@ private fun PollOptionRow(poll: Poll, option: PollOption, mine: Boolean, onVote:
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(option.text, style = MaterialTheme.typography.bodyLarge, fontWeight = if (won) FontWeight.Bold else null, modifier = Modifier.weight(1f))
-                if (won) Icon(Icons.Filled.EmojiEvents, contentDescription = "Most votes", modifier = Modifier.size(18.dp))
+                if (won) Icon(Icons.Filled.EmojiEvents, contentDescription = str(R.string.most_votes), modifier = Modifier.size(18.dp))
                 if (poll.resultsShown) {
                     val percent = (poll.share(option) * 100).roundToInt()
                     val count = poll.count(option)
                     Text(
                         "$percent%",
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.semantics { contentDescription = "${if (count == 1) "1 vote" else "$count votes"}, $percent%" },
+                        modifier = Modifier.semantics { contentDescription = "${plural(R.plurals.votes, count)}, $percent%" },
                     )
                 }
             }
@@ -303,10 +302,10 @@ internal fun PollDialogs(message: MatrixMessage, tap: PollTap, ownUserId: String
     when (tap) {
         PollTap.End -> AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("End poll?") },
-            text = { Text("Nobody can vote after that, and everyone sees the results.") },
-            confirmButton = { TextButton(onClick = onEnd) { Text("End poll") } },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+            title = { Text(str(R.string.end_poll_2)) },
+            text = { Text(str(R.string.nobody_can_vote_after_that_and_everyone)) },
+            confirmButton = { TextButton(onClick = onEnd) { Text(str(R.string.end_poll)) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
         )
         PollTap.ShowVotes -> ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             PollVotes(poll, ownUserId, nameOf)
@@ -330,7 +329,7 @@ internal fun PollVotes(poll: Poll, ownUserId: String?, nameOf: (userId: String) 
             poll.votes[option.id].orEmpty().forEach { userId ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(name = nameOf(userId), size = 40.dp)
-                    Text(if (userId == ownUserId) "You" else nameOf(userId), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+                    Text(if (userId == ownUserId) str(R.string.you) else nameOf(userId), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
                 }
             }
         }
@@ -357,7 +356,7 @@ internal fun CreatePollScreen(create: suspend (PollDraft) -> Unit, onClose: () -
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { ListScreenTopBar("New poll", ::leave) },
+        topBar = { ListScreenTopBar(str(R.string.new_poll), ::leave) },
     ) { padding ->
         ContentSheet(padding) {
             Column(
@@ -365,32 +364,32 @@ internal fun CreatePollScreen(create: suspend (PollDraft) -> Unit, onClose: () -
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val typing = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next)
-                OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth(), label = { Text("Question") }, keyboardOptions = typing)
+                OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth(), label = { Text(str(R.string.question)) }, keyboardOptions = typing)
                 answers.forEachIndexed { index, answer ->
                     OutlinedTextField(
                         answer,
                         { text -> answers = answers.toMutableList().also { it[index] = text } },
                         Modifier.fillMaxWidth(),
-                        label = { Text("Answer ${index + 1}") },
+                        label = { Text(str(R.string.answer_2, index + 1)) },
                         keyboardOptions = typing,
                         singleLine = true,
                         trailingIcon = if (answers.size <= 2) null else ({
                             IconButton(onClick = { answers = answers.filterIndexed { at, _ -> at != index } }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Remove answer ${index + 1}")
+                                Icon(Icons.Outlined.Close, contentDescription = str(R.string.remove_answer, index + 1))
                             }
                         }),
                     )
                 }
                 if (answers.size < MAX_POLL_ANSWERS) TextButton(onClick = { answers = answers + "" }) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                    Text("Add answer")
+                    Text(str(R.string.add_answer))
                 }
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column {
-                        SettingsSwitchRow("Allow several answers", several, { several = it })
+                        SettingsSwitchRow(str(R.string.allow_several_answers), several, { several = it })
                         SettingsSwitchRow(
-                            "Show votes as they come in", disclosed, { disclosed = it },
-                            summary = if (disclosed) "Everyone here sees who voted for what" else "The totals show when you end the poll",
+                            str(R.string.show_votes_as_they_come_in), disclosed, { disclosed = it },
+                            summary = if (disclosed) str(R.string.everyone_here_sees_who_voted_for_what) else str(R.string.the_totals_show_when_you_end_the),
                         )
                     }
                 }
@@ -407,7 +406,7 @@ internal fun CreatePollScreen(create: suspend (PollDraft) -> Unit, onClose: () -
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                error = failure.message ?: "The poll could not be sent."
+                                error = failure.message ?: str(R.string.the_poll_could_not_be_sent)
                             } finally {
                                 sending = false
                             }
@@ -415,15 +414,15 @@ internal fun CreatePollScreen(create: suspend (PollDraft) -> Unit, onClose: () -
                     },
                     enabled = draft != null && !sending,
                     modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp).testTag(POLL_SEND_TAG),
-                ) { Text("Send poll") }
+                ) { Text(str(R.string.send_poll)) }
             }
         }
     }
     if (discarding) AlertDialog(
         onDismissRequest = { discarding = false },
-        title = { Text("Discard poll?") },
-        text = { Text("What you wrote won't be kept.") },
-        confirmButton = { TextButton(onClick = { discarding = false; onClose() }) { Text("Discard") } },
-        dismissButton = { TextButton(onClick = { discarding = false }) { Text("Keep writing") } },
+        title = { Text(str(R.string.discard_poll)) },
+        text = { Text(str(R.string.what_you_wrote_wont_be_kept)) },
+        confirmButton = { TextButton(onClick = { discarding = false; onClose() }) { Text(str(R.string.discard)) } },
+        dismissButton = { TextButton(onClick = { discarding = false }) { Text(str(R.string.keep_writing)) } },
     )
 }

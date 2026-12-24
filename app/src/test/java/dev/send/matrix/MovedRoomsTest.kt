@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -24,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Conversations that were closed and go on in another room. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class MovedRoomsTest {
     @get:Rule val compose = createComposeRule()
 

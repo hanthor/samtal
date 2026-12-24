@@ -20,7 +20,7 @@ import org.rustls.platformverifier.CertificateVerifier
 
 /** What signing in needs outside the SDK: the class that checks certificates for it, and a way back from the browser. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class ServerCertificatesTest {
     @Test
     fun theSdkFindsTheClassThatChecksCertificates() {

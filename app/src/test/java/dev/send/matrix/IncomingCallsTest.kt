@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 
 /** Which calls ring, what the ring and the missed call say, and how a ring ends. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class IncomingCallsTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)

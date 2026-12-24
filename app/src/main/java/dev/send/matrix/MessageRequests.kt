@@ -67,14 +67,14 @@ internal fun requestSenders(requests: List<MessageRequest>): String {
     return when (names.size) {
         0 -> ""
         1 -> names[0]
-        2 -> "${names[0]} and ${names[1]}"
-        else -> "${names[0]} and ${names.size - 1} others"
+        2 -> str(R.string.and, names[0], names[1])
+        else -> plural(R.plurals.and_others, names.size - 1, names[0])
     }
 }
 
 /** What a request asks for, in words. */
 internal fun requestText(request: MessageRequest): String =
-    if (request.direct) "Wants to chat with you" else "Invites you to “${request.name}”"
+    if (request.direct) str(R.string.wants_to_chat_with_you) else str(R.string.invites_you_to, request.name)
 
 /** The way to the requests, above the conversations. */
 @Composable
@@ -86,7 +86,7 @@ internal fun MessageRequestsRow(requests: List<MessageRequest>, onClick: () -> U
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PersonAdd, contentDescription = null) }
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text(if (requests.size == 1) "Message request" else "Message requests", style = MaterialTheme.typography.bodyLarge)
+                Text(if (requests.size == 1) str(R.string.message_request) else str(R.string.message_requests), style = MaterialTheme.typography.bodyLarge)
                 Text(requestSenders(requests), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Badge(containerColor = colors.primary, contentColor = colors.onPrimary) { Text("${requests.size}") }
@@ -111,7 +111,7 @@ internal fun MessageRequestsScreen(
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { ListScreenTopBar("Message requests", onBack) },
+        topBar = { ListScreenTopBar(str(R.string.message_requests), onBack) },
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
@@ -120,12 +120,12 @@ internal fun MessageRequestsScreen(
                 }
                 if (requests.isEmpty()) {
                     item(key = "empty") {
-                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText("Invitations from others appear here") }
+                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText(str(R.string.invitations_from_others_appear_here)) }
                     }
                 } else {
                     item(key = "about") {
                         Text(
-                            "They can't tell that you've seen this until you accept or decline.",
+                            str(R.string.they_cant_tell_that_youve_seen_this),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
@@ -164,23 +164,23 @@ private fun RequestCard(request: MessageRequest, known: Boolean, actions: Messag
             }
             Text(requestText(request), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
             val about = listOfNotNull(
-                "${request.memberCount} people".takeIf { !request.direct && request.memberCount > 1 },
-                if (known) "You already have a conversation with them" else "You have no conversation with them yet",
+                plural(R.plurals.people, request.memberCount).takeIf { !request.direct && request.memberCount > 1 },
+                if (known) str(R.string.you_already_have_a_conversation_with_them) else str(R.string.you_have_no_conversation_with_them_yet),
             ).joinToString(" · ")
             Text(about, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             RowAccountLine(request.roomId)
             if (!request.encrypted) {
                 Text(
-                    "This conversation isn't end-to-end encrypted. The servers it passes through can read it.",
+                    str(R.string.this_conversation_isnt_end_to_end_encrypted),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                if (request.inviterId != null) TextButton(onClick = onBlock) { Text("Block") }
-                TextButton(onClick = { actions.decline(request) }) { Text("Decline") }
-                Button(onClick = { actions.accept(request) }) { Text("Accept") }
+                if (request.inviterId != null) TextButton(onClick = onBlock) { Text(str(R.string.block_2)) }
+                TextButton(onClick = { actions.decline(request) }) { Text(str(R.string.decline)) }
+                Button(onClick = { actions.accept(request) }) { Text(str(R.string.accept)) }
             }
         }
     }

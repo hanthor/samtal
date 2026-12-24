@@ -2,8 +2,10 @@ package dev.send.matrix.notifications
 
 import android.util.Log
 import dev.send.matrix.OLD_CALL_LINE
+import dev.send.matrix.R
 import dev.send.matrix.messageSummary
 import dev.send.matrix.pollSummary
+import dev.send.matrix.str
 import org.json.JSONException
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.MessageLikeEventContent
@@ -71,7 +73,7 @@ internal sealed interface ParsedNotification {
 /** What an invitation to [roomId] is remembered under once it has notified. */
 internal fun requestKey(roomId: String) = "invite:$roomId"
 
-internal const val UNDECRYPTED_BODY = "Encrypted message"
+internal val UNDECRYPTED_BODY: String get() = str(R.string.encrypted_message)
 
 /**
  * Copies the routing data out of [item] and releases its event. Other event kinds return null:
@@ -134,7 +136,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
 /** What a notification says of an event that reads as a message; null for everything else, which doesn't notify. */
 internal fun notificationText(content: MessageLikeEventContent): String? = when (content) {
     is MessageLikeEventContent.RoomMessage -> messageSummary(content.messageType)
-    is MessageLikeEventContent.Sticker -> "Sticker"
+    is MessageLikeEventContent.Sticker -> str(R.string.sticker)
     is MessageLikeEventContent.Poll -> pollSummary(content.question)
     is MessageLikeEventContent.CallInvite -> OLD_CALL_LINE
     else -> null

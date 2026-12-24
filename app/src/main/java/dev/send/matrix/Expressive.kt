@@ -209,8 +209,8 @@ internal fun ReactionPill(message: MatrixMessage, onClick: () -> Unit, modifier:
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, colors.surface),
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "See who reacted", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "Reactions" },
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = str(R.string.see_who_reacted), onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = str(R.string.reactions) },
     ) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             message.reactions.forEach { emoji ->
@@ -252,19 +252,19 @@ internal fun ReactionsSheet(message: MatrixMessage, ownUserId: String?, nameOf: 
 internal fun ReactionList(message: MatrixMessage, ownUserId: String?, nameOf: (userId: String) -> String, onRemove: (emoji: String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp).testTag(REACTIONS_SHEET_TAG)) {
-        Text("Reactions", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+        Text(str(R.string.reactions), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
         message.reactions.forEach { emoji ->
             message.reactionSenders[emoji].orEmpty().forEach { userId ->
                 val own = userId == ownUserId
                 Row(
-                    Modifier.fillMaxWidth().then(if (own) Modifier.clickable(onClickLabel = "Remove") { onRemove(emoji) } else Modifier)
+                    Modifier.fillMaxWidth().then(if (own) Modifier.clickable(onClickLabel = str(R.string.remove_2)) { onRemove(emoji) } else Modifier)
                         .padding(horizontal = 24.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar(name = nameOf(userId), size = 40.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                        Text(if (own) "You" else nameOf(userId), style = MaterialTheme.typography.bodyLarge)
-                        if (own) Text("Tap to remove", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        Text(if (own) str(R.string.you) else nameOf(userId), style = MaterialTheme.typography.bodyLarge)
+                        if (own) Text(str(R.string.tap_to_remove), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                     Box { Text(emoji, fontSize = 24.sp) }
                 }

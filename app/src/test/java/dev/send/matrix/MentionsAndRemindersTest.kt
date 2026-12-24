@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 
 /** Mentions, reminders, kept drafts, and the home screen widget, below their screens. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class MentionsAndRemindersTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val sam = RoomPerson("@sam:example.org", "Sam", null, isMe = false)

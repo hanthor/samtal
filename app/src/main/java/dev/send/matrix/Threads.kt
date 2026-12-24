@@ -29,7 +29,7 @@ internal data class ConversationThread(val root: ThreadReply, val thread: Messag
 }
 
 /** "1 reply", "3 replies". */
-internal fun repliesLabel(replies: Int) = if (replies == 1) "1 reply" else "$replies replies"
+internal fun repliesLabel(replies: Int) = plural(R.plurals.replies_2, replies)
 
 /** Where a thread's unsent text is kept among the conversations' drafts. */
 internal fun threadDraftKey(roomId: String, rootId: String) = "$roomId/$rootId"
@@ -56,7 +56,7 @@ internal fun threadUnder(event: EventTimelineItem, ownUserId: String?, describe:
                 eventId = (it.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId,
                 sender = nameOf(it.senderProfile, it.sender),
                 own = it.sender == ownUserId,
-                text = describe(it.content) ?: "Message",
+                text = describe(it.content) ?: str(R.string.message),
                 timestampMillis = it.timestamp.toLong(),
             )
         },
@@ -95,7 +95,7 @@ internal class RoomThreads(room: Room, private val describe: (TimelineItemConten
     }
 
     private fun reply(event: ThreadListItemEvent) =
-        ThreadReply(event.eventId, nameOf(event.senderProfile, event.sender), event.isOwn, event.content?.let(describe) ?: "Message", event.timestamp.toLong())
+        ThreadReply(event.eventId, nameOf(event.senderProfile, event.sender), event.isOwn, event.content?.let(describe) ?: str(R.string.message), event.timestamp.toLong())
 
     /** Loads the next page; does nothing once all are there. */
     suspend fun more() = withContext(Dispatchers.IO) {

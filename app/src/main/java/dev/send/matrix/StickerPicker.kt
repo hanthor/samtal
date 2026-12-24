@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -58,7 +59,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** The three tabs of Messages' composer panel. */
-internal enum class ComposerTab(val label: String) { Emoji("Emoji"), Gifs("GIFs"), Stickers("Stickers") }
+internal enum class ComposerTab(@StringRes private val labelRes: Int) { Emoji(R.string.emoji), Gifs(R.string.gifs), Stickers(R.string.stickers),
+    ;
+
+    val label: String get() = str(labelRes)
+}
 
 /**
  * What the composer panel's GIF and sticker tabs work with: the image packs available here (loaded when a tab
@@ -150,7 +155,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
             throw cancelled
         } catch (failure: Exception) {
             packs = emptyList()
-            onError(failure.message ?: "Stickers could not be loaded.")
+            onError(failure.message ?: str(R.string.stickers_could_not_be_loaded))
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -163,7 +168,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    onError(failure.message ?: "The picture could not be added.")
+                    onError(failure.message ?: str(R.string.the_picture_could_not_be_added))
                 } finally {
                     adding = false
                 }
@@ -187,7 +192,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                onError(failure.message ?: if (gifs) "The GIF could not be sent." else "The sticker could not be sent.")
+                onError(failure.message ?: if (gifs) str(R.string.the_gif_could_not_be_sent) else str(R.string.the_sticker_could_not_be_sent))
             } finally {
                 sending = null
             }
@@ -196,8 +201,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
     val loaded = packs
     val shown = loaded?.map { pack -> pack.copy(images = pack.images.filter { if (gifs) it.animated else it.sticker }) }?.filter { it.images.isNotEmpty() }
     val found = shown?.map { pack -> pack.copy(images = pack.images.filter { matchesSearch(it, pack.name, query) }) }?.filter { it.images.isNotEmpty() }.orEmpty()
-    val noun = if (gifs) "GIFs" else "stickers"
-    val addLabel = if (gifs) "Add a GIF from your photos" else "Add a sticker from your photos"
+    val addLabel = if (gifs) str(R.string.add_a_gif_from_your_photos) else str(R.string.add_a_sticker_from_your_photos)
     when {
         loaded == null -> Box(modifier, contentAlignment = Alignment.Center) { LoadingShapes(size = 40.dp) }
         shown.isNullOrEmpty() -> Column(
@@ -205,11 +209,11 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text("No $noun yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            Text(if (gifs) str(R.string.no_gifs_yet) else str(R.string.no_stickers_yet), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (gifs) "Add GIFs from your photos to send them in every conversation. If your keyboard has a GIF search, what you pick there goes into your message too."
-                else "Add stickers from your photos, or join a room that shares a sticker pack.",
+                if (gifs) str(R.string.add_gifs_from_your_photos_to_send)
+                else str(R.string.add_stickers_from_your_photos_or_join),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -217,12 +221,12 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
             Spacer(Modifier.height(16.dp))
             Button(onClick = ::pickFromDevice, enabled = !adding) {
                 if (adding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.onPrimary)
-                else Text(if (gifs) "Add GIF" else "Add sticker")
+                else Text(if (gifs) str(R.string.add_gif) else str(R.string.add_sticker))
             }
         }
         else -> Column(modifier) {
-            PackSearchField(query, { query = it }, "Search $noun")
-            if (found.isEmpty()) Text("No $noun found", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+            PackSearchField(query, { query = it }, if (gifs) str(R.string.search_gifs) else str(R.string.search_stickers))
+            if (found.isEmpty()) Text(if (gifs) str(R.string.no_gifs_found) else str(R.string.no_stickers_found), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
             else LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -253,12 +257,12 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                 items(pack.images.size, key = { "${pack.id}:${pack.images[it].shortcode}" }) { index ->
                     val image = pack.images[index]
                     val own = pack.id == MatrixRepository.USER_PACK_ID
-                    val label = (if (gifs) "Send GIF: " else "Send sticker: ") + image.body
+                    val label = if (gifs) str(R.string.send_gif, image.body) else str(R.string.send_sticker, image.body)
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
                             .combinedClickable(
                                 onClick = { send(image) },
-                                onLongClickLabel = if (own) "Remove from your stickers" else null,
+                                onLongClickLabel = if (own) str(R.string.remove_from_your_stickers) else null,
                                 onLongClick = if (own) ({ confirmRemove = image }) else null,
                             )
                             .semantics { contentDescription = label },
@@ -295,8 +299,8 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
             icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-            title = { Text(if (gifs) "Remove this GIF?" else "Remove this sticker?") },
-            text = { Text("It leaves your ${if (gifs) "GIFs" else "stickers"} on every device. Messages that used it keep it.") },
+            title = { Text(if (gifs) str(R.string.remove_this_gif) else str(R.string.remove_this_sticker)) },
+            text = { Text(if (gifs) str(R.string.it_leaves_your_gifs_on_every_device) else str(R.string.it_leaves_your_stickers_on_every_device)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = null
@@ -307,12 +311,12 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
-                            onError(failure.message ?: "It could not be removed.")
+                            onError(failure.message ?: str(R.string.it_could_not_be_removed))
                         }
                     }
-                }) { Text("Remove") }
+                }) { Text(str(R.string.remove_2)) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(str(R.string.cancel)) } },
         )
     }
 }

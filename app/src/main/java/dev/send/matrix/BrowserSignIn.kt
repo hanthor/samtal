@@ -31,7 +31,7 @@ internal enum class BrowserSignIn { OAuth, Sso }
 internal fun browserSignIn(oauth: Boolean, sso: Boolean): BrowserSignIn = when {
     oauth -> BrowserSignIn.OAuth
     sso -> BrowserSignIn.Sso
-    else -> error("This server doesn't sign in through the browser. Use your username and password.")
+    else -> error(str(R.string.this_server_doesnt_sign_in_through_the))
 }
 
 /** Whether [uri] is the browser coming back from signing in. */

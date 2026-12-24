@@ -64,8 +64,8 @@ internal fun minuteLabel(context: Context, minute: Int): String {
 }
 
 internal fun quietHoursSummary(context: Context, quiet: QuietHours): String = when {
-    !quiet.enabled -> "Off"
-    quiet.days.isEmpty() -> "No days chosen"
+    !quiet.enabled -> str(R.string.off)
+    quiet.days.isEmpty() -> str(R.string.no_days_chosen)
     else -> {
         val times = "${minuteLabel(context, quiet.startMinute)} – ${minuteLabel(context, quiet.endMinute)}"
         if (quiet.days.size == DayOfWeek.entries.size) times else "$times · ${dayNames(quiet.days, Locale.getDefault())}"
@@ -82,7 +82,7 @@ private fun dayNames(days: Set<DayOfWeek>, locale: Locale) = week(locale).filter
 internal fun QuietHoursRow(accountId: String, onClick: () -> Unit) {
     val context = LocalContext.current
     val schedules by remember { QuietHoursStore.get(context) }.schedules.collectAsState()
-    SettingsRow("Quiet hours", quietHoursSummary(context, schedules[accountId] ?: QuietHours()), onClick = onClick)
+    SettingsRow(str(R.string.quiet_hours), quietHoursSummary(context, schedules[accountId] ?: QuietHours()), onClick = onClick)
 }
 
 /** Settings → Quiet hours, for [accountId]. */
@@ -104,42 +104,42 @@ internal fun QuietHoursPage(quiet: QuietHours, conversations: List<MatrixRoom>, 
         StillAlertPage(quiet, conversations, onChange, onBack = { choosingAllowed = false })
         return
     }
-    SettingsPage("Quiet hours", onBack) {
+    SettingsPage(str(R.string.quiet_hours), onBack) {
         AccountHeading(Modifier.padding(top = 8.dp, bottom = 12.dp))
         SettingsGroup(Modifier.padding(top = 4.dp)) {
-            row { SettingsSwitchRow("Use quiet hours", quiet.enabled, { onChange(quiet.copy(enabled = it)) }) }
+            row { SettingsSwitchRow(str(R.string.use_quiet_hours), quiet.enabled, { onChange(quiet.copy(enabled = it)) }) }
         }
         Text(
-            "Messages still arrive and show, without a sound, vibration or pop-up. Reminders and snoozed conversations come back at the time you chose for them.",
+            str(R.string.messages_still_arrive_and_show_without_a),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp),
         )
         if (quiet.enabled) {
             SettingsGroup {
-                row { SettingsRow("From", minuteLabel(context, quiet.startMinute), onClick = { settingStart = true }) }
+                row { SettingsRow(str(R.string.from_3), minuteLabel(context, quiet.startMinute), onClick = { settingStart = true }) }
                 row {
-                    val nextDay = if (quiet.endMinute <= quiet.startMinute) ", the next day" else ""
-                    SettingsRow("To", minuteLabel(context, quiet.endMinute) + nextDay, onClick = { settingEnd = true })
+                    val end = minuteLabel(context, quiet.endMinute)
+                    SettingsRow(str(R.string.to_3), if (quiet.endMinute <= quiet.startMinute) str(R.string.the_next_day, end) else end, onClick = { settingEnd = true })
                 }
                 row { StartDays(quiet.days) { onChange(quiet.copy(days = it)) } }
             }
             SettingsGroup {
-                row { SettingsRow("Still alert", allowedSummary(quiet, conversations), onClick = { choosingAllowed = true }) }
-                row { SettingsSwitchRow("Calls still ring", quiet.callsRing, { onChange(quiet.copy(callsRing = it)) }, summary = if (quiet.callsRing) null else "Only for those who still alert") }
+                row { SettingsRow(str(R.string.still_alert), allowedSummary(quiet, conversations), onClick = { choosingAllowed = true }) }
+                row { SettingsSwitchRow(str(R.string.calls_still_ring), quiet.callsRing, { onChange(quiet.copy(callsRing = it)) }, summary = if (quiet.callsRing) null else str(R.string.only_for_those_who_still_alert)) }
             }
         }
     }
-    if (settingStart) ClockDialog("From", quiet.startMinute, onDismiss = { settingStart = false }) { settingStart = false; onChange(quiet.copy(startMinute = it)) }
-    if (settingEnd) ClockDialog("To", quiet.endMinute, onDismiss = { settingEnd = false }) { settingEnd = false; onChange(quiet.copy(endMinute = it)) }
+    if (settingStart) ClockDialog(str(R.string.from_3), quiet.startMinute, onDismiss = { settingStart = false }) { settingStart = false; onChange(quiet.copy(startMinute = it)) }
+    if (settingEnd) ClockDialog(str(R.string.to_3), quiet.endMinute, onDismiss = { settingEnd = false }) { settingEnd = false; onChange(quiet.copy(endMinute = it)) }
 }
 
 @Composable
 private fun StartDays(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("Starts on", style = MaterialTheme.typography.bodyLarge)
-        if (days.isEmpty()) Text("Choose at least one day", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Text(str(R.string.starts_on), style = MaterialTheme.typography.bodyLarge)
+        if (days.isEmpty()) Text(str(R.string.choose_at_least_one_day), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             week(locale).forEach { day ->
                 val name = day.getDisplayName(TextStyle.FULL, locale)
@@ -160,10 +160,10 @@ private fun allowedSummary(quiet: QuietHours, conversations: List<MatrixRoom>): 
     val count = quiet.allowedPeople.size + quiet.allowedRooms.size
     val names = conversations.filter { it.stillAlerts(quiet) }.distinctBy { it.dmUserId ?: it.id }.map { it.name }
     return when {
-        count == 0 -> "Nobody"
-        names.isEmpty() -> "$count chosen"
+        count == 0 -> str(R.string.nobody)
+        names.isEmpty() -> plural(R.plurals.chosen, count)
         count <= 3 && names.size == count -> names.joinToString()
-        else -> "${names.first()} and ${count - 1} more"
+        else -> plural(R.plurals.and_more, count - 1, names.first())
     }
 }
 
@@ -176,13 +176,13 @@ private fun StillAlertPage(quiet: QuietHours, conversations: List<MatrixRoom>, o
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { ListScreenTopBar("Still alert", onBack) },
+        topBar = { ListScreenTopBar(str(R.string.still_alert), onBack) },
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 item(key = "about") {
                     Text(
-                        if (rows.isEmpty()) "You have no conversations yet" else "People alert you in every conversation, groups with every message.",
+                        if (rows.isEmpty()) str(R.string.you_have_no_conversations_yet) else str(R.string.people_alert_you_in_every_conversation_groups),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -224,12 +224,12 @@ private fun ClockDialog(title: String, minute: Int, onDismiss: () -> Unit, onSet
         confirmButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { typing = !typing }) {
-                    Icon(if (typing) Icons.Outlined.Schedule else Icons.Outlined.Keyboard, contentDescription = if (typing) "Use the clock" else "Type the time")
+                    Icon(if (typing) Icons.Outlined.Schedule else Icons.Outlined.Keyboard, contentDescription = if (typing) str(R.string.use_the_clock) else str(R.string.type_the_time))
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) }
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { onSet(time.hour * 60 + time.minute) }) { Text("Set") }
+                TextButton(onClick = { onSet(time.hour * 60 + time.minute) }) { Text(str(R.string.set)) }
             }
         },
     )

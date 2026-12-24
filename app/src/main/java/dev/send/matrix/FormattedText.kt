@@ -203,7 +203,7 @@ private class HtmlReader(private val html: String, private val singleLine: Boole
         val spoiler = name == "span" && "data-mx-spoiler" in inside
         if (spoiler) {
             hasSpoiler = true
-            if (spoilers == 0) "Spoiler".forEach(::text)
+            if (spoilers == 0) str(R.string.spoiler).forEach(::text)
             spoilers++
         }
         val href = if (name == "a") attribute(inside, "href")?.trim()?.takeIf { LINK_START.containsMatchIn(it) && !MENTION_TARGET.containsMatchIn(it) } else null

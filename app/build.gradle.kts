@@ -62,6 +62,15 @@ android {
         buildConfigField("String", "PUSH_GATEWAY", "\"$pushGateway\"")
         buildConfigField("String", "PUSH_VAPID", "\"$pushVapid\"")
     }
+    androidResources {
+        // Settings → Language lists what res/values-* holds; localeFilters keeps the libraries' texts to the same.
+        generateLocaleConfig = true
+        localeFilters += listOf("en", "de", "ru", "zh-rCN", "fr", "sv")
+    }
+    lint {
+        // A text without its translation yet is shown in English (docs/languages.md).
+        warning += "MissingTranslation"
+    }
     signingConfigs {
         releaseKeystore?.let { keystorePath ->
             create("release") {

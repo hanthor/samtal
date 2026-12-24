@@ -60,8 +60,8 @@ internal fun labelTag(name: String): String = LABEL_PREFIX + name.trim()
 
 /** Why [name] can't be a new label beside [taken]; null when it can. */
 internal fun labelProblem(name: String, taken: List<String>): String? = when {
-    labelTag(name).toByteArray().size > MAX_TAG_BYTES -> "This name is too long."
-    taken.any { labelName(it).equals(name.trim(), ignoreCase = true) } -> "You already have a label with this name."
+    labelTag(name).toByteArray().size > MAX_TAG_BYTES -> str(R.string.this_name_is_too_long)
+    taken.any { labelName(it).equals(name.trim(), ignoreCase = true) } -> str(R.string.you_already_have_a_label_with_this)
     else -> null
 }
 
@@ -143,10 +143,10 @@ internal fun LabelDialog(rooms: List<MatrixRoom>, labels: List<ListLabel>, onSav
     val edits = remember { LabelEdits(rooms, labels) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (rooms.size == 1) "Labels" else "Labels for ${rooms.size} conversations") },
+        title = { Text(if (rooms.size == 1) str(R.string.labels) else plural(R.plurals.labels_for_conversations, rooms.size)) },
         text = { LabelChoices(edits) },
-        confirmButton = { TextButton(onClick = { onSave(edits.add, edits.remove) }, enabled = edits.canSave) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onSave(edits.add, edits.remove) }, enabled = edits.canSave) { Text(str(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -166,7 +166,7 @@ internal fun LabelChoices(edits: LabelEdits) {
         OutlinedTextField(
             value = edits.name,
             onValueChange = { edits.name = it },
-            label = { Text("New label") },
+            label = { Text(str(R.string.new_label)) },
             singleLine = true,
             isError = edits.problem != null,
             supportingText = edits.problem?.let { { Text(it) } },
@@ -182,10 +182,10 @@ internal fun LabelsScreen(labels: List<ListLabel>, actions: LabelActions, onBack
     var renaming by remember { mutableStateOf<ListLabel?>(null) }
     var notifying by remember { mutableStateOf<ListLabel?>(null) }
     var deleting by remember { mutableStateOf<ListLabel?>(null) }
-    SettingsPage("Labels", onBack) {
+    SettingsPage(str(R.string.labels), onBack) {
         Text(
-            if (labels.isEmpty()) "Hold a conversation in the list, then choose Labels in the menu to make one."
-            else "Labels are kept on your homeserver, so your other devices have them too.",
+            if (labels.isEmpty()) str(R.string.hold_a_conversation_in_the_list_then)
+            else str(R.string.labels_are_kept_on_your_homeserver_so),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp),
@@ -195,27 +195,27 @@ internal fun LabelsScreen(labels: List<ListLabel>, actions: LabelActions, onBack
                 row {
                     SettingsRow(
                         label.name,
-                        if (label.conversations == 1) "1 conversation" else "${label.conversations} conversations",
+                        plural(R.plurals.conversations_2, label.conversations),
                         icon = Icons.Outlined.Edit,
                         onClick = { renaming = label },
                     )
                 }
                 row {
                     SettingsSwitchRow(
-                        "Hide from the main list",
+                        str(R.string.hide_from_the_main_list),
                         checked = label.settings.hidden,
                         onChange = { actions.change(label.tag, label.settings.copy(hidden = it)) },
-                        summary = "The label's chip and search still show them",
+                        summary = str(R.string.the_labels_chip_and_search_still_show),
                     )
                 }
-                row { SettingsRow("Notifications", label.settings.notifications.label, icon = Icons.Outlined.Notifications, onClick = { notifying = label }) }
-                row { SettingsRow("Delete label", icon = Icons.Outlined.Delete, titleColor = MaterialTheme.colorScheme.error, onClick = { deleting = label }) }
+                row { SettingsRow(str(R.string.notifications), label.settings.notifications.label, icon = Icons.Outlined.Notifications, onClick = { notifying = label }) }
+                row { SettingsRow(str(R.string.delete_label), icon = Icons.Outlined.Delete, titleColor = MaterialTheme.colorScheme.error, onClick = { deleting = label }) }
             }
         }
     }
     renaming?.let { label ->
         TextEntryDialog(
-            title = "Rename label", initial = label.name, label = "Name", confirm = "Save", busy = false, error = "",
+            title = str(R.string.rename_label), initial = label.name, label = str(R.string.name), confirm = str(R.string.save), busy = false, error = "",
             validate = { name -> labelProblem(name, labels.map { it.tag } - label.tag) },
             onConfirm = { renaming = null; actions.rename(label.tag, it) },
             onDismiss = { renaming = null },
@@ -223,11 +223,11 @@ internal fun LabelsScreen(labels: List<ListLabel>, actions: LabelActions, onBack
     }
     notifying?.let { label ->
         ChoiceDialog(
-            title = "Notifications for ${label.name}",
+            title = str(R.string.notifications_for, label.name),
             options = NotificationLevel.entries.map { it.label },
-            summaries = listOf("Every new message", "Only when someone mentions you", "No notifications from these conversations"),
+            summaries = listOf(str(R.string.every_new_message), str(R.string.only_when_someone_mentions_you), str(R.string.no_notifications_from_these_conversations)),
             selected = label.settings.notifications.ordinal,
-            footnote = "Calls still ring. A conversation you turned down further stays that way.",
+            footnote = str(R.string.calls_still_ring_a_conversation_you_turned),
             onSelect = { index -> notifying = null; actions.change(label.tag, label.settings.copy(notifications = NotificationLevel.entries[index])) },
             onDismiss = { notifying = null },
         )
@@ -235,10 +235,10 @@ internal fun LabelsScreen(labels: List<ListLabel>, actions: LabelActions, onBack
     deleting?.let { label ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete “${label.name}”?") },
-            text = { Text("The conversations under it stay, without this label, on all your devices.") },
-            confirmButton = { TextButton(onClick = { deleting = null; actions.delete(label.tag) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            title = { Text(str(R.string.delete_2, label.name)) },
+            text = { Text(str(R.string.the_conversations_under_it_stay_without_this)) },
+            confirmButton = { TextButton(onClick = { deleting = null; actions.delete(label.tag) }) { Text(str(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(str(R.string.cancel)) } },
         )
     }
 }

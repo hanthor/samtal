@@ -1,12 +1,18 @@
 package dev.send.matrix.notifications
 
+import androidx.annotation.StringRes
+import dev.send.matrix.R
 import dev.send.matrix.splitAccountKey
+import dev.send.matrix.str
 
 /** Settings → Privacy: what Send's notifications say. */
-enum class NotificationContent(val label: String) {
-    Full("Name and message"),
-    Name("Name only"),
-    Hidden("Neither"),
+enum class NotificationContent(@StringRes private val labelRes: Int) {
+    Full(R.string.name_and_message),
+    Name(R.string.name_only),
+    Hidden(R.string.neither),
+    ;
+
+    val label: String get() = str(labelRes)
 }
 
 /** What Send may show outside its own screens. */
@@ -39,15 +45,15 @@ internal data class NotificationRules(
     }
 
     /** The user's own reply, as it is added to its conversation's notification. */
-    fun ownText(roomId: String, text: String): String = if (contentFor(roomId) == NotificationContent.Full) text else "Reply sent"
+    fun ownText(roomId: String, text: String): String = if (contentFor(roomId) == NotificationContent.Full) text else str(R.string.reply_sent)
 
     /** A call still rings and can be answered; [HIDDEN_CALLER] stands in for who it is until then. */
     fun apply(call: ParsedNotification.IncomingCall): ParsedNotification.IncomingCall =
         if (contentFor(call.roomId) != NotificationContent.Hidden) call else call.copy(callerId = HIDDEN_ID, callerName = HIDDEN_CALLER, roomName = "")
 
     companion object {
-        const val HIDDEN_BODY = "New message"
-        const val HIDDEN_CALLER = "Someone"
+        val HIDDEN_BODY: String get() = str(R.string.new_message)
+        val HIDDEN_CALLER: String get() = str(R.string.someone)
         const val HIDDEN_ID = "hidden"
     }
 }

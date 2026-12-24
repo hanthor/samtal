@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -15,7 +14,7 @@ import org.robolectric.annotation.Config
 
 /** The rules behind chat themes, muting for a time, shared places and contacts, large emoji and full-screen effects. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class ChatFeaturesTest {
     private val now = 1_000_000L
 

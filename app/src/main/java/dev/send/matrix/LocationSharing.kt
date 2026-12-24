@@ -154,8 +154,8 @@ internal val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCA
 /** One fix from the device's location providers; throws with a message to show when there is none. */
 @SuppressLint("MissingPermission") // Only called once the user granted it.
 internal suspend fun currentLocation(context: Context): SharedLocation {
-    val manager = context.getSystemService(LocationManager::class.java) ?: error("This device has no location service.")
-    check(manager.isLocationEnabled) { "Turn on Location in your device's settings, then try again." }
+    val manager = context.getSystemService(LocationManager::class.java) ?: error(str(R.string.this_device_has_no_location_service))
+    check(manager.isLocationEnabled) { str(R.string.turn_on_location_in_your_devices_settings) }
     val providers = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
         .filter { it in manager.allProviders && manager.isProviderEnabled(it) }
     for (provider in providers) {
@@ -173,7 +173,7 @@ internal suspend fun currentLocation(context: Context): SharedLocation {
         }
         if (fix != null) return SharedLocation(fix.latitude, fix.longitude, fix.accuracy.toDouble().takeIf { fix.hasAccuracy() })
     }
-    error("Your location couldn't be found. Try again outdoors or near a window.")
+    error(str(R.string.your_location_couldnt_be_found_try_again))
 }
 
 /** Opens the place in the maps app. */
@@ -182,7 +182,7 @@ internal fun openLocation(context: Context, location: SharedLocation) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$point?q=$point")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No maps app is available.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, str(R.string.no_maps_app_is_available), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -295,7 +295,7 @@ private fun PlaceMap(
                 modifier = Modifier.align(if (live) Alignment.TopEnd else Alignment.BottomEnd)
                     .padding(top = if (live) 20.dp else 0.dp, end = if (live) 12.dp else 0.dp)
                     .background(colors.surface.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-                    .then(if (live) Modifier.clickable(onClickLabel = "About the map data") { openCopyright(context) } else Modifier)
+                    .then(if (live) Modifier.clickable(onClickLabel = str(R.string.about_the_map_data)) { openCopyright(context) } else Modifier)
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
@@ -306,7 +306,7 @@ private fun openCopyright(context: Context) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No browser is available.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, str(R.string.no_browser_is_available), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -351,16 +351,16 @@ internal fun LocationBubble(
         !ended && location != null -> ({ openLocation(context, location) })
         else -> null
     }
-    val whose = if (isFromMe || senderName == null) "Your location" else "$senderName's location"
+    val whose = if (isFromMe || senderName == null) str(R.string.your_location) else str(R.string.s_location, senderName)
     Surface(
         shape = shape,
         color = colors.surface,
         contentColor = colors.onSurface,
         border = BorderStroke(1.dp, colors.outlineVariant),
         modifier = modifier.clip(shape).combinedClickable(
-            onClickLabel = if (open == null) null else if (active && onOpenLive != null) "Show the live map" else "Open in Maps",
+            onClickLabel = if (open == null) null else if (active && onOpenLive != null) str(R.string.show_the_live_map) else str(R.string.open_in_maps),
             onClick = { open?.invoke() },
-            onLongClickLabel = "Select message",
+            onLongClickLabel = str(R.string.select_message),
             onLongClick = onLongPress,
         ),
     ) {
@@ -374,20 +374,20 @@ internal fun LocationBubble(
         ) { over ->
             if (over) Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                Text("Location share ended", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                Text(str(R.string.location_share_ended), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             } else Column(Modifier.width(240.dp)) {
                 PlaceMap(
                     Modifier.fillMaxWidth().height(200.dp),
                     people = if (live != null && location != null) listOf(
-                        if (isFromMe) MapPerson("sender", me.displayName ?: "You", location, live = false, me.avatarUrl) else MapPerson("sender", senderName ?: "?", location, live = false),
+                        if (isFromMe) MapPerson("sender", me.displayName ?: str(R.string.you), location, live = false, me.avatarUrl) else MapPerson("sender", senderName ?: "?", location, live = false),
                     ) else emptyList(),
                     pin = location.takeIf { live == null },
                 )
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(if (live == null) "Location" else whose, style = MaterialTheme.typography.titleMedium)
+                    Text(if (live == null) str(R.string.location) else whose, style = MaterialTheme.typography.titleMedium)
                     val detail = when {
                         live == null -> location?.label()
-                        location == null -> "Waiting for the first place…"
+                        location == null -> str(R.string.waiting_for_the_first_place)
                         else -> sharingUntil(context, live.endsMillis, now)
                     }
                     if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -402,7 +402,7 @@ internal fun clockTime(context: Context, millis: Long): String = DateFormat.getT
 
 /** "Sharing until 3:20 PM"; a share picked to run until it is turned off names no time. */
 internal fun sharingUntil(context: Context, endsMillis: Long, nowMillis: Long): String =
-    if (endsMillis - nowMillis > OPEN_ENDED_MS) "Sharing until turned off" else "Sharing until ${clockTime(context, endsMillis)}"
+    if (endsMillis - nowMillis > OPEN_ENDED_MS) str(R.string.sharing_until_turned_off) else str(R.string.sharing_until, clockTime(context, endsMillis))
 
 private const val OPEN_ENDED_MS = 7 * 24 * 3_600_000L
 
@@ -425,9 +425,9 @@ internal fun LiveLocationBanner(live: LiveLocationActions, modifier: Modifier = 
     val shown = remember { arrayOf("") }
     val single = running.singleOrNull()
     if (running.isNotEmpty()) shown[0] = when {
-        single == null -> "${running.size} people are sharing their location"
-        single.own -> "Your location • ${sharingUntil(context, single.endsMillis, now)}"
-        else -> "${single.name}'s location • ${sharingUntil(context, single.endsMillis, now)}"
+        single == null -> plural(R.plurals.people_are_sharing_their_location, running.size)
+        single.own -> "${str(R.string.your_location)} • ${sharingUntil(context, single.endsMillis, now)}"
+        else -> "${str(R.string.s_location, single.name)} • ${sharingUntil(context, single.endsMillis, now)}"
     }
     val colors = MaterialTheme.colorScheme
     AnimatedVisibility(
@@ -455,13 +455,13 @@ internal fun LiveLocationBanner(live: LiveLocationActions, modifier: Modifier = 
 }
 
 internal fun sharedSummary(context: Context, share: LiveShare, nowMillis: Long): String {
-    val updated = share.updatedMillis ?: return "Waiting for the first place…"
+    val updated = share.updatedMillis ?: return str(R.string.waiting_for_the_first_place)
     val minutes = ((nowMillis - updated) / 60_000).coerceAtLeast(0)
     return when {
-        minutes < 1 -> "Updated just now"
-        minutes < 60 -> "Updated $minutes min ago"
-        else -> "Updated ${minutes / 60} h ago"
-    } + if (share.endsMillis - nowMillis > OPEN_ENDED_MS) "" else " · Until ${clockTime(context, share.endsMillis)}"
+        minutes < 1 -> str(R.string.updated_just_now)
+        minutes < 60 -> str(R.string.updated_min_ago, minutes)
+        else -> str(R.string.updated_h_ago, minutes / 60)
+    } + if (share.endsMillis - nowMillis > OPEN_ENDED_MS) "" else " · " + str(R.string.until, clockTime(context, share.endsMillis))
 }
 
 /** A sheet whose map reaches its top edge. */
@@ -511,23 +511,23 @@ internal fun LiveLocationContent(running: List<LiveShare>, now: Long, onStop: ()
                 key(share.userId) {
                     val place = share.location
                     SharerRow(share.name, share.name, sharedSummary(context, share, now)) {
-                        if (place != null) FilledTonalButton(onClick = { openLocation(context, place) }) { Text("Open in Maps") }
+                        if (place != null) FilledTonalButton(onClick = { openLocation(context, place) }) { Text(str(R.string.open_in_maps)) }
                     }
                 }
             }
-            if (own != null) SharerRow(me.displayName ?: own.name, "You", sharingUntil(context, own.endsMillis, now), me.avatarUrl) {
-                Button(onClick = { stopping = true }, colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) { Text("Stop") }
-            } else if (onShareBack != null) SharerRow(me.displayName ?: "You", "You", "Not sharing your location", me.avatarUrl) {
-                Button(onClick = onShareBack) { Text("Share") }
+            if (own != null) SharerRow(me.displayName ?: own.name, str(R.string.you), sharingUntil(context, own.endsMillis, now), me.avatarUrl) {
+                Button(onClick = { stopping = true }, colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) { Text(str(R.string.stop)) }
+            } else if (onShareBack != null) SharerRow(me.displayName ?: str(R.string.you), str(R.string.you), str(R.string.not_sharing_your_location), me.avatarUrl) {
+                Button(onClick = onShareBack) { Text(str(R.string.share)) }
             }
         }
     }
     if (stopping) AlertDialog(
         onDismissRequest = { stopping = false },
-        title = { Text("Stop sharing your location?") },
-        text = { Text("People in this conversation will no longer see where you are.") },
-        confirmButton = { TextButton(onClick = { stopping = false; onStop() }) { Text("Stop sharing") } },
-        dismissButton = { TextButton(onClick = { stopping = false }) { Text("Cancel") } },
+        title = { Text(str(R.string.stop_sharing_your_location)) },
+        text = { Text(str(R.string.people_in_this_conversation_will_no_longer)) },
+        confirmButton = { TextButton(onClick = { stopping = false; onStop() }) { Text(str(R.string.stop_sharing)) } },
+        dismissButton = { TextButton(onClick = { stopping = false }) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -586,7 +586,7 @@ internal fun ShareLocationContent(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            LocationSearch.Failed(failure.message ?: "Your location couldn't be found.")
+            LocationSearch.Failed(failure.message ?: str(R.string.your_location_couldnt_be_found))
         }
     }
     val found = (search as? LocationSearch.Found)?.location
@@ -596,7 +596,7 @@ internal fun ShareLocationContent(
             Box(Modifier.matchParentSize()) {
                 PlaceMap(
                     Modifier.fillMaxSize(),
-                    people = if (onShareLive != null && found != null) listOf(MapPerson("you", me.displayName ?: "You", found, live = true, me.avatarUrl)) else emptyList(),
+                    people = if (onShareLive != null && found != null) listOf(MapPerson("you", me.displayName ?: str(R.string.you), found, live = true, me.avatarUrl)) else emptyList(),
                     markerSize = 52.dp,
                     live = true,
                     pin = found.takeIf { onShareLive == null },
@@ -607,21 +607,21 @@ internal fun ShareLocationContent(
                 Spacer(Modifier.height(mapHeight() - 40.dp))
                 Surface(shape = RoundedCornerShape(24.dp), color = colors.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (search is LocationSearch.Looking) LoadingShapes(size = 40.dp) else Avatar(name = me.displayName ?: "You", size = 40.dp, url = me.avatarUrl)
+                        if (search is LocationSearch.Looking) LoadingShapes(size = 40.dp) else Avatar(name = me.displayName ?: str(R.string.you), size = 40.dp, url = me.avatarUrl)
                         Column(Modifier.weight(1f).animateContentSize(SendMotion.sizeChange())) {
-                            Text("Your location", style = MaterialTheme.typography.titleMedium)
+                            Text(str(R.string.your_location), style = MaterialTheme.typography.titleMedium)
                             Text(
                                 when (val state = search) {
-                                    LocationSearch.Looking -> "Finding your location…"
-                                    is LocationSearch.Found -> state.location.accuracyMeters?.let { "Accurate to about ${it.roundToInt().coerceAtLeast(1)} m" } ?: state.location.label()
+                                    LocationSearch.Looking -> str(R.string.finding_your_location)
+                                    is LocationSearch.Found -> state.location.accuracyMeters?.let { str(R.string.accurate_to_about_m, it.roundToInt().coerceAtLeast(1)) } ?: state.location.label()
                                     is LocationSearch.Failed -> state.reason
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (search is LocationSearch.Failed) colors.error else colors.onSurfaceVariant,
                             )
                             Text(
-                                if (onShareLive != null) "People in this conversation can see where you are, also while Samtal is closed, until the time is up or you stop."
-                                else "Sends where you are now, once.",
+                                if (onShareLive != null) str(R.string.people_in_this_conversation_can_see_where)
+                                else str(R.string.sends_where_you_are_now_once),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -634,8 +634,8 @@ internal fun ShareLocationContent(
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onShareLive != null) Box(Modifier.weight(1f)) {
                 OutlinedButton(onClick = { choosing = true }, contentPadding = PaddingValues(start = 20.dp, end = 12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    Text(if (lasting == LiveDuration.Custom) "For ${durationLabel(customMinutes)}" else lasting.label, maxLines = 2, modifier = Modifier.weight(1f))
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change how long")
+                    Text(if (lasting == LiveDuration.Custom) str(R.string.for_text, durationLabel(customMinutes)) else lasting.label, maxLines = 2, modifier = Modifier.weight(1f))
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = str(R.string.change_how_long))
                 }
                 DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                     LiveDuration.entries.forEach { choice ->
@@ -645,7 +645,7 @@ internal fun ShareLocationContent(
                                 choosing = false
                                 if (choice == LiveDuration.Custom) settingCustom = true else lasting = choice
                             },
-                            trailingIcon = if (choice == lasting) ({ Icon(Icons.Filled.Check, contentDescription = "Selected") }) else null,
+                            trailingIcon = if (choice == lasting) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.selected)) }) else null,
                         )
                     }
                 }
@@ -660,7 +660,7 @@ internal fun ShareLocationContent(
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("Send", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
+                Text(str(R.string.send), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -673,7 +673,7 @@ internal fun ShareLocationContent(
 
 /** "2 h 15 min" */
 internal fun durationLabel(minutes: Int): String =
-    listOfNotNull((minutes / 60).takeIf { it > 0 }?.let { "$it h" }, (minutes % 60).takeIf { it > 0 }?.let { "$it min" }).joinToString(" ")
+    listOfNotNull((minutes / 60).takeIf { it > 0 }?.let { "$it h" }, (minutes % 60).takeIf { it > 0 }?.let { str(R.string.min, it) }).joinToString(" ")
 
 /** Hours and minutes on a clock face, up to 23:59, or typed. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -684,16 +684,16 @@ private fun CustomDurationDialog(minutes: Int, onDismiss: () -> Unit, onSet: (In
     val chosen = time.hour * 60 + time.minute
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Set custom duration") },
+        title = { Text(str(R.string.set_custom_duration)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { if (typing) TimeInput(time) else TimePicker(time) } },
         confirmButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { typing = !typing }) {
-                    Icon(if (typing) Icons.Outlined.Schedule else Icons.Outlined.Keyboard, contentDescription = if (typing) "Use the clock" else "Type the time")
+                    Icon(if (typing) Icons.Outlined.Schedule else Icons.Outlined.Keyboard, contentDescription = if (typing) str(R.string.use_the_clock) else str(R.string.type_the_time))
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                TextButton(onClick = { onSet(chosen) }, enabled = chosen > 0) { Text("Set") }
+                TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) }
+                TextButton(onClick = { onSet(chosen) }, enabled = chosen > 0) { Text(str(R.string.set)) }
             }
         },
     )

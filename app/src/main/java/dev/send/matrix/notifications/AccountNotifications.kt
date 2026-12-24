@@ -30,6 +30,7 @@ import dev.send.matrix.RowSwitch
 import dev.send.matrix.accountId
 import dev.send.matrix.rememberHaptics
 import dev.send.matrix.splitAccountKey
+import dev.send.matrix.str
 
 private const val SUMMARY_ID = 22
 
@@ -100,7 +101,7 @@ internal fun AccountNotificationSwitches() {
     if (!state.several) return
     val haptics = rememberHaptics()
     Column {
-        Text("Notify for", style = MaterialTheme.typography.titleSmall)
+        Text(str(R.string.notify_for), style = MaterialTheme.typography.titleSmall)
         state.accounts.forEach { account ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(account.notifies, role = Role.Switch) {

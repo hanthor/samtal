@@ -15,6 +15,7 @@ import android.view.translation.TranslationResponse
 import android.view.translation.TranslationResponseValue
 import android.view.translation.TranslationSpec
 import android.view.translation.Translator
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -52,11 +53,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** Whether a conversation offers to translate, kept with its [ChatSettings]. */
-enum class TranslateOffer(val label: String, internal val summary: String, internal val key: String?) {
-    OnRequest("When I ask", "Touch and hold a message", null),
-    Always("Always offer", "Under every message in another language", "always"),
-    Never("Never", "Not in this conversation", "never"),
+enum class TranslateOffer(@StringRes private val labelRes: Int, @StringRes private val summaryRes: Int, internal val key: String?) {
+    OnRequest(R.string.when_i_ask, R.string.touch_and_hold_a_message, null),
+    Always(R.string.always_offer, R.string.under_every_message_in_another_language, "always"),
+    Never(R.string.never, R.string.not_in_this_conversation, "never"),
     ;
+    val label: String get() = str(labelRes)
+    internal val summary: String get() = str(summaryRes)
 
     internal companion object {
         fun of(key: String?): TranslateOffer = entries.firstOrNull { it.key != null && it.key == key } ?: OnRequest
@@ -149,9 +152,9 @@ internal class Translations(private val translator: MessageTranslator, private v
                 val name = languageName(from)
                 when (source?.state) {
                     ModelState.OnPhone -> Translation.Ready(translator.translate(message.text, source.tag), from)
-                    ModelState.Downloading -> Translation.Failed("Your phone is still downloading $name. Try again in a while.")
-                    ModelState.NotDownloaded -> Translation.Failed("$name isn't on this phone yet. Download it in Android's translation settings.", download = true)
-                    null -> Translation.Failed("This phone can't translate $name.")
+                    ModelState.Downloading -> Translation.Failed(str(R.string.your_phone_is_still_downloading_try_again, name))
+                    ModelState.NotDownloaded -> Translation.Failed(str(R.string.isnt_on_this_phone_yet_download_it, name), download = true)
+                    null -> Translation.Failed(str(R.string.this_phone_cant_translate, name))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -170,7 +173,7 @@ internal class Translations(private val translator: MessageTranslator, private v
     fun settings(): PendingIntent? = translator.settings()
 }
 
-private const val FAILED = "This message couldn't be translated."
+private val FAILED: String get() = str(R.string.this_message_couldnt_be_translated)
 
 /** Null when the phone can't translate by itself, and until it has said that it can. */
 @Composable
@@ -207,7 +210,7 @@ internal class DeviceTranslator(private val context: Context) : MessageTranslato
                 // Into the variety the phone has a model for, which needn't name the same country as the phone.
                 val pair = used.getOnDeviceTranslationCapabilities(TranslationSpec.DATA_FORMAT_TEXT, TranslationSpec.DATA_FORMAT_TEXT)
                     .filter { it.sourceSpec.locale.toLanguageTag() == from }.firstInto(Locale.getDefault().toLanguageTag()) ?: error(FAILED)
-                val translator = used.translator(TranslationContext.Builder(pair.sourceSpec, pair.targetSpec).build()) ?: error("Your phone's translation is busy. Try again in a moment.")
+                val translator = used.translator(TranslationContext.Builder(pair.sourceSpec, pair.targetSpec).build()) ?: error(str(R.string.your_phones_translation_is_busy_try_again))
                 try {
                     translatedText(translator.answer(text)) ?: error(FAILED)
                 } finally {
@@ -215,7 +218,7 @@ internal class DeviceTranslator(private val context: Context) : MessageTranslato
                 }
             }
         } catch (_: TimeoutCancellationException) {
-            error("Translating took too long. Try again.")
+            error(str(R.string.translating_took_too_long_try_again))
         }
     }
 
@@ -295,7 +298,7 @@ internal fun TranslationPart(translations: Translations, message: MatrixMessage,
         // Below each other where large text leaves no room.
         FlowRow {
             val settings = remember(state) { if (state is Translation.Failed && state.download) translations.settings() else null }
-            if (settings != null) TextButton(onClick = { openTranslationSettings(settings) }, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open settings") }
+            if (settings != null) TextButton(onClick = { openTranslationSettings(settings) }, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(str(R.string.open_settings)) }
             TextButton(
                 onClick = { if (state is Translation.Ready) translations.toggle(message) else translations.translate(message) },
                 enabled = state !is Translation.Working,
@@ -304,10 +307,10 @@ internal fun TranslationPart(translations: Translations, message: MatrixMessage,
             ) {
                 Text(
                     when (state) {
-                        null -> "Translate from ${languageName(from)}"
-                        Translation.Working -> "Translating…"
-                        is Translation.Failed -> "Try again"
-                        is Translation.Ready -> if (state.shown) "Translated from ${languageName(from)} · Show original" else "Show translation"
+                        null -> str(R.string.translate_from, languageName(from))
+                        Translation.Working -> str(R.string.translating)
+                        is Translation.Failed -> str(R.string.try_again)
+                        is Translation.Ready -> if (state.shown) str(R.string.translated_from_show_original, languageName(from)) else str(R.string.show_translation)
                     },
                 )
             }

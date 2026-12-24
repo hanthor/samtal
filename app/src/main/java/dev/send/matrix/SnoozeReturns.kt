@@ -150,14 +150,14 @@ internal object SnoozeReturns {
                 .setContentTitle(if (content == NotificationContent.Hidden) "Samtal" else room.name)
                 .setContentText(
                     when (content) {
-                        NotificationContent.Full -> room.lastMessage ?: "Back in your conversations"
-                        NotificationContent.Name -> "Back in your conversations"
-                        NotificationContent.Hidden -> "A snoozed conversation is back"
+                        NotificationContent.Full -> room.lastMessage ?: str(R.string.back_in_your_conversations)
+                        NotificationContent.Name -> str(R.string.back_in_your_conversations)
+                        NotificationContent.Hidden -> str(R.string.a_snoozed_conversation_is_back)
                     },
                 )
-                .ofAccount(context, detail = "Snoozed until now")
+                .ofAccount(context, detail = str(R.string.snoozed_until_now))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(builder().setContentTitle("Samtal").setContentText("A snoozed conversation is back").build())
+                .setPublicVersion(builder().setContentTitle("Samtal").setContentText(str(R.string.a_snoozed_conversation_is_back)).build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .build(),
@@ -201,7 +201,7 @@ class SnoozeActivity : ComponentActivity(), AccountWindow {
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return finish()
         // Notifications have Snooze only without the app lock; this stops one that is still in the shade.
         if (!AppLock.rules(this).allowsActions) {
-            MessageNotifier.showActionFailed(AccountContext.of(this), roomId, "Open Samtal to do this")
+            MessageNotifier.showActionFailed(AccountContext.of(this), roomId, str(R.string.open_samtal_to_do_this))
             return finish()
         }
         setContent {

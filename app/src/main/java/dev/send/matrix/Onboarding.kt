@@ -187,7 +187,7 @@ internal fun SignInScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                askingFailed = failure.message ?: "${serverLabel(server)} couldn't be reached."
+                askingFailed = failure.message ?: str(R.string.couldnt_be_reached, serverLabel(server))
             } finally {
                 if (asking === coroutineContext[Job]) asking = null
             }
@@ -204,9 +204,9 @@ internal fun SignInScreen(
     }
     val waiting = busy || ssoPending || asking != null
     val stop = when {
-        asking != null -> SetupButton("Cancel") { asking?.cancel(); asking = null }
-        ssoPending -> SetupButton("Cancel SSO sign-in", onClick = onCancelSso)
-        busy -> SetupButton("Cancel sign-in", onClick = onCancel)
+        asking != null -> SetupButton(str(R.string.cancel)) { asking?.cancel(); asking = null }
+        ssoPending -> SetupButton(str(R.string.cancel_sso_sign_in), onClick = onCancelSso)
+        busy -> SetupButton(str(R.string.cancel_sign_in), onClick = onCancel)
         else -> null
     }
     BackHandler(enabled = step != WELCOME && !waiting) { back() }
@@ -221,12 +221,12 @@ internal fun SignInScreen(
                 val ready = !waiting && namesServer(homeserver)
                 SetupPage(
                     icon = Icons.Outlined.Person,
-                    title = if (onLeave != null) "Add another account" else "Sign in",
-                    description = if (onLeave != null) "Its conversations stay apart from those of your other accounts."
-                    else "With your Matrix account, on any server.",
+                    title = if (onLeave != null) str(R.string.add_another_account) else str(R.string.sign_in),
+                    description = if (onLeave != null) str(R.string.its_conversations_stay_apart_from_those_of)
+                    else str(R.string.with_your_matrix_account_on_any_server),
                     busy = waiting,
                     error = askingFailed.ifBlank { error },
-                    primary = SetupButton("Next", enabled = ready) { ask(homeserver) },
+                    primary = SetupButton(str(R.string.next), enabled = ready) { ask(homeserver) },
                     secondary = stop,
                     onBack = if (waiting) null else ({ back() }),
                 ) {
@@ -234,10 +234,10 @@ internal fun SignInScreen(
                     OutlinedTextField(
                         value = homeserver,
                         onValueChange = { askingFailed = ""; onHomeserver(it) },
-                        label = { Text("Matrix ID or server") },
+                        label = { Text(str(R.string.matrix_id_or_server)) },
                         placeholder = { Text("@you:example.org") },
                         supportingText = {
-                            Text(if (alone) "Add your server, as in @${homeserver.trim().trimStart('@').trimEnd(':').ifBlank { "you" }}:example.org" else "Or just your server, such as example.org.")
+                            Text(if (alone) str(R.string.add_your_server_as_in_example_org, homeserver.trim().trimStart('@').trimEnd(':').ifBlank { "you" }) else str(R.string.or_just_your_server_such_as_example))
                         },
                         singleLine = true,
                         enabled = !waiting,
@@ -248,15 +248,15 @@ internal fun SignInScreen(
                     )
                     Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         // The code says which server it is for.
-                        SetupAction(Icons.Outlined.QrCodeScanner, "Scan QR code", "From a device that's already signed in", enabled = !waiting, first = true, onClick = onQrLogin)
-                        SetupAction(Icons.Outlined.Dns, "Use $DEFAULT_SERVER", "The largest public server", enabled = !waiting, last = true) { ask(DEFAULT_SERVER) }
+                        SetupAction(Icons.Outlined.QrCodeScanner, str(R.string.scan_qr_code), str(R.string.from_a_device_thats_already_signed_in), enabled = !waiting, first = true, onClick = onQrLogin)
+                        SetupAction(Icons.Outlined.Dns, str(R.string.use, DEFAULT_SERVER), str(R.string.the_largest_public_server), enabled = !waiting, last = true) { ask(DEFAULT_SERVER) }
                     }
                 }
             }
             METHOD -> SetupPage(
                 icon = Icons.Outlined.Person,
-                title = "Sign in",
-                description = "Signing in to ${serverLabel(homeserver)}",
+                title = str(R.string.sign_in),
+                description = str(R.string.signing_in_to, serverLabel(homeserver)),
                 busy = waiting,
                 error = error,
                 secondary = stop,
@@ -265,15 +265,15 @@ internal fun SignInScreen(
                 val found = ways ?: SignInWays(browser = true, password = true, qr = true)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (found.browser) SetupAction(
-                        Icons.Outlined.OpenInBrowser, "Continue with SSO", "Sign in or make an account in your browser",
+                        Icons.Outlined.OpenInBrowser, str(R.string.continue_with_sso), str(R.string.sign_in_or_make_an_account_in),
                         enabled = !waiting, first = true, last = !found.qr && !found.password, onClick = onSsoLogin,
                     )
                     if (found.qr) SetupAction(
-                        Icons.Outlined.QrCodeScanner, "Scan QR code", "From a device that's already signed in",
+                        Icons.Outlined.QrCodeScanner, str(R.string.scan_qr_code), str(R.string.from_a_device_thats_already_signed_in),
                         enabled = !waiting, first = !found.browser, last = !found.password, onClick = onQrLogin,
                     )
                     if (found.password) SetupAction(
-                        Icons.Outlined.Password, "Use username and password", null,
+                        Icons.Outlined.Password, str(R.string.use_username_and_password), null,
                         enabled = !waiting, first = !found.browser && !found.qr, last = true,
                     ) { step = PASSWORD }
                 }
@@ -285,19 +285,19 @@ internal fun SignInScreen(
                 var visible by remember { mutableStateOf(false) }
                 SetupPage(
                     icon = Icons.Outlined.Password,
-                    title = "Enter your password",
-                    description = "Signing in to ${serverLabel(homeserver)}",
+                    title = str(R.string.enter_your_password),
+                    description = str(R.string.signing_in_to, serverLabel(homeserver)),
                     busy = waiting,
                     error = error,
-                    primary = SetupButton("Sign in", enabled = ready, onClick = onLogin),
+                    primary = SetupButton(str(R.string.sign_in), enabled = ready, onClick = onLogin),
                     secondary = stop,
                     onBack = if (waiting) null else ({ back() }),
                 ) {
                     OutlinedTextField(
                         value = user,
                         onValueChange = onUser,
-                        label = { Text("Username") },
-                        placeholder = { Text("you or @you:example.org") },
+                        label = { Text(str(R.string.username)) },
+                        placeholder = { Text(str(R.string.you_or_you_example_org)) },
                         singleLine = true,
                         enabled = !waiting,
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
@@ -308,13 +308,13 @@ internal fun SignInScreen(
                     OutlinedTextField(
                         value = password,
                         onValueChange = onPassword,
-                        label = { Text("Password") },
+                        label = { Text(str(R.string.password)) },
                         singleLine = true,
                         enabled = !waiting,
                         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { visible = !visible }) {
-                                Icon(if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (visible) "Hide password" else "Show password")
+                                Icon(if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (visible) str(R.string.hide_password) else str(R.string.show_password))
                             }
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -337,9 +337,9 @@ private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, enabled: Bool
     OutlinedTextField(
         value = key,
         onValueChange = onKey,
-        label = { Text("Recovery key (optional)") },
+        label = { Text(str(R.string.recovery_key_optional)) },
         supportingText = {
-            Text(if (mistyped) "A character is wrong or missing. Compare it with the one you saved." else "Unlocks your earlier encrypted messages. You can also do this later.")
+            Text(if (mistyped) str(R.string.a_character_is_wrong_or_missing_compare) else str(R.string.unlocks_your_earlier_encrypted_messages_you_can))
         },
         isError = mistyped,
         enabled = enabled,
@@ -352,7 +352,7 @@ private fun GivenRecoveryKey(key: String, onKey: (String) -> Unit, enabled: Bool
 /** "example.org" for a bare name, an address or a Matrix ID. */
 internal fun serverLabel(server: String): String {
     val typed = server.trim()
-    return (serverNameFromMxid(typed) ?: typed.substringAfter("://")).trimEnd('/').ifBlank { "your server" }
+    return (serverNameFromMxid(typed) ?: typed.substringAfter("://")).trimEnd('/').ifBlank { str(R.string.your_server) }
 }
 
 /** After the first sign-in: what notifications are for, before Android asks about them. */
@@ -361,12 +361,11 @@ internal fun NotificationSetupPage(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
     BackHandler(onBack = onNotNow)
     SetupPage(
         icon = Icons.Outlined.Notifications,
-        title = "Get notified about new messages",
-        description = "See who's writing or calling, and reply without opening Samtal. Messages are decrypted on this device, " +
-            "and their text stays hidden on the lock screen.",
+        title = str(R.string.get_notified_about_new_messages),
+        description = str(R.string.see_whos_writing_or_calling_and_reply),
         art = { SetupArt(Icons.Filled.Notifications) },
-        primary = SetupButton("Turn on", onClick = onTurnOn),
-        secondary = SetupButton("Not now", onClick = onNotNow),
+        primary = SetupButton(str(R.string.turn_on), onClick = onTurnOn),
+        secondary = SetupButton(str(R.string.not_now), onClick = onNotNow),
     )
 }
 
@@ -379,15 +378,15 @@ private fun WelcomePage(greeted: Boolean, onGreeted: () -> Unit, onStart: () -> 
     Surface(Modifier.fillMaxSize(), color = colors.surfaceContainer) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val words: @Composable () -> Unit = {
-                Text("Welcome to Samtal", style = MaterialTheme.typography.displayMedium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
+                Text(str(R.string.welcome_to_samtal), style = MaterialTheme.typography.displayMedium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
                 Text(
-                    "Fast, end-to-end encrypted messages and calls, on the Matrix server you choose.",
+                    str(R.string.fast_end_to_end_encrypted_messages_and),
                     style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp),
                 )
             }
             val buttons: @Composable () -> Unit = {
-                SetupPrimaryButton(SetupButton("Get started", onClick = onStart), Modifier.fillMaxWidth(), arrow = true)
-                TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("About & licenses") }
+                SetupPrimaryButton(SetupButton(str(R.string.get_started), onClick = onStart), Modifier.fillMaxWidth(), arrow = true)
+                TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(str(R.string.about_licenses)) }
             }
             if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize().padding(horizontal = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { WelcomeHero(greeted, onGreeted) }
@@ -505,7 +504,7 @@ internal fun SetupPage(
             visible = busy,
             enter = fadeIn(SendMotion.effectsDefault()) + expandVertically(SendMotion.sizeChange()),
             exit = fadeOut(SendMotion.effectsFast()) + shrinkVertically(SendMotion.sizeChange()),
-        ) { WavyProgress(Modifier.fillMaxWidth().padding(top = 24.dp).semantics { contentDescription = "Connecting" }) }
+        ) { WavyProgress(Modifier.fillMaxWidth().padding(top = 24.dp).semantics { contentDescription = str(R.string.connecting_2) }) }
         if (error.isNotBlank()) Surface(
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
             shape = RoundedCornerShape(20.dp),
@@ -519,7 +518,7 @@ internal fun SetupPage(
                     onClick = onBack,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.surfaceContainerHighest, contentColor = colors.onSurface),
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp).size(48.dp),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp)) }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back), modifier = Modifier.size(20.dp)) }
                 Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(48.dp))
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

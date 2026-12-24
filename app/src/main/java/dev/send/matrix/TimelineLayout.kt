@@ -59,7 +59,7 @@ internal fun UnreadDivider(modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.primary
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f), color = color)
-        Text("Unread", style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(str(R.string.unread_2), style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(horizontal = 4.dp))
         HorizontalDivider(Modifier.weight(1f), color = color)
     }
 }
@@ -75,8 +75,8 @@ internal fun NotSentLabel(onClick: () -> Unit, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(Icons.Filled.Error, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-        Text("Not sent.", style = style, color = color)
-        Text("Check options", style = style, color = color, textDecoration = TextDecoration.Underline)
+        Text(str(R.string.not_sent_2), style = style, color = color)
+        Text(str(R.string.check_options), style = style, color = color, textDecoration = TextDecoration.Underline)
     }
 }
 
@@ -84,9 +84,9 @@ internal fun NotSentLabel(onClick: () -> Unit, modifier: Modifier = Modifier) {
 internal fun NotSentDialog(onResend: (() -> Unit)?, onDelete: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Message not sent") },
-        text = { Text("Check your connection, then send it again. Deleting it removes it from this device; nobody has received it.") },
-        confirmButton = { if (onResend != null) TextButton(onClick = onResend) { Text("Send again") } },
-        dismissButton = { TextButton(onClick = onDelete) { Text("Delete") } },
+        title = { Text(str(R.string.message_not_sent)) },
+        text = { Text(str(R.string.check_your_connection_then_send_it_again)) },
+        confirmButton = { if (onResend != null) TextButton(onClick = onResend) { Text(str(R.string.send_again)) } },
+        dismissButton = { TextButton(onClick = onDelete) { Text(str(R.string.delete)) } },
     )
 }

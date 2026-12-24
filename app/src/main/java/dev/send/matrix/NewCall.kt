@@ -55,13 +55,13 @@ internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, v
         containerColor = colors.surfaceContainer,
         topBar = {
             Column {
-                ListScreenTopBar("New call", onBack)
+                ListScreenTopBar(str(R.string.new_call), onBack)
                 if (rooms.isNotEmpty()) Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                     TextField(
                         value = typed,
                         onValueChange = { typed = it },
-                        placeholder = { Text("Search people") },
-                        trailingIcon = if (typed.isEmpty()) null else ({ IconButton(onClick = { typed = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") } }),
+                        placeholder = { Text(str(R.string.search_people)) },
+                        trailingIcon = if (typed.isEmpty()) null else ({ IconButton(onClick = { typed = "" }) { Icon(Icons.Filled.Close, contentDescription = str(R.string.clear)) } }),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         colors = TextFieldDefaults.colors(
@@ -78,7 +78,7 @@ internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, v
         ContentSheet(innerPadding) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = sheetContentPadding(innerPadding)) {
                 if (shown.isEmpty()) item {
-                    EmptyListText(if (rooms.isEmpty()) "People you have an encrypted chat with show here, ready to call." else "Nobody matches “${typed.trim()}”.")
+                    EmptyListText(if (rooms.isEmpty()) str(R.string.people_you_have_an_encrypted_chat_with) else str(R.string.nobody_matches, typed.trim()))
                 }
                 items(shown, key = { it.id }) { room ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -88,13 +88,13 @@ internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, v
                             Text(room.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // The same person may be in the list of two accounts.
                             if (accounts != null) Text(
-                                "From ${accounts.labelOf(splitAccountKey(room.id).first)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                                str(R.string.from, accounts.labelOf(splitAccountKey(room.id).first)), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        IconButton(onClick = { onCall(room, true) }) { Icon(Icons.Outlined.Videocam, contentDescription = "Video call ${room.name}") }
-                        FilledTonalIconButton(onClick = { onCall(room, false) }) { Icon(Icons.Outlined.Call, contentDescription = "Voice call ${room.name}") }
+                        IconButton(onClick = { onCall(room, true) }) { Icon(Icons.Outlined.Videocam, contentDescription = str(R.string.video_call_2, room.name)) }
+                        FilledTonalIconButton(onClick = { onCall(room, false) }) { Icon(Icons.Outlined.Call, contentDescription = str(R.string.voice_call_2, room.name)) }
                     }
                 }
             }

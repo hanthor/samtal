@@ -31,8 +31,8 @@ data class Nudge(val kind: Kind, val days: Int) {
     enum class Kind { Reply, FollowUp }
 
     val text: String get() = when (kind) {
-        Kind.Reply -> "Received $days days ago. Reply?"
-        Kind.FollowUp -> "Sent $days days ago. Follow up?"
+        Kind.Reply -> plural(R.plurals.received_days_ago_reply, days)
+        Kind.FollowUp -> plural(R.plurals.sent_days_ago_follow_up, days)
     }
 }
 
@@ -148,10 +148,10 @@ internal fun rememberToday(): LocalDate {
 }
 
 internal fun nudgeSummary(settings: NudgeSettings): String = when {
-    settings.reply && settings.followUp -> "Replies and follow-ups"
-    settings.reply -> "Replies"
-    settings.followUp -> "Follow-ups"
-    else -> "Off"
+    settings.reply && settings.followUp -> str(R.string.replies_and_follow_ups)
+    settings.reply -> str(R.string.replies)
+    settings.followUp -> str(R.string.follow_ups)
+    else -> str(R.string.off)
 }
 
 /** Settings → Nudges. */
@@ -160,13 +160,13 @@ internal fun NudgesPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { NudgeStore.get(context) }
     val settings by store.settings.collectAsState()
-    SettingsPage("Nudges", onBack) {
+    SettingsPage(str(R.string.nudges), onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
-            row { SettingsSwitchRow("Suggest messages to reply to", settings.reply, { store.setKinds(it, settings.followUp) }, summary = "Questions you haven't answered") }
-            row { SettingsSwitchRow("Suggest messages to follow up on", settings.followUp, { store.setKinds(settings.reply, it) }, summary = "Questions you haven't had an answer to") }
+            row { SettingsSwitchRow(str(R.string.suggest_messages_to_reply_to), settings.reply, { store.setKinds(it, settings.followUp) }, summary = str(R.string.questions_you_havent_answered)) }
+            row { SettingsSwitchRow(str(R.string.suggest_messages_to_follow_up_on), settings.followUp, { store.setKinds(settings.reply, it) }, summary = str(R.string.questions_you_havent_had_an_answer_to)) }
         }
         Text(
-            "After three days, a question in a chat of two comes back to the top of your conversations. Samtal finds them on this phone.",
+            str(R.string.after_three_days_a_question_in_a),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp),

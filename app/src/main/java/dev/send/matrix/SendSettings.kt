@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import androidx.annotation.StringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,21 +14,27 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /** Settings → Choose theme. */
-enum class ThemeChoice(val label: String) {
-    Light("Light"),
-    Dark("Dark"),
-    System("System default"),
+enum class ThemeChoice(@StringRes private val labelRes: Int) {
+    Light(R.string.light),
+    Dark(R.string.dark),
+    System(R.string.system_default),
+    ;
+
+    val label: String get() = str(labelRes)
 }
 
 /** Settings → Swipe actions: what swiping a conversation row does in each direction. */
-enum class SwipeAction(val label: String) {
-    Archive("Archive"),
-    Delete("Delete"),
+enum class SwipeAction(@StringRes private val labelRes: Int) {
+    Archive(R.string.archive),
+    Delete(R.string.delete),
     /** Toggles read / unread (Messages' "Mark as read or unread"). */
-    MarkRead("Mark as read or unread"),
+    MarkRead(R.string.mark_as_read_or_unread),
     /** Asks until when, and takes the conversation out of the list. */
-    Snooze("Snooze"),
-    None("None"),
+    Snooze(R.string.snooze),
+    None(R.string.none),
+    ;
+
+    val label: String get() = str(labelRes)
 }
 
 /** Both directions of the swipe-actions setting; [start] is a swipe from the leading edge (right, in LTR). */
@@ -315,7 +322,11 @@ internal object ConversationSounds {
 }
 
 /** How photos are sent. */
-enum class PhotoQuality(val label: String, val summary: String) {
-    Optimized("Optimized for chat", "Smaller and faster to send, without the place a photo was taken"),
-    Original("Original quality", "The file as it is, with everything the camera stored in it"),
+enum class PhotoQuality(@StringRes private val labelRes: Int, @StringRes private val summaryRes: Int) {
+    Optimized(R.string.optimized_for_chat, R.string.smaller_and_faster_to_send_without_the),
+    Original(R.string.original_quality, R.string.the_file_as_it_is_with_everything),
+    ;
+
+    val label: String get() = str(labelRes)
+    val summary: String get() = str(summaryRes)
 }

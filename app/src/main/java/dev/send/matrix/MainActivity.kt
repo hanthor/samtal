@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -438,8 +439,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
         data += android.view.KeyboardShortcutGroup("Samtal", buildList {
             if (!bubble) KeyShortcut.entries.forEach { add(android.view.KeyboardShortcutInfo(it.label, it.keyCode, android.view.KeyEvent.META_CTRL_ON)) }
-            add(android.view.KeyboardShortcutInfo("Send message", android.view.KeyEvent.KEYCODE_ENTER, 0))
-            add(android.view.KeyboardShortcutInfo("New line", android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.META_SHIFT_ON))
+            add(android.view.KeyboardShortcutInfo(str(R.string.send_selection), android.view.KeyEvent.KEYCODE_ENTER, 0))
+            add(android.view.KeyboardShortcutInfo(str(R.string.new_line), android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.META_SHIFT_ON))
         })
     }
 
@@ -532,10 +533,13 @@ internal fun placeIn(intent: android.content.Intent?): Place? = when {
 }
 
 /** What Ctrl and a key do anywhere in Send. */
-private enum class KeyShortcut(val label: String, val keyCode: Int) {
-    NewChat("Start chat", android.view.KeyEvent.KEYCODE_N),
-    Search("Search", android.view.KeyEvent.KEYCODE_F),
-    Settings("Settings", android.view.KeyEvent.KEYCODE_COMMA),
+private enum class KeyShortcut(@StringRes private val labelRes: Int, val keyCode: Int) {
+    NewChat(R.string.start_chat, android.view.KeyEvent.KEYCODE_N),
+    Search(R.string.search, android.view.KeyEvent.KEYCODE_F),
+    Settings(R.string.settings, android.view.KeyEvent.KEYCODE_COMMA),
+    ;
+
+    val label: String get() = str(labelRes)
 }
 
 /**
@@ -552,7 +556,7 @@ internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, op
     if (drafts.isEmpty()) rooms else rooms.map { room ->
         val draft = drafts[room.id]
         if (draft.isNullOrBlank() || room.id == openRoomId) room
-        else room.copy(lastMessage = "Draft: ${draft.trim().replace('\n', ' ')}", lastMessageSpans = emptyList(), lastMessageFailed = false, hasDraft = true)
+        else room.copy(lastMessage = str(R.string.draft, draft.trim().replace('\n', ' ')), lastMessageSpans = emptyList(), lastMessageFailed = false, hasDraft = true)
     }
 
 @Composable
@@ -821,8 +825,8 @@ private fun SendApp(
     var forwardingFrom by remember { mutableStateOf<Timeline?>(null) }
     val threads = rememberThreadActions(repository, room, timeline, activeRoomId, messages, open = { openThread = it })
     val decryptionActionLabel = when {
-        verificationState == VerificationState.UNVERIFIED -> "Verify this device"
-        recoveryState == RecoveryState.INCOMPLETE -> "Enter recovery key"
+        verificationState == VerificationState.UNVERIFIED -> str(R.string.verify_this_device)
+        recoveryState == RecoveryState.INCOMPLETE -> str(R.string.enter_recovery_key)
         else -> null
     }
     // Wide windows (tablets, unfolded foldables) show the list beside the open conversation; see AdaptiveScreenHost.
@@ -904,7 +908,7 @@ private fun SendApp(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: "Conversation could not be opened."
+            error = failure.message ?: str(R.string.conversation_could_not_be_opened)
             if (activity.pendingCall.value?.run { outgoing && this.roomId == roomId } == true) activity.pendingCall.value = null
         } finally {
             // Cleared only once handled: clearing the key earlier would cancel this effect mid-open.
@@ -937,7 +941,7 @@ private fun SendApp(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message ?: "Conversation could not be opened."
+                error = failure.message ?: str(R.string.conversation_could_not_be_opened)
             }
         }
     }
@@ -999,7 +1003,7 @@ private fun SendApp(
         MessageRequestActions(
             accept = { request ->
                 error = ""
-                listAction("The invitation could not be accepted.") {
+                listAction(str(R.string.the_invitation_could_not_be_accepted)) {
                     repository.acceptRequest(request.roomId)
                     // It opens once sync has brought the conversation.
                     val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { repository.joinedRooms.first { list -> list.any { it.id == request.roomId } } }
@@ -1009,9 +1013,9 @@ private fun SendApp(
                     }
                 }
             },
-            decline = { request -> listAction("The invitation could not be declined.") { repository.declineRequest(request.roomId) } },
+            decline = { request -> listAction(str(R.string.the_invitation_could_not_be_declined)) { repository.declineRequest(request.roomId) } },
             block = { request, report ->
-                request.inviterId?.let { userId -> listAction("$userId could not be blocked.") { repository.blockRequest(request.roomId, userId, report) } }
+                request.inviterId?.let { userId -> listAction(str(R.string.could_not_be_blocked, userId)) { repository.blockRequest(request.roomId, userId, report) } }
             },
         )
     }
@@ -1020,39 +1024,39 @@ private fun SendApp(
     val listActions = remember(repository) {
         ConversationListActions(
             setArchived = { picked, archived ->
-                listAction(if (archived) "Conversation could not be archived." else "Conversation could not be unarchived.") {
+                listAction(if (archived) str(R.string.conversation_could_not_be_archived) else str(R.string.conversation_could_not_be_unarchived)) {
                     repository.setArchived(picked.map { it.id }, archived)
                 }
                 if (archived && picked.any { it.id == activeRoomId }) closeConversation()
             },
             setPinned = { picked, pinned ->
-                listAction(if (pinned) "Conversation could not be pinned." else "Conversation could not be unpinned.") {
+                listAction(if (pinned) str(R.string.conversation_could_not_be_pinned) else str(R.string.conversation_could_not_be_unpinned)) {
                     repository.setPinned(picked.map { it.id }, pinned)
                 }
             },
             setUnread = { picked, unread ->
-                listAction("Conversation could not be marked ${if (unread) "unread" else "read"}.") {
+                listAction(if (unread) str(R.string.conversation_could_not_be_marked_unread) else str(R.string.conversation_could_not_be_marked_read)) {
                     repository.setMarkedUnread(picked.map { it.id }, unread)
                 }
             },
             setMuted = { picked, muted ->
-                listAction(if (muted) "Conversation could not be muted." else "Conversation could not be unmuted.") {
+                listAction(if (muted) str(R.string.conversation_could_not_be_muted) else str(R.string.conversation_could_not_be_unmuted)) {
                     repository.setRoomsMuted(picked.map { it.id }, muted)
                 }
             },
             setMutedUntil = { picked, until ->
-                listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") {
+                listAction(if (until != null) str(R.string.conversation_could_not_be_muted) else str(R.string.conversation_could_not_be_unmuted)) {
                     repository.setMutedUntil(picked.map { it.id }, until)
                 }
             },
             labels = LabelActions(
-                set = { picked, add, remove -> listAction("The labels could not be changed.") { repository.roomMarks.setLabels(picked.map { it.id }, add, remove) } },
-                change = { tag, settings -> listAction("The label could not be changed.") { repository.roomMarks.setLabelSettings(tag, settings) } },
-                rename = { tag, name -> listAction("The label could not be renamed.") { repository.roomMarks.renameLabel(tag, name) } },
-                delete = { tag -> listAction("The label could not be deleted.") { repository.roomMarks.deleteLabel(tag) } },
+                set = { picked, add, remove -> listAction(str(R.string.the_labels_could_not_be_changed)) { repository.roomMarks.setLabels(picked.map { it.id }, add, remove) } },
+                change = { tag, settings -> listAction(str(R.string.the_label_could_not_be_changed)) { repository.roomMarks.setLabelSettings(tag, settings) } },
+                rename = { tag, name -> listAction(str(R.string.the_label_could_not_be_renamed)) { repository.roomMarks.renameLabel(tag, name) } },
+                delete = { tag -> listAction(str(R.string.the_label_could_not_be_deleted)) { repository.roomMarks.deleteLabel(tag) } },
             ),
             snooze = { picked, choice ->
-                listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") {
+                listAction(if (choice != null) str(R.string.conversation_could_not_be_snoozed) else str(R.string.conversation_could_not_be_unsnoozed)) {
                     repository.snooze(picked.map { it.id }, choice)
                 }
                 if (choice != null && picked.any { it.id == activeRoomId }) closeConversation()
@@ -1060,16 +1064,16 @@ private fun SendApp(
             dismissNudge = nudgeStore::dismiss,
             // Messages: Delete moves the conversation to the Trash for 30 days; the Trash deletes for good.
             delete = { picked ->
-                listAction("Conversation could not be deleted.") { repository.trashConversations(picked.map { it.id }) }
+                listAction(str(R.string.conversation_could_not_be_deleted)) { repository.trashConversations(picked.map { it.id }) }
                 if (picked.any { it.id == activeRoomId }) closeConversation()
             },
             block = { userId ->
-                listAction("$userId could not be blocked.") { repository.blockUser(userId) }
+                listAction(str(R.string.could_not_be_blocked, userId)) { repository.blockUser(userId) }
                 if (rooms.firstOrNull { it.id == activeRoomId }?.dmUserId == userId) closeConversation()
             },
             reportSpam = spam@{ picked ->
                 val userId = picked.dmUserId ?: return@spam
-                listAction("The conversation could not be reported.") { repository.reportSpam(picked.id, userId) }
+                listAction(str(R.string.the_conversation_could_not_be_reported)) { repository.reportSpam(picked.id, userId) }
                 if (picked.id == activeRoomId) closeConversation()
             },
         )
@@ -1102,7 +1106,7 @@ private fun SendApp(
         MessageRequestActions(
             accept = { keyed ->
                 val (invited, request) = keyed.own()
-                if (invited === repository) requestActions.accept(request) else listAction("The invitation could not be accepted.") {
+                if (invited === repository) requestActions.accept(request) else listAction(str(R.string.the_invitation_could_not_be_accepted)) {
                     invited.acceptRequest(request.roomId)
                     val joined = withTimeoutOrNull(REQUEST_SYNC_MS) { invited.joinedRooms.first { list -> list.any { it.id == request.roomId } } }
                     if (joined != null) {
@@ -1111,10 +1115,10 @@ private fun SendApp(
                     }
                 }
             },
-            decline = { keyed -> keyed.own().let { (invited, request) -> listAction("The invitation could not be declined.") { invited.declineRequest(request.roomId) } } },
+            decline = { keyed -> keyed.own().let { (invited, request) -> listAction(str(R.string.the_invitation_could_not_be_declined)) { invited.declineRequest(request.roomId) } } },
             block = { keyed, report ->
                 val (invited, request) = keyed.own()
-                request.inviterId?.let { userId -> listAction("$userId could not be blocked.") { invited.blockRequest(request.roomId, userId, report) } }
+                request.inviterId?.let { userId -> listAction(str(R.string.could_not_be_blocked, userId)) { invited.blockRequest(request.roomId, userId, report) } }
             },
         )
     }
@@ -1140,35 +1144,35 @@ private fun SendApp(
             setTopic = { topic -> repository.setRoomTopic(roomId, topic) },
             setAvatar = { uri -> repository.setRoomAvatar(roomId, uri) },
             archive = {
-                listAction("Conversation could not be archived.") { repository.setArchived(listOf(roomId), true) }
+                listAction(str(R.string.conversation_could_not_be_archived)) { repository.setArchived(listOf(roomId), true) }
                 closeConversation()
             },
             delete = {
-                listAction("Conversation could not be deleted.") { repository.trashConversations(listOf(roomId)) }
+                listAction(str(R.string.conversation_could_not_be_deleted)) { repository.trashConversations(listOf(roomId)) }
                 closeConversation()
             },
             block = { userId ->
-                listAction("$userId could not be blocked.") { repository.blockUser(userId) }
+                listAction(str(R.string.could_not_be_blocked, userId)) { repository.blockUser(userId) }
                 if (rooms.firstOrNull { it.id == roomId }?.dmUserId == userId) closeConversation()
             },
             reportSpam = { userId ->
-                listAction("The conversation could not be reported.") { repository.reportSpam(roomId, userId) }
+                listAction(str(R.string.the_conversation_could_not_be_reported)) { repository.reportSpam(roomId, userId) }
                 if (rooms.firstOrNull { it.id == roomId }?.dmUserId == userId) closeConversation()
             },
             leave = {
-                listAction("The group could not be left.") { repository.deleteForever(listOf(roomId)) }
+                listAction(str(R.string.the_group_could_not_be_left)) { repository.deleteForever(listOf(roomId)) }
                 closeConversation()
             },
             createGroup = { userIds -> openConversation(repository.createEncryptedGroup("", userIds), null, false) },
             verify = if (canVerifyPeople) ({ userId -> scope.launch { repository.requestUserVerification(userId) } }) else null,
-            setTheme = { look -> listAction("The chat theme could not be saved.") { repository.setChatLook(roomId, look) } },
+            setTheme = { look -> listAction(str(R.string.the_chat_theme_could_not_be_saved)) { repository.setChatLook(roomId, look) } },
             wallpaperPhotos = repository.wallpaperPhotos,
-            setTranslate = { offer -> listAction("The translation setting could not be saved.") { repository.setTranslateOffer(roomId, offer) } },
+            setTranslate = { offer -> listAction(str(R.string.the_translation_setting_could_not_be_saved)) { repository.setTranslateOffer(roomId, offer) } },
             muteUntil = { until ->
-                listAction(if (until != null) "Conversation could not be muted." else "Conversation could not be unmuted.") { repository.setMutedUntil(listOf(roomId), until) }
+                listAction(if (until != null) str(R.string.conversation_could_not_be_muted) else str(R.string.conversation_could_not_be_unmuted)) { repository.setMutedUntil(listOf(roomId), until) }
             },
             snooze = { choice ->
-                listAction(if (choice != null) "Conversation could not be snoozed." else "Conversation could not be unsnoozed.") { repository.snooze(listOf(roomId), choice) }
+                listAction(if (choice != null) str(R.string.conversation_could_not_be_snoozed) else str(R.string.conversation_could_not_be_unsnoozed)) { repository.snooze(listOf(roomId), choice) }
                 if (choice != null) closeConversation()
             },
             lock = if (activity.bubble) null else ConversationLock(activeRoomLocked) { locked -> activity.gate.changeConversation(accountKey(repository.accountId, roomId), locked) },
@@ -1180,7 +1184,7 @@ private fun SendApp(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        error = failure.message ?: "Conversation could not be opened."
+                        error = failure.message ?: str(R.string.conversation_could_not_be_opened)
                     }
                 }
             },
@@ -1219,7 +1223,7 @@ private fun SendApp(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                signOutError = failure.message ?: "Your homeserver couldn't be reached."
+                signOutError = failure.message ?: str(R.string.your_homeserver_couldnt_be_reached)
             } finally {
                 signingOut = false
             }
@@ -1230,7 +1234,7 @@ private fun SendApp(
         val key = recoveryKey
         recoveryKey = ""
         if (key.isBlank()) return
-        notice = "Unlocking your earlier messages…"
+        notice = str(R.string.unlocking_your_earlier_messages)
         scope.launch {
             try {
                 repository.recoverAfterSignIn(key)
@@ -1239,14 +1243,14 @@ private fun SendApp(
                 throw cancelled
             } catch (failure: Exception) {
                 notice = ""
-                error = "You're signed in, but your earlier messages are still locked. ${recoveryFailure(key, failure)} You can enter the key again under Security."
+                error = str(R.string.youre_signed_in_but_your_earlier_messages, recoveryFailure(key, failure))
             }
         }
     }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val payload = result.contents
         if (payload.isNullOrBlank()) {
-            error = "QR scanning was cancelled."
+            error = str(R.string.qr_scanning_was_cancelled)
         } else {
             error = ""
             activeJob = scope.launch {
@@ -1268,8 +1272,8 @@ private fun SendApp(
     }
     val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the Matrix login QR code").setBeepEnabled(false))
-        } else error = "Camera permission is required to scan a Matrix login QR code."
+            qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(str(R.string.scan_the_matrix_login_qr_code)).setBeepEnabled(false))
+        } else error = str(R.string.camera_permission_is_required_to_scan_a)
     }
 
     LaunchedEffect(repository, activity.ssoCallback.value) {
@@ -1288,7 +1292,7 @@ private fun SendApp(
                 unlockWithGivenKey()
             } catch (failure: Exception) {
                 repository.cancelSsoLogin()
-                error = failure.message ?: "SSO sign-in was cancelled or could not be completed."
+                error = failure.message ?: str(R.string.sso_sign_in_was_cancelled_or_could)
             }
         }
     }
@@ -1324,7 +1328,7 @@ private fun SendApp(
                 }
             }
         } catch (failure: Exception) {
-            error = failure.message ?: "Could not restore the Matrix session."
+            error = failure.message ?: str(R.string.could_not_restore_the_matrix_session)
         } finally { loading = false }
     }
 
@@ -1377,7 +1381,7 @@ private fun SendApp(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    error = failure.message ?: "The new conversation could not be opened."
+                    error = failure.message ?: str(R.string.the_new_conversation_could_not_be_opened)
                 } finally {
                     if (following == from) following = null
                 }
@@ -1433,7 +1437,7 @@ private fun SendApp(
                 },
                 onCreateDirectRoom = { matrixUserId, accountId ->
                     error = ""
-                    notice = "Creating encrypted conversation…"
+                    notice = str(R.string.creating_encrypted_conversation)
                     creatingRoom = true
                     scope.launch {
                         try {
@@ -1445,10 +1449,10 @@ private fun SendApp(
                                 openFromInbox(MatrixRoom(if (unified == null) existing else accountKey(from.accountId, existing), localPart(matrixUserId.trim()), encrypted = true, direct = true))
                             } else {
                                 from.createEncryptedDirectRoom(matrixUserId)
-                                notice = "Encrypted conversation created."
+                                notice = str(R.string.encrypted_conversation_created)
                             }
                         } catch (failure: Exception) {
-                            error = failure.message ?: "Conversation could not be created."
+                            error = failure.message ?: str(R.string.conversation_could_not_be_created)
                         } finally {
                             creatingRoom = false
                         }
@@ -1456,14 +1460,14 @@ private fun SendApp(
                 },
                 onCreateGroup = { name, members, accountId ->
                     error = ""
-                    notice = "Creating encrypted group…"
+                    notice = str(R.string.creating_encrypted_group)
                     creatingRoom = true
                     scope.launch {
                         try {
                             (accountId?.let { MatrixRepository.forAccount(activity, it) } ?: repository).createEncryptedGroup(name, members)
-                            notice = "Encrypted group created."
+                            notice = str(R.string.encrypted_group_created)
                         } catch (failure: Exception) {
-                            error = failure.message ?: "Group could not be created."
+                            error = failure.message ?: str(R.string.group_could_not_be_created)
                         } finally {
                             creatingRoom = false
                         }
@@ -1483,7 +1487,7 @@ private fun SendApp(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Connecting to Matrix…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(str(R.string.connecting_to_matrix), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
             1 -> qrSignIn?.let { step -> QrSignInPage(step, onCancel = { activeJob?.cancel(); activeJob = null }) } ?: SignInScreen(
@@ -1497,11 +1501,11 @@ private fun SendApp(
                 error = error,
                 onCancel = { activeJob?.cancel(); activeJob = null; waitingForSso = false; repository.cancelSsoLogin() },
                 ssoPending = waitingForSso,
-                onCancelSso = { waitingForSso = false; repository.cancelSsoLogin(); error = "SSO sign-in was cancelled." },
+                onCancelSso = { waitingForSso = false; repository.cancelSsoLogin(); error = str(R.string.sso_sign_in_was_cancelled) },
                 onQrLogin = {
                     error = ""
                     if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the Matrix login QR code").setBeepEnabled(false))
+                        qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(str(R.string.scan_the_matrix_login_qr_code)).setBeepEnabled(false))
                     } else requestCamera.launch(Manifest.permission.CAMERA)
                 },
                 onSsoLogin = {
@@ -1514,7 +1518,7 @@ private fun SendApp(
                         } catch (failure: Exception) {
                             waitingForSso = false
                             repository.cancelSsoLogin()
-                            error = failure.message ?: "Could not start SSO sign-in."
+                            error = failure.message ?: str(R.string.could_not_start_sso_sign_in)
                         }
                     }
                 },
@@ -1530,7 +1534,7 @@ private fun SendApp(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
-                            error = failure.message ?: "Matrix sign-in failed."
+                            error = failure.message ?: str(R.string.matrix_sign_in_failed)
                         }
                     }
                 },
@@ -1551,7 +1555,7 @@ private fun SendApp(
                 dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
                 onResend = { message ->
                     val currentRoom = room
-                    if (currentRoom != null) listAction("Message could not be sent.") { repository.resend(currentRoom, message.id) }
+                    if (currentRoom != null) listAction(str(R.string.message_could_not_be_sent)) { repository.resend(currentRoom, message.id) }
                 },
                 senders = senders?.takeIf { shownRoomId == activeRoomId },
                 moved = moved,
@@ -1581,7 +1585,7 @@ private fun SendApp(
                                 rooms.firstOrNull { it.id == roomId }?.let { MessageNotifier.publishConversationShortcut(repository.accountContext, it.id, it.name, it.dmUserId) }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
-                            } catch (failure: Exception) { error = failure.message ?: "Message could not be sent." }
+                            } catch (failure: Exception) { error = failure.message ?: str(R.string.message_could_not_be_sent) }
                         }
                     }
                 },
@@ -1592,7 +1596,7 @@ private fun SendApp(
                         error = ""
                         try { repository.editText(currentTimeline, currentRoom, message.id, text) }
                         catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message ?: "Message could not be edited." }
+                        catch (failure: Exception) { error = failure.message ?: str(R.string.message_could_not_be_edited) }
                     }
                 },
                 onDelete = { message ->
@@ -1602,7 +1606,7 @@ private fun SendApp(
                         error = ""
                         try { repository.redact(currentTimeline, currentRoom, message.id) }
                         catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message ?: "Message could not be deleted." }
+                        catch (failure: Exception) { error = failure.message ?: str(R.string.message_could_not_be_deleted) }
                     }
                 },
                 onForward = { picked -> forwardingFrom = null; forwarding = picked },
@@ -1616,11 +1620,11 @@ private fun SendApp(
                             if (thread != null) {
                                 threadJump = eventId
                                 openThread = thread
-                            } else if (!repository.paginateUntil(currentTimeline, eventId)) error = "The original message isn't available."
+                            } else if (!repository.paginateUntil(currentTimeline, eventId)) error = str(R.string.the_original_message_isnt_available)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
-                            error = failure.message ?: "Older messages could not be loaded."
+                            error = failure.message ?: str(R.string.older_messages_could_not_be_loaded)
                         }
                     }
                 },
@@ -1647,7 +1651,7 @@ private fun SendApp(
                     val currentTimeline = timeline
                     if (currentRoom != null && currentTimeline != null) scope.launch {
                         try { repository.react(currentTimeline, currentRoom, eventId, emoji) }
-                        catch (failure: Exception) { error = failure.message ?: "Reaction could not be sent." }
+                        catch (failure: Exception) { error = failure.message ?: str(R.string.reaction_could_not_be_sent) }
                     }
                 },
                 // Messages' Schedule send: kept on this device and sent through the encrypted path when due.
@@ -1678,7 +1682,7 @@ private fun SendApp(
                     StickerActions(
                         loadPacks = { repository.imagePacks(activeRoomId) },
                         send = { image, asGif ->
-                            val currentRoom = room ?: error("Open a conversation first.")
+                            val currentRoom = room ?: error(str(R.string.open_a_conversation_first))
                             if (asGif) repository.sendGif(currentRoom, image) else repository.sendSticker(currentRoom, image)
                         },
                         add = { uri -> repository.addToUserPack(uri) },
@@ -1693,7 +1697,7 @@ private fun SendApp(
                     {
                         IdentityNoticeRow(
                             notice,
-                            onAccept = { listAction("${notice.name}'s identity could not be accepted.") { repository.acceptIdentity(notice) } },
+                            onAccept = { listAction(str(R.string.s_identity_could_not_be_accepted, notice.name)) { repository.acceptIdentity(notice) } },
                             onVerify = if (canVerifyPeople) ({ scope.launch { repository.requestUserVerification(notice.userId) } }) else null,
                         )
                     }
@@ -1714,7 +1718,7 @@ private fun SendApp(
                         pendingUploads += 1
                         try { repository.sendStaged(currentTimeline, currentRoom, staged) }
                         catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message ?: "Attachment could not be sent." }
+                        catch (failure: Exception) { error = failure.message ?: str(R.string.attachment_could_not_be_sent) }
                         finally { pendingUploads -= 1 }
                     }
                 },
@@ -1733,7 +1737,7 @@ private fun SendApp(
                             try { repository.sendStaged(currentTimeline, currentRoom, staged, caption, mentions, replyTo?.id) }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (failure: Exception) {
-                                error = failure.message ?: "Attachment could not be sent."
+                                error = failure.message ?: str(R.string.attachment_could_not_be_sent)
                                 // What was written isn't lost with the photo.
                                 if (repository.drafts.value[roomId].isNullOrBlank()) {
                                     drafts = drafts + (roomId to caption)
@@ -1751,7 +1755,7 @@ private fun SendApp(
                         pendingUploads += 1
                         try { repository.sendVoiceMessage(currentTimeline, currentRoom, recording) }
                         catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message ?: "Voice message could not be sent." }
+                        catch (failure: Exception) { error = failure.message ?: str(R.string.voice_message_could_not_be_sent) }
                         finally { pendingUploads -= 1 }
                     } else recording.file.delete()
                 },
@@ -1770,14 +1774,14 @@ private fun SendApp(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
-                            error = failure.message ?: if (mute) "Conversation could not be muted." else "Conversation could not be unmuted."
+                            error = failure.message ?: if (mute) str(R.string.conversation_could_not_be_muted) else str(R.string.conversation_could_not_be_unmuted)
                         }
                     }
                 },
                 starredIds = starredEvents[activeRoomId].orEmpty().toSet(),
                 onToggleStar = { eventId, star ->
                     val roomId = activeRoomId
-                    listAction(if (star) "Message could not be starred." else "Message could not be unstarred.") {
+                    listAction(if (star) str(R.string.message_could_not_be_starred) else str(R.string.message_could_not_be_unstarred)) {
                         repository.setStarred(roomId, eventId, star)
                     }
                 },
@@ -1808,7 +1812,7 @@ private fun SendApp(
                             error = ""
                             try { LiveLocationSharing.get(activity).start(shownRoomId, roomTitle, place, duration) }
                             catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { error = failure.message ?: "Your live location could not be shared." }
+                            catch (failure: Exception) { error = failure.message ?: str(R.string.your_live_location_could_not_be_shared) }
                         }
                     }),
                     onStop = { LiveLocationSharing.get(activity).stop(shownRoomId) },
@@ -1821,11 +1825,11 @@ private fun SendApp(
                         error = ""
                         try { repository.sendLocation(currentTimeline, currentRoom, place) }
                         catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message ?: "Your location could not be sent." }
+                        catch (failure: Exception) { error = failure.message ?: str(R.string.your_location_could_not_be_sent) }
                     }
                 },
                 polls = PollActions(
-                    create = { poll -> checkNotNull(timeline) { "Open a conversation first." }.startPoll(checkNotNull(room), poll) },
+                    create = { poll -> checkNotNull(timeline) { str(R.string.open_a_conversation_first) }.startPoll(checkNotNull(room), poll) },
                     vote = { pollId, answers ->
                         val currentRoom = room
                         val currentTimeline = timeline
@@ -1833,7 +1837,7 @@ private fun SendApp(
                             error = ""
                             try { currentTimeline.vote(currentRoom, pollId, answers) }
                             catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { error = failure.message ?: "Your vote could not be sent." }
+                            catch (failure: Exception) { error = failure.message ?: str(R.string.your_vote_could_not_be_sent) }
                         }
                     },
                     end = { pollId ->
@@ -1843,7 +1847,7 @@ private fun SendApp(
                             error = ""
                             try { currentTimeline.finishPoll(currentRoom, pollId) }
                             catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { error = failure.message ?: "The poll could not be ended." }
+                            catch (failure: Exception) { error = failure.message ?: str(R.string.the_poll_could_not_be_ended) }
                         }
                     },
                 ),
@@ -1892,7 +1896,7 @@ private fun SendApp(
                 ForwardScreen(
                     rooms = shareTargets(ownRooms, ignoredUsers, exclude = activeRoomId),
                     mutedRoomIds = mutedRoomIds,
-                    preview = shownForward.value?.let { picked -> picked.singleOrNull()?.let(::messagePreviewText) ?: "${picked.size} messages" }.orEmpty(),
+                    preview = shownForward.value?.let { picked -> picked.singleOrNull()?.let(::messagePreviewText) ?: plural(R.plurals.messages_2, picked.size) }.orEmpty(),
                     onPick = { target ->
                         val currentTimeline = forwardingFrom ?: timeline
                         val picked = forwardTarget
@@ -1905,7 +1909,7 @@ private fun SendApp(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                error = failure.message ?: "Message could not be forwarded."
+                                error = failure.message ?: str(R.string.message_could_not_be_forwarded)
                             }
                         }
                     },
@@ -1932,7 +1936,7 @@ private fun SendApp(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                error = failure.message ?: "Couldn't share to ${target.name}."
+                                error = failure.message ?: str(R.string.couldnt_share_to, target.name)
                             } finally {
                                 pendingUploads -= 1
                                 ShareTarget.discard(activity, share.id)
@@ -2019,7 +2023,7 @@ private fun SendApp(
                 androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { LockedConversationsScreen(
                     rooms = together(withSnoozes(lockedConversations(unified?.locked ?: rooms, lockedInLists, blockedInLists), listSettings, chatClock)),
                     trashedRoomIds = (unified?.trashed ?: trashed).keys,
-                    onRestore = { picked -> forEachAccount(listOf(picked), "Conversation could not be restored.") { restoreFromTrash(it) } },
+                    onRestore = { picked -> forEachAccount(listOf(picked), str(R.string.conversation_could_not_be_restored)) { restoreFromTrash(it) } },
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
                     onOpen = { openFromInbox(it) },
                     onBack = { showLockedList = false },
@@ -2039,7 +2043,7 @@ private fun SendApp(
             AnimatedVisibility(visible = showDevices && linkingDevice && pagesShown, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 LinkDevicePage(
                     link = repository::linkDevice,
-                    authenticate = { AppLock.get(activity).authenticator.askStrictly(activity, "Link a device to your account") },
+                    authenticate = { AppLock.get(activity).authenticator.askStrictly(activity, str(R.string.link_a_device_to_your_account)) },
                     supported = repository::canLinkDevices,
                     onBack = { linkingDevice = false },
                     // Opens the list again, with the new device in it.
@@ -2093,15 +2097,15 @@ private fun SendApp(
                     rooms = together(trashedConversations(allRooms, unified?.trashed ?: trashed)),
                     trashed = unified?.trashed ?: trashed,
                     mutedRoomIds = unified?.muted ?: mutedRoomIds,
-                    onRestore = { picked -> forEachAccount(picked, "Conversation could not be restored.") { restoreFromTrash(it) } },
-                    onDeleteForever = { picked -> forEachAccount(picked, "Conversation could not be deleted.") { deleteForever(it) } },
+                    onRestore = { picked -> forEachAccount(picked, str(R.string.conversation_could_not_be_restored)) { restoreFromTrash(it) } },
+                    onDeleteForever = { picked -> forEachAccount(picked, str(R.string.conversation_could_not_be_deleted)) { deleteForever(it) } },
                     onBack = { showTrash = false },
                 ) }
             }
             AnimatedVisibility(visible = showBlocked, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
                 BlockedContactsScreen(
                     userIds = ignoredUsers.sorted(),
-                    onUnblock = { userId -> listAction("$userId could not be unblocked.") { repository.unblockUser(userId) } },
+                    onUnblock = { userId -> listAction(str(R.string.could_not_be_unblocked, userId)) { repository.unblockUser(userId) } },
                     onBack = { showBlocked = false },
                 )
             }
@@ -2166,7 +2170,7 @@ private fun SendApp(
                     onTrash = { showAccount = false; showTrash = true },
                     onMarkAllRead = if (unread.isEmpty()) null else ({
                         showAccount = false
-                        forEachAccount(unread, "Conversations could not be marked as read.") { setMarkedUnread(it, unread = false) }
+                        forEachAccount(unread, str(R.string.conversations_could_not_be_marked_as_read)) { setMarkedUnread(it, unread = false) }
                     }),
                     onSignOut = { showAccount = false; signOutError = ""; showSignOut = true },
                     onDismiss = { showAccount = false },
@@ -2412,14 +2416,14 @@ internal fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Chats",
+                        text = str(R.string.chats),
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { searchSelection = listSelection; searching = true }) {
-                        Icon(imageVector = Icons.Filled.Search, contentDescription = "Search", tint = colors.onSurface)
+                        Icon(imageVector = Icons.Filled.Search, contentDescription = str(R.string.search), tint = colors.onSurface)
                     }
                     AccountButton(onAccount)
                 }
@@ -2435,7 +2439,7 @@ internal fun HomeScreen(
                     contentColor = colors.onTertiaryContainer,
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(16.dp),
-                ) { Icon(Icons.Filled.Call, contentDescription = "New call") }
+                ) { Icon(Icons.Filled.Call, contentDescription = str(R.string.new_call)) }
                 CollapsingExtendedFab(
                     expanded = fabExpanded,
                     onClick = { showingNewChat = true },
@@ -2443,7 +2447,7 @@ internal fun HomeScreen(
                     contentColor = colors.onPrimaryContainer,
                     shape = RoundedCornerShape(16.dp),
                     icon = { Icon(StartChatGlyph, contentDescription = null) },
-                    text = { Text("Start chat", style = MaterialTheme.typography.titleMedium, maxLines = 1) },
+                    text = { Text(str(R.string.start_chat), style = MaterialTheme.typography.titleMedium, maxLines = 1) },
                 )
             }
         },
@@ -2462,7 +2466,7 @@ internal fun HomeScreen(
             }
             if (showsFilters) item(key = "filters") {
                 FilterChips(filters, filter, { listSelection = it }, sendItemPlacement()) {
-                    if (editLabels) IconButton(onClick = { showingLabels = true }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit labels", tint = colors.onSurfaceVariant) }
+                    if (editLabels) IconButton(onClick = { showingLabels = true }) { Icon(Icons.Outlined.Edit, contentDescription = str(R.string.edit_labels), tint = colors.onSurfaceVariant) }
                 }
             }
             if (showsRequests) {
@@ -2475,12 +2479,12 @@ internal fun HomeScreen(
                 else if (!messagesFound && !foundMessages.loading) item {
                     Text(
                         when {
-                            inboxRooms.isNotEmpty() && query.isBlank() -> "No conversations here."
-                            inboxRooms.isNotEmpty() -> if (openMessageSearch != null) "No results for “$query”." else "No conversations match “$query”."
-                            rooms.any { it.hiddenByLabel && !it.archived } -> "Your labels keep the conversations out of this list. Choose a label above to see them."
-                            rooms.any { it.archived } -> "No conversations here. Archived conversations are under Archived in the account menu."
-                            rooms.any { it.snoozedUntilMillis != null } -> "No conversations here. Snoozed conversations are under Snoozed in the account menu."
-                            else -> "No conversations are available yet."
+                            inboxRooms.isNotEmpty() && query.isBlank() -> str(R.string.no_conversations_here)
+                            inboxRooms.isNotEmpty() -> if (openMessageSearch != null) str(R.string.no_results_for, query) else str(R.string.no_conversations_match, query)
+                            rooms.any { it.hiddenByLabel && !it.archived } -> str(R.string.your_labels_keep_the_conversations_out_of)
+                            rooms.any { it.archived } -> str(R.string.no_conversations_here_archived_conversations_are_under)
+                            rooms.any { it.snoozedUntilMillis != null } -> str(R.string.no_conversations_here_snoozed_conversations_are_under)
+                            else -> str(R.string.no_conversations_are_available_yet)
                         },
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
@@ -2488,7 +2492,7 @@ internal fun HomeScreen(
                     )
                 }
             } else {
-                if (messagesFound) item(key = "rooms-title") { SearchSectionTitle("Conversations") }
+                if (messagesFound) item(key = "rooms-title") { SearchSectionTitle(str(R.string.conversations)) }
                 managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
             }
             if (messageQuery.isNotEmpty()) messageHitRows(
@@ -2556,10 +2560,10 @@ private fun EmptyInbox(modifier: Modifier) {
             Icon(StartChatGlyph, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(40.dp))
         }
         Spacer(Modifier.height(24.dp))
-        Text("No conversations are available yet.", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(str(R.string.no_conversations_are_available_yet), style = MaterialTheme.typography.titleMedium, color = colors.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Tap Start chat to write to someone. Conversations from your other devices show here once they are loaded.",
+            str(R.string.tap_start_chat_to_write_to_someone),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
@@ -2577,11 +2581,11 @@ private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filters: Lis
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search") }
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.close_search)) }
                 TextField(
                     value = query,
                     onValueChange = onQuery,
-                    placeholder = { Text("Search messages") },
+                    placeholder = { Text(str(R.string.search_messages)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).focusRequester(focus),
                     colors = TextFieldDefaults.colors(
@@ -2591,7 +2595,7 @@ private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filters: Lis
                         unfocusedIndicatorColor = Color.Transparent,
                     ),
                 )
-                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
+                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = str(R.string.clear)) }
             }
         }
         FilterChips(filters, filter, onFilter, Modifier.padding(bottom = 8.dp))
@@ -2611,11 +2615,11 @@ private fun BubbleOpeningPane(error: String, onClose: () -> Unit) {
         if (error.isBlank()) {
             LoadingShapes()
             Spacer(Modifier.height(16.dp))
-            Text("Opening conversation…", color = colors.onSurfaceVariant)
+            Text(str(R.string.opening_conversation), color = colors.onSurfaceVariant)
         } else {
             Text(error, color = colors.error, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Spacer(Modifier.height(16.dp))
-            androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") }
+            androidx.compose.material3.TextButton(onClick = onClose) { Text(str(R.string.close)) }
         }
     }
 }
@@ -2714,16 +2718,16 @@ private fun NewConversationScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { if (groupMode) leaveGroupMode() else onBack() }, enabled = !creating) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
                     }
                     Text(
-                        text = if (groupMode) "New group chat" else "New chat",
+                        text = if (groupMode) str(R.string.new_group_chat) else str(R.string.new_chat),
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = create, enabled = valid) {
-                        Text(if (creating) "Creating…" else "Create")
+                        Text(if (creating) str(R.string.creating) else str(R.string.create))
                     }
                 }
             }
@@ -2756,21 +2760,21 @@ private fun NewConversationScreen(
                     itemVerticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(text = "To:", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                    Text(text = str(R.string.to_2), style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
                     members.forEach { member ->
                         InputChip(
                             selected = false,
                             onClick = { members = members - member },
                             enabled = !creating,
                             label = { Text(knownById[member]?.name ?: member, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remove $member", modifier = Modifier.size(18.dp)) },
+                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = str(R.string.remove, member), modifier = Modifier.size(18.dp)) },
                             shape = RoundedCornerShape(50),
                         )
                     }
                     TextField(
                         value = value,
                         onValueChange = onValue,
-                        placeholder = { Text("Name or Matrix ID") },
+                        placeholder = { Text(str(R.string.name_or_matrix_id)) },
                         singleLine = true,
                         enabled = !creating,
                         keyboardOptions = KeyboardOptions(imeAction = if (groupMode) ImeAction.Next else ImeAction.Done),
@@ -2793,7 +2797,7 @@ private fun NewConversationScreen(
                     TextField(
                         value = groupName,
                         onValueChange = { groupName = it },
-                        placeholder = { Text("Group name (optional)") },
+                        placeholder = { Text(str(R.string.group_name_optional)) },
                         singleLine = true,
                         enabled = !creating,
                         leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null) },
@@ -2814,7 +2818,7 @@ private fun NewConversationScreen(
                 ) {
                     Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Create group")
+                    Text(str(R.string.create_group))
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -2823,9 +2827,9 @@ private fun NewConversationScreen(
             if (typed.isBlank()) {
                 if (groupMode || known.isEmpty()) Text(
                     text = if (groupMode) {
-                        "Add everyone who should be in it. The group is private and end-to-end encrypted."
+                        str(R.string.add_everyone_who_should_be_in_it)
                     } else {
-                        "Enter a full Matrix ID like @bob:example.org to start an encrypted conversation."
+                        str(R.string.enter_a_full_matrix_id_like_bob)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
@@ -2847,26 +2851,26 @@ private fun NewConversationScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (groupMode) "Add $typed" else if (knownById[typed]?.conversations.isNullOrEmpty()) "Create chat with $typed" else "Open chat with $typed",
+                            text = if (groupMode) str(R.string.add, typed) else if (knownById[typed]?.conversations.isNullOrEmpty()) str(R.string.create_chat_with, typed) else str(R.string.open_chat_with, typed),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface,
                         )
                         Text(
-                            text = if (groupMode || knownById[typed]?.conversations.isNullOrEmpty()) "End-to-end encrypted" else knownById[typed]?.name.orEmpty(),
+                            text = if (groupMode || knownById[typed]?.conversations.isNullOrEmpty()) str(R.string.end_to_end_encrypted) else knownById[typed]?.name.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                         )
                     }
                 }
             } else if (left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
-                    text = if (searching) "Searching…" else "Nobody found by that name. A full Matrix ID like @bob:example.org always works.",
+                    text = if (searching) str(R.string.searching) else str(R.string.nobody_found_by_that_name_a_full),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
             }
             if (creating) {
                 Spacer(Modifier.height(12.dp))
-                Text(text = "Creating encrypted conversation…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Text(text = str(R.string.creating_encrypted_conversation), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
             fun pick(userId: String) {
                 if (!groupMode) return start(userId)
@@ -2884,8 +2888,8 @@ private fun NewConversationScreen(
                 return accountChoice?.entries?.firstOrNull { it.id == id }
             }
             PhoneContactPicker(typed, leaveOut = members, enabled = !creating, modifier = Modifier.padding(top = 8.dp), onPick = { pick(it.userId) }) {
-                peopleSection("People you know", left, enabled = !creating, from = ::from, onPick = { pick(it.userId) })
-                peopleSection("From the directory", more, enabled = !creating, from = ::from, onPick = { pick(it.userId) })
+                peopleSection(str(R.string.people_you_know), left, enabled = !creating, from = ::from, onPick = { pick(it.userId) })
+                peopleSection(str(R.string.from_the_directory), more, enabled = !creating, from = ::from, onPick = { pick(it.userId) })
             }
         }
     }
@@ -2930,9 +2934,9 @@ internal fun ConversationRow(
                 },
             )
             .combinedClickable(
-                onClickLabel = if (onLongClick != null && selected) "Deselect" else null,
+                onClickLabel = if (onLongClick != null && selected) str(R.string.deselect) else null,
                 onClick = onClick,
-                onLongClickLabel = if (onLongClick != null) (if (selected) "Deselect" else "Select") else null,
+                onLongClickLabel = if (onLongClick != null) (if (selected) str(R.string.deselect) else str(R.string.select)) else null,
                 onLongClick = onLongClick,
             )
             .semantics {
@@ -2947,7 +2951,7 @@ internal fun ConversationRow(
         androidx.compose.animation.Crossfade(targetState = selected, animationSpec = SendMotion.effectsFast(), label = "rowSelection") { checked ->
             if (checked) {
                 Box(
-                    Modifier.size(52.dp).background(colors.primary, CircleShape).clearAndSetSemantics { contentDescription = "Selected" },
+                    Modifier.size(52.dp).background(colors.primary, CircleShape).clearAndSetSemantics { contentDescription = str(R.string.selected) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary)
@@ -2983,7 +2987,7 @@ internal fun ConversationRow(
                 if (!room.encrypted) {
                     Icon(
                         imageVector = Icons.Outlined.LockOpen,
-                        contentDescription = "Not encrypted",
+                        contentDescription = str(R.string.not_encrypted),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
@@ -2991,7 +2995,7 @@ internal fun ConversationRow(
                 if (room.pinned) {
                     Icon(
                         imageVector = Icons.Filled.PushPin,
-                        contentDescription = "Pinned",
+                        contentDescription = str(R.string.pinned),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
@@ -2999,7 +3003,7 @@ internal fun ConversationRow(
                 if (muted) {
                     Icon(
                         imageVector = Icons.Outlined.NotificationsOff,
-                        contentDescription = "Muted",
+                        contentDescription = str(R.string.muted),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
@@ -3007,7 +3011,7 @@ internal fun ConversationRow(
                 if (mutedForNow) {
                     Icon(
                         imageVector = Icons.Outlined.NotificationsPaused,
-                        contentDescription = "Muted for now",
+                        contentDescription = str(R.string.muted_for_now),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
@@ -3015,7 +3019,7 @@ internal fun ConversationRow(
                 if (room.snoozedUntilMillis != null) {
                     Icon(
                         imageVector = Icons.Outlined.Snooze,
-                        contentDescription = "Snoozed",
+                        contentDescription = str(R.string.snoozed),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
@@ -3024,7 +3028,7 @@ internal fun ConversationRow(
                     // A MatrixRTC call is running in this conversation (activeRoomCallParticipants).
                     Icon(
                         imageVector = if (room.callVideo) Icons.Filled.Videocam else Icons.Filled.Call,
-                        contentDescription = "Call in progress",
+                        contentDescription = str(R.string.call_in_progress),
                         tint = colors.primary,
                         modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )
@@ -3037,11 +3041,11 @@ internal fun ConversationRow(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Messages: a red mark before a message that couldn't be sent.
                 if (room.lastMessageFailed) {
-                    Icon(Icons.Outlined.ErrorOutline, contentDescription = "Not sent", tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                    Icon(Icons.Outlined.ErrorOutline, contentDescription = str(R.string.not_sent), tint = colors.error, modifier = Modifier.padding(end = 4.dp).size(16.dp))
                 }
                 Text(
                     text = androidx.compose.ui.text.buildAnnotatedString {
-                        append(room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) "End-to-end encrypted" else "Not encrypted")
+                        append(room.lastMessage ?: room.bridge?.name ?: if (room.encrypted) str(R.string.end_to_end_encrypted) else str(R.string.not_encrypted))
                         if (room.lastMessage != null) addSpans(room.lastMessageSpans)
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -3057,7 +3061,7 @@ internal fun ConversationRow(
                     Box(
                         modifier = Modifier.padding(start = 8.dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
                             .background(colors.primary, CircleShape)
-                            .clearAndSetSemantics { contentDescription = "${room.unreadCount} unread" }
+                            .clearAndSetSemantics { contentDescription = str(R.string.unread, room.unreadCount) }
                             .padding(horizontal = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -3067,7 +3071,7 @@ internal fun ConversationRow(
                     // Marked unread without new messages: Messages' plain dot instead of a count.
                     Box(
                         Modifier.padding(start = 8.dp).size(12.dp).background(colors.primary, CircleShape)
-                            .clearAndSetSemantics { contentDescription = "Marked unread" },
+                            .clearAndSetSemantics { contentDescription = str(R.string.marked_unread) },
                     )
                 }
             }
@@ -3077,7 +3081,7 @@ internal fun ConversationRow(
         }
         if (onDismissNudge != null) {
             IconButton(onClick = onDismissNudge, modifier = Modifier.padding(start = 4.dp).size(48.dp)) {
-                Icon(Icons.Filled.Close, contentDescription = "Dismiss suggestion", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Close, contentDescription = str(R.string.dismiss_suggestion), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -3086,8 +3090,8 @@ internal fun ConversationRow(
 /** Messages-style list timestamp: "Now", "5 min" within the hour, time today, weekday this week, otherwise the date. */
 internal fun conversationTimestamp(context: android.content.Context, timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
     val age = nowMillis - timestampMillis
-    if (age in -DateUtils.MINUTE_IN_MILLIS until DateUtils.MINUTE_IN_MILLIS) return "Now"
-    if (age in 0 until DateUtils.HOUR_IN_MILLIS) return "${age / DateUtils.MINUTE_IN_MILLIS} min"
+    if (age in -DateUtils.MINUTE_IN_MILLIS until DateUtils.MINUTE_IN_MILLIS) return str(R.string.now)
+    if (age in 0 until DateUtils.HOUR_IN_MILLIS) return str(R.string.min, age / DateUtils.MINUTE_IN_MILLIS)
     if (DateUtils.isToday(timestampMillis)) return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_TIME)
     if (age in 0 until 6 * DateUtils.DAY_IN_MILLIS) {
         return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)

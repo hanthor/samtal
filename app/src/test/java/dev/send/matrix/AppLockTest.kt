@@ -61,7 +61,7 @@ class QuietWidget : android.appwidget.AppWidgetProvider()
 /** The app lock with the real activities: every way into Send, and everything Send shows outside itself. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class AppLockTest {
     @get:Rule val compose = createEmptyComposeRule()
 

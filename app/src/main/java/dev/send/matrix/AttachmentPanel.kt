@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,17 +52,20 @@ import java.time.format.DateTimeFormatter
 internal const val ATTACHMENT_PANEL_TAG = "attachment-panel"
 
 /** The composer's + panel, in Messages' order. */
-internal enum class AttachmentShortcut(val label: String, val icon: ImageVector) {
-    Gallery("Gallery", Icons.Outlined.Image),
-    Camera("Camera", Icons.Outlined.PhotoCamera),
-    Gifs("GIFs", Icons.Outlined.GifBox),
-    Stickers("Stickers", Icons.AutoMirrored.Outlined.StickyNote2),
-    Files("Files", Icons.Outlined.AttachFile),
-    LiveLocation("Real-time location", Icons.Outlined.ShareLocation),
-    Location("One-time location", Icons.Outlined.LocationOn),
-    Contacts("Contacts", Icons.Outlined.Contacts),
-    Poll("Poll", Icons.Outlined.Poll),
-    Schedule("Schedule send", Icons.Outlined.Schedule),
+internal enum class AttachmentShortcut(@StringRes private val labelRes: Int, val icon: ImageVector) {
+    Gallery(R.string.gallery, Icons.Outlined.Image),
+    Camera(R.string.camera, Icons.Outlined.PhotoCamera),
+    Gifs(R.string.gifs, Icons.Outlined.GifBox),
+    Stickers(R.string.stickers, Icons.AutoMirrored.Outlined.StickyNote2),
+    Files(R.string.files, Icons.Outlined.AttachFile),
+    LiveLocation(R.string.real_time_location, Icons.Outlined.ShareLocation),
+    Location(R.string.one_time_location, Icons.Outlined.LocationOn),
+    Contacts(R.string.contacts, Icons.Outlined.Contacts),
+    Poll(R.string.poll, Icons.Outlined.Poll),
+    Schedule(R.string.schedule_send, Icons.Outlined.Schedule),
+    ;
+
+    val label: String get() = str(labelRes)
 }
 
 /** The shortcuts this conversation supports: GIFs and stickers need image packs, Schedule send a scheduler, Location a sender. */

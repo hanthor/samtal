@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import java.util.concurrent.atomic.AtomicBoolean
+import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,11 @@ import org.matrix.rustcomponents.sdk.TimelineListener
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 
 /** The tabs of what a conversation shared. */
-internal enum class SharedKind(val label: String) { Photos("Photos"), Files("Files"), Links("Links") }
+internal enum class SharedKind(@StringRes private val labelRes: Int) { Photos(R.string.photos_2), Files(R.string.files), Links(R.string.links),
+    ;
+
+    val label: String get() = str(labelRes)
+}
 
 /** A web address in [message]. */
 internal data class SharedLink(val message: MatrixMessage, val url: String, val index: Int)

@@ -187,7 +187,7 @@
         <!-- Android Auto: conversations are read out and answered through their notifications. -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <!-- Home screen widget: the newest conversations. -->
-        <receiver android:name=".ConversationWidget" android:exported="false" android:label="Conversations">
+        <receiver android:name=".ConversationWidget" android:exported="false" android:label="@string/conversations">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

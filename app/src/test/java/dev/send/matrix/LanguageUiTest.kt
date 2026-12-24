@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Reading aloud and translating in a conversation. Saves pictures like [ScreenUiTest]. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class LanguageUiTest {
     @get:Rule val compose = createComposeRule()
 

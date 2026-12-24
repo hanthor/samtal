@@ -121,7 +121,7 @@ private fun NoConversationPane() {
         Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(16.dp))
         Text(
-            "Pick a conversation to read it here",
+            str(R.string.pick_a_conversation_to_read_it_here),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,

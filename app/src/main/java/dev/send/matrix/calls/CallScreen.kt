@@ -118,9 +118,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.send.matrix.Avatar
+import dev.send.matrix.R
 import dev.send.matrix.SendMotion
 import dev.send.matrix.SendTheme
 import dev.send.matrix.ThemeChoice
+import dev.send.matrix.plural
+import dev.send.matrix.str
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
 import kotlin.math.roundToInt
@@ -210,7 +213,7 @@ private fun CallStage(
     }
     Box(
         Modifier.fillMaxSize().then(
-            if (leaving) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = if (controls) "Hide controls" else "Show controls") { shown = !shown }
+            if (leaving) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = if (controls) str(R.string.hide_controls) else str(R.string.show_controls)) { shown = !shown }
             else Modifier,
         ),
     ) {
@@ -249,7 +252,7 @@ private fun CallStage(
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CallRoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Minimize call", actions.onMinimize)
+                CallRoundButton(Icons.AutoMirrored.Filled.ArrowBack, str(R.string.minimize_call), actions.onMinimize)
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     // Until the call stands, the name and what it is doing are large in the middle instead.
                     androidx.compose.animation.AnimatedVisibility(
@@ -281,7 +284,7 @@ private fun CallStage(
                     FilledTonalButton(actions.onLeaveMessage, Modifier.heightIn(min = 48.dp)) {
                         Icon(if (state.video) Icons.Filled.Videocam else Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (state.video) "Leave a video message" else "Leave a voice message")
+                        Text(if (state.video) str(R.string.leave_a_video_message) else str(R.string.leave_a_voice_message))
                     }
                 }
                 CallToolbar(state, actions, reacting && settled, onReact = { reacting = !reacting }, onMore = { reacting = false; more = true }, onTouched = { touches++ })
@@ -366,15 +369,15 @@ private fun CallStatus(state: CallScreenState, now: () -> Long, style: androidx.
     }
     val others = state.others.filter { !it.screenShare }
     val (text, spoken) = when (state.phase) {
-        CallPhase.Calling -> "Calling…" to "Calling"
-        CallPhase.Connecting -> "Connecting…" to "Connecting"
-        CallPhase.Reconnecting -> "Reconnecting…" to "Reconnecting"
-        CallPhase.Ended -> (state.failure ?: "Call ended").let { it to it }
-        CallPhase.Failed -> (state.failure ?: "The call couldn't connect") to (state.failure ?: "The call couldn't connect")
+        CallPhase.Calling -> str(R.string.calling) to str(R.string.calling_2)
+        CallPhase.Connecting -> str(R.string.connecting) to str(R.string.connecting_2)
+        CallPhase.Reconnecting -> str(R.string.reconnecting) to str(R.string.reconnecting_2)
+        CallPhase.Ended -> (state.failure ?: str(R.string.call_ended)).let { it to it }
+        CallPhase.Failed -> (state.failure ?: str(R.string.the_call_couldnt_connect)) to (state.failure ?: str(R.string.the_call_couldnt_connect))
         CallPhase.Connected -> when {
-            others.isEmpty() -> (if (state.direct) "Waiting for ${state.title}" else "Nobody else is here yet").let { it to it }
-            state.direct -> callTimer(elapsed) to "Connected"
-            else -> "${callTimer(elapsed)} · ${others.size + 1} people" to "Connected, ${others.size + 1} people"
+            others.isEmpty() -> (if (state.direct) str(R.string.waiting_for, state.title) else str(R.string.nobody_else_is_here_yet)).let { it to it }
+            state.direct -> callTimer(elapsed) to str(R.string.connected)
+            else -> plural(R.plurals.people, others.size + 1).let { "${callTimer(elapsed)} · $it" to "${str(R.string.connected)}, $it" }
         }
     }
     Text(
@@ -422,7 +425,7 @@ private fun CallPeople(state: CallScreenState, avatar: Dp) {
                 }
             }
         }
-        if (people.size > shown.size) Text("+${people.size - shown.size} more", style = MaterialTheme.typography.labelLarge)
+        if (people.size > shown.size) Text(str(R.string.more, people.size - shown.size), style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -463,13 +466,13 @@ private fun MutedBadge(modifier: Modifier = Modifier, size: Dp = 28.dp) {
     Box(
         modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.MicOff, contentDescription = "Muted", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(size * 0.58f)) }
+    ) { Icon(Icons.Filled.MicOff, contentDescription = str(R.string.muted_microphone), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(size * 0.58f)) }
 }
 
 @Composable
 private fun HandBadge(modifier: Modifier = Modifier, size: Dp = 28.dp) {
     Box(modifier.size(size).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.PanTool, contentDescription = "Hand raised", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.55f))
+        Icon(Icons.Filled.PanTool, contentDescription = str(R.string.hand_raised), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.55f))
     }
 }
 
@@ -533,10 +536,10 @@ private fun VideoTile(
                 Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color(0x99000000), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (tile.muted) Icon(Icons.Filled.MicOff, contentDescription = "Muted", tint = Color.White, modifier = Modifier.padding(end = 4.dp).size(14.dp))
-                if (tile.handRaised) Icon(Icons.Filled.PanTool, contentDescription = "Hand raised", tint = Color.White, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                if (tile.muted) Icon(Icons.Filled.MicOff, contentDescription = str(R.string.muted_microphone), tint = Color.White, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                if (tile.handRaised) Icon(Icons.Filled.PanTool, contentDescription = str(R.string.hand_raised), tint = Color.White, modifier = Modifier.padding(end = 4.dp).size(14.dp))
                 Text(
-                    if (tile.screenShare) "${tile.name}'s screen" else if (tile.local) "You" else tile.name,
+                    if (tile.screenShare) str(R.string.s_screen, tile.name) else if (tile.local) str(R.string.you) else tile.name,
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                     maxLines = 1,
@@ -546,7 +549,7 @@ private fun VideoTile(
         }
         if (!tile.reachable) {
             Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                Text("Reconnecting…", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Text(str(R.string.reconnecting), color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
         if (hidden != null) {
@@ -596,7 +599,7 @@ private fun BoxScope.FloatingSelf(self: CallTile, video: @Composable (CallTile, 
                         scope.launch { position.snapTo(position.value + drag) }
                     }
                 }
-                .semantics { contentDescription = if (self.hasVideo) "Your video" else "You" },
+                .semantics { contentDescription = if (self.hasVideo) str(R.string.your_video) else str(R.string.you) },
         ) {
             if (self.hasVideo) video(self, Modifier.fillMaxSize(), true)
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Avatar(self.name, 40.dp, self.avatarUrl) }
@@ -606,7 +609,7 @@ private fun BoxScope.FloatingSelf(self: CallTile, video: @Composable (CallTile, 
                 IconButton(onClick = onSwitchCamera, modifier = Modifier.align(Alignment.BottomEnd)) {
                     Icon(
                         Icons.Filled.Cameraswitch,
-                        contentDescription = "Switch camera",
+                        contentDescription = str(R.string.switch_camera),
                         tint = Color.White,
                         modifier = Modifier.background(Color(0x80000000), CircleShape).padding(6.dp).size(18.dp),
                     )
@@ -629,19 +632,19 @@ private fun CallToolbar(state: CallScreenState, actions: CallScreenActions, reac
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CallSwitch(
                 icon = if (state.cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                description = "Video", on = state.cameraOn, off = !state.cameraOn, enabled = live, modifier = Modifier.weight(1f),
+                description = str(R.string.video), on = state.cameraOn, off = !state.cameraOn, enabled = live, modifier = Modifier.weight(1f),
             ) { onTouched(); actions.onCamera(!state.cameraOn) }
             CallSwitch(
                 icon = if (state.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                description = "Mute", on = state.muted, off = state.muted, enabled = live, modifier = Modifier.weight(1f),
+                description = str(R.string.mute_microphone), on = state.muted, off = state.muted, enabled = live, modifier = Modifier.weight(1f),
             ) { onTouched(); actions.onMute(!state.muted) }
             CallKey(
-                Icons.Outlined.AddReaction, "Reactions", enabled = live && state.reactions.isNotEmpty(), squared = reacting,
-                modifier = Modifier.weight(1f).semantics { stateDescription = if (reacting) "Shown" else "Hidden" },
+                Icons.Outlined.AddReaction, str(R.string.reactions), enabled = live && state.reactions.isNotEmpty(), squared = reacting,
+                modifier = Modifier.weight(1f).semantics { stateDescription = if (reacting) str(R.string.shown) else str(R.string.hidden) },
                 fill = if (reacting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                 ink = if (reacting) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
             ) { onTouched(); onReact() }
-            CallKey(Icons.Filled.MoreVert, "More options", enabled = live, modifier = Modifier.width(44.dp)) { onTouched(); onMore() }
+            CallKey(Icons.Filled.MoreVert, str(R.string.more_options), enabled = live, modifier = Modifier.width(44.dp)) { onTouched(); onMore() }
             VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
             EndCallButton(ended = state.phase == CallPhase.Ended && !state.offersMessage, close = state.ended, onClick = actions.onHangUp, modifier = Modifier.weight(1f))
         }
@@ -655,7 +658,7 @@ private fun ReactionStrip(reactions: List<String>, onReaction: (String) -> Unit)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
             for (emoji in reactions) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Send") { onReaction(emoji) }.semantics { contentDescription = "React with $emoji" },
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = str(R.string.send)) { onReaction(emoji) }.semantics { contentDescription = str(R.string.react_with, emoji) },
                     contentAlignment = Alignment.Center,
                 ) { Text(emoji, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clearAndSetSemantics {}) }
             }
@@ -683,7 +686,7 @@ private fun BoxScope.FlyingEmoji(reaction: FlyingReaction, onLanded: () -> Unit)
                 scaleY = size
             }
             .clearAndSetSemantics {
-                contentDescription = "${reaction.name} reacted with ${reaction.emoji}"
+                contentDescription = str(R.string.reacted_with, reaction.name, reaction.emoji)
                 liveRegion = LiveRegionMode.Polite
             },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -701,7 +704,7 @@ private fun BoxScope.FlyingEmoji(reaction: FlyingReaction, onLanded: () -> Unit)
 private fun CallSwitch(icon: ImageVector, description: String, on: Boolean, off: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     CallKey(
         icon, description, enabled,
-        modifier.semantics { stateDescription = if (on) "On" else "Off" },
+        modifier.semantics { stateDescription = if (on) str(R.string.on_2) else str(R.string.off) },
         fill = if (off) OffPink else MaterialTheme.colorScheme.surfaceContainerHighest,
         ink = if (off) OffInk else MaterialTheme.colorScheme.onSurface,
         squared = off, role = Role.Switch, onClick = onClick,
@@ -743,7 +746,7 @@ private fun BoxScope.MoreSheet(visible: Boolean, state: CallScreenState, actions
     AnimatedVisibility(visible, enter = fadeIn(SendMotion.effectsDefault()), exit = fadeOut(SendMotion.effectsDefault()), modifier = Modifier.matchParentSize()) {
         Box(
             Modifier.fillMaxSize().background(Color(0x99000000))
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close", onClick = onClose),
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = str(R.string.close), onClick = onClose),
         )
     }
     AnimatedVisibility(
@@ -778,20 +781,20 @@ private fun BoxScope.MoreSheet(visible: Boolean, state: CallScreenState, actions
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Two people just speak: a hand is for a group, and Element Call shows none in a 1:1 call.
                     if (!state.direct) {
-                        MoreTile(Icons.Filled.PanTool, if (state.handRaised) "Lower hand" else "Raise hand", on = state.handRaised, modifier = Modifier.weight(1f)) { onClose(); actions.onRaiseHand(!state.handRaised) }
+                        MoreTile(Icons.Filled.PanTool, if (state.handRaised) str(R.string.lower_hand) else str(R.string.raise_hand), on = state.handRaised, modifier = Modifier.weight(1f)) { onClose(); actions.onRaiseHand(!state.handRaised) }
                     }
-                    MoreTile(Icons.AutoMirrored.Outlined.Chat, "In-call messages", modifier = Modifier.weight(1f)) { onClose(); actions.onMessages() }
+                    MoreTile(Icons.AutoMirrored.Outlined.Chat, str(R.string.in_call_messages), modifier = Modifier.weight(1f)) { onClose(); actions.onMessages() }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.canShareScreen || state.sharingScreen) {
                         MoreTile(
                             if (state.sharingScreen) Icons.AutoMirrored.Filled.StopScreenShare else Icons.AutoMirrored.Filled.ScreenShare,
-                            if (state.sharingScreen) "Stop sharing" else "Share screen", on = state.sharingScreen, modifier = Modifier.weight(1f),
+                            if (state.sharingScreen) str(R.string.stop_sharing) else str(R.string.share_screen), on = state.sharingScreen, modifier = Modifier.weight(1f),
                         ) { onClose(); actions.onShareScreen(!state.sharingScreen) }
                     }
-                    MoreTile(Icons.Filled.Cameraswitch, "Switch camera", enabled = state.canSwitchCamera && state.cameraOn, modifier = Modifier.weight(1f)) { onClose(); actions.onSwitchCamera() }
+                    MoreTile(Icons.Filled.Cameraswitch, str(R.string.switch_camera), enabled = state.canSwitchCamera && state.cameraOn, modifier = Modifier.weight(1f)) { onClose(); actions.onSwitchCamera() }
                     val other = state.audioDevices.firstOrNull { (it.type == CallAudioDeviceType.SPEAKER) != speaker }
-                    MoreTile(Icons.AutoMirrored.Filled.VolumeUp, "Speaker", on = speaker, enabled = other != null, modifier = Modifier.weight(1f)) { other?.let(actions.onAudioDevice) }
+                    MoreTile(Icons.AutoMirrored.Filled.VolumeUp, str(R.string.speaker), on = speaker, enabled = other != null, modifier = Modifier.weight(1f)) { other?.let(actions.onAudioDevice) }
                 }
             }
         }
@@ -807,7 +810,7 @@ private fun MoreTile(icon: ImageVector, label: String, modifier: Modifier = Modi
     Column(
         modifier.heightIn(min = 88.dp).clip(RoundedCornerShape(corner)).background(fill)
             .clickable(enabled = enabled, role = if (on != null) Role.Switch else Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { if (on != null) stateDescription = if (on) "On" else "Off" }
+            .semantics(mergeDescendants = true) { if (on != null) stateDescription = if (on) str(R.string.on_2) else str(R.string.off) }
             .padding(12.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -829,8 +832,8 @@ private fun AudioButton(state: CallScreenState, onSelect: (CallAudioDevice) -> U
     Box {
         CallRoundButton(
             icon = selected?.type?.takeIf { !it.isBuiltIn }?.icon ?: Icons.AutoMirrored.Filled.VolumeUp,
-            description = if (choice) "Audio" else "Speaker",
-            state = if (choice) selected?.label ?: "Off" else if (selected?.type == CallAudioDeviceType.SPEAKER) "On" else "Off",
+            description = if (choice) str(R.string.audio) else str(R.string.speaker),
+            state = if (choice) selected?.label ?: str(R.string.off) else if (selected?.type == CallAudioDeviceType.SPEAKER) str(R.string.on_2) else str(R.string.off),
             on = selected?.type == CallAudioDeviceType.SPEAKER,
             enabled = !state.ended && devices.isNotEmpty(),
             onClick = {
@@ -846,7 +849,7 @@ private fun AudioButton(state: CallScreenState, onSelect: (CallAudioDevice) -> U
                 DropdownMenuItem(
                     text = { Text(device.label) },
                     leadingIcon = { Icon(device.type.icon, contentDescription = null) },
-                    trailingIcon = if (device.id == selected?.id) ({ Icon(Icons.Filled.Check, contentDescription = "Selected") }) else null,
+                    trailingIcon = if (device.id == selected?.id) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.selected)) }) else null,
                     onClick = {
                         open = false
                         onSelect(device)
@@ -859,10 +862,10 @@ private fun AudioButton(state: CallScreenState, onSelect: (CallAudioDevice) -> U
 
 private val CallAudioDeviceType.label: String
     get() = when (this) {
-        CallAudioDeviceType.SPEAKER -> "Speaker"
-        CallAudioDeviceType.EARPIECE -> "Phone"
-        CallAudioDeviceType.BLUETOOTH -> "Bluetooth"
-        else -> "Headset"
+        CallAudioDeviceType.SPEAKER -> str(R.string.speaker)
+        CallAudioDeviceType.EARPIECE -> str(R.string.phone)
+        CallAudioDeviceType.BLUETOOTH -> str(R.string.bluetooth)
+        else -> str(R.string.headset)
     }
 
 /** A Bluetooth device by its own name; everything else by what it is. */
@@ -880,7 +883,7 @@ private val CallAudioDeviceType.icon: ImageVector
 @Composable
 private fun EndCallButton(ended: Boolean, close: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     CallKey(
-        Icons.Filled.CallEnd, if (close) "Close" else "End call", enabled = !ended, modifier = modifier,
+        Icons.Filled.CallEnd, if (close) str(R.string.close) else str(R.string.end_call), enabled = !ended, modifier = modifier,
         fill = EndCallRed, ink = Color.White, squared = true, onClick = onClick,
     )
 }
@@ -895,7 +898,7 @@ private fun CallThumbnail(state: CallScreenState, video: @Composable (CallTile, 
         ?: state.self
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         when {
-            state.ended -> Text("Call ended", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+            state.ended -> Text(str(R.string.call_ended), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
             tile != null && tile.hasVideo -> video(tile, Modifier.fillMaxSize(), !tile.screenShare)
             else -> Avatar(tile?.name ?: state.title, 64.dp, tile?.avatarUrl ?: state.avatarUrl)
         }

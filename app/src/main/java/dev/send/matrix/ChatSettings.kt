@@ -2,6 +2,7 @@ package dev.send.matrix
 
 import android.content.Context
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -84,12 +85,13 @@ internal fun chatSettingsJson(settings: Map<String, ChatSettings>, nowMillis: Lo
 // ---- Mute for… ----------------------------------------------------------------------------------------------------
 
 /** Messages' Snooze choices, here "Mute for…": the conversation stays in the list ([Snooze] takes it out). */
-internal enum class MuteForChoice(val label: String, private val millis: Long?) {
-    Hour("1 hour", DateUtils.HOUR_IN_MILLIS),
-    EightHours("8 hours", 8 * DateUtils.HOUR_IN_MILLIS),
-    Day("24 hours", DateUtils.DAY_IN_MILLIS),
-    Always("Always", null),
+internal enum class MuteForChoice(@StringRes private val labelRes: Int, private val millis: Long?) {
+    Hour(R.string.n_1_hour, DateUtils.HOUR_IN_MILLIS),
+    EightHours(R.string.n_8_hours, 8 * DateUtils.HOUR_IN_MILLIS),
+    Day(R.string.n_24_hours, DateUtils.DAY_IN_MILLIS),
+    Always(R.string.always, null),
     ;
+    val label: String get() = str(labelRes)
 
     fun until(nowMillis: Long): Long = if (millis == null) MUTE_FOREVER else nowMillis + millis
 }
@@ -116,11 +118,9 @@ private const val CLOCK_STEP_MS = 15 * DateUtils.MINUTE_IN_MILLIS
 /** "Until 9:41 PM", with the day when that isn't today. */
 internal fun timedMuteSummary(context: Context, untilMillis: Long?): String? = when {
     untilMillis == null || untilMillis <= System.currentTimeMillis() -> null
-    untilMillis == MUTE_FOREVER -> "Until you turn it off"
-    DateUtils.isToday(untilMillis) -> "Until ${DateUtils.formatDateTime(context, untilMillis, DateUtils.FORMAT_SHOW_TIME)}"
-    else -> "Until " + DateUtils.formatDateTime(
-        context, untilMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME,
-    )
+    untilMillis == MUTE_FOREVER -> str(R.string.until_you_turn_it_off)
+    DateUtils.isToday(untilMillis) -> str(R.string.until, DateUtils.formatDateTime(context, untilMillis, DateUtils.FORMAT_SHOW_TIME))
+    else -> str(R.string.until, DateUtils.formatDateTime(context, untilMillis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME))
 }
 
 /** Asks how long to silence [count] conversations. */
@@ -128,10 +128,10 @@ internal fun timedMuteSummary(context: Context, untilMillis: Long?): String? = w
 internal fun MuteForDialog(count: Int = 1, onPick: (untilMillis: Long) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Mute for…" else "Mute $count chats for…") },
+        title = { Text(if (count == 1) str(R.string.mute_for) else plural(R.plurals.mute_chats_for, count)) },
         text = {
             Column {
-                Text("You won't get message notifications for this long. The conversation stays in the list, and calls still ring.", Modifier.padding(bottom = 12.dp))
+                Text(str(R.string.you_wont_get_message_notifications_for_this), Modifier.padding(bottom = 12.dp))
                 MuteForChoice.entries.forEach { choice ->
                     Box(
                         Modifier.fillMaxWidth().clip(CircleShape)
@@ -141,7 +141,7 @@ internal fun MuteForDialog(count: Int = 1, onPick: (untilMillis: Long) -> Unit, 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -185,44 +185,45 @@ internal class ChatPalette(
 }
 
 /** Messages' chat themes: a conversation's own colours, seen only by this account. */
-internal enum class ChatTheme(val label: String, private val light: ChatPalette? = null, private val dark: ChatPalette? = null) {
-    Default("Default"),
+internal enum class ChatTheme(@StringRes private val labelRes: Int, private val light: ChatPalette? = null, private val dark: ChatPalette? = null) {
+    Default(R.string.default_text),
     Rose(
-        "Rose",
+        R.string.rose,
         light = ChatPalette(0xFF984259, 0xFFFFFFFF, 0xFFFFD9DF, 0xFF3F0018, 0xFFFFD9DF, 0xFF2F131A, 0xFFFFF8F7, 0xFFFFF0F1, 0xFFFBEAEC, 0xFFF5E4E6, 0xFFEFDEE0),
         dark = ChatPalette(0xFFFFB1C2, 0xFF5D132C, 0xFF7A2A42, 0xFFFFD9DF, 0xFF603D45, 0xFFFFD9DF, 0xFF191113, 0xFF22191B, 0xFF261D1F, 0xFF312829, 0xFF3C3234),
     ),
     Coral(
-        "Coral",
+        R.string.coral,
         light = ChatPalette(0xFF9B4429, 0xFFFFFFFF, 0xFFFFDBD1, 0xFF3A0A00, 0xFFFFDBD1, 0xFF2F140B, 0xFFFFF8F6, 0xFFFFF1ED, 0xFFFCEAE5, 0xFFF7E4E0, 0xFFF1DFDA),
         dark = ChatPalette(0xFFFFB59F, 0xFF5E1701, 0xFF7C2D14, 0xFFFFDBD1, 0xFF623E33, 0xFFFFDBD1, 0xFF1A110F, 0xFF231917, 0xFF271D1B, 0xFF322825, 0xFF3D322F),
     ),
     Amber(
-        "Amber",
+        R.string.amber,
         light = ChatPalette(0xFF7D5700, 0xFFFFFFFF, 0xFFFFDEAB, 0xFF271900, 0xFFFCDEB1, 0xFF271900, 0xFFFFF8F3, 0xFFFEF2E5, 0xFFF8ECDF, 0xFFF2E6D9, 0xFFECE1D4),
         dark = ChatPalette(0xFFF6BD56, 0xFF422C00, 0xFF5F4100, 0xFFFFDEAB, 0xFF574422, 0xFFFCDEB1, 0xFF17130B, 0xFF201B13, 0xFF241F17, 0xFF2F2921, 0xFF3A342B),
     ),
     Green(
-        "Green",
+        R.string.green,
         light = ChatPalette(0xFF376934, 0xFFFFFFFF, 0xFFB8F1AD, 0xFF002203, 0xFFD1E9C9, 0xFF0D200C, 0xFFF7FBF1, 0xFFF2F5EB, 0xFFECEFE6, 0xFFE6E9E0, 0xFFE0E4DA),
         dark = ChatPalette(0xFF9CD593, 0xFF023909, 0xFF1E511E, 0xFFB8F1AD, 0xFF384C34, 0xFFD1E9C9, 0xFF10140F, 0xFF191D17, 0xFF1D211B, 0xFF272B25, 0xFF323630),
     ),
     Teal(
-        "Teal",
+        R.string.teal,
         light = ChatPalette(0xFF096968, 0xFFFFFFFF, 0xFFA2F0EE, 0xFF00201F, 0xFFCAE8E7, 0xFF02201F, 0xFFF4FBF9, 0xFFEFF5F4, 0xFFE9EFEE, 0xFFE3E9E8, 0xFFDDE4E3),
         dark = ChatPalette(0xFF86D4D1, 0xFF003736, 0xFF00504F, 0xFFA2F0EE, 0xFF304C4B, 0xFFCAE8E7, 0xFF0E1514, 0xFF161D1C, 0xFF1A2120, 0xFF252B2B, 0xFF2F3636),
     ),
     Violet(
-        "Violet",
+        R.string.violet,
         light = ChatPalette(0xFF6850A0, 0xFFFFFFFF, 0xFFE9DDFF, 0xFF230259, 0xFFE9DDFF, 0xFF1F1730, 0xFFFEF7FF, 0xFFF8F2FA, 0xFFF2ECF4, 0xFFECE6EE, 0xFFE6E0E9),
         dark = ChatPalette(0xFFD0BCFF, 0xFF38206E, 0xFF4F3886, 0xFFE9DDFF, 0xFF4B435D, 0xFFE9DDFF, 0xFF141218, 0xFF1D1B20, 0xFF211F24, 0xFF2B292F, 0xFF36343A),
     ),
     Graphite(
-        "Graphite",
+        R.string.graphite,
         light = ChatPalette(0xFF5D5E63, 0xFFFFFFFF, 0xFFE3E2E7, 0xFF1A1B1F, 0xFFE4E2E4, 0xFF1B1B1D, 0xFFFCF8FA, 0xFFF6F3F4, 0xFFF0EDEE, 0xFFEAE7E9, 0xFFE4E2E3),
         dark = ChatPalette(0xFFC6C6CB, 0xFF2F3035, 0xFF45474B, 0xFFE3E2E7, 0xFF474648, 0xFFE4E2E4, 0xFF131315, 0xFF1B1B1D, 0xFF1F1F21, 0xFF2A2A2B, 0xFF353436),
     ),
     ;
+    val label: String get() = str(labelRes)
 
     /** This theme's colours on top of [base], light or dark like it. */
     fun over(base: ColorScheme): ColorScheme = (if (base.surface.luminance() < 0.5f) dark else light)?.over(base) ?: base

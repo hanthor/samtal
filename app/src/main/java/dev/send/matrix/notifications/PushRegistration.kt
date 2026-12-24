@@ -17,6 +17,7 @@ import dev.send.matrix.AccountContext
 import dev.send.matrix.AccountRegistry
 import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.R
 import dev.send.matrix.WORK_ACCOUNT
 import dev.send.matrix.accountId
 import dev.send.matrix.accountKey
@@ -26,6 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import dev.send.matrix.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -152,8 +154,8 @@ internal object PushRegistration {
             val repository = MatrixRepository.get(context)
             if (!repository.restore()) return@withLock
             val google = GooglePush.handles(endpoint)
-            val gateway = if (google) checkNotNull(GooglePush.gateway?.url) { "This version of Samtal has no gateway for Google's push." } else discoverMatrixGateway(endpoint)
-            val payload = if (google) GooglePush.payload(checkNotNull(keys) { "The push registration came without keys." }) else null
+            val gateway = if (google) checkNotNull(GooglePush.gateway?.url) { str(R.string.this_version_of_samtal_has_no_gateway) } else discoverMatrixGateway(endpoint)
+            val payload = if (google) GooglePush.payload(checkNotNull(keys) { str(R.string.the_push_registration_came_without_keys) }) else null
             if (previous != null && previous != endpoint) {
                 try {
                     repository.deletePusher(previous)
@@ -168,7 +170,7 @@ internal object PushRegistration {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Pusher registration failed", error)
-            prefs.edit().putString(KEY_ERROR, error.message ?: "The homeserver didn't accept the push endpoint.").commit()
+            prefs.edit().putString(KEY_ERROR, error.message ?: str(R.string.the_homeserver_didnt_accept_the_push_endpoint)).commit()
             updateBackgroundSync(context)
         } finally {
             refreshStatus(context)
@@ -192,10 +194,10 @@ internal object PushRegistration {
 
     fun onRegistrationFailed(context: Context, reason: FailedReason) {
         val google = GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))
-        val message = if (google) "Google Play services didn't answer." else when (reason) {
-            FailedReason.NETWORK -> "The push distributor couldn't reach its server."
-            FailedReason.ACTION_REQUIRED -> "Open your push distributor to finish setting it up."
-            FailedReason.VAPID_REQUIRED, FailedReason.INTERNAL_ERROR -> "The push distributor refused the registration."
+        val message = if (google) str(R.string.google_play_services_didnt_answer) else when (reason) {
+            FailedReason.NETWORK -> str(R.string.the_push_distributor_couldnt_reach_its_server)
+            FailedReason.ACTION_REQUIRED -> str(R.string.open_your_push_distributor_to_finish_setting)
+            FailedReason.VAPID_REQUIRED, FailedReason.INTERNAL_ERROR -> str(R.string.the_push_distributor_refused_the_registration)
         }
         prefs(context).edit().putString(KEY_ERROR, message).commit()
         updateBackgroundSync(context)

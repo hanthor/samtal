@@ -192,7 +192,7 @@ internal fun ConversationDetailsScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            loadError = failure.message ?: "Details couldn't be loaded."
+            loadError = failure.message ?: str(R.string.details_couldnt_be_loaded)
         }
     }
     var dialog by remember { mutableStateOf<DetailsDialog?>(null) }
@@ -232,10 +232,10 @@ internal fun ConversationDetailsScreen(
         onAddPeopleShown()
         if (loaded.direct) dialog = DetailsDialog.CreateGroup
         else if (loaded.canInvite) dialog = DetailsDialog.AddPeople
-        else scope.launch { snackbar.showSnackbar("Only this group's admins can add people.") }
+        else scope.launch { snackbar.showSnackbar(str(R.string.only_this_groups_admins_can_add_people)) }
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) change("The group photo couldn't be changed.", "Group photo updated") { actions.setAvatar(uri) }
+        if (uri != null) change(str(R.string.the_group_photo_couldnt_be_changed), str(R.string.group_photo_updated)) { actions.setAvatar(uri) }
     }
     val leaving = rememberPredictiveBack(onBack = onBack)
     val shown = details
@@ -263,7 +263,7 @@ internal fun ConversationDetailsScreen(
                                 onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 enabled = !busy,
                                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).size(48.dp),
-                            ) { Icon(Icons.Outlined.CameraAlt, contentDescription = "Change group photo") }
+                            ) { Icon(Icons.Outlined.CameraAlt, contentDescription = str(R.string.change_group_photo)) }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -271,7 +271,7 @@ internal fun ConversationDetailsScreen(
                     val subtitle = when {
                         shown == null -> null
                         direct -> shown.dmUserId
-                        else -> shown.people.size.let { if (it == 1) "1 person" else "$it people" }
+                        else -> shown.people.size.let { plural(R.plurals.people, it) }
                     }
                     if (subtitle != null) {
                         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
@@ -289,10 +289,10 @@ internal fun ConversationDetailsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (shown?.encrypted != false) {
-                            DetailsAction(Icons.Outlined.Call, "Voice call") { onCall(false) }
-                            DetailsAction(Icons.Outlined.Videocam, "Video call") { onCall(true) }
+                            DetailsAction(Icons.Outlined.Call, str(R.string.voice_call)) { onCall(false) }
+                            DetailsAction(Icons.Outlined.Videocam, str(R.string.video_call)) { onCall(true) }
                         }
-                        DetailsAction(Icons.Outlined.Search, "Search", onSearch)
+                        DetailsAction(Icons.Outlined.Search, str(R.string.search), onSearch)
                     }
                 }
             }
@@ -307,7 +307,7 @@ internal fun ConversationDetailsScreen(
                     SettingsGroup {
                         row {
                             SettingsRow(
-                                "Starred",
+                                str(R.string.starred),
                                 icon = Icons.Outlined.StarOutline,
                                 onClick = onStarred,
                                 trailing = { CountAndChevron(starredCount) },
@@ -315,7 +315,7 @@ internal fun ConversationDetailsScreen(
                         }
                         if (onPinned != null) row {
                             SettingsRow(
-                                "Pinned messages",
+                                str(R.string.pinned_messages),
                                 icon = Icons.Outlined.PushPin,
                                 onClick = onPinned,
                                 trailing = { CountAndChevron(pinnedCount) },
@@ -333,46 +333,46 @@ internal fun ConversationDetailsScreen(
                                 val contact = PhoneContacts.people.collectAsState().value?.get(other)
                                 var missing by remember { mutableStateOf(false) }
                                 SettingsRow(
-                                    if (contact != null) "View contact" else "Add to contacts",
-                                    if (missing) "No contacts app is available." else contact?.name,
+                                    if (contact != null) str(R.string.view_contact) else str(R.string.add_to_contacts),
+                                    if (missing) str(R.string.no_contacts_app_is_available) else contact?.name,
                                     icon = if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd,
                                     onClick = { missing = !openContact(context, other, shown.name, contact) },
                                 )
                             }
                         }
-                        row { SettingsRow("Chat theme", listOfNotNull(ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, ChatWallpaper.of(settings.wallpaper)?.label ?: "Photo".takeIf { settings.wallpaper != null }).joinToString(", ").ifEmpty { null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
+                        row { SettingsRow(str(R.string.chat_theme), listOfNotNull(ChatTheme.of(settings.theme).label.takeIf { settings.theme != null }, ChatWallpaper.of(settings.wallpaper)?.label ?: str(R.string.photo).takeIf { settings.wallpaper != null }).joinToString(", ").ifEmpty { null }, icon = Icons.Outlined.Palette, onClick = onChatTheme) }
                         row {
                             val until = settings.snooze?.untilMillis?.takeIf { it > System.currentTimeMillis() }
-                            if (until == null) SettingsRow("Snooze", "Out of the list until later", icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
-                            else SettingsRow("Snoozed", "Until ${snoozeTime(LocalContext.current, until)}", icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text("Unsnooze") } })
+                            if (until == null) SettingsRow(str(R.string.snooze), str(R.string.out_of_the_list_until_later), icon = Icons.Outlined.Snooze, onClick = { dialog = DetailsDialog.Snooze })
+                            else SettingsRow(str(R.string.snoozed), str(R.string.until, snoozeTime(LocalContext.current, until)), icon = Icons.Outlined.Snooze, trailing = { TextButton(onClick = { actions.snooze(null) }) { Text(str(R.string.unsnooze)) } })
                         }
                         row {
                             val until = timedMuteSummary(LocalContext.current, settings.mutedUntilMillis)
-                            if (until == null) SettingsRow("Mute for…", icon = Icons.Outlined.NotificationsPaused, onClick = { dialog = DetailsDialog.MuteFor })
-                            else SettingsRow("Muted for now", until, icon = Icons.Outlined.NotificationsPaused, trailing = { TextButton(onClick = { actions.muteUntil(null) }) { Text("Turn off") } })
+                            if (until == null) SettingsRow(str(R.string.mute_for), icon = Icons.Outlined.NotificationsPaused, onClick = { dialog = DetailsDialog.MuteFor })
+                            else SettingsRow(str(R.string.muted_for_now), until, icon = Icons.Outlined.NotificationsPaused, trailing = { TextButton(onClick = { actions.muteUntil(null) }) { Text(str(R.string.turn_off)) } })
                         }
                         row {
-                            SettingsRow("Notifications", shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
+                            SettingsRow(str(R.string.notifications), shown.notifications.label, icon = Icons.Outlined.Notifications, onClick = { dialogError = ""; dialog = DetailsDialog.Notifications })
                         }
-                        if (canTranslate) row { SettingsRow("Translate messages", settings.translate.label, icon = Icons.Outlined.Translate, onClick = { dialog = DetailsDialog.Translate }) }
+                        if (canTranslate) row { SettingsRow(str(R.string.translate_messages), settings.translate.label, icon = Icons.Outlined.Translate, onClick = { dialog = DetailsDialog.Translate }) }
                         if (!direct && shown.canRename) {
-                            row { SettingsRow("Group name", shown.name, icon = Icons.Outlined.Edit, onClick = { dialogError = ""; dialog = DetailsDialog.Rename }) }
+                            row { SettingsRow(str(R.string.group_name), shown.name, icon = Icons.Outlined.Edit, onClick = { dialogError = ""; dialog = DetailsDialog.Rename }) }
                         }
                         if (!direct && shown.canSetTopic) {
                             row {
-                                SettingsRow("Description", shown.topic ?: "Add a description", icon = Icons.Outlined.ChatBubbleOutline, onClick = { dialogError = ""; dialog = DetailsDialog.Topic })
+                                SettingsRow(str(R.string.description), shown.topic ?: str(R.string.add_a_description), icon = Icons.Outlined.ChatBubbleOutline, onClick = { dialogError = ""; dialog = DetailsDialog.Topic })
                             }
                         }
                         actions.lock?.let { lock -> row { LockConversationRow(lock) } }
-                        row { SettingsRow("Archive", icon = Icons.Outlined.Archive, onClick = actions.archive) }
-                        row { SettingsRow("Trash", icon = Icons.Outlined.Delete, onClick = { dialog = DetailsDialog.Delete }) }
+                        row { SettingsRow(str(R.string.archive), icon = Icons.Outlined.Archive, onClick = actions.archive) }
+                        row { SettingsRow(str(R.string.trash), icon = Icons.Outlined.Delete, onClick = { dialog = DetailsDialog.Delete }) }
                         if (!direct) row {
-                            SettingsRow("Leave group", icon = Icons.AutoMirrored.Outlined.Logout, titleColor = colors.error, onClick = { dialog = DetailsDialog.Leave })
+                            SettingsRow(str(R.string.leave_group), icon = Icons.AutoMirrored.Outlined.Logout, titleColor = colors.error, onClick = { dialog = DetailsDialog.Leave })
                         }
                         val other = shown.dmUserId
                         if (direct && other != null) {
                             row {
-                                SettingsRow("Block & report spam", icon = Icons.Outlined.Block, titleColor = colors.error, onClick = {
+                                SettingsRow(str(R.string.block_report_spam), icon = Icons.Outlined.Block, titleColor = colors.error, onClick = {
                                     blockTarget = shown.people.firstOrNull { it.userId == other } ?: RoomPerson(other, name, null)
                                     dialog = DetailsDialog.Block
                                 })
@@ -389,17 +389,16 @@ internal fun ConversationDetailsScreen(
                             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     when {
-                                        !direct -> "People"
-                                        others.size == 1 -> "1 other person"
-                                        else -> "${others.size} other people"
+                                        !direct -> str(R.string.people_2)
+                                        else -> plural(R.plurals.other_people, others.size)
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                 )
                                 val add = when {
-                                    direct -> "Create group" to DetailsDialog.CreateGroup
-                                    shown.canInvite -> "Add people" to DetailsDialog.AddPeople
+                                    direct -> str(R.string.create_group) to DetailsDialog.CreateGroup
+                                    shown.canInvite -> str(R.string.add_people) to DetailsDialog.AddPeople
                                     else -> null
                                 }
                                 if (add != null) TextButton(onClick = { dialogError = ""; dialog = add.second }) {
@@ -415,12 +414,12 @@ internal fun ConversationDetailsScreen(
                 item(key = "encryption") {
                     val network = shown.bridge
                     if (network != null) SettingsGroup {
-                        row { SettingsRow("Network", listOfNotNull(network.name, network.part).joinToString(" · "), icon = Icons.Outlined.Hub) }
-                        row { if (shown.encrypted) SettingsRow("Encrypted to the bridge", bridgeEncryptionSummary(network), icon = Icons.Outlined.Lock) else NotEncryptedRow() }
+                        row { SettingsRow(str(R.string.network), listOfNotNull(network.name, network.part).joinToString(" · "), icon = Icons.Outlined.Hub) }
+                        row { if (shown.encrypted) SettingsRow(str(R.string.encrypted_to_the_bridge), bridgeEncryptionSummary(network), icon = Icons.Outlined.Lock) else NotEncryptedRow() }
                     } else SettingsGroup {
                         row {
                             if (!shown.encrypted) NotEncryptedRow() else SettingsRow(
-                                "End-to-end encrypted",
+                                str(R.string.end_to_end_encrypted),
                                 encryptionSummary(shown, name),
                                 icon = Icons.Outlined.Lock,
                                 onClick = verifiable(shown, actions),
@@ -436,20 +435,20 @@ internal fun ConversationDetailsScreen(
     when (dialog) {
         DetailsDialog.Notifications -> if (current != null) {
             ChoiceDialog(
-                title = "Notifications",
+                title = str(R.string.notifications),
                 options = NotificationLevel.entries.map { it.label },
-                summaries = listOf("Every new message", "Only when someone mentions you", "No notifications from this conversation"),
+                summaries = listOf(str(R.string.every_new_message), str(R.string.only_when_someone_mentions_you), str(R.string.no_notifications_from_this_conversation)),
                 selected = current.notifications.ordinal,
                 onSelect = { index ->
                     val level = NotificationLevel.entries[index]
                     dialog = null
-                    change("Notifications couldn't be changed.") { actions.setNotifications(level) }
+                    change(str(R.string.notifications_couldnt_be_changed)) { actions.setNotifications(level) }
                 },
                 onDismiss = { dialog = null },
             )
         }
         DetailsDialog.Translate -> ChoiceDialog(
-            title = "Translate messages",
+            title = str(R.string.translate_messages),
             options = TranslateOffer.entries.map { it.label },
             summaries = TranslateOffer.entries.map { it.summary },
             selected = settings.translate.ordinal,
@@ -458,64 +457,64 @@ internal fun ConversationDetailsScreen(
                 actions.setTranslate(TranslateOffer.entries[index])
             },
             onDismiss = { dialog = null },
-            footnote = "Your phone translates them itself. The text isn't sent anywhere.",
+            footnote = str(R.string.your_phone_translates_them_itself_the_text),
         )
         DetailsDialog.Rename -> TextEntryDialog(
-            title = "Group name",
+            title = str(R.string.group_name),
             initial = current?.name.orEmpty(),
-            label = "Name",
-            confirm = "Save",
+            label = str(R.string.name),
+            confirm = str(R.string.save),
             busy = busy,
             error = dialogError,
-            onConfirm = { value -> change("The group couldn't be renamed.", "Group renamed") { actions.rename(value) } },
+            onConfirm = { value -> change(str(R.string.the_group_couldnt_be_renamed), str(R.string.group_renamed)) { actions.rename(value) } },
             onDismiss = { dialog = null },
         )
         DetailsDialog.Topic -> TextEntryDialog(
-            title = "Description",
+            title = str(R.string.description),
             initial = current?.topic.orEmpty(),
-            label = "Description",
-            confirm = "Save",
+            label = str(R.string.description),
+            confirm = str(R.string.save),
             busy = busy,
             error = dialogError,
             allowBlank = true,
-            onConfirm = { value -> change("The description couldn't be changed.", "Description updated") { actions.setTopic(value) } },
+            onConfirm = { value -> change(str(R.string.the_description_couldnt_be_changed), str(R.string.description_updated)) { actions.setTopic(value) } },
             onDismiss = { dialog = null },
         )
         DetailsDialog.AddPeople -> TextEntryDialog(
-            title = "Add people",
+            title = str(R.string.add_people),
             initial = "",
-            label = "Matrix ID",
+            label = str(R.string.matrix_id),
             placeholder = "@name:example.org",
-            confirm = "Invite",
+            confirm = str(R.string.invite),
             busy = busy,
             error = dialogError,
-            supporting = "They'll get an invitation to join this group. Messages sent before they join stay unreadable to them.",
+            supporting = str(R.string.theyll_get_an_invitation_to_join_this),
             keyboardType = KeyboardType.Email,
             inputTag = ADD_PEOPLE_INPUT_TAG,
-            validate = { if (isMatrixUserId(it.trim())) null else "Enter a Matrix ID such as @alice:example.org." },
-            onConfirm = { value -> change("They couldn't be invited.", "Invited ${value.trim()}") { actions.invite(value.trim()) } },
+            validate = { if (isMatrixUserId(it.trim())) null else str(R.string.enter_a_matrix_id_such_as_alice) },
+            onConfirm = { value -> change(str(R.string.they_couldnt_be_invited), str(R.string.invited, value.trim())) { actions.invite(value.trim()) } },
             onDismiss = { dialog = null },
         )
         DetailsDialog.CreateGroup -> TextEntryDialog(
-            title = "Create group",
+            title = str(R.string.create_group),
             initial = "",
-            label = "Matrix ID",
+            label = str(R.string.matrix_id),
             placeholder = "@name:example.org",
-            confirm = "Create",
+            confirm = str(R.string.create),
             busy = busy,
             error = dialogError,
-            supporting = "Starts a new encrypted group with $name and whoever you add. This conversation stays as it is.",
+            supporting = str(R.string.starts_a_new_encrypted_group_with_and, name),
             keyboardType = KeyboardType.Email,
             inputTag = ADD_PEOPLE_INPUT_TAG,
             validate = {
                 when {
-                    !isMatrixUserId(it.trim()) -> "Enter a Matrix ID such as @alice:example.org."
-                    it.trim() == current?.dmUserId -> "Add someone other than $name."
+                    !isMatrixUserId(it.trim()) -> str(R.string.enter_a_matrix_id_such_as_alice)
+                    it.trim() == current?.dmUserId -> str(R.string.add_someone_other_than, name)
                     else -> null
                 }
             },
             onConfirm = { value ->
-                change("The group couldn't be created.") { actions.createGroup(listOfNotNull(current?.dmUserId, value.trim())) }
+                change(str(R.string.the_group_couldnt_be_created)) { actions.createGroup(listOfNotNull(current?.dmUserId, value.trim())) }
             },
             onDismiss = { dialog = null },
         )
@@ -559,26 +558,25 @@ internal fun BlockDialog(name: String, userId: String, canReport: Boolean, onCon
     var report by remember { mutableStateOf(canReport) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Block $name?") },
+        title = { Text(str(R.string.block, name)) },
         text = {
             Column {
                 Text(
-                    "You won't receive calls or messages from $userId on any of your devices, and your conversations " +
-                        "with them leave your list. Unblock them any time from Spam & blocked.",
+                    str(R.string.you_wont_receive_calls_or_messages_from, userId),
                 )
                 if (canReport) Row(
                     Modifier.fillMaxWidth().padding(top = 16.dp).toggleable(value = report, role = Role.Checkbox, onValueChange = { report = it }),
                 ) {
                     Checkbox(checked = report, onCheckedChange = null)
                     Column(Modifier.padding(start = 16.dp)) {
-                        Text("Report as spam", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Your homeserver is told that this conversation is spam. Messages aren't shared.", style = MaterialTheme.typography.bodySmall)
+                        Text(str(R.string.report_as_spam), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text(str(R.string.your_homeserver_is_told_that_this_conversation), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(report) }) { Text("Yes") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onConfirm(report) }) { Text(str(R.string.yes)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -587,15 +585,15 @@ internal fun BlockDialog(name: String, userId: String, canReport: Boolean, onCon
 internal fun TrashDialog(count: Int = 1, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Move chat to trash?" else "Move $count chats to trash?") },
+        title = { Text(if (count == 1) str(R.string.move_chat_to_trash) else plural(R.plurals.move_chats_to_trash, count)) },
         text = {
             Text(
-                if (count == 1) "You can restore it from the Trash for 30 days. After that it's deleted for good on all your devices."
-                else "You can restore them from the Trash for 30 days. After that they're deleted for good on all your devices.",
+                if (count == 1) str(R.string.you_can_restore_it_from_the_trash)
+                else str(R.string.you_can_restore_them_from_the_trash),
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Move to trash") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(str(R.string.move_to_trash)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -603,10 +601,10 @@ internal fun TrashDialog(count: Int = 1, onConfirm: () -> Unit, onDismiss: () ->
 internal fun LeaveGroupDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Leave this group?") },
-        text = { Text("You'll stop getting its messages, and it will be removed from your list on all your devices. Coming back takes a new invitation.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Leave") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text(str(R.string.leave_this_group)) },
+        text = { Text(str(R.string.youll_stop_getting_its_messages_and_it)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(str(R.string.leave)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -628,15 +626,15 @@ private fun verifiable(details: RoomDetails, actions: ConversationDetailsActions
 }
 
 @Composable
-private fun NotEncryptedRow() = SettingsRow("Not encrypted", "The servers this conversation passes through can read it", icon = Icons.Outlined.LockOpen)
+private fun NotEncryptedRow() = SettingsRow(str(R.string.not_encrypted), str(R.string.the_servers_this_conversation_passes_through_can), icon = Icons.Outlined.LockOpen)
 
 /** Line under "End-to-end encrypted": the other person's identity in a DM, the group's scope otherwise. */
 private fun encryptionSummary(details: RoomDetails, name: String): String = when {
-    !details.direct -> "Messages and calls are encrypted for the people in this group"
-    details.dmIdentity == IdentityState.Verified -> "You verified $name's identity"
-    details.dmIdentity == IdentityState.Changed -> "$name's identity changed since you verified it. Tap to verify again."
-    details.dmIdentity == IdentityState.NotVerified -> "$name's identity isn't verified. Tap to compare emoji."
-    else -> "Messages and calls are encrypted"
+    !details.direct -> str(R.string.messages_and_calls_are_encrypted_for_the)
+    details.dmIdentity == IdentityState.Verified -> str(R.string.you_verified_s_identity, name)
+    details.dmIdentity == IdentityState.Changed -> str(R.string.s_identity_changed_since_you_verified_it_tap, name)
+    details.dmIdentity == IdentityState.NotVerified -> str(R.string.s_identity_isnt_verified_tap_to_compare, name)
+    else -> str(R.string.messages_and_calls_are_encrypted)
 }
 
 @Composable
@@ -657,9 +655,9 @@ private fun androidx.compose.foundation.layout.RowScope.DetailsAction(icon: Imag
 }
 
 private fun roleLabel(person: RoomPerson): String? = when {
-    person.invited -> "Invited"
-    person.role == PersonRole.Admin -> "Admin"
-    person.role == PersonRole.Moderator -> "Moderator"
+    person.invited -> str(R.string.invited_2)
+    person.role == PersonRole.Admin -> str(R.string.admin)
+    person.role == PersonRole.Moderator -> str(R.string.moderator)
     else -> null
 }
 
@@ -673,7 +671,7 @@ private fun PersonRow(person: RoomPerson, onClick: (() -> Unit)?) {
         Avatar(name = person.name, size = 40.dp, url = person.avatarUrl)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (person.isMe) "You" else person.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (person.isMe) str(R.string.you) else person.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(person.userId.takeIf { person.displayName != null || person.isMe }, roleLabel(person)).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
@@ -713,18 +711,18 @@ internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
-                    val note = if (noContactsApp) "No contacts app is available." else contact?.let { "In your contacts as ${it.name}" }
+                    val note = if (noContactsApp) str(R.string.no_contacts_app_is_available) else contact?.let { str(R.string.in_your_contacts_as, it.name) }
                     if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
         Surface(shape = RoundedCornerShape(32.dp), color = colors.surface) {
             Row(Modifier.fillMaxWidth().padding(8.dp)) {
-                PersonAction(Icons.Outlined.ChatBubbleOutline, "Message", onMessage)
-                PersonAction(if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd, if (contact != null) "Contact" else "Add contact") {
+                PersonAction(Icons.Outlined.ChatBubbleOutline, str(R.string.message_verb), onMessage)
+                PersonAction(if (contact != null) Icons.Outlined.Contacts else Icons.Outlined.PersonAdd, if (contact != null) str(R.string.contact) else str(R.string.add_contact)) {
                     noContactsApp = !openContact(context, person.userId, person.name, contact)
                 }
-                PersonAction(Icons.Outlined.Block, "Block", onBlock)
+                PersonAction(Icons.Outlined.Block, str(R.string.block_2), onBlock)
             }
         }
     }
@@ -792,6 +790,6 @@ internal fun TextEntryDialog(
                 enabled = !busy && (allowBlank || value.isNotBlank()) && value != initial,
             ) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(str(R.string.cancel)) } },
     )
 }

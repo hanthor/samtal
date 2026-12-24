@@ -171,19 +171,19 @@ internal fun PhoneContactList(
             ) {
                 Icon(Icons.Outlined.Contacts, contentDescription = null, tint = colors.primary, modifier = Modifier.padding(12.dp))
                 Column {
-                    Text("Find people in your contacts", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    Text("Shows contacts with a Matrix address. Your contacts stay on this phone.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Text(str(R.string.find_people_in_your_contacts), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(str(R.string.shows_contacts_with_a_matrix_address_your), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
         }
         if (people?.isEmpty() == true && typed.isBlank()) item(key = "no contacts") {
             Text(
-                "None of your contacts has a Matrix address yet. Tap someone's picture in a chat to add them.",
+                str(R.string.none_of_your_contacts_has_a_matrix),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp),
             )
         }
         if (shown.isNotEmpty()) item(key = "header") {
-            Text("Contacts", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
+            Text(str(R.string.contacts), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
         }
         items(shown, key = { it.userId }) { contact ->
             PersonRow(contact.name, contact.userId, enabled, onClick = { onPick(contact) }) { Avatar(name = contact.name, size = 48.dp) }

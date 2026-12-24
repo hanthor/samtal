@@ -76,7 +76,7 @@ internal class Transcripts(private val transcriber: Transcriber, private val sco
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                Transcript.Failed(failure.message ?: "This voice message couldn't be transcribed.")
+                Transcript.Failed(failure.message ?: str(R.string.this_voice_message_couldnt_be_transcribed))
             }
         }
     }
@@ -86,7 +86,7 @@ internal class Transcripts(private val transcriber: Transcriber, private val sco
     }
 
     fun refused(messageId: String) {
-        byMessage[messageId] = Transcript.Failed("Android needs the microphone permission for this, although nothing is recorded.")
+        byMessage[messageId] = Transcript.Failed(str(R.string.android_needs_the_microphone_permission_for_this))
     }
 }
 
@@ -129,7 +129,7 @@ internal class DeviceTranscriber(private val context: Context) : Transcriber {
                     // Phones are faster than the clip; twice its length is one that stopped answering.
                     withTimeout(30_000 + seconds * 2_000) { recognize(audio, rate) }
                 } catch (_: TimeoutCancellationException) {
-                    error("Transcribing took too long. Try again.")
+                    error(str(R.string.transcribing_took_too_long_try_again))
                 }
             }
         } finally {
@@ -145,11 +145,11 @@ internal class DeviceTranscriber(private val context: Context) : Transcriber {
             // A recognizer that doesn't say what it supports is simply asked for the phone's language.
             val language = if (support == null) SpeechLanguage(wanted, true) else {
                 speechLanguage(wanted, support.installedOnDeviceLanguages, support.supportedOnDeviceLanguages + support.pendingOnDeviceLanguages)
-                    ?: error("This phone can't transcribe ${Locale.getDefault().displayLanguage}.")
+                    ?: error(str(R.string.this_phone_cant_transcribe, Locale.getDefault().displayLanguage))
             }
             if (!language.installed) {
                 recognizer.triggerModelDownload(request(language.tag))
-                error("Your phone is downloading speech recognition for ${Locale.forLanguageTag(language.tag).displayLanguage}. Try again in a while.")
+                error(str(R.string.your_phone_is_downloading_speech_recognition_for, Locale.forLanguageTag(language.tag).displayLanguage))
             }
             return ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY).use { source ->
                 recognizer.listen(
@@ -211,14 +211,14 @@ internal class DeviceTranscriber(private val context: Context) : Transcriber {
     }
 
     private fun speechError(code: Int): String = when (code) {
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Android needs the microphone permission for this, although nothing is recorded."
-        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "This phone can't transcribe ${Locale.getDefault().displayLanguage} yet."
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Speech recognition is busy. Try again in a moment."
-        else -> "This voice message couldn't be transcribed."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> str(R.string.android_needs_the_microphone_permission_for_this)
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> str(R.string.this_phone_cant_transcribe_yet, Locale.getDefault().displayLanguage)
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> str(R.string.speech_recognition_is_busy_try_again_in)
+        else -> str(R.string.this_voice_message_couldnt_be_transcribed)
     }
 
     private companion object {
-        const val NO_WORDS = "No words were recognized."
+        val NO_WORDS: String get() = str(R.string.no_words_were_recognized)
     }
 }
 
@@ -232,7 +232,7 @@ internal suspend fun decodeSpeech(clip: File, output: File): Int = withContext(D
     try {
         extractor.setDataSource(clip.absolutePath)
         val track = (0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/") }
-            ?: error("There is no sound in this voice message.")
+            ?: error(str(R.string.there_is_no_sound_in_this_voice))
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
         val decoder = MediaCodec.createDecoderByType(checkNotNull(format.getString(MediaFormat.KEY_MIME))).also { codec = it }
@@ -267,7 +267,7 @@ internal suspend fun decodeSpeech(clip: File, output: File): Int = withContext(D
             }
             speech?.finish()
         }
-        speech?.rate ?: error("There is no sound in this voice message.")
+        speech?.rate ?: error(str(R.string.there_is_no_sound_in_this_voice))
     } finally {
         codec?.release()
         extractor.release()

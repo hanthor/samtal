@@ -149,14 +149,14 @@ internal fun ReactionRow(onReact: (String) -> Unit, onMore: () -> Unit, modifier
             QuickReactions.forEach { emoji ->
                 Box(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
-                        .clickable(onClickLabel = "React", role = androidx.compose.ui.semantics.Role.Button) { onReact(emoji) },
+                        .clickable(onClickLabel = str(R.string.react), role = androidx.compose.ui.semantics.Role.Button) { onReact(emoji) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(emoji, fontSize = 26.sp)
                 }
             }
             IconButton(onClick = onMore, modifier = Modifier.weight(1f).height(48.dp)) {
-                Icon(Icons.Outlined.AddReaction, contentDescription = "More reactions", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Outlined.AddReaction, contentDescription = str(R.string.more_reactions), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -326,18 +326,18 @@ private fun MessageActionMenu(
     ) {
         // Scrolls where it is taller than the screen, as in landscape.
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            if (actions.reply) MessageActionItem(Icons.AutoMirrored.Filled.Reply, "Reply", onReply)
-            if (actions.forward) MessageActionItem(Icons.AutoMirrored.Filled.Forward, "Forward", onForward)
-            if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, "Copy", onCopy)
-            if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) "Unstar" else "Star", onStar)
-            if (onPin != null) MessageActionItem(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) "Unpin" else "Pin", onPin)
-            if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) "Remove reminder" else "Remind me", onRemind)
-            if (onTranslate != null) MessageActionItem(Icons.Outlined.Translate, "Translate", onTranslate)
-            if (onReadAloud != null) MessageActionItem(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onReadAloud)
-            if (actions.edit) MessageActionItem(Icons.Outlined.Edit, "Edit", onEdit)
-            if (actions.delete) MessageActionItem(Icons.Outlined.Delete, "Delete", onDelete)
-            if (onSelectMore != null) MessageActionItem(Icons.Outlined.CheckCircle, "Select more", onSelectMore)
-            MessageActionItem(Icons.Outlined.Info, "Info", onInfo)
+            if (actions.reply) MessageActionItem(Icons.AutoMirrored.Filled.Reply, str(R.string.reply), onReply)
+            if (actions.forward) MessageActionItem(Icons.AutoMirrored.Filled.Forward, str(R.string.forward), onForward)
+            if (actions.copy) MessageActionItem(Icons.Outlined.ContentCopy, str(R.string.copy), onCopy)
+            if (actions.star) MessageActionItem(if (starred) Icons.Filled.Star else Icons.Outlined.StarOutline, if (starred) str(R.string.unstar) else str(R.string.star), onStar)
+            if (onPin != null) MessageActionItem(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (pinned) str(R.string.unpin) else str(R.string.pin), onPin)
+            if (onRemind != null) MessageActionItem(Icons.Outlined.Alarm, if (reminded) str(R.string.remove_reminder) else str(R.string.remind_me), onRemind)
+            if (onTranslate != null) MessageActionItem(Icons.Outlined.Translate, str(R.string.translate), onTranslate)
+            if (onReadAloud != null) MessageActionItem(Icons.AutoMirrored.Outlined.VolumeUp, str(R.string.read_aloud), onReadAloud)
+            if (actions.edit) MessageActionItem(Icons.Outlined.Edit, str(R.string.edit), onEdit)
+            if (actions.delete) MessageActionItem(Icons.Outlined.Delete, str(R.string.delete), onDelete)
+            if (onSelectMore != null) MessageActionItem(Icons.Outlined.CheckCircle, str(R.string.select_more), onSelectMore)
+            MessageActionItem(Icons.Outlined.Info, str(R.string.info), onInfo)
         }
     }
 }
@@ -358,15 +358,15 @@ private fun MessageActionItem(icon: ImageVector, label: String, onClick: () -> U
 internal fun DeleteMessageDialog(onDelete: () -> Unit, onDismiss: () -> Unit, count: Int = 1) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Delete message?" else "Delete $count messages?") },
+        title = { Text(if (count == 1) str(R.string.delete_message) else plural(R.plurals.delete_messages, count)) },
         text = {
             Text(
-                if (count == 1) "This message will be deleted for everyone in this conversation."
-                else "These messages will be deleted for everyone in this conversation.",
+                if (count == 1) str(R.string.this_message_will_be_deleted_for_everyone)
+                else str(R.string.these_messages_will_be_deleted_for_everyone),
             )
         },
-        confirmButton = { TextButton(onClick = onDelete) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDelete) { Text(str(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -384,11 +384,11 @@ internal fun MessageSelectionBar(
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = str(R.string.close)) }
             Text(count.toString(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp).weight(1f))
-            if (onCopy != null) IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy") }
-            if (onForward != null) IconButton(onClick = onForward) { Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = "Forward") }
-            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = "Delete") }
+            if (onCopy != null) IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = str(R.string.copy)) }
+            if (onForward != null) IconButton(onClick = onForward) { Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = str(R.string.forward)) }
+            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = str(R.string.delete)) }
         }
     }
 }
@@ -403,26 +403,26 @@ internal fun MessageInfoDialog(message: MatrixMessage, readers: Map<String, Long
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
     )
     val kind = when {
-        message.deleted -> "Deleted message"
-        message.decryptionFailure != null -> "Encrypted message (not decrypted yet)"
-        message.attachment?.kind == AttachmentKind.Sticker -> "Sticker"
-        message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else "Photo"
-        message.attachment?.kind == AttachmentKind.Video -> "Video"
-        message.attachment?.kind == AttachmentKind.Voice -> "Voice message"
-        message.attachment != null -> "File"
-        else -> "Text message"
+        message.deleted -> str(R.string.deleted_message)
+        message.decryptionFailure != null -> str(R.string.encrypted_message_not_decrypted_yet)
+        message.attachment?.kind == AttachmentKind.Sticker -> str(R.string.sticker)
+        message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else str(R.string.photo)
+        message.attachment?.kind == AttachmentKind.Video -> str(R.string.video)
+        message.attachment?.kind == AttachmentKind.Voice -> str(R.string.voice_message)
+        message.attachment != null -> str(R.string.file)
+        else -> str(R.string.text_message)
     }
     val rows = buildList {
-        add("Type" to kind)
-        add("From" to if (message.own) "You" else (message.senderName?.let { "$it (${message.sender})" } ?: message.sender))
-        add((if (message.own) "Sent" else "Received") to time(message.timestampMillis))
-        if (message.own) add("Status" to deliveryLabel(message, readers.size, isDirect))
-        if (message.edited) add("Edited" to "Yes")
-        add("Encryption" to if (encrypted) "End-to-end encrypted" else "Not encrypted")
+        add(str(R.string.type) to kind)
+        add(str(R.string.from_sender) to if (message.own) str(R.string.you) else (message.senderName?.let { "$it (${message.sender})" } ?: message.sender))
+        add((if (message.own) str(R.string.sent) else str(R.string.received)) to time(message.timestampMillis))
+        if (message.own) add(str(R.string.status) to deliveryLabel(message, readers.size, isDirect))
+        if (message.edited) add(str(R.string.edited) to str(R.string.yes))
+        add(str(R.string.encryption) to if (encrypted) str(R.string.end_to_end_encrypted) else str(R.string.not_encrypted))
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Message details") },
+        title = { Text(str(R.string.message_details)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { (label, value) ->
@@ -433,7 +433,7 @@ internal fun MessageInfoDialog(message: MatrixMessage, readers: Map<String, Long
                 }
                 if (message.own && readers.isNotEmpty()) {
                     Column {
-                        Text("Read by", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(str(R.string.read_by), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         readers.forEach { (user, at) ->
                             Text(if (at > 0) "$user · ${time(at)}" else user, style = MaterialTheme.typography.bodyLarge)
                         }
@@ -470,18 +470,18 @@ internal fun ComposerContextBar(title: String, text: String, cancelDescription: 
 
 /** Short description of a message for reply/edit strips and the forward picker. */
 internal fun messagePreviewText(message: MatrixMessage): String = when {
-    message.deleted -> "Message deleted"
-    message.location != null -> "Location"
+    message.deleted -> str(R.string.message_deleted)
+    message.location != null -> str(R.string.location)
     message.poll != null -> pollSummary(message.poll.question)
     message.text.isNotBlank() -> message.text
-    message.attachment?.kind == AttachmentKind.Sticker -> "Sticker"
-    message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else "Photo"
-    message.attachment?.kind == AttachmentKind.Video -> "Video"
-    message.attachment?.kind == AttachmentKind.Voice -> "Voice message"
-    message.attachment?.kind == AttachmentKind.Audio -> "Audio"
+    message.attachment?.kind == AttachmentKind.Sticker -> str(R.string.sticker)
+    message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else str(R.string.photo)
+    message.attachment?.kind == AttachmentKind.Video -> str(R.string.video)
+    message.attachment?.kind == AttachmentKind.Voice -> str(R.string.voice_message)
+    message.attachment?.kind == AttachmentKind.Audio -> str(R.string.audio)
     message.attachment != null -> message.attachment.filename
     message.unshown != null -> message.unshown
-    else -> "Message"
+    else -> str(R.string.message)
 }
 
 /** Top bar of in-conversation search: query field, and under it "1/3 results found" with older/newer match. */
@@ -503,11 +503,11 @@ internal fun ConversationSearchBar(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search") }
+            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.close_search)) }
             TextField(
                 value = query,
                 onValueChange = onQuery,
-                placeholder = { Text("Search messages") },
+                placeholder = { Text(str(R.string.search_messages)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f).focusRequester(focus),
                 colors = TextFieldDefaults.colors(
@@ -523,15 +523,14 @@ internal fun ConversationSearchBar(
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when (count) {
-                            0 -> "No results"
-                            1 -> "1/1 result found"
-                            else -> "${position + 1}/$count results found"
+                            0 -> str(R.string.no_results)
+                            else -> plural(R.plurals.results_found, count, position + 1)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onOlder) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Older match") }
-                    IconButton(onClick = onNewer, enabled = count > 0 && position > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Newer match") }
+                    IconButton(onClick = onOlder) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = str(R.string.older_match)) }
+                    IconButton(onClick = onNewer, enabled = count > 0 && position > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = str(R.string.newer_match)) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
@@ -548,8 +547,8 @@ internal fun ForwardScreen(
     preview: String,
     onPick: (MatrixRoom) -> Unit,
     onBack: () -> Unit,
-    title: String = "Forward to",
-    emptyText: String = "No other conversations.",
+    title: String = str(R.string.forward_to),
+    emptyText: String = str(R.string.no_other_conversations),
     /** Above the conversations: whose they are. */
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -562,7 +561,7 @@ internal fun ForwardScreen(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
                 Column(Modifier.padding(start = 8.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge)
                     Text(preview, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -634,7 +633,7 @@ internal fun LockedRecordingPanel(
                 TextButton(onClick = onDiscard) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Cancel")
+                    Text(str(R.string.cancel))
                 }
             }
             // One height for all three, so that the panel doesn't jump between them.
@@ -649,7 +648,7 @@ internal fun LockedRecordingPanel(
                             Box(Modifier.size(88.dp).background(colors.tertiaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.Mic, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(44.dp))
                             }
-                            Text("Tap to record your voice", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.padding(top = 20.dp))
+                            Text(str(R.string.tap_to_record_your_voice), style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.padding(top = 20.dp))
                         }
                         RecorderState.Recording -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -658,7 +657,7 @@ internal fun LockedRecordingPanel(
                                 Text(recordingClock(elapsedMillis), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
                             }
                             Spacer(Modifier.height(16.dp))
-                            LevelDots(levels, colors.onSurface, Modifier.fillMaxWidth().height(90.dp).semantics { contentDescription = "Audio recording waveform" })
+                            LevelDots(levels, colors.onSurface, Modifier.fillMaxWidth().height(90.dp).semantics { contentDescription = str(R.string.audio_recording_waveform) })
                             if (noiseCancellation != null) Box(Modifier.padding(top = 16.dp).height(48.dp), contentAlignment = Alignment.Center) {
                                 NoiseCancellationChip(noiseCancellation, onNoiseCancellation)
                             }
@@ -684,7 +683,7 @@ internal fun LockedRecordingPanel(
             ) {
                 Icon(if (ready) Icons.Filled.Close else Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
-                PillLabel(if (ready) "Cancel" else "Restart")
+                PillLabel(if (ready) str(R.string.cancel) else str(R.string.restart))
             }
             Button(
                 onClick = if (ready) onStart else onStop,
@@ -693,14 +692,14 @@ internal fun LockedRecordingPanel(
                 modifier = pill,
             ) {
                 Crossfade(ready, animationSpec = SendMotion.effectsDefault(), label = "recordStop") { toStart ->
-                    if (toStart) Icon(Icons.Filled.Mic, contentDescription = "Start recording", modifier = Modifier.size(28.dp))
-                    else Icon(Icons.Filled.Stop, contentDescription = "Stop recording", modifier = Modifier.size(28.dp))
+                    if (toStart) Icon(Icons.Filled.Mic, contentDescription = str(R.string.start_recording), modifier = Modifier.size(28.dp))
+                    else Icon(Icons.Filled.Stop, contentDescription = str(R.string.stop_recording), modifier = Modifier.size(28.dp))
                 }
             }
             Button(onClick = onAttach, enabled = state != RecorderState.Ready, modifier = pill, contentPadding = pillPadding) {
                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
-                PillLabel("Attach")
+                PillLabel(str(R.string.attach))
             }
         }
     }
@@ -723,7 +722,7 @@ private fun ClipPlayer(
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(buttonSize)) {
             Crossfade(playing, animationSpec = SendMotion.effectsDefault(), label = "playPause") { on ->
-                Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (on) "Pause recording" else "Play recording")
+                Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (on) str(R.string.pause_recording) else str(R.string.play_recording))
             }
         }
         Waveform(
@@ -731,7 +730,7 @@ private fun ClipPlayer(
             progress = if (playing) playback.progress else 0f,
             played = colors.primary,
             pending = colors.outline,
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(waveformHeight).semantics { contentDescription = "Audio recording waveform" },
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(waveformHeight).semantics { contentDescription = str(R.string.audio_recording_waveform) },
         )
         Text(formatDuration(if (playing) playback.positionMillis else clip.durationMillis), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
     }
@@ -759,8 +758,8 @@ private fun NoiseCancellationChip(on: Boolean, onChange: (Boolean) -> Unit) {
             Icon(if (on) Icons.Outlined.NoiseControlOff else Icons.Outlined.NoiseAware, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
                 buildAnnotatedString {
-                    append("Noise cancellation ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (on) "ON" else "OFF") }
+                    append(str(R.string.noise_cancellation) + " ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (on) str(R.string.on) else str(R.string.off_2)) }
                 },
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(start = 10.dp),
@@ -803,6 +802,6 @@ internal fun AttachedRecordingBar(clip: VoiceRecording, playback: VoicePlayback,
         Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHighest, modifier = Modifier.weight(1f)) {
             ClipPlayer(clip, playback, playing, onTogglePlay, Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), buttonSize = 40.dp, waveformHeight = 32.dp)
         }
-        IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, contentDescription = "Delete recording", tint = colors.onSurfaceVariant) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, contentDescription = str(R.string.delete_recording), tint = colors.onSurfaceVariant) }
     }
 }

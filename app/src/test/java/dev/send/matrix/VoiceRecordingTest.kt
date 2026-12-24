@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The voice recorder in the composer: hold, slide to cancel, slide up to lock, and the panel under it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class VoiceRecordingTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val folder = TemporaryFolder()

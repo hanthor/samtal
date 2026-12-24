@@ -79,10 +79,10 @@ internal fun scheduleOptions(context: Context, nowMillis: Long = System.currentT
     val soonest = nowMillis + MIN_SCHEDULE_LEAD_MS
     fun option(day: String, at: Long) = ScheduleOption("$day, ${DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME)}", at)
     return listOfNotNull(
-        option("Later today", at(0, 18)).takeIf { it.sendAtMillis >= soonest },
-        option("Later tonight", at(0, 21)).takeIf { it.sendAtMillis >= soonest },
-        option("Tomorrow", at(1, 8)),
-        option("Tomorrow", at(1, 13)),
+        option(str(R.string.later_today), at(0, 18)).takeIf { it.sendAtMillis >= soonest },
+        option(str(R.string.later_tonight), at(0, 21)).takeIf { it.sendAtMillis >= soonest },
+        option(str(R.string.tomorrow), at(1, 8)),
+        option(str(R.string.tomorrow), at(1, 13)),
     )
 }
 
@@ -94,8 +94,8 @@ internal fun scheduleLabel(context: Context, sendAtMillis: Long, nowMillis: Long
     val time = DateUtils.formatDateTime(context, sendAtMillis, DateUtils.FORMAT_SHOW_TIME)
     val dayDelta = dayNumber(sendAtMillis) - dayNumber(nowMillis)
     val day = when {
-        dayDelta == 0L -> "Today"
-        dayDelta == 1L -> "Tomorrow"
+        dayDelta == 0L -> str(R.string.today)
+        dayDelta == 1L -> str(R.string.tomorrow)
         dayDelta in 2..6 -> DateUtils.formatDateTime(context, sendAtMillis, DateUtils.FORMAT_SHOW_WEEKDAY)
         else -> DateUtils.formatDateTime(context, sendAtMillis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)
     }
@@ -114,8 +114,8 @@ private fun dayNumber(millis: Long): Long = java.time.Instant.ofEpochMilli(milli
 internal fun ScheduleSendSheet(
     onPick: (sendAtMillis: Long) -> Unit,
     onDismiss: () -> Unit,
-    title: String = "Schedule send",
-    confirm: String = "Schedule",
+    title: String = str(R.string.schedule_send),
+    confirm: String = str(R.string.schedule),
     options: List<ScheduleOption> = LocalContext.current.let { context -> remember { scheduleOptions(context) } },
     /** Below the times: something else to choose with them. */
     footer: @Composable () -> Unit = {},
@@ -135,10 +135,10 @@ internal fun ScheduleSendSheet(
             options.forEach { option ->
                 SheetRow(Icons.Outlined.Schedule, option.label) { onPick(option.sendAtMillis) }
             }
-            SheetRow(Icons.Outlined.CalendarMonth, "Pick date and time") { pickingDate = true }
+            SheetRow(Icons.Outlined.CalendarMonth, str(R.string.pick_date_and_time)) { pickingDate = true }
             if (tooSoon) {
                 Text(
-                    "Choose a time at least a minute from now.",
+                    str(R.string.choose_a_time_at_least_a_minute),
                     color = colors.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
@@ -158,9 +158,9 @@ internal fun ScheduleSendSheet(
                         pickingDate = false
                     },
                     enabled = dateState.selectedDateMillis != null,
-                ) { Text("Next") }
+                ) { Text(str(R.string.next)) }
             },
-            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text(str(R.string.cancel)) } },
         ) { DatePicker(state = dateState) }
     }
     pickedDay?.let { day ->
@@ -168,7 +168,7 @@ internal fun ScheduleSendSheet(
         val timeState = rememberTimePickerState(initialHour = (now.get(Calendar.HOUR_OF_DAY) + 1) % 24, initialMinute = 0)
         AlertDialog(
             onDismissRequest = { pickedDay = null },
-            title = { Text("Pick a time") },
+            title = { Text(str(R.string.pick_a_time)) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
@@ -177,7 +177,7 @@ internal fun ScheduleSendSheet(
                     if (chosen < System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS) tooSoon = true else onPick(chosen)
                 }) { Text(confirm) }
             },
-            dismissButton = { TextButton(onClick = { pickedDay = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pickedDay = null }) { Text(str(R.string.cancel)) } },
         )
     }
 }
@@ -209,14 +209,14 @@ internal fun ScheduledMessageSheet(message: ScheduledMessage, onAction: (Schedul
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
-                if (message.failed) "Not sent" else "Scheduled for ${scheduleLabel(context, message.sendAtMillis)}",
+                if (message.failed) str(R.string.not_sent) else str(R.string.scheduled_for, scheduleLabel(context, message.sendAtMillis)),
                 style = MaterialTheme.typography.titleMedium,
                 color = if (message.failed) colors.error else colors.onSurface,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            SheetRow(Icons.AutoMirrored.Outlined.Send, "Send now") { onAction(ScheduledAction.SendNow) }
-            SheetRow(Icons.Outlined.Edit, "Update message", onUpdate)
-            SheetRow(Icons.Outlined.Delete, "Delete") { onAction(ScheduledAction.Delete) }
+            SheetRow(Icons.AutoMirrored.Outlined.Send, str(R.string.send_now)) { onAction(ScheduledAction.SendNow) }
+            SheetRow(Icons.Outlined.Edit, str(R.string.update_message), onUpdate)
+            SheetRow(Icons.Outlined.Delete, str(R.string.delete)) { onAction(ScheduledAction.Delete) }
         }
     }
 }
@@ -239,15 +239,15 @@ private fun SheetRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 internal fun ScheduledBubble(message: ScheduledMessage, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val status = if (message.failed) "Not sent" else "Scheduled for ${scheduleLabel(context, message.sendAtMillis)}"
+    val status = if (message.failed) str(R.string.not_sent) else str(R.string.scheduled_for, scheduleLabel(context, message.sendAtMillis))
     val described = listOfNotNull(
-        message.attachments.takeIf { it.isNotEmpty() }?.let { files -> if (files.size == 1) "1 attachment" else "${files.size} attachments" },
+        message.attachments.takeIf { it.isNotEmpty() }?.let { files -> plural(R.plurals.attachments, files.size) },
         message.text.takeIf { it.isNotBlank() },
     ).joinToString(", ")
     Column(
-        modifier.fillMaxWidth().clickable(onClickLabel = "Scheduled message options", onClick = onClick)
+        modifier.fillMaxWidth().clickable(onClickLabel = str(R.string.scheduled_message_options), onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Scheduled message: $described. $status" },
+            .semantics(mergeDescendants = true) { contentDescription = str(R.string.scheduled_message, described, status) },
         horizontalAlignment = Alignment.End,
     ) {
         // Messages: the photos sit above the caption; files show as tiles with their name.

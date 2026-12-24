@@ -94,7 +94,7 @@ internal fun SenderPicker(senders: SenderChoice, typed: String, mayPick: () -> B
     Box(modifier) {
         IconButton(
             onClick = { if (mayPick()) open = true },
-            modifier = Modifier.semantics { contentDescription = "Send as ${choice.labelOf(current.id)}. Change account" },
+            modifier = Modifier.semantics { contentDescription = str(R.string.send_as_change_account, choice.labelOf(current.id)) },
         ) { Box(Modifier.clearAndSetSemantics {}) { AccountAvatar(current, 28.dp) } }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             entries.forEach { entry ->

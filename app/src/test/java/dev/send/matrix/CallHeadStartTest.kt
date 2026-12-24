@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import dev.send.matrix.calls.CallHeadStart
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
@@ -22,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /** What a call needs from the homeserver, asked ahead of it. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class CallHeadStartTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var now = 0L

@@ -123,7 +123,7 @@ internal fun LockScreen(reason: LockGate.Reason, onUnlock: suspend () -> Unlock,
             Spacer(Modifier.height(24.dp))
             Text(reason.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             val problem = when (val now = result) {
-                Unlock.NoScreenLock -> "This phone no longer has a screen lock, so Samtal can't check that it's you. Set one up to go on."
+                Unlock.NoScreenLock -> str(R.string.this_phone_no_longer_has_a_screen)
                 is Unlock.Failed -> now.message
                 else -> null
             }
@@ -132,9 +132,9 @@ internal fun LockScreen(reason: LockGate.Reason, onUnlock: suspend () -> Unlock,
                 modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(Modifier.height(32.dp))
-            Button(onClick = { scope.launch { ask() } }, enabled = !asking) { Text("Unlock") }
+            Button(onClick = { scope.launch { ask() } }, enabled = !asking) { Text(str(R.string.unlock)) }
             if (result == Unlock.NoScreenLock) SecuritySettingsButton()
-            if (conversation) TextButton(onClick = onLeave) { Text("Back to your conversations", textAlign = TextAlign.Center) }
+            if (conversation) TextButton(onClick = onLeave) { Text(str(R.string.back_to_your_conversations), textAlign = TextAlign.Center) }
         }
     }
 }
@@ -142,12 +142,12 @@ internal fun LockScreen(reason: LockGate.Reason, onUnlock: suspend () -> Unlock,
 @Composable
 private fun SecuritySettingsButton() {
     val context = LocalContext.current
-    TextButton(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } }) { Text("Open settings") }
+    TextButton(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } }) { Text(str(R.string.open_settings)) }
 }
 
 /** One line for Settings → Privacy. */
 internal fun privacySummary(after: LockAfter, content: NotificationContent): String =
-    "App lock: ${after.label.lowercase()} · Notifications: ${content.label.lowercase()}"
+    str(R.string.app_lock_notifications, after.label, content.label)
 
 private enum class PrivacyChoice { Lock, Notifications }
 
@@ -170,28 +170,25 @@ internal fun PrivacyScreen(
     var choosing by rememberSaveable { mutableStateOf<PrivacyChoice?>(null) }
     var needsScreenLock by rememberSaveable { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
-    SettingsPage("Privacy", onBack) {
+    SettingsPage(str(R.string.privacy), onBack) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
-            row { SettingsRow("App lock", after.label, onClick = { problem = ""; choosing = PrivacyChoice.Lock }) }
-            row { SettingsSwitchRow("Block screenshots", blockScreenshots, onBlockScreenshots, "Also keeps Samtal out of screen recordings and Recents") }
+            row { SettingsRow(str(R.string.app_lock), after.label, onClick = { problem = ""; choosing = PrivacyChoice.Lock }) }
+            row { SettingsSwitchRow(str(R.string.block_screenshots), blockScreenshots, onBlockScreenshots, str(R.string.also_keeps_samtal_out_of_screen_recordings)) }
         }
         if (problem.isNotBlank()) PrivacyNote(problem, error = true)
         PrivacyNote(
-            "With the app lock on, Samtal asks for your fingerprint, face or screen lock before it shows anything. Messages still arrive, and " +
-                "calls still ring and can be answered: the ring and the call show who it is, not the conversation. The widget stays empty, and " +
-                "notifications have no Reply or Mark as read, bubbles or shortcuts, so Android Auto doesn't read them out either.",
+            str(R.string.with_the_app_lock_on_samtal_asks),
         )
         PrivacyNote(
-            "It keeps out someone who holds your unlocked phone. It doesn't encrypt anything more than Samtal always does: whoever knows " +
-                "your phone's screen lock can open Samtal too, and your other devices aren't locked.",
+            str(R.string.it_keeps_out_someone_who_holds_your),
         )
-        SettingsGroup { row { SettingsRow("Notifications show", content.label, onClick = { choosing = PrivacyChoice.Notifications }) } }
-        PrivacyNote("With “Neither”, calls ring without saying who it is.")
+        SettingsGroup { row { SettingsRow(str(R.string.notifications_show), content.label, onClick = { choosing = PrivacyChoice.Notifications }) } }
+        PrivacyNote(str(R.string.with_neither_calls_ring_without_saying_who))
         SettingsGroup {
             row {
                 SettingsRow(
-                    "Locked conversations",
-                    if (lockedCount == 0) "None. Lock one in its details" else if (lockedCount == 1) "1 conversation" else "$lockedCount conversations",
+                    str(R.string.locked_conversations),
+                    if (lockedCount == 0) str(R.string.none_lock_one_in_its_details) else plural(R.plurals.conversations_2, lockedCount),
                     onClick = onLockedConversations.takeIf { lockedCount > 0 },
                 )
             }
@@ -199,15 +196,15 @@ internal fun PrivacyScreen(
     }
     when (choosing) {
         PrivacyChoice.Lock -> ChoiceDialog(
-            title = "App lock",
+            title = str(R.string.app_lock),
             options = LockAfter.entries.map { it.label },
             selected = after.ordinal,
-            footnote = "Counted from when you leave Samtal. It also asks after a restart. Picking a photo or taking one isn't leaving, for up to 2 minutes.",
+            footnote = str(R.string.counted_from_when_you_leave_samtal_it),
             onSelect = { index ->
                 choosing = null
                 val picked = LockAfter.entries[index]
                 scope.launch {
-                    when (val result = confirm(if (picked == LockAfter.Off) "Turn off the app lock" else "Lock Samtal with this")) {
+                    when (val result = confirm(if (picked == LockAfter.Off) str(R.string.turn_off_the_app_lock) else str(R.string.lock_samtal_with_this))) {
                         Unlock.Done -> onAfter(picked)
                         Unlock.NoScreenLock -> needsScreenLock = true
                         is Unlock.Failed -> problem = result.message
@@ -218,7 +215,7 @@ internal fun PrivacyScreen(
             onDismiss = { choosing = null },
         )
         PrivacyChoice.Notifications -> ChoiceDialog(
-            title = "Notifications show",
+            title = str(R.string.notifications_show),
             options = NotificationContent.entries.map { it.label },
             selected = content.ordinal,
             onSelect = { index -> choosing = null; onContent(NotificationContent.entries[index]) },
@@ -245,10 +242,10 @@ internal fun ScreenLockNeededDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-        title = { Text("Set a screen lock first") },
-        text = { Text("Samtal uses your phone's PIN, pattern or password, or the fingerprint or face that goes with it. This phone has none yet.") },
+        title = { Text(str(R.string.set_a_screen_lock_first)) },
+        text = { Text(str(R.string.samtal_uses_your_phones_pin_pattern_or)) },
         confirmButton = { SecuritySettingsButton() },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.not_now)) } },
     )
 }
 
@@ -281,11 +278,11 @@ internal fun LockConversationRow(lock: ConversationLock) {
         Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text("Lock conversation", style = MaterialTheme.typography.bodyLarge)
+            Text(str(R.string.lock_conversation), style = MaterialTheme.typography.bodyLarge)
             Text(
                 problem.ifBlank {
-                    if (lock.locked) "In Locked conversations, from your account picture. Notifications don't say who writes or calls."
-                    else "Keep it in a list of its own on this phone that asks for your fingerprint or screen lock"
+                    if (lock.locked) str(R.string.in_locked_conversations_from_your_account_picture)
+                    else str(R.string.keep_it_in_a_list_of_its)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (problem.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
@@ -324,20 +321,20 @@ internal fun LockedConversationsScreen(
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { ListScreenTopBar("Locked conversations", onBack) },
+        topBar = { ListScreenTopBar(str(R.string.locked_conversations), onBack) },
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 if (requests.isNotEmpty()) item(key = "requests") { MessageRequestsRow(requests, onClick = onRequests) }
                 else if (rooms.isEmpty()) item(key = "empty") {
-                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText("Conversations you lock appear here") }
+                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText(str(R.string.conversations_you_lock_appear_here)) }
                 }
                 items(kept, key = { it.id }) { room ->
                     ConversationRow(room = room, muted = room.allIn(mutedRoomIds), onClick = { onOpen(room) })
                 }
                 if (deleted.isNotEmpty()) item(key = "deleted") {
                     Text(
-                        "In the Trash, gone 30 days after you deleted them",
+                        str(R.string.in_the_trash_gone_30_days_after),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
@@ -346,7 +343,7 @@ internal fun LockedConversationsScreen(
                 items(deleted, key = { it.id }) { room ->
                     Column {
                         ConversationRow(room = room, muted = false, onClick = { onOpen(room) })
-                        TextButton(onClick = { onRestore(room) }, modifier = Modifier.align(Alignment.End).padding(end = 16.dp)) { Text("Restore") }
+                        TextButton(onClick = { onRestore(room) }, modifier = Modifier.align(Alignment.End).padding(end = 16.dp)) { Text(str(R.string.restore)) }
                     }
                 }
             }

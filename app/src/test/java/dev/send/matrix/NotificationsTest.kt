@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class NotificationsTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
     private val manager get() = context.getSystemService(NotificationManager::class.java)

@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -91,17 +92,18 @@ internal const val PHOTO_WALLPAPER = "photo:"
 private enum class Scene { Hills, Waves, Stars, Dots, Bands }
 
 /** The wallpapers Send draws itself, so that they need no pictures and fit any screen. */
-internal enum class ChatWallpaper(val label: String, private val top: Long, private val bottom: Long, private val shape: Long, private val scene: Scene) {
-    Dawn("Dawn", 0xFFFFC9A9, 0xFFFFE9D2, 0xFFE58F8A, Scene.Hills),
-    Sunset("Sunset", 0xFF5B3A7A, 0xFFF2905C, 0xFF3B2450, Scene.Hills),
-    Mountains("Mountains", 0xFF9CC9E8, 0xFFE6F1F4, 0xFF5B7F8C, Scene.Hills),
-    Ocean("Ocean", 0xFF7FD0D8, 0xFF1F6F93, 0xFFBDEBEA, Scene.Waves),
-    Forest("Forest", 0xFFCFE3B6, 0xFF6E9C6B, 0xFF2F5D43, Scene.Waves),
-    Night("Night", 0xFF0C1230, 0xFF31386B, 0xFFFFFFFF, Scene.Stars),
-    Confetti("Confetti", 0xFFFFF3D6, 0xFFFFE0E6, 0xFFE76F7A, Scene.Dots),
-    Lilac("Lilac", 0xFFE6DBFF, 0xFFC9D6FF, 0xFFA28BE0, Scene.Bands),
-    Slate("Slate", 0xFF566069, 0xFF2C3339, 0xFF7C8892, Scene.Bands),
+internal enum class ChatWallpaper(@StringRes private val labelRes: Int, private val top: Long, private val bottom: Long, private val shape: Long, private val scene: Scene) {
+    Dawn(R.string.dawn, 0xFFFFC9A9, 0xFFFFE9D2, 0xFFE58F8A, Scene.Hills),
+    Sunset(R.string.sunset, 0xFF5B3A7A, 0xFFF2905C, 0xFF3B2450, Scene.Hills),
+    Mountains(R.string.mountains, 0xFF9CC9E8, 0xFFE6F1F4, 0xFF5B7F8C, Scene.Hills),
+    Ocean(R.string.ocean, 0xFF7FD0D8, 0xFF1F6F93, 0xFFBDEBEA, Scene.Waves),
+    Forest(R.string.forest, 0xFFCFE3B6, 0xFF6E9C6B, 0xFF2F5D43, Scene.Waves),
+    Night(R.string.night, 0xFF0C1230, 0xFF31386B, 0xFFFFFFFF, Scene.Stars),
+    Confetti(R.string.confetti, 0xFFFFF3D6, 0xFFFFE0E6, 0xFFE76F7A, Scene.Dots),
+    Lilac(R.string.lilac, 0xFFE6DBFF, 0xFFC9D6FF, 0xFFA28BE0, Scene.Bands),
+    Slate(R.string.slate, 0xFF566069, 0xFF2C3339, 0xFF7C8892, Scene.Bands),
     ;
+    val label: String get() = str(labelRes)
 
     fun draw(scope: DrawScope) = with(scope) {
         drawRect(Brush.verticalGradient(listOf(Color(top), Color(bottom))))
@@ -230,7 +232,7 @@ internal fun ChatThemeScreen(
                 throw cancelled
             } catch (failure: Exception) {
                 android.util.Log.w("Send", "The wallpaper could not be read", failure)
-                problem = "This photo could not be used."
+                problem = str(R.string.this_photo_could_not_be_used)
             }
         }
     }
@@ -239,12 +241,12 @@ internal fun ChatThemeScreen(
         containerColor = colors.surfaceContainer,
         topBar = {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                    Text("Chat theme", style = MaterialTheme.typography.titleLarge)
-                    Text("Only you will see these changes", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Text(str(R.string.chat_theme), style = MaterialTheme.typography.titleLarge)
+                    Text(str(R.string.only_you_will_see_these_changes), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
-                Button(onClick = { onApply(look) }, enabled = look != current) { Text("Apply") }
+                Button(onClick = { onApply(look) }, enabled = look != current) { Text(str(R.string.apply)) }
             }
         },
     ) { inner ->
@@ -254,33 +256,33 @@ internal fun ChatThemeScreen(
             }
             FilledTonalButton(onClick = { look = ChatLook() }, enabled = look != ChatLook(), modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("Reset to default", Modifier.padding(start = 8.dp))
+                Text(str(R.string.reset_to_default), Modifier.padding(start = 8.dp))
             }
             Surface(
                 Modifier.fillMaxWidth().padding(top = 16.dp),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = colors.surfaceContainerLowest,
             ) {
                 Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-                    Text("Colors", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 12.dp))
+                    Text(str(R.string.colors), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 12.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChatTheme.entries.forEach { theme -> ColorSwatch(theme.label, theme.over(base), theme == look.theme) { look = look.copy(theme = theme) } }
                     }
-                    Text("Wallpapers", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 12.dp))
+                    Text(str(R.string.wallpapers), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 12.dp))
                     if (photos != null) Button(
                         onClick = {
                             try {
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             } catch (_: android.content.ActivityNotFoundException) {
-                                problem = "No photo picker is available."
+                                problem = str(R.string.no_photo_picker_is_available)
                             }
                         },
                         modifier = Modifier.align(Alignment.CenterHorizontally).height(48.dp),
                     ) {
                         Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
-                        Text("Choose a photo", Modifier.padding(start = 12.dp))
+                        Text(str(R.string.choose_a_photo), Modifier.padding(start = 12.dp))
                     }
                     Text(
-                        problem.ifEmpty { "A photo you choose stays on this phone." },
+                        problem.ifEmpty { str(R.string.a_photo_you_choose_stays_on_this) },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (problem.isEmpty()) colors.onSurfaceVariant else colors.error,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp),
@@ -315,14 +317,14 @@ internal fun ChatThemeScreen(
 private fun LookPreview(look: ChatLook, photos: WallpaperPhotos?, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier.width(240.dp).height(280.dp).semantics { contentDescription = "Preview: ${look.theme.label}" + (ChatWallpaper.of(look.wallpaper)?.let { ", ${it.label}" } ?: "") },
+        modifier.width(240.dp).height(280.dp).semantics { contentDescription = str(R.string.preview, look.theme.label) + (ChatWallpaper.of(look.wallpaper)?.let { ", ${it.label}" } ?: "") },
         shape = RoundedCornerShape(24.dp), color = colors.surface, shadowElevation = 2.dp,
     ) {
         Box {
             WallpaperBackdrop(look.wallpaper, photos, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
-                PreviewBubble("Picnic on Sunday?", colors.surfaceContainerHighest, colors.onSurface, Modifier.align(Alignment.Start))
-                PreviewBubble("I'll bring the cake", colors.primary, colors.onPrimary, Modifier.align(Alignment.End))
+                PreviewBubble(str(R.string.picnic_on_sunday), colors.surfaceContainerHighest, colors.onSurface, Modifier.align(Alignment.Start))
+                PreviewBubble(str(R.string.ill_bring_the_cake), colors.primary, colors.onPrimary, Modifier.align(Alignment.End))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.weight(1f).height(36.dp).background(colors.surfaceContainer, CircleShape))
                     Box(Modifier.size(36.dp).background(colors.tertiaryContainer, CircleShape))

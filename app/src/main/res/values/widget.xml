@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="new_chat">New chat</string>
-    <string name="new_call">New call</string>
-    <string name="start_chat">Start chat</string>
-    <string name="search">Search</string>
-    <string name="send_selection">Send message</string>
-    <string name="widget_title">Samtal</string>
-    <string name="widget_empty">Your conversations show here once Samtal has them.</string>
-    <string name="widget_locked">Samtal is locked. Open it to see your conversations.</string>
-    <string name="widget_description">Your newest conversations</string>
     <style name="WidgetName">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

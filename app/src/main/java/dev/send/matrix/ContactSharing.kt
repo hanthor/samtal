@@ -31,8 +31,8 @@ internal fun vCard(name: String, number: String): String {
 internal fun contactCard(context: Context, picked: Uri): SharedFile {
     val (name, number) = context.contentResolver.query(picked, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { row ->
         if (row.moveToFirst()) row.getString(0).orEmpty() to row.getString(1).orEmpty() else null
-    } ?: error("This contact couldn't be read.")
-    check(number.isNotBlank()) { "This contact has no phone number." }
+    } ?: error(str(R.string.this_contact_couldnt_be_read))
+    check(number.isNotBlank()) { str(R.string.this_contact_has_no_phone_number) }
     val shown = name.ifBlank { number }
     val dir = context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}").apply { mkdirs() }
     val file = File(dir, "${safeFileName(shown.replace('/', ' '))}.vcf").apply { writeText(vCard(shown, number)) }

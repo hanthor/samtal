@@ -131,8 +131,6 @@ internal fun archivedConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<
 internal fun trashedConversations(rooms: List<MatrixRoom>, trashed: Map<String, TrashEntry>): List<MatrixRoom> =
     rooms.filter { it.id in trashed }.sortedByDescending { trashed.getValue(it.id).trashedAtMillis }
 
-private fun conversationCount(count: Int, what: String) = if (count == 1) "1 conversation $what" else "$count conversations $what"
-
 /** Selection, pending confirmations and the undo snackbar of one conversation list. */
 @Stable
 internal class ConversationListState(private val scope: CoroutineScope, /** The Trash screen: Delete is for good. */ val forever: Boolean = false) {
@@ -163,8 +161,9 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val result = snackbar.showSnackbar(
-                conversationCount(rooms.size, if (archived) "archived" else "unarchived"),
-                actionLabel = "Undo",
+                if (archived) plural(R.plurals.conversations_archived, rooms.size)
+                else plural(R.plurals.conversations_unarchived, rooms.size),
+                actionLabel = str(R.string.undo),
                 duration = SnackbarDuration.Long,
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -180,8 +179,8 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
         actions.snooze(rooms, choice)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val said = if (rooms.size == 1) "Snoozed until $until" else "${rooms.size} conversations snoozed until $until"
-            if (snackbar.showSnackbar(said, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) actions.snooze(rooms, null)
+            val said = if (rooms.size == 1) str(R.string.snoozed_until, until) else plural(R.plurals.conversations_snoozed_until, rooms.size, until)
+            if (snackbar.showSnackbar(said, actionLabel = str(R.string.undo), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) actions.snooze(rooms, null)
         }
     }
 }
@@ -284,11 +283,11 @@ internal fun LazyListScope.managedConversationRows(
 
 /** What a swipe action is called on the track and for TalkBack, given the row's state. */
 internal fun swipeActionLabel(action: SwipeAction, archivedView: Boolean, unread: Boolean): String = when (action) {
-    SwipeAction.Archive -> if (archivedView) "Unarchive" else "Archive"
-    SwipeAction.Delete -> "Delete"
-    SwipeAction.MarkRead -> if (unread) "Mark as read" else "Mark as unread"
-    SwipeAction.Snooze -> "Snooze"
-    SwipeAction.None -> "None"
+    SwipeAction.Archive -> if (archivedView) str(R.string.unarchive) else str(R.string.archive)
+    SwipeAction.Delete -> str(R.string.delete)
+    SwipeAction.MarkRead -> if (unread) str(R.string.mark_as_read) else str(R.string.mark_as_unread)
+    SwipeAction.Snooze -> str(R.string.snooze)
+    SwipeAction.None -> str(R.string.none)
 }
 
 /** Keeps the selection to rooms still on screen (another device may archive or delete one meanwhile). */
@@ -415,7 +414,7 @@ internal fun ConversationSelectionBar(
     var showMenu by remember { mutableStateOf(false) }
     Surface(color = colors.surfaceContainer, modifier = Modifier.statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = state::clearSelection) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+            IconButton(onClick = state::clearSelection) { Icon(Icons.Filled.Close, contentDescription = str(R.string.close)) }
             Text(
                 selected.size.toString(),
                 style = MaterialTheme.typography.titleLarge,
@@ -425,38 +424,38 @@ internal fun ConversationSelectionBar(
             if (!archivedView) {
                 val unpin = selected.isNotEmpty() && selected.all { it.pinned }
                 IconButton(onClick = { actions.setPinned(selected, !unpin); state.clearSelection() }) {
-                    Icon(if (unpin) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (unpin) "Unpin" else "Pin")
+                    Icon(if (unpin) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (unpin) str(R.string.unpin) else str(R.string.pin))
                 }
                 val unsnooze = selected.isNotEmpty() && selected.all { it.snoozedUntilMillis != null }
                 IconButton(onClick = { if (unsnooze) { actions.snooze(selected, null); state.clearSelection() } else state.snoozing = selected }) {
-                    Icon(if (unsnooze) Icons.Filled.Snooze else Icons.Outlined.Snooze, contentDescription = if (unsnooze) "Unsnooze" else "Snooze")
+                    Icon(if (unsnooze) Icons.Filled.Snooze else Icons.Outlined.Snooze, contentDescription = if (unsnooze) str(R.string.unsnooze) else str(R.string.snooze))
                 }
             }
             IconButton(onClick = { state.archive(selected, archived = !archivedView, actions) }) {
                 Icon(
                     if (archivedView) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                    contentDescription = if (archivedView) "Unarchive" else "Archive",
+                    contentDescription = if (archivedView) str(R.string.unarchive) else str(R.string.archive),
                 )
             }
-            IconButton(onClick = { state.confirmDelete = selected }) { Icon(Icons.Outlined.Delete, contentDescription = "Trash") }
+            IconButton(onClick = { state.confirmDelete = selected }) { Icon(Icons.Outlined.Delete, contentDescription = str(R.string.trash)) }
             Box {
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
+                IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = str(R.string.more_options)) }
                 SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     val markRead = selected.any { it.isUnread }
-                    SendMenuItem(if (markRead) "Mark as read" else "Mark as unread") { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() }
+                    SendMenuItem(if (markRead) str(R.string.mark_as_read) else str(R.string.mark_as_unread)) { showMenu = false; actions.setUnread(selected, !markRead); state.clearSelection() }
                     val unmute = selected.isNotEmpty() && selected.all { it.allIn(mutedRoomIds) }
-                    SendMenuItem(if (unmute) "Unmute" else "Mute") { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() }
-                    if (actions.labels != null && !archivedView) SendMenuItem("Labels") { showMenu = false; state.labelling = selected }
+                    SendMenuItem(if (unmute) str(R.string.unmute) else str(R.string.mute)) { showMenu = false; actions.setMuted(selected, !unmute); state.clearSelection() }
+                    if (actions.labels != null && !archivedView) SendMenuItem(str(R.string.labels)) { showMenu = false; state.labelling = selected }
                     if (!archivedView) {
                         val mutedForNow = selected.isNotEmpty() && selected.all { it.allIn(mutedForNowIds) }
-                        SendMenuItem(if (mutedForNow) "Turn notifications back on" else "Mute for…") {
+                        SendMenuItem(if (mutedForNow) str(R.string.turn_notifications_back_on) else str(R.string.mute_for)) {
                             showMenu = false
                             if (mutedForNow) { actions.setMutedUntil(selected, null); state.clearSelection() } else state.mutingFor = selected
                         }
                     }
                     val dm = selected.singleOrNull()?.takeIf { it.dmUserId != null }
                     if (dm != null) {
-                        SendMenuItem("Block") { showMenu = false; state.confirmBlock = dm }
+                        SendMenuItem(str(R.string.block_2)) { showMenu = false; state.confirmBlock = dm }
                     }
                 }
             }
@@ -476,15 +475,15 @@ internal fun ConversationListDialogs(state: ConversationListState, actions: Conv
         val dismiss = { state.confirmDelete = null }
         if (!state.forever) TrashDialog(rooms.size, onConfirm = confirm, onDismiss = dismiss) else AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(if (rooms.size == 1) "Delete 1 conversation?" else "Delete ${rooms.size} conversations?") },
+            title = { Text(plural(R.plurals.delete_conversations, rooms.size)) },
             text = {
                 Text(
-                    if (rooms.size == 1) "You'll leave this conversation for good and it will be removed from your list on all your devices."
-                    else "You'll leave these conversations for good and they will be removed from your list on all your devices.",
+                    if (rooms.size == 1) str(R.string.youll_leave_this_conversation_for_good_and)
+                    else str(R.string.youll_leave_these_conversations_for_good_and),
                 )
             },
-            confirmButton = { TextButton(onClick = confirm) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = confirm) { Text(str(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(str(R.string.cancel)) } },
         )
     }
     state.confirmBlock?.let { room ->
@@ -533,7 +532,7 @@ internal fun ArchivedScreen(
             if (state.selecting) {
                 ConversationSelectionBar(selected, mutedRoomIds, state, actions, archivedView = true)
             } else {
-                ListScreenTopBar("Archived", onBack)
+                ListScreenTopBar(str(R.string.archived), onBack)
             }
         },
     ) { padding ->
@@ -543,7 +542,7 @@ internal fun ArchivedScreen(
                     // Messages centres this line on the empty sheet.
                     item(key = "empty") {
                         Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                            EmptyListText("Archived conversations appear here")
+                            EmptyListText(str(R.string.archived_conversations_appear_here))
                         }
                     }
                 }
@@ -602,12 +601,12 @@ internal fun TrashScreen(
                     modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    Text("Trash", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
+                    Text(str(R.string.trash), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
                     if (rooms.isNotEmpty()) Box {
-                        IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
+                        IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = str(R.string.more_options)) }
                         SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            SendMenuItem("Empty Trash") { showMenu = false; confirmEmpty = true }
+                            SendMenuItem(str(R.string.empty_trash)) { showMenu = false; confirmEmpty = true }
                         }
                     }
                 }
@@ -618,14 +617,14 @@ internal fun TrashScreen(
             LazyColumn(state = rememberTopAnchoredListState(rooms.firstOrNull()?.id), contentPadding = sheetContentPadding(padding)) {
                 item(key = "about") {
                     Text(
-                        "Conversations in the Trash are deleted for good after 30 days.",
+                        str(R.string.conversations_in_the_trash_are_deleted_for),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     )
                 }
                 if (rooms.isEmpty()) {
-                    item(key = "empty") { EmptyListText("The Trash is empty") }
+                    item(key = "empty") { EmptyListText(str(R.string.the_trash_is_empty)) }
                 }
                 items(rooms, key = { it.id }) { room ->
                     val selecting = state.selecting
@@ -638,7 +637,7 @@ internal fun TrashScreen(
                             onClick = { if (selecting) state.toggle(room) else onRestore(listOf(room)) },
                             onLongClick = { state.toggle(room) },
                             accessibilityActions = listOf(
-                                androidx.compose.ui.semantics.CustomAccessibilityAction("Restore") { onRestore(listOf(room)); true },
+                                androidx.compose.ui.semantics.CustomAccessibilityAction(str(R.string.restore)) { onRestore(listOf(room)); true },
                             ),
                         )
                         if (entry != null) {
@@ -648,8 +647,8 @@ internal fun TrashScreen(
                                 android.text.format.DateUtils.DAY_IN_MILLIS,
                             )
                             Row(Modifier.padding(start = 88.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Deleted $deletedOn", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { onRestore(listOf(room)) }) { Text("Restore") }
+                                Text(str(R.string.deleted, deletedOn), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onRestore(listOf(room)) }) { Text(str(R.string.restore)) }
                             }
                         }
                     }
@@ -661,10 +660,10 @@ internal fun TrashScreen(
     if (confirmEmpty) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Empty Trash?") },
-            text = { Text("The ${rooms.size} conversation${if (rooms.size == 1) "" else "s"} in the Trash will be deleted for good on all your devices.") },
-            confirmButton = { TextButton(onClick = { confirmEmpty = false; onDeleteForever(rooms) }) { Text("Empty Trash") } },
-            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") } },
+            title = { Text(str(R.string.empty_trash_2)) },
+            text = { Text(plural(R.plurals.the_conversations_in_the_trash_will_be, rooms.size)) },
+            confirmButton = { TextButton(onClick = { confirmEmpty = false; onDeleteForever(rooms) }) { Text(str(R.string.empty_trash)) } },
+            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text(str(R.string.cancel)) } },
         )
     }
 }
@@ -677,10 +676,10 @@ private fun TrashSelectionBar(count: Int, onClose: () -> Unit, onRestore: () -> 
         modifier = Modifier.fillMaxWidth().background(colors.surfaceContainer).statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = str(R.string.close)) }
         Text(count.toString(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        TextButton(onClick = onRestore) { Text("Restore") }
-        IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = "Delete forever") }
+        TextButton(onClick = onRestore) { Text(str(R.string.restore)) }
+        IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = str(R.string.delete_forever)) }
     }
 }
 
@@ -692,20 +691,20 @@ internal fun BlockedContactsScreen(userIds: List<String>, onUnblock: (String) ->
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = colors.surfaceContainer,
-        topBar = { ListScreenTopBar("Spam & blocked", onBack) },
+        topBar = { ListScreenTopBar(str(R.string.spam_blocked), onBack) },
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 item(key = "about") {
                     Text(
-                        "You won't receive calls or messages from blocked or reported contacts on any of your devices.",
+                        str(R.string.you_wont_receive_calls_or_messages_from_blocked),
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
                     )
                 }
                 if (userIds.isEmpty()) {
-                    item(key = "empty") { EmptyListText("No blocked contacts. Block or report someone from a conversation's details or selection menu.") }
+                    item(key = "empty") { EmptyListText(str(R.string.no_blocked_contacts_block_or_report_someone)) }
                 }
                 items(userIds, key = { it }) { userId ->
                     Row(
@@ -719,7 +718,7 @@ internal fun BlockedContactsScreen(userIds: List<String>, onUnblock: (String) ->
                             Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(userId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        TextButton(onClick = { onUnblock(userId) }) { Text("Unblock") }
+                        TextButton(onClick = { onUnblock(userId) }) { Text(str(R.string.unblock)) }
                     }
                 }
             }
@@ -755,12 +754,12 @@ internal fun StarredMessagesScreen(
         topBar = {
             Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
                     Box(Modifier.background(colors.surfaceContainer, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text("Starred", style = MaterialTheme.typography.labelLarge)
+                        Text(str(R.string.starred), style = MaterialTheme.typography.labelLarge)
                     }
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onBack) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+                    IconButton(onClick = onBack) { Icon(Icons.Filled.Close, contentDescription = str(R.string.close)) }
                 }
             }
         },
@@ -772,16 +771,16 @@ internal fun StarredMessagesScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 when {
-                    result == null -> item(key = "loading") { EmptyListText("Loading starred messages…") }
+                    result == null -> item(key = "loading") { EmptyListText(str(R.string.loading_starred_messages)) }
                     result.isFailure -> item(key = "error") {
-                        EmptyListText(result.exceptionOrNull()?.message ?: "Starred messages could not be loaded.")
+                        EmptyListText(result.exceptionOrNull()?.message ?: str(R.string.starred_messages_could_not_be_loaded))
                     }
                     result.getOrThrow().isEmpty() -> item(key = "empty") {
-                        EmptyListText("No starred messages. Touch and hold a message, then tap Star.")
+                        EmptyListText(str(R.string.no_starred_messages_touch_and_hold_a))
                     }
                     else -> items(result.getOrThrow(), key = { it.eventId }) { starred ->
                         val sender = when {
-                            starred.own -> "You"
+                            starred.own -> str(R.string.you)
                             isDirect -> title
                             else -> starred.sender.ifBlank { title }
                         }
@@ -795,7 +794,7 @@ internal fun StarredMessagesScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(sender, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    starred.text ?: "Message unavailable",
+                                    starred.text ?: str(R.string.message_unavailable),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurfaceVariant,
                                     maxLines = 3,
@@ -808,7 +807,7 @@ internal fun StarredMessagesScreen(
                             }
                             IconButton(onClick = { onUnstar(starred.eventId) }) {
                                 Box(Modifier.size(24.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Star, contentDescription = "Unstar", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Star, contentDescription = str(R.string.unstar), tint = colors.onPrimary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             }
@@ -827,7 +826,7 @@ internal fun ListScreenTopBar(title: String, onBack: () -> Unit) {
         modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp))
     }
 }

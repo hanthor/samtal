@@ -7,8 +7,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Which bubbles belong together, where the "Unread" line goes, and the attachment shortcuts and send retries. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class TimelineLayoutTest {
     private fun message(
         id: String,

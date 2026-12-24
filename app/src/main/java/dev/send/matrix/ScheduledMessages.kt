@@ -246,7 +246,7 @@ class ScheduledMessages internal constructor(
                 Log.w(TAG, "Scheduled message ${message.id} for ${message.roomId} not sent", error)
                 if (message.id == lastTryOf) {
                     change { list -> list.map { if (it.id == message.id) it.copy(failed = true) else it } }
-                    MessageNotifier.showActionFailed(context, message.roomId, if (message.held) "Message not sent" else "Scheduled message not sent")
+                    MessageNotifier.showActionFailed(context, message.roomId, if (message.held) str(R.string.message_not_sent) else str(R.string.scheduled_message_not_sent))
                 }
             }
         }

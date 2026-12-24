@@ -38,7 +38,7 @@ import org.xmlpull.v1.XmlPullParser
  * the test reads the posted notifications and fires their actions as one would.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class AndroidAutoTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)

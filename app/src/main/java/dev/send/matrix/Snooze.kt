@@ -132,11 +132,11 @@ internal fun snoozeOptions(now: ZonedDateTime = ZonedDateTime.now()): List<Snooz
         else -> null
     }
     return listOfNotNull(
-        SnoozeOption("This morning", at(today, MORNING)).takeIf { now.hour < 5 },
-        evening?.let { SnoozeOption("Later today", it) },
-        SnoozeOption("Tomorrow", at(today.plusDays(1), MORNING)),
-        SnoozeOption("This weekend", at(today.with(TemporalAdjusters.next(DayOfWeek.SATURDAY)), MORNING)).takeIf { today.dayOfWeek < DayOfWeek.FRIDAY },
-        SnoozeOption("Next week", at(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)), MORNING)).takeIf { today.dayOfWeek != DayOfWeek.SUNDAY },
+        SnoozeOption(str(R.string.this_morning), at(today, MORNING)).takeIf { now.hour < 5 },
+        evening?.let { SnoozeOption(str(R.string.later_today), it) },
+        SnoozeOption(str(R.string.tomorrow), at(today.plusDays(1), MORNING)),
+        SnoozeOption(str(R.string.this_weekend), at(today.with(TemporalAdjusters.next(DayOfWeek.SATURDAY)), MORNING)).takeIf { today.dayOfWeek < DayOfWeek.FRIDAY },
+        SnoozeOption(str(R.string.next_week), at(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)), MORNING)).takeIf { today.dayOfWeek != DayOfWeek.SUNDAY },
     )
 }
 
@@ -145,7 +145,7 @@ private const val MORNING = 8
 /** "tomorrow, 8:00 AM", to follow "until". */
 internal fun snoozeTime(context: Context, untilMillis: Long): String {
     val label = scheduleLabel(context, untilMillis)
-    return if (label.startsWith("Today") || label.startsWith("Tomorrow")) label.replaceFirstChar { it.lowercase() } else label
+    return if (label.startsWith(str(R.string.today)) || label.startsWith(str(R.string.tomorrow))) label.replaceFirstChar { it.lowercase() } else label
 }
 
 /** Asks until when to snooze [count] conversations, with the times and pickers of Schedule send. */
@@ -165,12 +165,12 @@ internal fun SnoozeSheet(count: Int, onPick: (SnoozeFor) -> Unit, onDismiss: () 
     ScheduleSendSheet(
         onPick = { at -> onPick(SnoozeFor(at, keep = !comesBack)) },
         onDismiss = onDismiss,
-        title = if (count == 1) "Snooze until" else "Snooze $count conversations until",
-        confirm = "Snooze",
+        title = if (count == 1) str(R.string.snooze_until) else plural(R.plurals.snooze_conversations_until, count),
+        confirm = str(R.string.snooze),
         options = options,
         footer = {
             Box(Modifier.padding(horizontal = 8.dp)) {
-                SettingsSwitchRow("Bring it back early for a new message", comesBack, { comesBack = it }, summary = if (comesBack) null else "New messages won't notify you until then")
+                SettingsSwitchRow(str(R.string.bring_it_back_early_for_a_new), comesBack, { comesBack = it }, summary = if (comesBack) null else str(R.string.new_messages_wont_notify_you_until_then))
             }
         },
     )
@@ -192,13 +192,13 @@ internal fun SnoozedScreen(
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { ListScreenTopBar("Snoozed", onBack) },
+        topBar = { ListScreenTopBar(str(R.string.snoozed), onBack) },
     ) { padding ->
         ContentSheet(padding) {
             LazyColumn(contentPadding = sheetContentPadding(padding)) {
                 if (rooms.isEmpty()) {
                     item(key = "empty") {
-                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText("Conversations you snooze wait here until their time") }
+                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { EmptyListText(str(R.string.conversations_you_snooze_wait_here_until_their)) }
                     }
                 }
                 items(rooms, key = { it.id }) { room ->
@@ -211,13 +211,13 @@ internal fun SnoozedScreen(
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Until ${snoozeTime(context, room.snoozedUntilMillis ?: 0L)}",
+                                str(R.string.until, snoozeTime(context, room.snoozedUntilMillis ?: 0L)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             FlowRow {
-                                TextButton(onClick = { changing = room }) { Text("Change") }
-                                TextButton(onClick = { snooze(room, null) }) { Text("Unsnooze") }
+                                TextButton(onClick = { changing = room }) { Text(str(R.string.change)) }
+                                TextButton(onClick = { snooze(room, null) }) { Text(str(R.string.unsnooze)) }
                             }
                         }
                     }

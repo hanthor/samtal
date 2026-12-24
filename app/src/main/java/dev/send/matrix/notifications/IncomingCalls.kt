@@ -34,6 +34,7 @@ import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
 import java.util.concurrent.ConcurrentHashMap
+import dev.send.matrix.str
 import dev.send.matrix.timelineDiffItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -104,24 +105,24 @@ internal object IncomingCalls {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL_MISSED_CALLS) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_MISSED_CALLS, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Calls you didn't answer"
+                NotificationChannel(CHANNEL_MISSED_CALLS, str(R.string.missed_calls), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = str(R.string.calls_you_didnt_answer)
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 },
             )
         }
         if (manager.getNotificationChannel(CHANNEL_GROUP_CALLS) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_GROUP_CALLS, "Group calls", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Calls that started in your groups"
+                NotificationChannel(CHANNEL_GROUP_CALLS, str(R.string.group_calls), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = str(R.string.calls_that_started_in_your_groups)
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 },
             )
         }
         if (manager.getNotificationChannel(CHANNEL_CALLS) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_CALLS, "Calls", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Incoming voice and video calls"
+            NotificationChannel(CHANNEL_CALLS, str(R.string.calls), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = str(R.string.incoming_voice_and_video_calls)
                 setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
                     AudioAttributes.Builder()
@@ -299,7 +300,7 @@ internal object IncomingCalls {
             putCall(Intent(context, IncomingCallActivity::class.java), call, context.accountId()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             flags,
         )
-        val kind = if (call.video) "Incoming video call" else "Incoming voice call"
+        val kind = if (call.video) str(R.string.incoming_video_call) else str(R.string.incoming_voice_call)
         val notification = NotificationCompat.Builder(context, CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_stat_call)
             .setColor(ACCENT)
@@ -319,7 +320,7 @@ internal object IncomingCalls {
             .setTimeoutAfter(remaining)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
-            .apply { if (call.video) addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, "Without video", answer(1, video = false)).build()) }
+            .apply { if (call.video) addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, str(R.string.without_video), answer(1, video = false)).build()) }
             .build()
         // Rings until answered, declined or timed out rather than playing the ringtone once.
         if (!silent) notification.flags = notification.flags or Notification.FLAG_INSISTENT
@@ -338,7 +339,7 @@ internal object IncomingCalls {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val open = PendingIntent.getActivity(context, 0, MessageNotifier.conversationIntent(context, call.roomId), flags)
         val callBack = PendingIntent.getActivity(context, 0, callBackIntent(context, call.roomId, call.video), flags)
-        val kind = if (call.video) "Missed video call" else "Missed voice call"
+        val kind = if (call.video) str(R.string.missed_video_call) else str(R.string.missed_voice_call)
         val caller = Person.Builder()
             .setKey(call.callerId)
             .setUri(PhoneContacts.find(context, call.callerId)?.lookupUri?.toString())
@@ -358,8 +359,8 @@ internal object IncomingCalls {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(open)
-            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, "Call back", callBack).build())
-            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_action_reply, "Message", open).build())
+            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_stat_call, str(R.string.call_back), callBack).build())
+            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_action_reply, str(R.string.message_verb), open).build())
             .setAutoCancel(true)
             .setWhen(at)
             .setShowWhen(true)
@@ -379,7 +380,7 @@ internal object IncomingCalls {
             .setSmallIcon(R.drawable.ic_stat_call)
             .setColor(ACCENT)
             .setContentTitle(call.roomName.ifBlank { "Samtal" })
-            .setContentText("${call.callerName} started a ${if (call.video) "video" else "voice"} call")
+            .setContentText(if (call.video) str(R.string.started_a_video_call, call.callerName) else str(R.string.started_a_voice_call, call.callerName))
             .setSubText(context.accountLabel())
             .setLargeIcon(MessageNotifier.avatarBitmap(call.roomName.ifBlank { call.callerName }, adaptive = false))
             .setSilent(silent)
