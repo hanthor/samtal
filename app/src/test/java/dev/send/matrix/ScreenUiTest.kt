@@ -741,6 +741,10 @@ class ScreenUiTest {
         callOn(voiceCall.copy(deviceUnverified = true, unheard = listOf("Maya")), dev.send.matrix.calls.CallScreenActions(onVerify = { verify++ }))
         compose.onNodeWithText("This device isn't verified").assertIsDisplayed()
         compose.onNodeWithText("You can't hear or see Maya").assertIsDisplayed()
+        // One line each until asked for more.
+        compose.onNodeWithText("Ask them to check Security", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("You can't hear or see Maya").performClick()
+        compose.onNodeWithText("Ask them to check Security", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Verify").performClick()
         assertEquals(1, verify)
     }
