@@ -1663,4 +1663,13 @@
     <string name="others_cant_hear_or_see_you_until">Tant qu\'il n\'est pas vérifié, personne ne peut vous entendre ni vous voir en appel.</string>
     <string name="cant_hear_or_see">Vous ne pouvez ni entendre ni voir %1$s</string>
     <string name="their_device_isnt_verified_ask_them">Samtal ne peut pas confirmer que son appareil est vérifié et refuse donc sa clé d\'appel. Demandez-lui de regarder dans Sécurité ; s\'il y est déjà vérifié, son serveur ne le transmet pas.</string>
+    <string name="save_to_password_manager">Enregistrer dans le gestionnaire de mots de passe</string>
+    <string name="saved_to_password_manager">Enregistrée dans le gestionnaire de mots de passe</string>
+    <string name="no_password_manager_took_it">Aucun gestionnaire de mots de passe ne l’a enregistrée. Copiez plutôt la clé.</string>
+    <string name="use_saved_recovery_key">Utiliser la clé de récupération enregistrée</string>
+    <string name="no_saved_recovery_key">Aucune clé de récupération enregistrée.</string>
+    <string name="that_login_isnt_a_recovery_key">Cet identifiant n’est pas une clé de récupération.</string>
+    <string name="save_this_key_for_next_time">Enregistrez cette clé dans votre gestionnaire de mots de passe : la prochaine fois, un geste suffira.</string>
+    <string name="send_keeps_no_copy_of_your_recovery_key">Samtal ne garde aucune copie de votre clé de récupération. Vérifiez que vous l’avez avant de vous déconnecter.</string>
+    <string name="check_recovery_key">Vérifier la clé de récupération</string>
 </resources>

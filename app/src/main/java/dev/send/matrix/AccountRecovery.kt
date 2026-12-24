@@ -231,12 +231,15 @@ internal class SecurityState : ViewModel() {
     /** Held only in memory: Send never stores the recovery key. */
     var recoveryKey by mutableStateOf<String?>(null)
     /** The identity reset that was started and needs the owner's password or their yes in the browser. */
+    /** A key that was typed and worked, until the user has had the chance to save it; in memory only. */
+    var keyToSave by mutableStateOf<String?>(null)
     var pending by mutableStateOf<PendingReset?>(null)
         private set
     /** Waiting for the browser can be given up, unlike the rest. */
     val busy get() = working && pending?.approvalUrl == null
 
     fun open(page: SecurityPage) {
+        keyToSave = null
         this.page = page
         failure = ""
         notice = ""
