@@ -135,7 +135,7 @@ class AccountFeaturesTest {
     fun eachAccountsSnoozesHaveJobsOfTheirOwn() {
         both.forEach { SnoozeReturns.schedule(it, snoozed) }
         assertEquals("at the same minute", listOf(1, 1), both.map(::waiting))
-        assertEquals("as an older Send named it", 1, WorkManager.getInstance(app).getWorkInfosForUniqueWork("snooze-return-${now + 60_000}").get().size)
+        assertEquals("as an older Samtal named it", 1, WorkManager.getInstance(app).getWorkInfosForUniqueWork("snooze-return-${now + 60_000}").get().size)
         SnoozeReturns.clear(first)
         assertEquals(listOf(0, 1), both.map(::waiting))
         SnoozeReturns.clear(work)

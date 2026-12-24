@@ -25,7 +25,7 @@ class LegalDialogTest {
         }
 
         composeRule.onNodeWithText("About & licenses").assertIsDisplayed()
-        composeRule.onNodeWithText("Copyright (C) 2026 Send contributors.", substring = true)
+        composeRule.onNodeWithText("Copyright (C) 2026 Samtal contributors.", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Element Call Android", substring = true)
@@ -57,7 +57,7 @@ class LegalDialogTest {
         }
 
         composeRule.onNodeWithText("About & licenses").performClick()
-        composeRule.onNodeWithText("Copyright (C) 2026 Send contributors.", substring = true)
+        composeRule.onNodeWithText("Copyright (C) 2026 Samtal contributors.", substring = true)
             .assertIsDisplayed()
     }
 }

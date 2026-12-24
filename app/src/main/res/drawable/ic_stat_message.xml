@@ -1,16 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for message notifications: Send's mark, as in ic_launcher_monochrome.xml. -->
+<!-- Status-bar icon for message notifications: Samtal's stool, as in ic_launcher_monochrome.xml. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="50"
-    android:viewportHeight="50">
+    android:viewportWidth="56"
+    android:viewportHeight="56">
     <group
-        android:translateX="-30"
-        android:translateY="-28">
+        android:translateX="28"
+        android:translateY="26">
         <path
             android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30ZM46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q73,53 70,54.5L47.9,64.9Q45.3,66.1 46.2,63.4L49.6,53Z" />
+            android:pathData="M-25,-14.5A25,9.2 0 1 1 25,-14.5A25,9.2 0 1 1 -25,-14.5Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M-25,-11.4C-23.6,-6.6 -13,-3 0,-3C13,-3 23.6,-6.6 25,-11.4V-8.5C25,-3 14,1 0,1C-14,1 -25,-3 -25,-8.5Z" />
+        <path
+            android:pathData="M0,1L0,19"
+            android:strokeWidth="6.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M-14.3,0L-19.5,24"
+            android:strokeWidth="7.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M14.3,0L19.5,24"
+            android:strokeWidth="7.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
     </group>
 </vector>

@@ -40,32 +40,32 @@ Messages bubble rhythm.
 
 Measured with the WCAG relative-luminance formula against the colour actually drawn (alpha blended on its
 background). Body text needs 4.5:1, large text and icons/component boundaries 3:1. Tokens refer to
-`GoogleLightColors`/`GoogleDarkColors` in `Theme.kt`;
+`PlumLightColors`/`PlumDarkColors` in `Theme.kt`;
 `ThemeContrastTest` fails the unit tests when a pair it covers drops below AA in either palette.
 
 | Pair | Tokens | Light | Dark | Needs |
 |---|---|---|---|---|
-| Body text | `onSurface` on `surface` | 16.31 | 14.39 | 4.5 |
-| Secondary text (snippets, times, summaries) | `onSurfaceVariant` on `surface` | 8.89 | 10.92 | 4.5 |
-| Secondary text on headers | `onSurfaceVariant` on `surfaceContainer` | 8.05 | 9.67 | 4.5 |
-| Header title | `onSurface` on `surfaceContainer` | 14.77 | 12.75 | 4.5 |
-| Primary icons/accents | `primary` on `surface` | 6.11 | 10.89 | 3 |
-| Own bubble text and links (links are bubble text, underlined) | `onPrimaryContainer` on `primaryContainer` | 13.26 | 7.25 | 4.5 |
-| Incoming bubble text and links | `onSurface` on `surfaceContainer` | 14.77 | 12.75 | 4.5 |
-| Reply quote snippet, own (85% on 8% tint) | `onPrimaryContainer` | 8.08 | 4.85 | 4.5 |
-| Reply quote snippet, incoming (85% on 8% tint) | `onSurface` | 8.59 | 7.98 | 4.5 |
-| File size in bubble (75%) | `onSurface` on `surfaceContainer` | 6.95 | 7.72 | 4.5 |
-| Reply/edit strip title | `primary` on `surfaceContainer` | 5.53 | 9.64 | 4.5 |
-| Unread badge | `onPrimary` on `primary` | 6.43 | 7.71 | 4.5 |
-| Error text | `error` on `surface` | 6.13 | 10.93 | 4.5 |
+| Body text | `onSurface` on `surface` | 16.42 | 14.40 | 4.5 |
+| Secondary text (snippets, times, summaries) | `onSurfaceVariant` on `surface` | 8.95 | 10.91 | 4.5 |
+| Secondary text on headers | `onSurfaceVariant` on `surfaceContainer` | 8.08 | 9.68 | 4.5 |
+| Header title | `onSurface` on `surfaceContainer` | 14.80 | 12.77 | 4.5 |
+| Primary icons/accents | `primary` on `surface` | 8.32 | 10.93 | 3 |
+| Own bubble text and links (links are bubble text, underlined) | `onPrimaryContainer` on `primaryContainer` | 7.24 | 7.24 | 4.5 |
+| Incoming bubble text and links | `onSurface` on `surfaceContainer` | 14.80 | 12.77 | 4.5 |
+| Reply quote snippet, own (85% on 8% tint) | `onPrimaryContainer` | 4.64 | 4.85 | 4.5 |
+| Reply quote snippet, incoming (85% on 8% tint) | `onSurface` | 8.61 | 8.00 | 4.5 |
+| File size in bubble (75%) | `onSurface` on `surfaceContainer` | 6.97 | 7.73 | 4.5 |
+| Reply/edit strip title | `primary` on `surfaceContainer` | 7.50 | 9.69 | 4.5 |
+| Unread badge | `onPrimary` on `primary` | 8.72 | 7.75 | 4.5 |
+| Error text | `error` on `surface` | 6.16 | 10.93 | 4.5 |
 | Recording button glyph | `onError` on `error` | 6.46 | 7.72 | 3 |
-| Composer icons | `onSurfaceVariant` on `surfaceContainer` | 8.05 | 9.67 | 3 |
-| Chosen composer panel tab | `onSecondary` on `secondary` | 6.45 | 7.73 | 4.5 |
-| Voice button glyph | `onTertiaryContainer` on `tertiaryContainer` | 13.23 | 7.22 | 3 |
+| Composer icons | `onSurfaceVariant` on `surfaceContainer` | 8.08 | 9.68 | 3 |
+| Chosen composer panel tab | `onSecondary` on `secondary` | 6.45 | 7.67 | 4.5 |
+| Voice button glyph | `onTertiaryContainer` on `tertiaryContainer` | 7.18 | 7.18 | 3 |
 | Search match | bubble text on yellow (`FDE68A` / `6B5300`) | 13.71 | 5.69 | 4.5 |
 | Chat themes (7, each light and dark) | every pair above | ≥ AA, checked by `ThemeContrastTest` | same | as above |
-| Reaction pill | `onSurface` on `surfaceContainerLow` | 15.58 | 13.32 | 4.5 |
-| Outline (field/boundary) | `outline` on `surface` | 4.28 | 5.85 | 3 |
+| Reaction pill | `onSurface` on `surfaceContainerLow` | 15.59 | 13.36 | 4.5 |
+| Outline (field/boundary) | `outline` on `surface` | 4.29 | 5.88 | 3 |
 | Disabled text (38%) | `onSurface` on `surface` | 2.35 | 3.04 | exempt |
 | Avatar initial (white on fill, all 8 fills) | white on `AvatarColors` | 4.65–5.42 | same | 4.5 |
 
@@ -78,7 +78,7 @@ Changed in phase 8 (ratios of the palette of that time):
 | Error text | 6.23 / 10.88 (M3 baseline `#B3261E` / `#F2B8B5`) | 6.16 / 10.94 (tonal-blue `#BA1A1A` / `#FFB4AB`) |
 
 Tokens Messages doesn't show (secondary, tertiary, outline, error, background, inverse, surface dim/bright) used to
-fall back to M3's purple baseline; they now come from the same tonal-blue scheme in both themes.
+fall back to M3's purple baseline; they come from the same tonal scheme as the rest (plum since the app became Samtal) in both themes.
 
 Fixed white-on-scrim colours remain on purpose where the backdrop is always dark: the media viewer, video badges
 over thumbnails and the call screen's answer/decline buttons (white on `#1E8E3E` 4.21, on `#D93025` 4.77; icons, 3:1).

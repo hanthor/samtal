@@ -83,7 +83,7 @@ class UnencryptedRoomsTest {
         compose.setContent {
             SendTheme {
                 DevicesScreen(
-                    load = { listOf(SessionDevice("THIS", "Send on Pixel", null, null, true), SessionDevice("OTHER", "Element X", null, null, false), SessionDevice("BARE", null, null, null, false)) },
+                    load = { listOf(SessionDevice("THIS", "Samtal on Pixel", null, null, true), SessionDevice("OTHER", "Element X", null, null, false), SessionDevice("BARE", null, null, null, false)) },
                     signOut = { _, _, _ -> DeviceSignOut.Done }, onBack = {}, accountPage = { "https://account.example.org" },
                 )
             }

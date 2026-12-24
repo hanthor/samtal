@@ -78,10 +78,10 @@ class PixelExperienceTest {
         // On from the start.
         // Some of the default wallpaper's colors are Send's own; its primary isn't.
         val phone = androidx.compose.material3.dynamicLightColorScheme(context)
-        assertNotEquals(GoogleLightColors.primary, phone.primary)
+        assertNotEquals(PlumLightColors.primary, phone.primary)
         compose.runOnIdle { assertEquals(listOf(phone.primary, phone.surfaceContainer, phone.primaryContainer), listOf(colors.primary, colors.surfaceContainer, colors.primaryContainer)) }
         settings.setWallpaperColors(false)
-        compose.runOnIdle { assertEquals(GoogleLightColors.primary, colors.primary) }
+        compose.runOnIdle { assertEquals(PlumLightColors.primary, colors.primary) }
     }
 
     @Test

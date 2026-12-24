@@ -196,7 +196,7 @@ class SecurityUiTest {
         composeRule.setContent {
             SendTheme {
                 VerificationRequestDialog(
-                    request = VerificationFlow.Incoming("@alice:example.org", "PHONEDEVICE", "Send Android"),
+                    request = VerificationFlow.Incoming("@alice:example.org", "PHONEDEVICE", "Samtal Android"),
                     onAccept = { accepted = true },
                     onDecline = {},
                 )
@@ -204,7 +204,7 @@ class SecurityUiTest {
         }
 
         composeRule.onNodeWithText("Verification request").assertIsDisplayed()
-        composeRule.onNodeWithText("Send Android (PHONEDEVICE)", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Samtal Android (PHONEDEVICE)", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Decline").assertIsDisplayed()
         composeRule.auditShot("verification-request")
         composeRule.onNodeWithText("Accept").performClick()

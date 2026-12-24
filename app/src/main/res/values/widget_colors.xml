@@ -7,5 +7,5 @@
     <color name="widget_accent">@android:color/system_primary_light</color>
     <color name="widget_on_accent">@android:color/system_on_primary_light</color>
     <!-- The launcher shortcut's icon, which launchers keep and don't draw again. -->
-    <color name="widget_shortcut">#495D92</color>
+    <color name="widget_shortcut">#7A3158</color>
 </resources>

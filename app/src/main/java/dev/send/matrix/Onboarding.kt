@@ -290,7 +290,7 @@ internal fun NotificationSetupPage(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
     SetupPage(
         icon = Icons.Outlined.Notifications,
         title = "Get notified about new messages",
-        description = "See who's writing or calling, and reply without opening Send. Messages are decrypted on this device, " +
+        description = "See who's writing or calling, and reply without opening Samtal. Messages are decrypted on this device, " +
             "and their text stays hidden on the lock screen.",
         art = { SetupArt(Icons.Filled.Notifications) },
         primary = SetupButton("Turn on", onClick = onTurnOn),
@@ -308,7 +308,7 @@ private fun WelcomePage(onStart: () -> Unit, onAbout: () -> Unit) {
         WelcomeShapes()
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val words: @Composable () -> Unit = {
-                Text("Welcome to Send", style = MaterialTheme.typography.displayMedium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
+                Text("Welcome to Samtal", style = MaterialTheme.typography.displayMedium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
                 Text(
                     "Fast, end-to-end encrypted messages and calls, on the Matrix server you choose.",
                     style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp),

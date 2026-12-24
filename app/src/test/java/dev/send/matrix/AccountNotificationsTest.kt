@@ -303,7 +303,7 @@ class AccountNotificationsTest {
 
     @Test
     fun eachAccountHasAPushInstance() {
-        assertEquals("the registration of an older Send", "default", PushRegistration.instanceOf(FIRST_ACCOUNT))
+        assertEquals("the registration of an older Samtal", "default", PushRegistration.instanceOf(FIRST_ACCOUNT))
         assertEquals(second, PushRegistration.accountOf(app, PushRegistration.instanceOf(second))?.accountId)
         assertEquals(FIRST_ACCOUNT, PushRegistration.accountOf(app, "default")?.accountId)
         registry.left(second)

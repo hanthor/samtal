@@ -211,6 +211,6 @@ class AccountsUiTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         assertEquals(listOf("leave"), calls)
-        assertEquals(0, compose.onAllNodesWithText("Welcome to Send").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Welcome to Samtal").fetchSemanticsNodes().size)
     }
 }

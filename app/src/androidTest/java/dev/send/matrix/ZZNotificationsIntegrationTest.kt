@@ -238,7 +238,7 @@ class ZZNotificationsIntegrationTest {
                     val pusher = checkNotNull(pushers(token).firstOrNull { it.getString("pushkey") == endpoint }) { "pushers=${pushers(token)}" }
                     assertEquals(MatrixRepository.PUSHER_APP_ID, pusher.getString("app_id"))
                     assertEquals("http", pusher.getString("kind"))
-                    assertEquals("Send", pusher.getString("app_display_name"))
+                    assertEquals("Samtal", pusher.getString("app_display_name"))
                     assertEquals(gateway, pusher.getJSONObject("data").getString("url"))
                     assertEquals("event_id_only", pusher.getJSONObject("data").getString("format"))
 
@@ -279,7 +279,7 @@ class ZZNotificationsIntegrationTest {
         runBlocking { repository.close() }
         assertNull(repository.account.value)
 
-        val pushedBody = "Pushed while Send was closed ${System.currentTimeMillis()}"
+        val pushedBody = "Pushed while Samtal was closed ${System.currentTimeMillis()}"
         val eventId = bobSends(pushedBody)
         val payload = """{"notification":{"event_id":"$eventId","room_id":"$roomId","counts":{"unread":1},"prio":"high","devices":[{"app_id":"${MatrixRepository.PUSHER_APP_ID}","pushkey":"https://push.example/up"}]}}"""
         assertEquals(PushedEvent(roomId, eventId), parsePushPayload(payload.toByteArray()))

@@ -438,7 +438,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     /** With a keyboard: what [onKeyShortcut] does, for Android's list of shortcuts (Meta + /). */
     override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data += android.view.KeyboardShortcutGroup("Send", buildList {
+        data += android.view.KeyboardShortcutGroup("Samtal", buildList {
             if (!bubble) KeyShortcut.entries.forEach { add(android.view.KeyboardShortcutInfo(it.label, it.keyCode, android.view.KeyEvent.META_CTRL_ON)) }
             add(android.view.KeyboardShortcutInfo("Send message", android.view.KeyEvent.KEYCODE_ENTER, 0))
             add(android.view.KeyboardShortcutInfo("New line", android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.META_SHIFT_ON))
@@ -2177,24 +2177,27 @@ private fun SendApp(
     }
 }
 
-private val MarkBubble = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z").toPath()
-private val MarkWing = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z").toPath()
-private val MarkFold = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z").toPath()
+private val MarkEdge = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M-25,-14.5V-8.5C-25,-3 -14,1 0,1C14,1 25,-3 25,-8.5V-14.5Z").toPath()
 
-/** Send's mark in the theme's colours: the launcher icon's bubble and paper plane (docs/brand/send-icon.svg). */
+/** Samtal's mark in the theme's colours: the launcher icon's three-legged stool (docs/brand/send-icon.svg). */
 @Composable
 internal fun SendBrandLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val wood = androidx.compose.ui.graphics.lerp(colors.primary, colors.primaryContainer, 0.3f)
+    val shade = androidx.compose.ui.graphics.lerp(colors.primary, colors.primaryContainer, 0.5f)
     Canvas(modifier = modifier.size(size)) {
-        // The bubble with its tail takes up 32..78 by 30..76 of the icon's 108 units.
-        val unit = this.size.minDimension / 47f
+        // The stool takes up -25..25 by -23.7..27.7 of its own units.
+        val unit = this.size.minDimension / 52f
         withTransform({
             scale(unit, unit, Offset.Zero)
-            translate(-31.6f, -29.6f)
+            translate(26f, 24f)
         }) {
-            drawPath(MarkBubble, colors.primary)
-            drawPath(MarkWing, colors.onPrimary)
-            drawPath(MarkFold, colors.onPrimary.copy(alpha = 0.62f))
+            val round = androidx.compose.ui.graphics.StrokeCap.Round
+            drawLine(shade, Offset(0f, -6f), Offset(0f, 19f), 6.4f, round)
+            drawLine(wood, Offset(-13f, -6f), Offset(-19.5f, 24f), 7.4f, round)
+            drawLine(wood, Offset(13f, -6f), Offset(19.5f, 24f), 7.4f, round)
+            drawPath(MarkEdge, wood)
+            drawOval(colors.primary, Offset(-25f, -23.7f), Size(50f, 18.4f))
         }
     }
 }
@@ -2423,15 +2426,13 @@ internal fun HomeScreen(
         } else {
             Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
                 if (search) HomeSearchBar(query, { query = it }, StateFilters + groupFilters(groups, filter), filter, { searchSelection = it }, onClose = ::closeSearch)
-                // Messages: plain top bar — wordmark left, search + account right; no pill.
+                // A plain top bar: the title left, search and account right; no pill.
                 else Row(
                     modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SendBrandLogo(size = 28.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Send",
+                        text = "Chats",
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
                         color = colors.onSurfaceVariant,
                         maxLines = 1,

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- surfaceContainer of GoogleDarkColors (Theme.kt), behind every list. -->
-    <color name="launch_background">#1E1F25</color>
+    <!-- surfaceContainer of PlumDarkColors (Theme.kt), behind every list. -->
+    <color name="launch_background">#251D21</color>
     <color name="launch_background_wallpaper">@android:color/system_surface_container_dark</color>
 </resources>

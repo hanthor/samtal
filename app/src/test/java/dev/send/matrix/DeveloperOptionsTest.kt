@@ -61,7 +61,7 @@ class DeveloperOptionsTest {
     @Test
     fun ordinaryLinesStayReadable() {
         val lines = listOf(
-            "12-22 15:54:01.123  4321  4350 W Send    : Room info unavailable",
+            "12-22 15:54:01.123  4321  4350 W Samtal    : Room info unavailable",
             "at dev.send.matrix.MatrixRepository\$startSync\$2.invokeSuspend(MatrixRepository.kt:1002)",
             "status: 429, retry in 5s, SDK 26.12.17",
         )
@@ -90,7 +90,7 @@ class DeveloperOptionsTest {
                 )
             }
         }
-        compose.onNodeWithText("Send ${appVersion(context)} · AGPL-3.0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Samtal ${appVersion(context)} · AGPL-3.0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Developer options").performScrollTo().performClick()
         compose.onNodeWithText("Shown in the list").assertIsDisplayed()
         compose.onNodeWithText("12").assertIsDisplayed()

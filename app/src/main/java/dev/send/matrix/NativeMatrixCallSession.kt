@@ -197,7 +197,7 @@ class NativeMatrixCallSession(
     /** No microphone, no call. */
     fun microphoneRefused() {
         controller.hangUp()
-        _notices.tryEmit("Calls need the microphone. Allow it for Send in Android's settings.")
+        _notices.tryEmit("Calls need the microphone. Allow it for Samtal in Android's settings.")
     }
 
     private fun start(roomId: String, video: Boolean, answering: Boolean) {
@@ -263,10 +263,10 @@ class NativeMatrixCallSession(
     private suspend fun systemCall(roomId: String, video: Boolean): SystemCall = withContext(Dispatchers.IO) {
         val room = runCatching { client.getRoom(roomId) }.getOrNull()
         room.use {
-            val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Send call"
+            val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Samtal call"
             val peer = runCatching { room?.takeIf { it.isDirect() }?.heroes()?.firstOrNull()?.userId }.getOrNull()
             // Watches and cars show it, so it says no more than a notification may.
-            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Send call", null, video, incoming = false, accountId = accountId)
+            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Samtal call", null, video, incoming = false, accountId = accountId)
             else SystemCall(roomId, name, peer, video, incoming = false, accountId = accountId)
         }
     }

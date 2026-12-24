@@ -322,7 +322,7 @@ internal fun SettingsScreen(
                 row { SettingsSwitchRow("Show street maps", streetMaps, onStreetMaps) }
             }
             Text(
-                "Maps of shared places come from OpenFreeMap, which then learns which area you look at. Without them, Send draws a sketch.",
+                "Maps of shared places come from OpenFreeMap, which then learns which area you look at. Without them, Samtal draws a sketch.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 28.dp),
@@ -370,7 +370,7 @@ internal fun SettingsScreen(
         SettingsGroup {
             row {
                 val context = LocalContext.current
-                SettingsRow("About & licenses", "Send ${remember { appVersion(context) }} · AGPL-3.0", onClick = onAbout)
+                SettingsRow("About & licenses", "Samtal ${remember { appVersion(context) }} · AGPL-3.0", onClick = onAbout)
             }
             if (status != null) row { SettingsRow("Developer options", "Sync status and debug log", onClick = { showingDeveloper = true }) }
         }

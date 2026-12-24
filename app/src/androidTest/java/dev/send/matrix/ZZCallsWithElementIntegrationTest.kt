@@ -158,7 +158,7 @@ class ZZCallsWithElementIntegrationTest {
      */
     @Test
     fun aRingingPhoneIsConnectedAndKeepsItToItself() {
-        assumeTrue("needs Send's copy of the RTC core (dev/rtc-core)", mediaAheadIsThere())
+        assumeTrue("needs Samtal's copy of the RTC core (dev/rtc-core)", mediaAheadIsThere())
         BrowserCaller.call(dm, video = false, ring = true)
         composeRule.waitUntilShown("Alice's phone to ring", ::state, 60_000) { ring() != null }
         val connection = connectedWhileRinging()

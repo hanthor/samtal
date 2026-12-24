@@ -101,7 +101,7 @@ class AppLockTest {
     private fun assertOnlyLockScreen(way: String) {
         compose.waitForIdle()
         assertEquals(way, 1, compose.onAllNodesWithTag(LOCK_SCREEN_TAG).fetchSemanticsNodes().size)
-        compose.onNodeWithText("Send is locked").assertIsDisplayed()
+        compose.onNodeWithText("Samtal is locked").assertIsDisplayed()
         // Nothing of Send itself, not even its welcome page.
         compose.onAllNodesWithText("Get started").assertCountEquals(0)
     }
@@ -148,7 +148,7 @@ class AppLockTest {
             asked.clear()
             ActivityScenario.launch<MainActivity>(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use {
                 assertOnlyLockScreen(way)
-                assertEquals(way, listOf("Unlock Send"), asked)
+                assertEquals(way, listOf("Unlock Samtal"), asked)
                 // What was asked for waits behind the lock.
                 it.onActivity { activity ->
                     if (intent.action == MessageNotifier.ACTION_OPEN_CONVERSATION) assertEquals(way, maya, activity.pendingConversation.value)
@@ -573,11 +573,11 @@ class AppLockTest {
         val id = widgets.createWidget(QuietWidget::class.java, R.layout.widget_conversations)
         val manager = AppWidgetManager.getInstance(context)
         manager.updateAppWidget(id, widgetViews(context, emptyList()))
-        assertEquals("Your conversations show here once Send has them.", widgets.getViewFor(id).findViewById<TextView>(R.id.widget_empty).text)
+        assertEquals("Your conversations show here once Samtal has them.", widgets.getViewFor(id).findViewById<TextView>(R.id.widget_empty).text)
         lock.setAfter(LockAfter.Hour)
         assertEquals(emptyList<WidgetConversation>(), widgetRows(lock.rules.value, listOf(MatrixRoom(maya, "Maya", encrypted = true, direct = true)), emptySet(), emptySet()))
         manager.updateAppWidget(id, widgetViews(context, emptyList(), locked = true))
-        assertEquals("Send is locked. Open it to see your conversations.", widgets.getViewFor(id).findViewById<TextView>(R.id.widget_empty).text)
+        assertEquals("Samtal is locked. Open it to see your conversations.", widgets.getViewFor(id).findViewById<TextView>(R.id.widget_empty).text)
     }
 
     @Test

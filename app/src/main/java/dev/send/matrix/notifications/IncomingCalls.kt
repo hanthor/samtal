@@ -83,7 +83,7 @@ internal object IncomingCalls {
     private const val EXTRA_CALLER_NAME = "dev.send.matrix.extra.CALLER_NAME"
     private const val EXTRA_ROOM_NAME = "dev.send.matrix.extra.ROOM_NAME"
     private const val EXTRA_EXPIRES_AT = "dev.send.matrix.extra.EXPIRES_AT"
-    private const val ACCENT = 0xFF495D92.toInt()
+    private const val ACCENT = 0xFF7A3158.toInt()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val watchers = ConcurrentHashMap<String, Job>()

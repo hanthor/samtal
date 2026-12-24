@@ -71,7 +71,7 @@ class LockScreensTest {
 
         reason = LockGate.Reason.App
         compose.waitForIdle()
-        compose.onNodeWithText("Send is locked").assertIsDisplayed()
+        compose.onNodeWithText("Samtal is locked").assertIsDisplayed()
         // Not hidden: gone, the dialog's own window too, so TalkBack finds nothing either.
         compose.onAllNodes(hasText("Maya", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("Draft", substring = true)).assertCountEquals(0)
@@ -136,7 +136,7 @@ class LockScreensTest {
             compose.waitForIdle()
         }
         choose("After 1 minute")
-        assertEquals("cancelled: nothing changes", listOf<Any>("Lock Send with this"), chosen)
+        assertEquals("cancelled: nothing changes", listOf<Any>("Lock Samtal with this"), chosen)
         answer = Unlock.Failed("Too many attempts.")
         choose("After 1 minute")
         compose.onNodeWithText("Too many attempts.").assertIsDisplayed()
@@ -148,7 +148,7 @@ class LockScreensTest {
         chosen.clear()
         choose("After 1 minute")
         choose("Off")
-        assertEquals(listOf("Lock Send with this", LockAfter.Minute, "Turn off the app lock", LockAfter.Off), chosen)
+        assertEquals(listOf("Lock Samtal with this", LockAfter.Minute, "Turn off the app lock", LockAfter.Off), chosen)
     }
 
     @Test

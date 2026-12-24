@@ -147,7 +147,7 @@ internal object PushRegistration {
             val repository = MatrixRepository.get(context)
             if (!repository.restore()) return@withLock
             val google = GooglePush.handles(endpoint)
-            val gateway = if (google) checkNotNull(GooglePush.gateway?.url) { "This version of Send has no gateway for Google's push." } else discoverMatrixGateway(endpoint)
+            val gateway = if (google) checkNotNull(GooglePush.gateway?.url) { "This version of Samtal has no gateway for Google's push." } else discoverMatrixGateway(endpoint)
             val payload = if (google) GooglePush.payload(checkNotNull(keys) { "The push registration came without keys." }) else null
             if (previous != null && previous != endpoint) {
                 try {
@@ -239,7 +239,7 @@ internal object PushRegistration {
     private fun register(context: Context) {
         // Only Google's push takes signed pushes; other distributors would then refuse the unsigned ones they get.
         val vapid = GooglePush.gateway?.vapid?.takeIf { GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context)) }
-        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Send", vapid, keys(context))
+        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Samtal", vapid, keys(context))
     }
 
     private fun accounts(context: Context): List<AccountContext> = AccountRegistry.get(context).state.value.accounts.map { AccountContext(context, it.id) }

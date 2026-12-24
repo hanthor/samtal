@@ -171,7 +171,7 @@ internal class AccountRegistry(
     @Synchronized
     fun prepare(): String {
         val current = _state.value
-        check(current.accounts.size < MAX_ACCOUNTS) { "Send holds up to $MAX_ACCOUNTS accounts." }
+        check(current.accounts.size < MAX_ACCOUNTS) { "Samtal holds up to $MAX_ACCOUNTS accounts." }
         val id = UUID.randomUUID().toString().replace("-", "").take(ID_LENGTH)
         save(current.copy(joining = current.joining + id))
         return id

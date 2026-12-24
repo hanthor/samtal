@@ -463,9 +463,9 @@ class DetailsSettingsUiTest {
     @Test
     fun devicesPageSignsAnotherSessionOutWithThePassword() {
         val devices = mutableListOf(
-            SessionDevice("THISPHONE", "Send on Pixel 8", now, "10.0.2.16", current = true),
+            SessionDevice("THISPHONE", "Samtal on Pixel 8", now, "10.0.2.16", current = true),
             SessionDevice("LAPTOP01", "Element Desktop", now - 3 * 3_600_000L, "192.0.2.10", current = false),
-            SessionDevice("TABLET02", "Send on Pixel Tablet", now - 26 * 3_600_000L, "192.0.2.11", current = false),
+            SessionDevice("TABLET02", "Samtal on Pixel Tablet", now - 26 * 3_600_000L, "192.0.2.11", current = false),
         )
         val attempts = mutableListOf<String>()
         composeRule.setContent {
@@ -486,7 +486,7 @@ class DetailsSettingsUiTest {
         }
         waitForText("Element Desktop")
         composeRule.onNodeWithText("This device").assertIsDisplayed()
-        composeRule.onNodeWithText("Send on Pixel 8").assertIsDisplayed()
+        composeRule.onNodeWithText("Samtal on Pixel 8").assertIsDisplayed()
         composeRule.auditShot("devices")
         composeRule.onAllNodesWithText("Sign out")[0].performClick()
         composeRule.onNodeWithText("Sign out of Element Desktop?").assertIsDisplayed()
@@ -498,7 +498,7 @@ class DetailsSettingsUiTest {
         composeRule.onNodeWithTag(DEVICE_PASSWORD_TAG).performTextReplacement("right")
         composeRule.onAllNodesWithText("Sign out").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Element Desktop").fetchSemanticsNodes().isEmpty() }
-        composeRule.onNodeWithText("Send on Pixel Tablet").assertIsDisplayed()
+        composeRule.onNodeWithText("Samtal on Pixel Tablet").assertIsDisplayed()
         composeRule.runOnIdle {
             assertEquals(listOf("LAPTOP01:null:null", "LAPTOP01:wrong:uia-1", "LAPTOP01:right:uia-1"), attempts)
         }

@@ -365,7 +365,7 @@ class LockedEverywhereTest {
         lock = AppLock(app).also { it.authenticator = Authenticator { _, title -> asked += title; answer }; AppLock.use(it) }
         answer = Unlock.Cancelled
         withSend(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$OAUTH_REDIRECT_URI?code=abc&state=xyz"))) { activity ->
-            assertKept("Locked, back from the browser", "Send is locked")
+            assertKept("Locked, back from the browser", "Samtal is locked")
             assertNotNull("waits for the unlock", activity.ssoCallback.value)
             answer = Unlock.Done
             click("Unlock")
@@ -625,10 +625,10 @@ class LockedEverywhereTest {
         }
         suspend fun name(context: AccountContext) = QuietRoomContext(context, sdk).roomContext(RoomId(ROOM)).first().displayName
         lock.setConversationLocked(ROOM, true)
-        assertEquals("Send call", name(first))
+        assertEquals("Samtal call", name(first))
         assertEquals("$SECRET room", name(work))
         lock.setNotificationContent(NotificationContent.Hidden)
-        assertEquals("Send call", name(work))
+        assertEquals("Samtal call", name(work))
     }
 
     // --- Signing out

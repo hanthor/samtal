@@ -133,7 +133,7 @@ internal object DebugLogs {
     internal fun report(status: List<StatusLine>, system: List<String>, detailed: List<String>): String {
         val redactor = LogRedactor()
         return buildString {
-            appendLine("Send debug log")
+            appendLine("Samtal debug log")
             for (line in status) appendLine("${line.label}: ${redactor.redact(line.value)}")
             appendLine("\n---- System log ----")
             for (line in system) appendLine(redactor.redact(line))
@@ -210,7 +210,7 @@ internal fun DeveloperOptionsPage(status: suspend () -> List<StatusLine>, onBack
                 SettingsSwitchRow("Detailed logs", detailed, { on ->
                     settings.setDetailedLogs(on)
                     if (!on) scope.launch(Dispatchers.IO) { DebugLogs.clear(context) }
-                }, summary = "Kept on this device for a day. Close and reopen Send after changing this.")
+                }, summary = "Kept on this device for a day. Close and reopen Samtal after changing this.")
             }
         }
         Text(

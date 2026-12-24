@@ -38,7 +38,7 @@ class NotificationsTest {
         assertEquals("Hello", notificationText(MessageLikeEventContent.RoomMessage(MessageType.Text(TextMessageContent("Hello", null)), null)))
         assertEquals("Sticker", notificationText(MessageLikeEventContent.Sticker))
         assertEquals("Poll: Where shall we eat?", notificationText(MessageLikeEventContent.Poll("Where shall we eat?")))
-        assertEquals("Call that Send can't answer", notificationText(MessageLikeEventContent.CallInvite))
+        assertEquals("Call that Samtal can't answer", notificationText(MessageLikeEventContent.CallInvite))
         assertNull("Hanging up isn't news", notificationText(MessageLikeEventContent.CallHangup))
     }
 

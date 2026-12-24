@@ -1,15 +1,18 @@
 <!-- send-icon.svg with rounded corners, for the README. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="14 14 80 80">
   <defs>
-    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90">
-      <stop offset="0" stop-color="#6C97F0"/>
-      <stop offset="1" stop-color="#2B53AE"/>
+    <linearGradient id="plum" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90">
+      <stop offset="0" stop-color="#7A3158"/>
+      <stop offset="1" stop-color="#5A2348"/>
     </linearGradient>
   </defs>
-  <rect id="background" x="14" y="14" width="80" height="80" rx="22" fill="url(#sky)"/>
+  <rect id="background" x="14" y="14" width="80" height="80" rx="18" fill="url(#plum)"/>
   <g id="foreground">
-    <path id="bubble" fill="#FFFFFF" d="M55,30A23,23 0 1 1 43.5,72.9L34.6,75.6Q31.9,76.4 32.6,73.7L35.1,64.5A23,23 0 0 1 55,30Z"/>
-    <path id="wing" fill="#2F5FC4" d="M46.2,42.6Q45.3,39.9 47.9,41.1L70,51.5Q71.6,52.2 71.6,53L49.6,53Z"/>
-    <path id="fold" fill="#86A9F5" d="M46.2,63.4Q45.3,66.1 47.9,64.9L70,54.5Q71.6,53.8 71.6,53L49.6,53Z"/>
+    <g id="stool" transform="translate(54,52.2) scale(.9)" stroke-linecap="round">
+      <path stroke="#D9704F" stroke-width="6.4" d="M0,-6L0,19"/>
+      <path stroke="#FF9B73" stroke-width="7.4" d="M-13,-6L-19.5,24M13,-6L19.5,24"/>
+      <path fill="#FF9B73" d="M-25,-14.5V-8.5C-25,-3 -14,1 0,1C14,1 25,-3 25,-8.5V-14.5Z"/>
+      <path fill="#FFE9DA" d="M-25,-14.5A25,9.2 0 1 1 25,-14.5A25,9.2 0 1 1 -25,-14.5Z"/>
+    </g>
   </g>
 </svg>

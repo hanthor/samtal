@@ -147,7 +147,7 @@ internal object SnoozeReturns {
         NotificationManagerCompat.from(context).notify(
             context.accountKey(room.id), MessageNotifier.NOTIFICATION_ID,
             builder()
-                .setContentTitle(if (content == NotificationContent.Hidden) "Send" else room.name)
+                .setContentTitle(if (content == NotificationContent.Hidden) "Samtal" else room.name)
                 .setContentText(
                     when (content) {
                         NotificationContent.Full -> room.lastMessage ?: "Back in your conversations"
@@ -157,7 +157,7 @@ internal object SnoozeReturns {
                 )
                 .ofAccount(context, detail = "Snoozed until now")
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(builder().setContentTitle("Send").setContentText("A snoozed conversation is back").build())
+                .setPublicVersion(builder().setContentTitle("Samtal").setContentText("A snoozed conversation is back").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .build(),
@@ -201,7 +201,7 @@ class SnoozeActivity : ComponentActivity(), AccountWindow {
         val roomId = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) ?: return finish()
         // Notifications have Snooze only without the app lock; this stops one that is still in the shade.
         if (!AppLock.rules(this).allowsActions) {
-            MessageNotifier.showActionFailed(AccountContext.of(this), roomId, "Open Send to do this")
+            MessageNotifier.showActionFailed(AccountContext.of(this), roomId, "Open Samtal to do this")
             return finish()
         }
         setContent {

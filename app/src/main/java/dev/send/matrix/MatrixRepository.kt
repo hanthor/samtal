@@ -910,7 +910,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val url = resolveHomeserverUrl(effectiveServerInput(homeserver, user))
         val sdk = createClient(url)
         try {
-            reaching(url) { sdk.login(user, password, "Send Android", null) }
+            reaching(url) { sdk.login(user, password, "Samtal Android", null) }
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
             sdk.close()
@@ -922,7 +922,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val userId = sdk.userId()
         if (accountRepositories(appContext).any { it !== this && it.savedSession()?.userId == userId }) {
             runCatching { sdk.logout() }
-            error("$userId is signed in to Send already.")
+            error("$userId is signed in to Samtal already.")
         }
         attachNotificationHandler(sdk)
         persistSession(sdk.session())
@@ -1467,7 +1467,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requireClient().setPusher(
             identifiers = PusherIdentifiers(pushkey, PUSHER_APP_ID),
             kind = PusherKind.Http(HttpPusherData(gatewayUrl, PushFormat.EVENT_ID_ONLY, defaultPayload)),
-            appDisplayName = "Send",
+            appDisplayName = "Samtal",
             deviceDisplayName = ownDeviceName,
             profileTag = null,
             lang = java.util.Locale.getDefault().toLanguageTag(),
@@ -4133,7 +4133,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** What other apps call this device. */
-    private val ownDeviceName = "Send on ${android.os.Build.MODEL}"
+    private val ownDeviceName = "Samtal on ${android.os.Build.MODEL}"
 
     private fun loadDevices(current: String): List<SessionDevice> {
         val (code, text) = clientApi("GET", "/_matrix/client/v3/devices", null)

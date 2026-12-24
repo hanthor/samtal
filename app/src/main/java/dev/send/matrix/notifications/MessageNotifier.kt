@@ -59,7 +59,7 @@ internal object MessageNotifier {
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
-    internal const val ACCENT = 0xFF495D92.toInt()
+    internal const val ACCENT = 0xFF7A3158.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
 
     fun ensureChannel(context: Context) {
@@ -146,7 +146,7 @@ internal object MessageNotifier {
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(builder().setContentTitle("Send").setContentText("Reminder").build())
+                .setPublicVersion(builder().setContentTitle("Samtal").setContentText("Reminder").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .build(),
@@ -172,14 +172,14 @@ internal object MessageNotifier {
         NotificationManagerCompat.from(context).notify(
             context.accountKey(request.roomId), REQUEST_ID,
             builder()
-                .setContentTitle(if (hidden) "Send" else request.inviterName)
+                .setContentTitle(if (hidden) "Samtal" else request.inviterName)
                 .setContentText(text)
                 // Anyone can take any name.
                 .ofAccount(context, detail = request.inviterId.takeUnless { hidden })
                 .setCategory(NotificationCompat.CATEGORY_SOCIAL)
                 .setSilent(silent)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(builder().setContentTitle("Send").setContentText("Message request").build())
+                .setPublicVersion(builder().setContentTitle("Samtal").setContentText("Message request").build())
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .apply {
@@ -281,7 +281,7 @@ internal object MessageNotifier {
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setColor(ACCENT)
-            .setContentTitle("Send")
+            .setContentTitle("Samtal")
             .setContentText(if (messageCount <= 1) "New message" else "$messageCount new messages")
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .build()

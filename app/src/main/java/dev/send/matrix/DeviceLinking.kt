@@ -219,7 +219,7 @@ internal fun LinkDevicePage(
         null -> SetupPage(
             icon = Icons.Outlined.QrCode2,
             title = "Link a device",
-            description = "Show a QR code and scan it with Send or another Matrix app on your other device. It is signed in and verified in one go, and can read your messages.",
+            description = "Show a QR code and scan it with Samtal or another Matrix app on your other device. It is signed in and verified in one go, and can read your messages.",
             error = if (possible == false) "Your server can't sign devices in with a QR code. Sign in on the other device another way, then use your recovery key." else error,
             primary = SetupButton("Show QR code", enabled = possible == true) { start() },
             onBack = leave,

@@ -88,9 +88,9 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
         status.pushActive && status.distributor != null ->
             "New messages arrive instantly through ${distributorLabel(context, status.distributor!!)}."
         status.distributor != null && status.error == null ->
-            "Connecting to ${distributorLabel(context, status.distributor!!)}… Until push is set up, Send checks for new messages about every 15 minutes."
-        status.error != null -> "Push isn't working: ${status.error} Send checks for new messages about every 15 minutes instead."
-        else -> "Send checks for new messages about every 15 minutes while it isn't open, and right away while it runs."
+            "Connecting to ${distributorLabel(context, status.distributor!!)}… Until push is set up, Samtal checks for new messages about every 15 minutes."
+        status.error != null -> "Push isn't working: ${status.error} Samtal checks for new messages about every 15 minutes instead."
+        else -> "Samtal checks for new messages about every 15 minutes while it isn't open, and right away while it runs."
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -99,7 +99,7 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!allowed) {
-                    Text("Notifications are off for Send.", color = MaterialTheme.colorScheme.error)
+                    Text("Notifications are off for Samtal.", color = MaterialTheme.colorScheme.error)
                     TextButton(
                         onClick = {
                             val activity = context as? android.app.Activity

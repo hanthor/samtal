@@ -282,7 +282,7 @@ class ZZConversationActionsIntegrationTest {
         val group = runBlocking { repository.createEncryptedGroup("Live location $stamp", listOf(BOB)) }
         startBob(dm, group)
         // Bob has just joined: the room's rules reach him with his next sync.
-        waitFor("Bob to be allowed to share in a group made by Send", 60_000, ::bobState) {
+        waitFor("Bob to be allowed to share in a group made by Samtal", 60_000, ::bobState) {
             runCatching { runBlocking { repository.canShareLiveLocation(checkNotNull(bobRooms[group])) } }.getOrDefault(false)
         }
         val start = SharedLocation(52.52, 13.405, 12.0)

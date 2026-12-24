@@ -313,7 +313,7 @@ internal class AppLock(
 /** What one window ([MainActivity] or a bubble) has to hold back, and unlocking it. */
 internal class LockGate(private val activity: MainActivity) {
     enum class Reason(val title: String) {
-        App("Send is locked"),
+        App("Samtal is locked"),
         Conversation("This conversation is locked"),
         List("These conversations are locked"),
     }
@@ -376,7 +376,7 @@ internal class LockGate(private val activity: MainActivity) {
     /** Asks for the fingerprint or screen lock to open what [reason] holds back. */
     suspend fun unlock(): Unlock {
         val why = reason ?: return Unlock.Done
-        val result = lock.authenticator.ask(activity, if (why == Reason.App) "Unlock Send" else "Unlock conversations")
+        val result = lock.authenticator.ask(activity, if (why == Reason.App) "Unlock Samtal" else "Unlock conversations")
         if (result == Unlock.Done) {
             // Asked once, also when a locked conversation was open.
             if (showsLocked) lock.conversationsOpen = true

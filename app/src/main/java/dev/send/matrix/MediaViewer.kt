@@ -570,7 +570,7 @@ private fun shareMedia(context: Context, file: File, mimetype: String) {
     context.startActivity(Intent.createChooser(send, null))
 }
 
-/** Copies [file] into Pictures/Send or Movies/Send through MediaStore (no storage permission on API 29+). */
+/** Copies [file] into Pictures/Samtal or Movies/Samtal through MediaStore (no storage permission on API 29+). */
 private fun saveToGallery(context: Context, file: File, attachment: MatrixAttachment) {
     val video = attachment.kind == AttachmentKind.Video
     val collection = if (video) {
@@ -579,11 +579,11 @@ private fun saveToGallery(context: Context, file: File, attachment: MatrixAttach
         MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }
     val directory = if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
-    val name = attachment.filename.replace('/', '_').trim().ifEmpty { "Send-${System.currentTimeMillis()}" }
+    val name = attachment.filename.replace('/', '_').trim().ifEmpty { "Samtal-${System.currentTimeMillis()}" }
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, attachment.galleryMimeType())
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "$directory/Send")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "$directory/Samtal")
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val resolver = context.contentResolver
