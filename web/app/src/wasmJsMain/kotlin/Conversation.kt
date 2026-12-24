@@ -1,6 +1,10 @@
 package dev.send.matrix
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,37 +17,56 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -51,26 +74,104 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 
 /** Neighbours in one cluster of bubbles: the same person on the same day, as in the phone's `sameCluster`. */
 private fun together(older: CoreMessage?, newer: CoreMessage?): Boolean =
     older != null && newer != null && older.sender == newer.sender && isSameDay(older.at, newer.at)
 
+/** What is being written, and what it is about. */
+private class Writing {
+    val draft = TextFieldState()
+    var replyTo by mutableStateOf<CoreMessage?>(null)
+        private set
+    var editing by mutableStateOf<CoreMessage?>(null)
+        private set
+    var files by mutableStateOf<List<Picked>>(emptyList())
+    /** Asks for the cursor back after a choice in a menu. */
+    var asks by mutableStateOf(0)
+        private set
+    private var beforeEdit = ""
+
+    fun reply(message: CoreMessage) {
+        if (editing != null) cancel()
+        replyTo = message
+        asks++
+    }
+
+    fun edit(message: CoreMessage) {
+        if (editing == null) beforeEdit = draft.text.toString()
+        replyTo = null
+        editing = message
+        draft.setTextAndPlaceCursorAtEnd(message.words)
+        asks++
+    }
+
+    /** Leaves the reply or the edit; what was being written before an edit comes back. */
+    fun cancel() {
+        if (editing != null) draft.setTextAndPlaceCursorAtEnd(beforeEdit)
+        editing = null
+        replyTo = null
+        asks++
+    }
+
+    fun add(more: List<Picked>) {
+        if (more.isEmpty()) return
+        if (editing != null) cancel()
+        files = files + more
+        asks++
+    }
+
+    fun clear() {
+        draft.clearText()
+        files = emptyList()
+        editing = null
+        replyTo = null
+    }
+}
+
+private fun actionsFor(message: CoreMessage) = MessageActionSet(
+    reply = message.readable && message.sent, copy = message.words.isNotBlank(),
+    edit = message.own && message.editable && message.sent && (message.kind == "text" || message.kind == "emote"),
+    delete = message.own && !message.deleted && message.kind != "call", forward = false, react = message.readable && message.sent, star = false,
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
 @Composable
 internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val messages = account.messages
     val newestFirst = remember(messages) { messages.asReversed() }
-    val list = rememberLazyListState()
+    val list = rememberTopAnchoredListState(newestFirst.firstOrNull()?.key)
+    val writing = remember(room.id) { Writing() }
+    val me = account.session?.userId().orEmpty()
     var timeShown by remember { mutableStateOf<String?>(null) }
-    // A message that arrives while the newest are in view stays in view, and is read.
+    /** Where the messages in view are, for the menu that opens on one of them. */
+    val places = remember(room.id) { mutableStateMapOf<String, Rect>() }
+    var menuFor by remember(room.id) { mutableStateOf<String?>(null) }
+    var deleting by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
+    val hints = remember { SnackbarHostState() }
+    LaunchedEffect(account.error) {
+        if (account.error.isBlank()) return@LaunchedEffect
+        hints.showSnackbar(account.error, withDismissAction = true)
+        account.error = ""
+    }
+    DroppedFiles(writing::add)
     LaunchedEffect(newestFirst.firstOrNull()?.key) {
         if (newestFirst.isEmpty()) return@LaunchedEffect
-        if (newestFirst.first().own || list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0)
+        // What one writes oneself comes into view from anywhere.
+        if (newestFirst.first().own && newestFirst.first().state == "sending") list.animateScrollToItem(0)
         account.markRead()
     }
     LaunchedEffect(room.id) {
@@ -78,8 +179,16 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
             if (last != null && count > 0 && last >= count - 8) account.older()
         }
     }
+    suspend fun goTo(id: String) {
+        repeat(PAGES_TO_SEARCH) {
+            val at = account.messages.asReversed().indexOfFirst { it.id == id }
+            if (at >= 0) return list.animateScrollToItem(at)
+            account.older()
+        }
+    }
     Scaffold(
         containerColor = colors.surfaceContainer,
+        snackbarHost = { SnackbarHost(hints, Modifier.padding(bottom = 72.dp)) },
         topBar = {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) } else Spacer(Modifier.width(8.dp))
@@ -94,29 +203,78 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
         ContentSheet(padding) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (messages.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
+                    if (messages.isEmpty() && !account.reachedStart) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
                     LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(vertical = 12.dp)) {
                         itemsIndexed(newestFirst, key = { _, message -> message.key }) { at, message ->
                             val older = newestFirst.getOrNull(at + 1)
                             val newer = newestFirst.getOrNull(at - 1)
                             TimelineRow(
-                                message, first = !together(older, message), last = !together(message, newer), group = !room.direct,
+                                message, me = me, first = !together(older, message), last = !together(message, newer), group = !room.direct,
                                 header = older == null || !isSameDay(older.at, message.at),
-                                showTime = timeShown == message.key, onClick = { timeShown = if (timeShown == message.key) null else message.key },
+                                showTime = timeShown == message.key,
+                                onClick = {
+                                    if (message.state == "failed") scope.launch { account.retry(message.id) }
+                                    else timeShown = if (timeShown == message.key) null else message.key
+                                },
+                                onMenu = { menuFor = message.key }, onPlace = { places[message.key] = it },
+                                onQuote = { id -> scope.launch { goTo(id) } }, onReact = { emoji -> scope.launch { account.react(message.id, emoji) } },
+                                loadPreview = { account.preview(message) }, onOpen = { account.openAttachment(message) },
                                 modifier = Modifier.animateItem(placementSpec = SendMotion.placement()),
                             )
                         }
                     }
                 }
-                Composer(room.id, onSend = { text -> scope.launch { account.send(text) } })
+                Composer(
+                    writing,
+                    onSend = {
+                        val text = writing.draft.text.trim().toString()
+                        val (files, replyTo, editing) = Triple(writing.files, writing.replyTo?.id, writing.editing)
+                        if (text.isEmpty() && files.isEmpty()) return@Composer
+                        if (editing != null) {
+                            writing.cancel()
+                            if (text != editing.words) scope.launch { account.edit(editing.id, text) }
+                        } else {
+                            writing.clear()
+                            scope.launch { if (files.isEmpty()) account.send(text, replyTo) else account.sendFiles(files, text, replyTo) }
+                        }
+                    },
+                    onAttach = { scope.launch { writing.add(Files.pick().await<JsArray<JsFile>>().picked()) } },
+                )
             }
         }
     }
+    val chosen = menuFor?.let { key -> messages.firstOrNull { it.key == key } }
+    val place = chosen?.let { places[it.key] }
+    if (chosen != null && place != null) {
+        fun then(act: () -> Unit): () -> Unit = { menuFor = null; act() }
+        MessageActionsOverlay(
+            bubbles = listOf(place), alignEnd = chosen.own, actions = actionsFor(chosen), onDismiss = { menuFor = null },
+            onReact = { emoji -> menuFor = null; scope.launch { account.react(chosen.id, emoji) } }, onMoreReactions = null,
+            onReply = then { writing.reply(chosen) }, onForward = {}, onCopy = then { copyText(chosen.words) },
+            onEdit = then { writing.edit(chosen) }, onDelete = then { deleting = chosen }, onInfo = null,
+        )
+    }
+    deleting?.let { message ->
+        DeleteMessageDialog(
+            onDelete = {
+                deleting = null
+                if (writing.replyTo?.key == message.key || writing.editing?.key == message.key) writing.cancel()
+                scope.launch { account.delete(message.id) }
+            },
+            onDismiss = { deleting = null },
+        )
+    }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun TimelineRow(message: CoreMessage, first: Boolean, last: Boolean, group: Boolean, header: Boolean, showTime: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun TimelineRow(
+    message: CoreMessage, me: String, first: Boolean, last: Boolean, group: Boolean, header: Boolean, showTime: Boolean, onClick: () -> Unit, onMenu: () -> Unit,
+    onPlace: (Rect) -> Unit, onQuote: (id: String) -> Unit, onReact: (emoji: String) -> Unit, loadPreview: suspend () -> ImageBitmap?, onOpen: suspend () -> Unit, modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
+    val has = actionsFor(message)
+    val menu = { if (has.reply || has.copy || has.edit || has.delete || has.react) onMenu() }
     Column(modifier.fillMaxWidth().padding(top = if (first) 8.dp else 0.dp)) {
         if (header) Text(
             dayHeader(message.at), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
@@ -126,59 +284,163 @@ private fun TimelineRow(message: CoreMessage, first: Boolean, last: Boolean, gro
         if (beside && first) Text(message.name, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 60.dp, bottom = 2.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             if (beside) Box(Modifier.padding(start = 8.dp).size(32.dp)) { if (last) Avatar(message.name, 32.dp, message.avatar) }
-            Box(Modifier.weight(1f)) {
-                MessageBubble(
-                    text = said(message.kind, message.text, message.name).orEmpty(), isFromMe = message.own, isFirstInGroup = first, isLastInGroup = last,
-                    onClick = onClick, onLongPress = onClick, faded = message.state == "failed",
+            // A right click does here what holding a finger down does. Not before the button is up: the menu would take that for a click beside it.
+            val pressed = Modifier.onPointerEvent(PointerEventType.Release) { event -> if (event.button == PointerButton.Secondary) menu() }
+            Column(Modifier.weight(1f)) {
+                val attachment = message.attachment
+                val quote = message.reply?.shown(me)
+                val words = if (attachment == null) said(message.kind, message.text, message.name).orEmpty() else message.words
+                if (attachment != null) AttachmentPart(
+                    message, attachment, quote, shape = bubbleShape(message.own, first, last && words.isEmpty()), onQuote = onQuote, loadPreview = loadPreview, onOpen = onOpen, onMenu = menu,
+                    modifier = Modifier.onGloballyPositioned { onPlace(it.screenBounds()) }.then(pressed),
+                )
+                if (words.isNotEmpty()) MessageBubble(
+                    text = words, isFromMe = message.own, isFirstInGroup = first && attachment == null, isLastInGroup = last,
+                    onClick = onClick, onLongPress = menu, faded = message.state == "failed" || message.deleted,
+                    replyTo = quote.takeIf { attachment == null }, onQuoteClick = onQuote,
+                    bubbleModifier = (if (attachment == null) Modifier.onGloballyPositioned { onPlace(it.screenBounds()) } else Modifier).then(pressed),
                 )
             }
         }
         val side = Modifier.align(if (message.own) Alignment.End else Alignment.Start).padding(start = if (beside) 52.dp else 20.dp, end = 20.dp)
         if (message.reactions.isNotEmpty()) Row(side.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (reaction in message.reactions) Text(
-                reaction, style = MaterialTheme.typography.labelLarge, color = colors.onSecondaryContainer,
-                modifier = Modifier.background(colors.secondaryContainer, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),
+                if (reaction.count > 1) "${reaction.emoji} ${reaction.count}" else reaction.emoji, style = MaterialTheme.typography.labelLarge,
+                color = if (reaction.own) colors.onPrimaryContainer else colors.onSurface,
+                modifier = Modifier.clip(CircleShape).background(if (reaction.own) colors.primaryContainer else colors.surfaceContainer)
+                    .clickable(onClickLabel = str(R.string.react)) { onReact(reaction.emoji) }.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
         val state = when {
-            message.state == "failed" -> str(R.string.not_sent)
+            message.state == "failed" -> "${str(R.string.not_sent)} • ${str(R.string.try_again)}"
             message.state == "sending" -> str(R.string.sending)
             showTime -> listOfNotNull(listTimestamp(message.at), str(R.string.edited).takeIf { message.edited }).joinToString(" • ")
             message.edited -> str(R.string.edited)
             else -> null
         }
-        if (state != null) Text(state, style = MaterialTheme.typography.labelSmall, color = if (message.state == "failed") colors.error else colors.onSurfaceVariant, modifier = side.padding(top = 2.dp))
+        if (state != null) Text(
+            state, style = MaterialTheme.typography.labelSmall, color = if (message.state == "failed") colors.error else colors.onSurfaceVariant,
+            modifier = side.padding(top = 2.dp).then(if (message.state == "failed") Modifier.clickable(onClick = onClick) else Modifier),
+        )
     }
 }
 
-/** The phone's pill; Enter sends and Shift+Enter starts a line, as people expect at a keyboard. */
+/** A picture or video as a rounded thumbnail, and anything else as a row with its name, as on the phone. */
 @Composable
-private fun Composer(roomId: String, onSend: (String) -> Unit) {
+private fun AttachmentPart(
+    message: CoreMessage, attachment: CoreAttachment, quote: ReplyQuote?, shape: Shape, onQuote: (id: String) -> Unit, loadPreview: suspend () -> ImageBitmap?,
+    onOpen: suspend () -> Unit, onMenu: () -> Unit, modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    val draft = remember(roomId) { TextFieldState() }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(roomId) { focus.requestFocus() }
-    fun send() {
-        val text = draft.text.trim().toString()
-        if (text.isEmpty()) return
-        draft.clearText()
-        onSend(text)
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainer) {
-            Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), contentAlignment = Alignment.CenterStart) {
-                if (draft.text.isEmpty()) Text(str(R.string.message), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                BasicTextField(
-                    draft, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
-                        // While an input method is still composing, Enter belongs to it.
-                        if (event.key != Key.Enter || event.type != KeyEventType.KeyDown || draft.composition != null) return@onPreviewKeyEvent false
-                        if (event.isShiftPressed) draft.edit { replace(selection.min, selection.max, "\n") } else send()
-                        true
-                    },
-                )
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val press = Modifier.combinedClickable(
+        onClick = {
+            if (!busy) scope.launch {
+                busy = true
+                try { onOpen() } finally { busy = false }
+            }
+        },
+        onLongClickLabel = str(R.string.select_message), onLongClick = onMenu,
+    )
+    val container = if (message.own) colors.primaryContainer else colors.surfaceContainer
+    val content = if (message.own) colors.onPrimaryContainer else colors.onSurface
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp), horizontalAlignment = if (message.own) Alignment.End else Alignment.Start) {
+        if (quote != null) Box(Modifier.padding(bottom = 2.dp).widthIn(max = 280.dp)) { ReplyQuoteBlock(quote, message.own, onClick = { onQuote(quote.eventId) }) }
+        if (message.kind == "image" || message.kind == "video" || message.kind == "sticker") {
+            var failed by remember(message.key) { mutableStateOf(false) }
+            val picture by produceState<ImageBitmap?>(null, message.key, attachment.preview) {
+                if (value == null && attachment.preview) value = loadPreview()
+                failed = value == null
+            }
+            val shown = picture
+            val aspect = when {
+                attachment.width != null && attachment.height != null && attachment.width > 0 && attachment.height > 0 -> (attachment.width / attachment.height).toFloat()
+                shown != null -> shown.width.toFloat() / shown.height
+                else -> 4f / 3f
+            }.coerceIn(0.6f, 1.8f)
+            val sticker = message.kind == "sticker"
+            val width = if (sticker) 160.dp else 240.dp
+            val name = said(message.kind, null, null).orEmpty()
+            Box(
+                modifier.size(width, width / aspect).clip(shape).then(if (sticker) Modifier else Modifier.background(colors.surfaceContainerHighest)).then(press).semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    shown != null -> Image(shown, contentDescription = null, contentScale = if (sticker) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    failed -> Icon(Icons.Outlined.Image, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(40.dp))
+                }
+                if (message.kind == "video") Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
+                    if (!busy) Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                if (busy || shown == null && !failed) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = if (message.kind == "video") Color.White else colors.primary)
+            }
+        } else Surface(modifier.widthIn(max = 280.dp).clip(shape).then(press), shape = shape, color = container, contentColor = content) {
+            Row(Modifier.padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).background(content.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else if (message.kind == "audio") Icon(Icons.Outlined.MusicNote, contentDescription = str(R.string.audio))
+                    else Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = str(R.string.file))
+                }
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(attachment.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    attachment.size?.let { Text(fileSize(it), style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.75f)) }
+                }
             }
         }
-        FilledIconButton(onClick = ::send, enabled = draft.text.isNotBlank(), modifier = Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = str(R.string.send)) }
+    }
+}
+
+/** The phone's pill; Enter sends, Shift+Enter starts a line and Escape leaves a reply or an edit, as people expect at a keyboard. */
+@Composable
+private fun Composer(writing: Writing, onSend: () -> Unit, onAttach: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val draft = writing.draft
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(writing, writing.asks) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val about = writing.editing ?: writing.replyTo
+        if (about != null) ComposerContextBar(
+            if (writing.editing != null) str(R.string.editing_message) else str(R.string.replying_to, if (about.own) str(R.string.you) else about.name),
+            said(about.kind, about.text, about.name).orEmpty(),
+            if (writing.editing != null) str(R.string.cancel_edit) else str(R.string.cancel_reply), writing::cancel,
+        )
+        if (writing.files.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (file in writing.files) Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHigh) {
+                Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (file.picture) Icons.Outlined.Image else Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = null, tint = colors.onSurfaceVariant)
+                    Column(Modifier.padding(start = 10.dp).widthIn(max = 200.dp)) {
+                        Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(file.size, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { writing.files = writing.files - file }) { Icon(Icons.Outlined.Close, contentDescription = str(R.string.remove, file.name)) }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainer) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    IconButton(onClick = onAttach, modifier = Modifier.padding(4.dp)) { Icon(Icons.Outlined.AddCircleOutline, contentDescription = str(R.string.attach_file), tint = colors.onSurfaceVariant) }
+                    Box(Modifier.weight(1f).padding(end = 20.dp, top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.CenterStart) {
+                        if (draft.text.isEmpty()) Text(str(R.string.message), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                        BasicTextField(
+                            draft, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
+                                // While an input method is still composing, the keys belong to it.
+                                if (event.type != KeyEventType.KeyDown || draft.composition != null) return@onPreviewKeyEvent false
+                                when {
+                                    event.key == Key.Escape && about != null -> writing.cancel()
+                                    event.key != Key.Enter -> return@onPreviewKeyEvent false
+                                    event.isShiftPressed -> draft.edit { replace(selection.min, selection.max, "\n") }
+                                    else -> onSend()
+                                }
+                                true
+                            },
+                        )
+                    }
+                }
+            }
+            FilledIconButton(onClick = onSend, enabled = draft.text.isNotBlank() || writing.files.isNotEmpty(), modifier = Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = str(R.string.send)) }
+        }
     }
 }

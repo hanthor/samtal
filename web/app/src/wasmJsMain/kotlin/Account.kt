@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 
 private fun keep(key: String, value: String): Unit = js("localStorage.setItem(key, value)")
@@ -26,6 +27,9 @@ private fun byteAt(bytes: JsAny, at: Int): Byte = js("bytes[at]")
 private const val SESSION = "samtal.session"
 private const val STORE = "samtal.store"
 private const val SERVER = "samtal.server"
+
+/** How far back to look for something before giving up. */
+internal const val PAGES_TO_SEARCH = 10
 
 /** An error from the SDK comes wrapped in words of Kotlin's own. */
 private val WRAPPED = Regex("^Non-Kotlin exception (?:Error: )?(.*) of type '.*'$", RegexOption.DOT_MATCHES_ALL)
@@ -50,7 +54,11 @@ internal class Account {
         private set
     var needsRecoveryKey by mutableStateOf(false)
         private set
-    private var reachedStart = false
+    /** Pictures of the open conversation, small, by message. */
+    private val previews = mutableMapOf<String, ImageBitmap>()
+    /** The open conversation has nothing older. */
+    var reachedStart by mutableStateOf(false)
+        private set
     private var loadingOlder = false
 
     /** Signs in with what the server's page sent back, or continues where this browser was. */
@@ -127,9 +135,12 @@ internal class Account {
         val session = session ?: return
         openId = id
         messages = emptyList()
+        previews.clear()
         reachedStart = false
         try {
             session.openRoom(id) { json -> if (openId == id) messages = lenient.decodeFromString<List<CoreMessage>>(json) }.await<JsAny?>()
+            // The newest page may hold nothing to show, such as who joined; a conversation can also be empty.
+            for (page in 1..PAGES_TO_SEARCH) if (openId == id && messages.isEmpty() && !reachedStart) older()
         } catch (failure: Throwable) {
             error = failure.words()
         }
@@ -141,13 +152,68 @@ internal class Account {
         session?.closeRoom()
     }
 
-    suspend fun send(text: String) {
+    /** Does something with the open conversation; what goes wrong shows at the bottom of the window. */
+    private suspend fun attempt(act: suspend (CoreSession) -> Unit): Boolean {
         try {
-            session?.send(text)?.await<JsAny?>()
+            act(session ?: return false)
+            return true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
             error = failure.words()
+            return false
         }
     }
+
+    suspend fun send(text: String, replyTo: String?) = attempt { it.send(text, replyTo).await<JsAny?>() }
+    suspend fun react(id: String, emoji: String) = attempt { it.react(id, emoji).await<JsAny?>() }
+    suspend fun edit(id: String, text: String) = attempt { it.edit(id, text).await<JsAny?>() }
+    suspend fun delete(id: String) = attempt { it.delete(id).await<JsAny?>() }
+    suspend fun retry(id: String) = attempt { it.retry(id).await<JsAny?>() }
+
+    /** Sends files one after another; [caption] goes under the only one, as on the phone, and else follows them. */
+    suspend fun sendFiles(files: List<Picked>, caption: String, replyTo: String?) {
+        val room = openId
+        val under = caption.takeIf { it.isNotBlank() && files.size == 1 }
+        for ((at, file) in files.withIndex()) {
+            val ready = try {
+                Files.prepare(file.file).await<PreparedFile>()
+            } catch (failure: Throwable) {
+                error = failure.words()
+                continue
+            }
+            // Whoever left meanwhile didn't mean it for the conversation that is open now.
+            if (openId != room) return
+            attempt { it.sendFile(ready.name, ready.mime, ready.bytes, ready.width, ready.height, under, replyTo.takeIf { at == 0 }).await<JsAny?>() }
+        }
+        if (under == null && caption.isNotBlank()) send(caption, null)
+    }
+
+    /** The small picture of a message, or null when there is none to be had. */
+    suspend fun preview(message: CoreMessage): ImageBitmap? {
+        previews[message.key]?.let { return it }
+        val session = session ?: return null
+        val room = openId
+        return try {
+            decoded(Files.small(session.media(message.id, small = true).await<JsAny>(), 720).await<JsAny>()).also { if (openId == room) previews[message.key] = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            note("Account", "No preview: ${failure.message}")
+            null
+        }
+    }
+
+    /** Opens a picture, video or recording over the page; saves anything else. */
+    suspend fun openAttachment(message: CoreMessage) = attempt { session ->
+        val attachment = message.attachment ?: return@attempt
+        val bytes = session.media(message.id, small = false).await<JsAny>()
+        if (message.kind in setOf("image", "sticker", "video", "audio")) Files.show(message.kind, bytes, attachment.name, attachment.mime, str(R.string.save), str(R.string.close))
+        else Files.save(bytes, attachment.name, attachment.mime)
+    }
+
+    private fun decoded(bytes: JsAny): ImageBitmap =
+        org.jetbrains.skia.Image.makeFromEncoded(ByteArray(byteCount(bytes)) { byteAt(bytes, it) }).toComposeImageBitmap()
 
     suspend fun older() {
         val session = session ?: return
@@ -179,7 +245,6 @@ internal class Account {
 
     suspend fun picture(url: String, size: Int): ImageBitmap? {
         val bytes = session?.picture(url, size)?.await<JsAny>() ?: return null
-        val copy = ByteArray(byteCount(bytes)) { byteAt(bytes, it) }
-        return org.jetbrains.skia.Image.makeFromEncoded(copy).toComposeImageBitmap()
+        return decoded(bytes)
     }
 }

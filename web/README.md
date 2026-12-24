@@ -25,11 +25,14 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
 
 - Signs in with a password or through the server's own page (SSO), and stays signed in.
 - Lists chats, and shows and sends messages, encrypted ones included; takes the recovery key.
+- Replies, reactions, editing, deleting and copying, from the phone's menu: right-click a message, or hold it down.
+- Photos, videos, recordings and files: picked, dropped on the page or pasted. Photos are made smaller and lose what the
+  camera stored in them, such as the place, as on the phone.
 - Dark theme, wide and phone-sized windows, the phone app's languages.
 
 ## What it doesn't do yet
 
-- Calls, attachments, voice messages, adding reactions, replying, search, notifications, starting a chat, settings, more than
+- Calls, recording voice messages, any emoji as a reaction (only the seven quick ones), forwarding, search, notifications, starting a chat, settings, more than
   one account.
 - Password managers find nothing to fill in: Compose draws its text fields itself, with no form field on the page.
 - Two tabs at once: a second one only says that Samtal is already open.

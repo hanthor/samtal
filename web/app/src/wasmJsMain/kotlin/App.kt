@@ -81,7 +81,8 @@ private fun ConversationList(account: Account, onOpen: (String) -> Unit, onSignO
     var menu by remember { mutableStateOf(false) }
     var unlocking by remember { mutableStateOf(false) }
     val rooms = account.rooms
-    val shown = remember(rooms) { rooms.orEmpty().filter { !it.archived }.sortedByDescending { it.pinned } }
+    // The SDK can hand out a new message before it moves its conversation up.
+    val shown = remember(rooms) { rooms.orEmpty().filter { !it.archived }.sortedWith(compareByDescending(MatrixRoom::pinned).thenByDescending { it.lastTimestampMillis ?: 0L }) }
     Scaffold(
         containerColor = colors.surfaceContainer,
         topBar = {
@@ -100,7 +101,7 @@ private fun ConversationList(account: Account, onOpen: (String) -> Unit, onSignO
     ) { padding ->
         ContentSheet(padding) {
             if (rooms == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = sheetContentPadding(padding)) {
+            else LazyColumn(Modifier.fillMaxSize(), state = rememberTopAnchoredListState(shown.firstOrNull()?.id to account.needsRecoveryKey), contentPadding = sheetContentPadding(padding)) {
                 if (account.needsRecoveryKey) item(key = "recovery") {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable { unlocking = true }.padding(12.dp),

@@ -1649,7 +1649,7 @@ internal fun ConversationScreen(
                                 ) {
                                     // Overlapping rounded reaction pill at the bubble's bottom corner.
                                     if (message.reactions.isNotEmpty()) {
-                                        ReactionPill(message, onClick = { if (selecting) toggleMulti(message) else reactionsFor = message.id })
+                                        ReactionPill(message.key, message.reactions, count = { message.reactionSenders[it]?.size ?: 1 }, onClick = { if (selecting) toggleMulti(message) else reactionsFor = message.id })
                                     }
                                     // Messages: a star in a filled circle on the bubble's edge.
                                     if (starred) Box(

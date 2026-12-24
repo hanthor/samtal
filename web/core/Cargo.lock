@@ -2959,6 +2959,7 @@ dependencies = [
  "js-sys",
  "matrix-sdk",
  "matrix-sdk-ui",
+ "mime",
  "serde",
  "serde_json",
  "wasm-bindgen",

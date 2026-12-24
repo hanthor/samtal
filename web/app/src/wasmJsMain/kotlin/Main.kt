@@ -36,6 +36,7 @@ fun main() {
                 .map { (name, weight) -> Font("google-sans-$name", bytes("font/google_sans_flex_$name.ttf"), weight) },
         )
         ready()
+        listenForFiles()
         ComposeViewport { App() }
     }
 }

@@ -23,7 +23,13 @@ internal external interface CoreSession : JsAny {
     fun openRoom(id: String, changed: (String) -> Unit): Promise<JsAny?>
     fun closeRoom()
     fun older(): Promise<JsBoolean>
-    fun send(text: String): Promise<JsAny?>
+    fun send(text: String, replyTo: String?): Promise<JsAny?>
+    fun sendFile(name: String, mime: String, bytes: JsAny, width: Int, height: Int, caption: String?, replyTo: String?): Promise<JsAny?>
+    fun react(id: String, emoji: String): Promise<JsAny?>
+    fun edit(id: String, text: String): Promise<JsAny?>
+    fun delete(id: String): Promise<JsAny?>
+    fun retry(id: String): Promise<JsAny?>
+    fun media(id: String, small: Boolean): Promise<JsAny>
     fun markRead(): Promise<JsAny?>
     fun picture(url: String, size: Int): Promise<JsAny>
     fun recover(key: String): Promise<JsAny?>
@@ -42,22 +48,50 @@ internal class CoreRoom(
 )
 
 @Serializable
+internal class CoreAttachment(val name: String, val mime: String?, val size: Double?, val width: Double?, val height: Double?, val preview: Boolean)
+
+/** [sender] is null while the message loads and empty when it can't be had. */
+@Serializable
+internal class CoreQuote(val id: String, val sender: String?, val senderName: String?, val kind: String?, val text: String)
+
+@Serializable
+internal class CoreReaction(val emoji: String, val count: Int, val own: Boolean)
+
+@Serializable
 internal class CoreMessage(
-    val key: String, val id: String?, val sender: String, val senderName: String?, val avatar: String?, val own: Boolean, val timestamp: Double,
-    val kind: String, val text: String, val edited: Boolean, val state: String, val reactions: List<String>,
+    val key: String, val id: String, val sender: String, val senderName: String?, val avatar: String?, val own: Boolean, val timestamp: Double,
+    val kind: String, val text: String, val edited: Boolean, val state: String, val reactions: List<CoreReaction>,
+    val reply: CoreQuote?, val attachment: CoreAttachment?, val editable: Boolean,
 ) {
-    val name: String get() = senderName?.takeIf { it.isNotBlank() } ?: sender.removePrefix("@").substringBefore(':')
+    val name: String get() = nameOf(sender, senderName)
+    /** The server has it: it can be answered and reacted to. */
+    val sent: Boolean get() = id.startsWith("$")
+    val deleted: Boolean get() = kind == "deleted"
+    val readable: Boolean get() = !deleted && kind != "undecryptable" && kind != "call"
+    /** What was written, also under a picture or beside a file. */
+    val words: String get() = when {
+        attachment != null -> text.takeIf { it != attachment.name }.orEmpty()
+        kind == "text" || kind == "emote" -> text
+        else -> ""
+    }
     val at: Long get() = timestamp.toLong()
 }
+
+private fun nameOf(sender: String, name: String?) = name?.takeIf { it.isNotBlank() } ?: sender.removePrefix("@").substringBefore(':')
+
+internal fun CoreQuote.shown(me: String): ReplyQuote = ReplyQuote(
+    eventId = id, own = sender == me, text = said(kind, text, sender?.let { nameOf(it, senderName) }),
+    sender = sender?.let { if (it.isEmpty()) str(R.string.original_message) else nameOf(it, senderName) },
+)
 
 /** What a message says in words, for the ones the web app only names. */
 internal fun said(kind: String?, text: String?, sender: String?): String? = when (kind) {
     null, "other" -> null
     "text" -> text
     "emote" -> "* ${sender.orEmpty()} ${text.orEmpty()}"
-    "image" -> str(R.string.photo)
-    "video" -> str(R.string.video)
-    "audio" -> str(R.string.audio)
+    "image" -> text?.ifBlank { null } ?: str(R.string.photo)
+    "video" -> text?.ifBlank { null } ?: str(R.string.video)
+    "audio" -> text?.ifBlank { null } ?: str(R.string.audio)
     "file" -> text?.ifBlank { null } ?: str(R.string.file)
     "location" -> str(R.string.location)
     "sticker" -> str(R.string.sticker)

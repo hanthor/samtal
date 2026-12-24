@@ -4,7 +4,7 @@
 
 #![recursion_limit = "512"]
 
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::{Arc, Weak}};
 
 use futures_util::{StreamExt, pin_mut};
 use imbl::Vector;
@@ -15,8 +15,11 @@ use matrix_sdk::{
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{
         RoomId, ServerName, UInt, UserId, api::client::receipt::create_receipt::v3::ReceiptType,
-        events::room::{MediaSource, message::RoomMessageEventContent}, OwnedMxcUri,
+        events::room::{MediaSource, message::{MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation, TextMessageEventContent}}, OwnedMxcUri,
+        EventId, OwnedTransactionId,
     },
+    attachment::{AttachmentInfo, BaseAudioInfo, BaseFileInfo, BaseImageInfo, BaseVideoInfo},
+    room::edit::EditedContent,
     store::RoomLoadSettings,
 };
 use matrix_sdk_ui::{
@@ -24,8 +27,8 @@ use matrix_sdk_ui::{
     room_list_service::{RoomListItem, filters::new_filter_non_left},
     sync_service::SyncService,
     timeline::{
-        EventSendState, LatestEventValue, LatestEventValueLocalState, MsgLikeKind, RoomExt, Timeline, TimelineDetails, TimelineItem,
-        TimelineItemContent,
+        AttachmentConfig, AttachmentSource, EventSendState, LatestEventValue, LatestEventValueLocalState, MsgLikeKind, RoomExt, SendTarget, Timeline,
+        TimelineDetails, TimelineEventItemId, TimelineItem, TimelineItemContent,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -86,12 +89,45 @@ struct Room {
     avatar: Option<String>,
 }
 
+/// A photo, video, recording or file; [`Session::media`] fetches it.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Attachment {
+    name: String,
+    mime: Option<String>,
+    size: Option<f64>,
+    width: Option<f64>,
+    height: Option<f64>,
+    /// There is a small picture of it, made by the sender or by the server.
+    preview: bool,
+}
+
+/// The message a reply answers; without a sender while it loads, without a kind when it can't be had.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Quote {
+    id: String,
+    sender: Option<String>,
+    sender_name: Option<String>,
+    kind: Option<Kind>,
+    text: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Reaction {
+    emoji: String,
+    count: usize,
+    own: bool,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Message {
     /// Stays the same while a message goes from sending to sent.
     key: String,
-    id: Option<String>,
+    /// The event ID (`$…`), or the transaction ID until the server has the message.
+    id: String,
     sender: String,
     sender_name: Option<String>,
     avatar: Option<String>,
@@ -102,11 +138,81 @@ struct Message {
     edited: bool,
     /// "sending", "failed" or "sent".
     state: &'static str,
-    reactions: Vec<String>,
+    reactions: Vec<Reaction>,
+    reply: Option<Quote>,
+    attachment: Option<Attachment>,
+    editable: bool,
 }
 
 fn fail(error: impl std::fmt::Display) -> JsError {
     JsError::new(&error.to_string())
+}
+
+/// The ID a message goes by, back from the page.
+fn item_id(id: &str) -> Result<TimelineEventItemId, JsError> {
+    Ok(if id.starts_with('$') { TimelineEventItemId::EventId(EventId::parse(id).map_err(fail)?) } else { TimelineEventItemId::TransactionId(OwnedTransactionId::from(id)) })
+}
+
+/// What a message carries besides words: how to show it, itself, and its small picture.
+fn carried(content: &TimelineItemContent) -> Option<(Attachment, MediaSource, Option<MediaSource>)> {
+    let TimelineItemContent::MsgLike(like) = content else { return None };
+    let number = |value: UInt| u64::from(value) as f64;
+    /// Pictures, videos and files name the same things in types of their own.
+    macro_rules! of {
+        ($media:expr) => {{
+            let info = $media.info.as_deref();
+            let small = info.and_then(|info| info.thumbnail_source.clone());
+            (Attachment { name: $media.filename().to_owned(), mime: info.and_then(|i| i.mimetype.clone()), size: info.and_then(|i| i.size).map(number), ..Default::default() }, $media.source.clone(), small)
+        }};
+    }
+    match &like.kind {
+        MsgLikeKind::Message(message) => match message.msgtype() {
+            MessageType::Image(image) => {
+                let (mut attachment, source, small) = of!(image);
+                if let Some(info) = &image.info { (attachment.width, attachment.height) = (info.width.map(number), info.height.map(number)); }
+                attachment.preview = true;
+                Some((attachment, source, small))
+            }
+            MessageType::Video(video) => {
+                let (mut attachment, source, small) = of!(video);
+                if let Some(info) = &video.info { (attachment.width, attachment.height) = (info.width.map(number), info.height.map(number)); }
+                attachment.preview = small.is_some();
+                Some((attachment, source, small))
+            }
+            MessageType::File(file) => Some(of!(file)),
+            MessageType::Audio(audio) => {
+                let info = audio.info.as_deref();
+                let attachment = Attachment { name: audio.filename().to_owned(), mime: info.and_then(|i| i.mimetype.clone()), size: info.and_then(|i| i.size).map(number), ..Default::default() };
+                Some((attachment, audio.source.clone(), None))
+            }
+            _ => None,
+        },
+        MsgLikeKind::Sticker(sticker) => {
+            let content = sticker.content();
+            let source: MediaSource = content.source.clone().into();
+            let attachment = Attachment {
+                name: content.body.clone(), mime: content.info.mimetype.clone(), size: content.info.size.map(number),
+                width: content.info.width.map(number), height: content.info.height.map(number), preview: true,
+            };
+            Some((attachment, source, content.info.thumbnail_source.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn quote(content: &TimelineItemContent) -> Option<Quote> {
+    let details = content.in_reply_to()?;
+    let mut out = Quote { id: details.event_id.to_string(), sender: None, sender_name: None, kind: None, text: String::new() };
+    match &details.event {
+        TimelineDetails::Ready(event) => {
+            let (kind, text) = told(&event.content);
+            (out.kind, out.text, out.sender) = (Some(kind), text, Some(event.sender.to_string()));
+            if let TimelineDetails::Ready(profile) = &event.sender_profile { out.sender_name = profile.display_name.clone(); }
+        }
+        TimelineDetails::Error(_) => out.sender = Some(String::new()),
+        _ => {}
+    }
+    Some(out)
 }
 
 fn told(content: &TimelineItemContent) -> (Kind, String) {
@@ -127,7 +233,15 @@ fn told(content: &TimelineItemContent) -> (Kind, String) {
                 T::Location(_) => Kind::Location,
                 _ => Kind::Text,
             };
-            (kind, message.body().to_owned())
+            // A picture's words are what was written under it; its file name goes with the attachment.
+            let text = match message.msgtype() {
+                T::Image(image) => image.caption(),
+                T::Video(video) => video.caption(),
+                T::Audio(audio) => audio.caption(),
+                T::File(file) => Some(file.caption().unwrap_or(file.filename())),
+                _ => Some(message.body()),
+            };
+            (kind, text.unwrap_or_default().to_owned())
         }
         MsgLikeKind::Sticker(sticker) => (Kind::Sticker, sticker.content().body.clone()),
         MsgLikeKind::Poll(_) => (Kind::Poll, String::new()),
@@ -186,7 +300,7 @@ async fn describe(room: &SdkRoom) -> Room {
     out
 }
 
-fn message(item: &TimelineItem) -> Option<Message> {
+fn message(item: &TimelineItem, me: Option<&UserId>) -> Option<Message> {
     let event = item.as_event()?;
     let (kind, text) = told(event.content());
     if kind == Kind::Other {
@@ -199,7 +313,10 @@ fn message(item: &TimelineItem) -> Option<Message> {
     let edited = matches!(event.content(), TimelineItemContent::MsgLike(like) if like.as_message().is_some_and(|m| m.is_edited()));
     Some(Message {
         key: item.unique_id().0.clone(),
-        id: event.event_id().map(ToString::to_string),
+        id: match event.identifier() {
+            TimelineEventItemId::EventId(id) => id.to_string(),
+            TimelineEventItemId::TransactionId(id) => id.to_string(),
+        },
         sender: event.sender().to_string(),
         sender_name,
         avatar,
@@ -213,13 +330,30 @@ fn message(item: &TimelineItem) -> Option<Message> {
             Some(EventSendState::SendingFailed { .. }) => "failed",
             _ => "sent",
         },
-        reactions: event.reactions().iter().map(|(key, senders)| if senders.len() > 1 { format!("{key} {}", senders.len()) } else { key.clone() }).collect(),
+        reactions: event.reactions().iter().map(|(emoji, senders)| Reaction { emoji: emoji.clone(), count: senders.len(), own: me.is_some_and(|me| senders.contains_key(me)) }).collect(),
+        reply: quote(event.content()),
+        attachment: carried(event.content()).map(|(attachment, ..)| attachment),
+        editable: event.is_editable(),
     })
 }
 
 fn hand<T: Serialize>(to: &Function, value: &T) {
     if let Ok(json) = serde_json::to_string(value) {
         let _ = to.call1(&JsValue::NULL, &JsValue::from_str(&json));
+    }
+}
+
+/// Fetches the messages that replies on screen answer and that are too old to be loaded; each once.
+fn ask_for_answers(items: &Vector<Arc<TimelineItem>>, timeline: &Weak<Timeline>, asked: &mut HashSet<String>) {
+    for event in items.iter().filter_map(|item| item.as_event()) {
+        let Some(id) = event.event_id() else { continue };
+        if !event.content().in_reply_to().is_some_and(|reply| matches!(reply.event, TimelineDetails::Unavailable)) || !asked.insert(id.to_string()) {
+            continue;
+        }
+        let (Some(timeline), id) = (timeline.upgrade(), id.to_owned()) else { return };
+        spawn_local(async move {
+            let _ = timeline.fetch_details_for_event(&id).await;
+        });
     }
 }
 
@@ -341,10 +475,12 @@ impl Session {
             let Ok(list) = service.all_rooms().await else { return };
             let (entries, controller) = list.entries_with_dynamic_adapters(ROOMS);
             controller.set_filter(Box::new(new_filter_non_left()));
+            // At first they come one by one; what came while the list was being described is taken together.
+            let entries = entries.ready_chunks(ROOMS);
             pin_mut!(entries);
             let mut rooms: Vector<RoomListItem> = Vector::new();
             while let Some(diffs) = entries.next().await {
-                diffs.into_iter().for_each(|diff: VectorDiff<RoomListItem>| diff.apply(&mut rooms));
+                diffs.into_iter().flatten().for_each(|diff: VectorDiff<RoomListItem>| diff.apply(&mut rooms));
                 let mut out = Vec::with_capacity(rooms.len());
                 for room in rooms.iter().filter(|room| !room.is_space()) {
                     out.push(describe(room).await);
@@ -363,17 +499,23 @@ impl Session {
         let timeline = Arc::new(room.timeline().await.map_err(fail)?);
         *self.open.borrow_mut() = Some(Open { room: id, timeline: timeline.clone() });
         let (mut items, stream) = timeline.subscribe().await;
-        hand(&changed, &items.iter().filter_map(|item| message(item)).collect::<Vec<_>>());
+        let me = self.client.user_id().map(ToOwned::to_owned);
+        let list = move |items: &Vector<Arc<TimelineItem>>| items.iter().filter_map(|item| message(item, me.as_deref())).collect::<Vec<_>>();
+        hand(&changed, &list(&items));
         let weak = Arc::downgrade(&timeline);
+        let answers = weak.clone();
         spawn_local(async move {
             pin_mut!(stream);
+            let mut asked = HashSet::new();
+            ask_for_answers(&items, &answers, &mut asked);
             while let Some(diffs) = stream.next().await {
                 // Another conversation is open now.
                 if weak.strong_count() == 0 {
                     return;
                 }
                 diffs.into_iter().for_each(|diff| diff.apply(&mut items));
-                hand(&changed, &items.iter().filter_map(|item| message(item)).collect::<Vec<_>>());
+                hand(&changed, &list(&items));
+                ask_for_answers(&items, &answers, &mut asked);
             }
         });
         spawn_local(async move {
@@ -404,10 +546,73 @@ impl Session {
         timeline.paginate_backwards(PAGE).await.map_err(fail)
     }
 
-    pub async fn send(&self, text: String) -> Result<(), JsError> {
+    /// Sends words, as an answer to the message `reply_to` if there is one.
+    pub async fn send(&self, text: String, reply_to: Option<String>) -> Result<(), JsError> {
         let timeline = self.timeline()?;
-        timeline.send(RoomMessageEventContent::text_plain(text).into()).await.map_err(fail)?;
+        match reply_to {
+            Some(id) => timeline.send_reply(RoomMessageEventContentWithoutRelation::text_plain(text), EventId::parse(&id).map_err(fail)?).await,
+            None => timeline.send(RoomMessageEventContent::text_plain(text).into()).await,
+        }
+        .map_err(fail)?;
         Ok(())
+    }
+
+    /// Queues a file; it shows as being sent at once. `width` and `height` are a picture's or video's, else 0.
+    #[wasm_bindgen(js_name = sendFile)]
+    pub async fn send_file(&self, name: String, mime: String, bytes: Vec<u8>, width: u32, height: u32, caption: Option<String>, reply_to: Option<String>) -> Result<(), JsError> {
+        let timeline = self.timeline()?;
+        let mime: mime::Mime = mime.parse().unwrap_or(mime::APPLICATION_OCTET_STREAM);
+        let size = u32::try_from(bytes.len()).ok().map(UInt::from);
+        let (width, height) = ((width > 0).then(|| UInt::from(width)), (height > 0).then(|| UInt::from(height)));
+        let info = match mime.type_() {
+            mime::IMAGE => AttachmentInfo::Image(BaseImageInfo { width, height, size, ..Default::default() }),
+            mime::VIDEO => AttachmentInfo::Video(BaseVideoInfo { width, height, size, ..Default::default() }),
+            mime::AUDIO => AttachmentInfo::Audio(BaseAudioInfo { size, ..Default::default() }),
+            _ => AttachmentInfo::File(BaseFileInfo { size }),
+        };
+        let config = AttachmentConfig {
+            info: Some(info),
+            caption: caption.map(TextMessageEventContent::plain),
+            in_reply_to: reply_to.map(EventId::parse).transpose().map_err(fail)?,
+            ..Default::default()
+        };
+        timeline.send_attachment(AttachmentSource::Data { bytes, filename: name }, mime, config).use_send_queue().await.map_err(fail)
+    }
+
+    /// Adds this reaction, or takes back one's own.
+    pub async fn react(&self, id: String, emoji: String) -> Result<(), JsError> {
+        self.timeline()?.toggle_reaction(&item_id(&id)?, &emoji).await.map_err(fail)?;
+        Ok(())
+    }
+
+    pub async fn edit(&self, id: String, text: String) -> Result<(), JsError> {
+        self.timeline()?.edit(&item_id(&id)?, EditedContent::RoomMessage(RoomMessageEventContentWithoutRelation::text_plain(text))).await.map_err(fail)
+    }
+
+    /// Deletes a message for everyone, or drops one that wasn't sent.
+    pub async fn delete(&self, id: String) -> Result<(), JsError> {
+        self.timeline()?.redact(&item_id(&id)?, None).await.map_err(fail)
+    }
+
+    /// Tries a message again that couldn't be sent.
+    pub async fn retry(&self, id: String) -> Result<(), JsError> {
+        self.timeline()?.retry_send(&item_id(&id)?, SendTarget::Event).await.map_err(fail)?;
+        Ok(())
+    }
+
+    /// What the message `id` of the open conversation carries, decrypted; `small` for a picture to show in the timeline.
+    pub async fn media(&self, id: String, small: bool) -> Result<Vec<u8>, JsError> {
+        let wanted = item_id(&id)?;
+        let items = self.timeline()?.items().await;
+        let found = items.iter().filter_map(|item| item.as_event()).find(|event| event.identifier() == wanted).and_then(|event| carried(event.content()));
+        let (_, source, preview) = found.ok_or_else(|| JsError::new("this message carries nothing"))?;
+        let (source, format) = match (small, preview, source) {
+            (true, Some(preview), _) => (preview, MediaFormat::File),
+            // The server makes one, where it can read the picture; one still on its way up is only here.
+            (true, None, MediaSource::Plain(url)) if id.starts_with('$') => (MediaSource::Plain(url), MediaFormat::Thumbnail(MediaThumbnailSettings::new(UInt::from(800u32), UInt::from(800u32)))),
+            (_, _, source) => (source, MediaFormat::File),
+        };
+        self.client.media().get_media_content(&MediaRequestParameters { source, format }, true).await.map_err(fail)
     }
 
     #[wasm_bindgen(js_name = markRead)]

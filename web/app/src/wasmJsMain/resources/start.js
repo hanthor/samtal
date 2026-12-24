@@ -6,9 +6,12 @@ async function start() {
     const app = document.createElement('link');
     Object.assign(app, { rel: 'preload', as: 'script', href: 'samtal.js' });
     document.head.append(app);
-    const core = await import('./samtal_core.js');
+    const [core, files] = await Promise.all([import('./samtal_core.js'), import('./files.js')]);
     await core.default();
     globalThis.samtalCore = core;
+    globalThis.samtalFiles = files;
+    // The app has a menu of its own on messages.
+    addEventListener('contextmenu', event => { if (!event.target.closest?.('dialog')) event.preventDefault(); });
     const script = document.createElement('script');
     script.src = 'samtal.js';
     script.onerror = () => say('Samtal could not be loaded.');

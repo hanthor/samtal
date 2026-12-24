@@ -4,12 +4,9 @@ import android.icu.lang.UCharacter
 import android.icu.lang.UProperty
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,11 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,17 +27,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.icu.text.BreakIterator
@@ -198,42 +189,6 @@ private fun DrawScope.draw(effect: ScreenEffect, particles: List<Particle>, time
 }
 
 // ---- Reactions ---------------------------------------------------------------------------------------------------
-
-/** The reactions on a bubble's corner, each emoji with a count once several people left it. New ones pop in. */
-@Composable
-internal fun ReactionPill(message: MatrixMessage, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    // Reactions there when the row first appears don't pop.
-    val settled = remember(message.key) { message.reactions.toMutableSet() }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.surface),
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = str(R.string.see_who_reacted), onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = str(R.string.reactions) },
-    ) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            message.reactions.forEach { emoji ->
-                androidx.compose.runtime.key(emoji) {
-                    val pop = remember { Animatable(if (emoji in settled) 1f else 0f) }
-                    LaunchedEffect(Unit) {
-                        settled += emoji
-                        pop.animateTo(1f, spring(dampingRatio = .45f, stiffness = 500f))
-                    }
-                    val count = message.reactionSenders[emoji]?.size ?: 1
-                    Text(
-                        if (count > 1) "$emoji $count" else emoji,
-                        fontSize = 12.sp,
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = pop.value
-                            scaleY = pop.value
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
 
 internal const val REACTIONS_SHEET_TAG = "reactionsSheet"
 
