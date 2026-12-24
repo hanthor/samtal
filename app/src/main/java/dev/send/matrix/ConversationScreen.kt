@@ -300,6 +300,9 @@ internal fun ConversationScreen(
     senders: SenderChoice? = null,
     /** Set when the conversation has moved: nothing can be written here, and this leads to the new one. */
     moved: MovedActions? = null,
+    /** A call here wasn't answered, and a message is left instead: true for video, false for voice. [onLeavingMessage] once that began. */
+    leaveMessage: Boolean? = null,
+    onLeavingMessage: () -> Unit = {},
     /** Opens the conversation this one took the place of; null when there was none, or this account isn't in it. */
     onEarlier: (() -> Unit)? = null,
 ) {
@@ -507,6 +510,27 @@ internal fun ConversationScreen(
             file.delete()
             file.parentFile?.delete()
         }
+    }
+    val videoCamera = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { taken ->
+        val file = cameraPath?.let(::File) ?: return@rememberLauncherForActivityResult
+        cameraPath = null
+        if (taken && file.length() > 0) attachments += SharedFile(file, file.name, "video/mp4")
+        else {
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+    fun recordVideo() {
+        try {
+            val file = newCameraFile(context, video = true)
+            cameraPath = file.absolutePath
+            videoCamera.launch(cameraUri(context, file))
+        } catch (failure: android.content.ActivityNotFoundException) {
+            composerHint = "No camera app is available."
+        }
+    }
+    val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) recordVideo() else composerHint = "Camera access is needed to record a video."
     }
     fun takePhoto() {
         try {
@@ -826,6 +850,16 @@ internal fun ConversationScreen(
         panel = null
         composerHint = ""
         recordingLocked = true
+    }
+    LaunchedEffect(leaveMessage) {
+        val video = leaveMessage ?: return@LaunchedEffect
+        when {
+            moved != null -> Unit
+            !video -> openRecorder()
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> recordVideo()
+            else -> videoPermission.launch(Manifest.permission.CAMERA)
+        }
+        onLeavingMessage()
     }
     fun closeRecorder() = discardRecording(if (recording || recordedClip != null) "Voice message discarded" else "")
     fun togglePlayRecording() {

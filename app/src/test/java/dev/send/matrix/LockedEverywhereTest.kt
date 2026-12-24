@@ -457,6 +457,7 @@ class LockedEverywhereTest {
         },
         "snooze return" to { context, name -> SnoozeReturns.showReturned(context, MatrixRoom(ROOM, name, encrypted = true, direct = true, lastMessage = "$name words")) },
         "ring" to { context, name -> IncomingCalls.onIncomingCall(context, call(name)) },
+        "group call" to { context, name -> IncomingCalls.onIncomingCall(context, call(name).copy(ring = false)) },
         "missed call" to { context, name -> IncomingCalls.showMissed(context, call(name)) },
     )
 
@@ -522,7 +523,7 @@ class LockedEverywhereTest {
         assertEquals(
             "Notifications: add yours to `posts`",
             // Of these, the account's summary names no conversation, and LiveLocation.kt has a test below.
-            mapOf("IncomingCalls.kt" to 2, "MessageNotifier.kt" to 4, "AccountNotifications.kt" to 1, "LiveLocation.kt" to 1, "SnoozeReturns.kt" to 1),
+            mapOf("IncomingCalls.kt" to 3, "MessageNotifier.kt" to 4, "AccountNotifications.kt" to 1, "LiveLocation.kt" to 1, "SnoozeReturns.kt" to 1),
             places(Regex("""\.notify\((?!All)""")),
         )
         assertEquals(
@@ -572,9 +573,9 @@ class LockedEverywhereTest {
     fun lockingTakesAwayWhatShowsOfThatAccountOnly() {
         val lasting = posts - "ring" - "own reply" - "failed action" - "failed request" - "snooze return"
         for (account in listOf(first, work)) lasting.values.forEach { it(account, OPEN) }
-        assertEquals(10, shade.size)
+        assertEquals(12, shade.size)
         lock.setConversationLocked(ROOM, true)
-        assertEquals("the message, thread, reminder, request and missed call of the other", List(5) { second }, shade.map { splitAccountKey(it.tag).first })
+        assertEquals("the message, thread, reminder, request, group call and missed call of the other", List(6) { second }, shade.map { splitAccountKey(it.tag).first })
         assertEquals(listOf(accountKey(second, ROOM)), ShortcutManagerCompat.getDynamicShortcuts(app).map { it.id })
     }
 

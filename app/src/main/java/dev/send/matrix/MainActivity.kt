@@ -225,6 +225,8 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     val pendingRequests = mutableStateOf(false)
     /** Ring answered from the call notification or the incoming-call screen, joined by SendApp. */
     val pendingCall = mutableStateOf<PendingCall?>(null)
+    /** After a call nobody answered: the conversation to leave a message in, and whether by video. */
+    internal val pendingLeaveMessage = mutableStateOf<Pair<String, Boolean>?>(null)
     /** Content shared from another app (via [ShareActivity]), waiting for a recipient; consumed by SendApp. */
     internal val pendingShare = mutableStateOf<SharePayload?>(null)
 
@@ -409,6 +411,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         pendingMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_EVENT_ID)
         pendingThread.value = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         pendingConversation.value = intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID)
+        pendingLeaveMessage.value = intent.getStringExtra(MessageNotifier.EXTRA_LEAVE_MESSAGE)?.let { kind -> pendingConversation.value?.let { it to (kind == "video") } }
         return true
     }
 
@@ -1536,6 +1539,8 @@ private fun SendApp(
                 },
                 senders = senders?.takeIf { shownRoomId == activeRoomId },
                 moved = moved,
+                leaveMessage = activity.pendingLeaveMessage.value?.takeIf { it.first == shownRoomId && shownRoomId == activeRoomId }?.second,
+                onLeavingMessage = { activity.pendingLeaveMessage.value = null },
                 onEarlier = rooms.firstOrNull { it.id == shownRoomId }?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } }?.let { old -> { openFromList(old) } },
                 draft = drafts[activeRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (activeRoomId to value) },

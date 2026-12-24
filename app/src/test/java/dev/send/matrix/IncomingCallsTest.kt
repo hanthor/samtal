@@ -15,6 +15,7 @@ import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallHandler
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.ParsedNotification
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,9 +94,15 @@ class IncomingCallsTest {
     }
 
     @Test
-    fun aGroupCallThatOnlyStartedDoesNotRing() {
-        IncomingCalls.onIncomingCall(context, call(ring = false))
+    fun aGroupCallThatOnlyStartedIsToldWithoutRinging() {
+        IncomingCalls.onIncomingCall(context, call(ring = false, video = true, group = "Climbing"))
         assertNull(ring())
+        val started = checkNotNull(shown(IncomingCalls.STARTED_NOTIFICATION_ID))
+        assertEquals(IncomingCalls.CHANNEL_GROUP_CALLS, started.channelId)
+        assertEquals("Climbing", text(started, Notification.EXTRA_TITLE))
+        assertEquals("Maya started a video call", text(started, Notification.EXTRA_TEXT))
+        IncomingCalls.cancelMissed(context, ROOM)
+        assertNull("gone once the conversation is open", shown(IncomingCalls.STARTED_NOTIFICATION_ID))
         assertTrue(IncomingCalls.ringing.value.isEmpty())
     }
 
@@ -104,6 +111,19 @@ class IncomingCallsTest {
         IncomingCalls.onIncomingCall(context, call(lifetime = -1))
         assertNull(ring())
         assertTrue(IncomingCalls.ringing.value.isEmpty())
+    }
+
+    @Test
+    fun aRingThatArrivesTooLateIsAMissedCallFromWhenItRang() {
+        val late = call(id = "\$slow", lifetime = -20_000).let { it.copy(sentAtMillis = it.expiresAtMillis - 30_000) }
+        kotlinx.coroutines.runBlocking { NotificationRouter.onSignedIn(context); NotificationRouter.route(context, late) }
+        assertNull("from before this device was signed in", missed())
+        val next = late.copy(eventId = "\$next", sentAtMillis = System.currentTimeMillis())
+        kotlinx.coroutines.runBlocking { NotificationRouter.route(context, next) }
+        assertNull(ring())
+        val notification = checkNotNull(missed())
+        assertEquals("Missed voice call", text(notification, Notification.EXTRA_TITLE))
+        assertEquals(next.sentAtMillis, notification.`when`)
     }
 
     @Test

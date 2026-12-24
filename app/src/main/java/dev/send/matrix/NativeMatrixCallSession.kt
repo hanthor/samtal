@@ -38,6 +38,7 @@ import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.impl.ElementCallStack
 import io.element.android.call.impl.audio.DefaultAudioFocus
 import io.element.android.call.impl.audio.DefaultCallAudioDeviceController
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +120,8 @@ class NativeMatrixCallSession(
                     contentIntent = { CallActivity.pendingIntent(account) },
                 ),
                 isScreenSharingEnabled = true,
+                // A phone that sleeps may need a while to hear of it.
+                ringLifetime = RING_LIFETIME,
                 // Where the seconds go once the call is signalled, which the steps don't tell: ICE, encryption, tracks.
                 logging = if (CallTimings.isDetailed) MatrixRtcLoggingConfiguration(MatrixRtcLogLevel.INFO, writesToLogcat = true, filter = CallTimings.MEDIA_LOG) else null,
             ),
@@ -304,6 +307,7 @@ class NativeMatrixCallSession(
     private companion object {
         const val TAG = "SendCalls"
         const val HANG_UP_TIMEOUT_MS = 10_000L
+        val RING_LIFETIME = 60.seconds
         const val ROOM_TIMEOUT_MS = 5_000L
     }
 }

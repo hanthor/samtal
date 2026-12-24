@@ -58,6 +58,8 @@ internal object MessageNotifier {
     const val EXTRA_THREAD_ROOT = "dev.send.matrix.extra.THREAD_ROOT"
     const val REMOTE_INPUT_REPLY = "dev.send.matrix.REPLY_TEXT"
     const val ACTION_OPEN_CONVERSATION = "dev.send.matrix.action.OPEN_CONVERSATION"
+    /** With [conversationIntent]: "voice" or "video", the message to leave there after a call nobody answered. */
+    const val EXTRA_LEAVE_MESSAGE = "dev.send.matrix.extra.LEAVE_MESSAGE"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
     internal const val ACCENT = 0xFF7A3158.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
@@ -254,7 +256,7 @@ internal object MessageNotifier {
     fun clearShown(context: Context) {
         val manager = NotificationManagerCompat.from(context)
         val account = context.accountId()
-        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID || it.id == IncomingCalls.MISSED_NOTIFICATION_ID) && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
+        manager.activeNotifications.filter { (it.id == NOTIFICATION_ID || it.id == REMINDER_ID || it.id == REQUEST_ID || it.id == IncomingCalls.MISSED_NOTIFICATION_ID || it.id == IncomingCalls.STARTED_NOTIFICATION_ID) && it.tag != null && splitAccountKey(it.tag).first == account }.forEach { manager.cancel(it.tag, it.id) }
         AccountGroups.clear(context)
         val ids = ShortcutManagerCompat.getShortcuts(
             context,

@@ -63,6 +63,8 @@ internal sealed interface ParsedNotification {
         val video: Boolean,
         /** Sender's timestamp plus the event's lifetime; a ring past this is stale. */
         val expiresAtMillis: Long,
+        /** When the call was placed. */
+        val sentAtMillis: Long = expiresAtMillis,
     ) : ParsedNotification
 }
 
@@ -117,6 +119,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
                 ring = content.notificationType == RtcNotificationType.RING,
                 video = content.callIntent == RtcCallIntent.VIDEO,
                 expiresAtMillis = content.expirationTs.toLong(),
+                sentAtMillis = timestamp,
             )
             else -> content?.let(::notificationText)?.let(::message)
         }

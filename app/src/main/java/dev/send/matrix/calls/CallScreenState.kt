@@ -56,6 +56,8 @@ internal data class CallScreenState(
     /** Emoji that can be sent into the call, in the order every client shows them. */
     val reactions: List<String> = emptyList(),
     val handRaised: Boolean = false,
+    /** Nobody has picked up for a while, or at all: a voice or video message can be left instead. */
+    val offersMessage: Boolean = false,
 ) {
     /** Somebody's picture is on screen, so the picture gets the whole screen and the controls step aside. */
     val showsVideo: Boolean get() = cameraOn || others.any { it.hasVideo }

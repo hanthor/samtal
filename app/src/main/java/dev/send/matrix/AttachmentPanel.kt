@@ -127,9 +127,9 @@ private fun ShortcutButton(shortcut: AttachmentShortcut, onClick: () -> Unit, mo
 }
 
 /** An empty cache file the camera app writes the photo to, in its own folder like every staged attachment. */
-internal fun newCameraFile(context: Context, now: LocalDateTime = LocalDateTime.now()): File {
+internal fun newCameraFile(context: Context, now: LocalDateTime = LocalDateTime.now(), video: Boolean = false): File {
     val dir = context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}").apply { mkdirs() }
-    return dir.resolve("IMG_${now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", java.util.Locale.ROOT))}.jpg")
+    return dir.resolve("${if (video) "VID" else "IMG"}_${now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", java.util.Locale.ROOT))}.${if (video) "mp4" else "jpg"}")
 }
 
 internal fun cameraUri(context: Context, file: File): android.net.Uri =

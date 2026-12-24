@@ -69,6 +69,8 @@ import org.matrix.rustcomponents.sdk.SessionVerificationData
 import org.matrix.rustcomponents.sdk.SessionVerificationRequestDetails
 import org.matrix.rustcomponents.sdk.SendQueueRoomErrorListener
 import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineListener
 import org.matrix.rustcomponents.sdk.VerificationState
 import org.matrix.rustcomponents.sdk.VerificationStateListener
 import uniffi.matrix_sdk_crypto.UtdCause
@@ -1314,6 +1316,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
                         expiresAtMillis = ring.expirationTs.toLong(),
+                        sentAtMillis = event.timestamp().toLong(),
                     )
                 }
             }
@@ -3858,6 +3861,50 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /**
+     * Whether this account answered or declined the ring [eventId] on some device, as the conversation's history tells
+     * once sync has brought it; false when it doesn't say.
+     */
+    internal suspend fun ringSettled(roomId: String, eventId: String): Boolean = withContext(Dispatchers.IO) {
+        val room = sdkRoom(roomId) ?: return@withContext false
+        startSync()
+        val own = ownUserId()
+        val seen = LinkedHashMap<String, org.matrix.rustcomponents.sdk.EventTimelineItem>()
+        val news = kotlinx.coroutines.channels.Channel<List<TimelineDiff>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        var timeline: Timeline? = null
+        var handle: TaskHandle? = null
+        try {
+            timeline = room.timeline()
+            handle = timeline.addListener(object : TimelineListener {
+                override fun onUpdate(diffs: List<TimelineDiff>) { news.trySend(diffs) }
+            })
+            fun settled(): Boolean {
+                val ring = seen[eventId] ?: return false
+                val content = ring.content as? TimelineItemContent.RtcNotification ?: return false
+                if (content.isJoined || own != null && own in content.declinedBy) return true
+                val events = seen.values.sortedBy { it.timestamp }
+                val next = events.firstOrNull { it.content is TimelineItemContent.RtcNotification && it.timestamp > ring.timestamp }?.timestamp?.toLong()
+                val changes = events.filter { ((it.content as? TimelineItemContent.State)?.content as? OtherState.Custom)?.eventType in CALL_MEMBER_EVENT_TYPES }
+                    .mapNotNull { event -> event.lazyProvider.latestJson()?.let(::callMemberChange) }
+                return callOutcome(ring.timestamp.toLong(), next, ring.sender, own, changes).first
+            }
+            // Until sync has settled: the answer comes after the ring, perhaps in a later part.
+            withTimeoutOrNull(RING_HISTORY_MS) {
+                for (diffs in news) {
+                    for (event in diffs.flatMap(::timelineDiffItems).mapNotNull { it.asEvent() }) {
+                        (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.let { seen[it.eventId] = event }
+                    }
+                    if (settled()) break
+                }
+            }
+            settled()
+        } finally {
+            handle?.close()
+            timeline?.close()
+            room.close()
+        }
+    }
+
     /** A ring in [roomId] ended without an answer here. */
     internal fun callMissed(roomId: String) {
         val session = callSession ?: return
@@ -4311,6 +4358,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val THUMBNAIL_PX = 800
         private const val REQUESTS_SHOWN = 100u
         private const val OLDER_PAGES = 5
+        private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
         private const val ENCRYPTION_STATE_MS = 1_500L

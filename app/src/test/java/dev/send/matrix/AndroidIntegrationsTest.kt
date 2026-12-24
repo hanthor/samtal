@@ -97,6 +97,7 @@ class AndroidIntegrationsTest {
                 MessageNotifier.CHANNEL_MESSAGES to NotificationManager.IMPORTANCE_HIGH,
                 IncomingCalls.CHANNEL_CALLS to NotificationManager.IMPORTANCE_HIGH,
                 IncomingCalls.CHANNEL_MISSED_CALLS to NotificationManager.IMPORTANCE_DEFAULT,
+                IncomingCalls.CHANNEL_GROUP_CALLS to NotificationManager.IMPORTANCE_DEFAULT,
                 MessageNotifier.CHANNEL_REMINDERS to NotificationManager.IMPORTANCE_HIGH,
             ),
             importance,

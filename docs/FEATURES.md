@@ -129,7 +129,11 @@ The short version is in the [README](../README.md); what is still missing is in 
   and hang up; a call screen laid out like Google Meet's, with reactions, raised
   hands, screen sharing and picture-in-picture.
 - A full-screen incoming-call screen with Answer and Decline, "Calling…",
-  "Call declined" and "No answer", and a missed-call notification with Call back.
+  "Call declined" and "No answer", and a missed-call notification with Call back,
+  also when the phone only heard of the call after it stopped ringing.
+- When a one-to-one call isn't answered: leave a voice message, or a video message
+  after a video call.
+- A notification when a call starts in a group.
 - Conversation notifications with inline Reply and Mark as read, delivered by
   UnifiedPush, by Google Play services (encrypted, and without the message) or by
   periodic background sync; per-conversation mute; bubbles

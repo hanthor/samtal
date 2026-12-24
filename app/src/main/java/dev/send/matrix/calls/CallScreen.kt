@@ -76,6 +76,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.key
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -138,6 +139,8 @@ internal class CallScreenActions(
     val onRaiseHand: (Boolean) -> Unit = {},
     /** Opens the conversation beside the running call. */
     val onMessages: () -> Unit = {},
+    /** Leaves a voice or video message in place of the call nobody answers. */
+    val onLeaveMessage: () -> Unit = {},
 )
 
 /** An emoji somebody sent into the call, on its way up the screen. */
@@ -270,6 +273,17 @@ private fun CallStage(
                     enter = fadeIn(SendMotion.effectsDefault()) + slideInVertically(SendMotion.spatialDefault()) { it / 2 },
                     exit = fadeOut(SendMotion.effectsDefault()) + slideOutVertically(SendMotion.spatialDefault()) { it / 2 },
                 ) { ReactionStrip(state.reactions, actions.onReaction) }
+                AnimatedVisibility(
+                    state.offersMessage,
+                    enter = fadeIn(SendMotion.effectsDefault()) + slideInVertically(SendMotion.spatialDefault()) { it / 2 },
+                    exit = fadeOut(SendMotion.effectsDefault()),
+                ) {
+                    FilledTonalButton(actions.onLeaveMessage, Modifier.heightIn(min = 48.dp)) {
+                        Icon(if (state.video) Icons.Filled.Videocam else Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (state.video) "Leave a video message" else "Leave a voice message")
+                    }
+                }
                 CallToolbar(state, actions, reacting && settled, onReact = { reacting = !reacting }, onMore = { reacting = false; more = true }, onTouched = { touches++ })
             }
         }
@@ -629,7 +643,7 @@ private fun CallToolbar(state: CallScreenState, actions: CallScreenActions, reac
             ) { onTouched(); onReact() }
             CallKey(Icons.Filled.MoreVert, "More options", enabled = live, modifier = Modifier.width(44.dp)) { onTouched(); onMore() }
             VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            EndCallButton(ended = state.phase == CallPhase.Ended, close = state.phase == CallPhase.Failed, onClick = actions.onHangUp, modifier = Modifier.weight(1f))
+            EndCallButton(ended = state.phase == CallPhase.Ended && !state.offersMessage, close = state.ended, onClick = actions.onHangUp, modifier = Modifier.weight(1f))
         }
     }
 }

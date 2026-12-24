@@ -472,6 +472,26 @@ class CallsTest {
     }
 
     @Test
+    fun aCallNobodyAnswersOffersToLeaveAMessage() {
+        compose.mainClock.autoAdvance = false
+        val done = mutableListOf<String>()
+        var state by mutableStateOf(CallScreenState("Maya Chen", phase = CallPhase.Calling, audioDevices = phoneAndSpeaker, audioDevice = phoneAndSpeaker[0]))
+        screen({ state }, CallScreenActions(onLeaveMessage = { done += "message" }, onHangUp = { done += "close" }))
+        compose.mainClock.advanceTimeBy(700)
+        compose.onNodeWithText("Leave a voice message").assertDoesNotExist()
+        state = state.copy(offersMessage = true)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Leave a voice message").assertIsDisplayed().performClick()
+        shot("call-offer-ringing")
+        state = state.copy(phase = CallPhase.Ended, failure = "No answer", video = true)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Leave a video message").assertIsDisplayed().performClick()
+        shot("call-offer-unanswered")
+        compose.onNodeWithContentDescription("Close").performClick()
+        assertEquals(listOf("message", "message", "close"), done)
+    }
+
+    @Test
     fun aHeadsetOffersAChoiceOfDevices() {
         val buds = CallAudioDevice(3, CallAudioDeviceType.BLUETOOTH, "Pixel Buds")
         val chosen = mutableListOf<CallAudioDevice>()
