@@ -94,6 +94,9 @@ class GooglePushTest {
         // Whatever an unregistration still has to do is done with this test's app, not a later one's.
         answerUnregistrations()
         await("nothing left to register") { !GoogleUnregistrations.busy }
+        // The connector keeps its database between tests: a registration left there is dropped by a later one, which
+        // then binds the push service and fails it.
+        org.unifiedpush.android.connector.UnifiedPush.removeDistributor(app)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         PushRegistration.keys = keysBefore
         PushRegistration.pusherListed = listedBefore
