@@ -120,6 +120,8 @@ internal class RoomMarkStore(
     private val save: (String) -> Unit,
     /** The marks changed; the conversation list has to be shown anew, and [renamed] rooms have another bot to leave out. */
     private val changed: (renamed: Set<String>) -> Unit = {},
+    /** The server's sliding sync isn't to be relied on; see [needsClassicSync]. */
+    private val classic: () -> Boolean = { false },
 ) {
     private val _marks = MutableStateFlow(RoomMarks())
     val marks: StateFlow<RoomMarks> = _marks.asStateFlow()
@@ -198,6 +200,7 @@ internal class RoomMarkStore(
     /** Asks the homeserver what changed. */
     suspend fun refresh() = request { user ->
         val known = current()
+        val fetch = if (classic()) ::fetchClassic else ::fetch
         val (next, position, window) = position?.let { fetch(known, it, window) } ?: checkNotNull(fetch(RoomMarks(), null, 0))
         publish(user, next, position, window)
     }
@@ -220,6 +223,16 @@ internal class RoomMarkStore(
             // In steps: a homeserver takes long over hundreds of conversations at once.
             window = minOf(count + FIRST_WINDOW, window + WINDOW_STEP)
         }
+    }
+
+    /** [fetch] over the classic sync, which gives everything at once. A position that came from the other one starts over. */
+    private fun fetchClassic(base: RoomMarks, from: String?, spans: Int): Triple<RoomMarks, String, Int>? {
+        val since = from?.let { if (it.startsWith(CLASSIC_POSITION)) it.removePrefix(CLASSIC_POSITION) else return null }
+        val (code, text) = api("GET", "$CLASSIC_SYNC_PATH?timeout=0&filter=${segment(classicMarksFilter().toString())}" + since?.let { "&since=${segment(it)}" }.orEmpty(), null)
+        val answer = runCatching { JSONObject(text) }.getOrNull()
+        if (since != null && code == 400) return null
+        if (code !in 200..299 || answer == null) throw IOException(str(R.string.the_homeserver_answered_http, code))
+        return Triple(base.updatedBy(classicMarks(answer, first = since == null)), CLASSIC_POSITION + answer.getString("next_batch"), 0)
     }
 
     private fun request(window: Int) = JSONObject()
@@ -318,6 +331,9 @@ internal class RoomMarkStore(
     private companion object {
         const val TAG = "RoomMarks"
         const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
+        const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
+        /** Marks a saved position as the classic sync's. */
+        const val CLASSIC_POSITION = "classic "
         const val FIRST_WINDOW = 100
         const val WINDOW_STEP = 200
         /** How often [follow] asks, and how long the list may settle first. */
