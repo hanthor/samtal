@@ -233,8 +233,8 @@ internal fun AccountButton(onClick: () -> Unit) {
     val current = choice?.current
     if (choice == null || current == null || !choice.several) {
         IconButton(onClick = onClick) {
-            if (current != null) Box(Modifier.semantics { contentDescription = "Account" }) { Box(Modifier.clearAndSetSemantics { }) { AccountAvatar(current, 32.dp) } }
-            else Icon(imageVector = Icons.Filled.AccountCircle, contentDescription = "Account", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+            if (current != null) Box(Modifier.semantics { contentDescription = str(R.string.account) }) { Box(Modifier.clearAndSetSemantics { }) { AccountAvatar(current, 32.dp) } }
+            else Icon(imageVector = Icons.Filled.AccountCircle, contentDescription = str(R.string.account), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
         }
         return
     }
@@ -268,11 +268,11 @@ internal fun AccountButton(onClick: () -> Unit) {
                 }
             }
             .semantics {
-                contentDescription = "Account"
-                stateDescription = if (choice.unified) "All accounts" else choice.labelOf(current.id)
+                contentDescription = str(R.string.account)
+                stateDescription = if (choice.unified) str(R.string.all_accounts) else choice.labelOf(current.id)
                 customActions = choice.entries.filter { choice.unified || it.id != choice.currentId }.map { entry ->
-                    CustomAccessibilityAction("Switch to ${choice.labelOf(entry.id)}") { latest.onOnly(entry.id); true }
-                } + if (choice.unified) emptyList() else listOf(CustomAccessibilityAction("Show all accounts") { latest.onAll(); true })
+                    CustomAccessibilityAction(str(R.string.switch_to, choice.labelOf(entry.id))) { latest.onOnly(entry.id); true }
+                } + if (choice.unified) emptyList() else listOf(CustomAccessibilityAction(str(R.string.show_all_accounts)) { latest.onAll(); true })
             },
     ) {
         Box(Modifier.offset { IntOffset(0, (dragged.coerceIn(-SWITCH_DISTANCE.toPx(), SWITCH_DISTANCE.toPx()) + settle.value).roundToInt() / 2) }.clearAndSetSemantics { }) {
@@ -291,7 +291,7 @@ private fun AllAccountsPicture(size: androidx.compose.ui.unit.Dp) {
     }
 }
 
-private fun unreadText(count: Int) = if (count == 1) "1 unread conversation" else "$count unread conversations"
+private fun unreadText(count: Int) = plural(R.plurals.unread_conversations, count)
 
 /** All accounts at once, each of them, and Add account, on the account page. [onLeave] closes the page; [onPlace] opens a page of one account. */
 @Composable
@@ -309,8 +309,8 @@ internal fun AccountList(onLeave: () -> Unit, onPlace: (accountId: String, place
                 Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { AllAccountsPicture(36.dp) }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("All accounts", style = MaterialTheme.typography.titleSmall)
-                    Text("Every conversation in one list", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(str(R.string.all_accounts), style = MaterialTheme.typography.titleSmall)
+                    Text(str(R.string.every_conversation_in_one_list), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 if (choice.unified) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) else UnreadBadge(choice.entries.sumOf { it.unread })
             }
@@ -339,7 +339,7 @@ internal fun AccountList(onLeave: () -> Unit, onPlace: (accountId: String, place
             ) {
                 Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PersonAdd, contentDescription = null, tint = colors.onSurfaceVariant) }
                 Spacer(Modifier.width(16.dp))
-                Text(if (choice.several) "Add another account" else "Add account", style = MaterialTheme.typography.labelLarge)
+                Text(if (choice.several) str(R.string.add_another_account) else str(R.string.add_account), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -350,9 +350,9 @@ internal fun AccountList(onLeave: () -> Unit, onPlace: (accountId: String, place
 private fun AccountMenu(label: String, onPlace: (Place) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for $label", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = str(R.string.options_for, label), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((text, place) in listOf("Profile" to Place.Profile, "Security" to Place.Security, "Sign out" to Place.SignOut)) {
+            for ((text, place) in listOf(str(R.string.profile) to Place.Profile, str(R.string.security) to Place.Security, str(R.string.sign_out) to Place.SignOut)) {
                 DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onPlace(place) })
             }
         }
@@ -370,7 +370,7 @@ private fun UnreadBadge(count: Int) {
 
 /** "From Alice at work": whose messages are written here. Null with only one account. */
 @Composable
-internal fun writtenFrom(): String? = LocalAccountChoice.current?.takeIf { it.several }?.let { "From ${it.labelOf(it.currentId)}" }
+internal fun writtenFrom(): String? = LocalAccountChoice.current?.takeIf { it.several }?.let { str(R.string.from, it.labelOf(it.currentId)) }
 
 /** [writtenFrom] under a conversation's name. */
 @Composable
@@ -418,7 +418,7 @@ internal fun AccountPicker(
             modifier = Modifier.fillMaxWidth().testTag("account-picker").semantics { role = Role.DropdownList },
         ) {
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("From:", style = MaterialTheme.typography.bodyLarge)
+                Text(str(R.string.from_2), style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.width(12.dp))
                 AccountAvatar(current, 32.dp)
                 Spacer(Modifier.width(12.dp))

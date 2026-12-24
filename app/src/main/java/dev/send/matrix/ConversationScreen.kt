@@ -478,7 +478,7 @@ internal fun ConversationScreen(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        composerHint = failure.message ?: "The selected file could not be read."
+                        composerHint = failure.message ?: str(R.string.the_selected_file_could_not_be_read)
                     }
                 }
             } finally {
@@ -526,11 +526,11 @@ internal fun ConversationScreen(
             cameraPath = file.absolutePath
             videoCamera.launch(cameraUri(context, file))
         } catch (failure: android.content.ActivityNotFoundException) {
-            composerHint = "No camera app is available."
+            composerHint = str(R.string.no_camera_app_is_available)
         }
     }
     val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) recordVideo() else composerHint = "Camera access is needed to record a video."
+        if (granted) recordVideo() else composerHint = str(R.string.camera_access_is_needed_to_record_a)
     }
     fun takePhoto() {
         try {
@@ -538,12 +538,12 @@ internal fun ConversationScreen(
             cameraPath = file.absolutePath
             camera.launch(cameraUri(context, file))
         } catch (failure: android.content.ActivityNotFoundException) {
-            composerHint = "No camera app is available."
+            composerHint = str(R.string.no_camera_app_is_available)
         }
     }
     // Send declares CAMERA (for calls and QR sign-in), so Android wants it granted before opening the camera app.
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) takePhoto() else composerHint = "Camera access is needed to take photos."
+        if (granted) takePhoto() else composerHint = str(R.string.camera_access_is_needed_to_take_photos)
     }
     val contactPicker = rememberLauncherForActivityResult(PickPhoneNumber()) { picked ->
         if (picked != null) scope.launch {
@@ -552,13 +552,13 @@ internal fun ConversationScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                composerHint = failure.message ?: "This contact couldn't be read."
+                composerHint = failure.message ?: str(R.string.this_contact_couldnt_be_read)
             }
         }
     }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         // "Approximate" is enough.
-        if (granted.values.any { it }) sharingLocation = true else composerHint = "Location access is needed to send where you are."
+        if (granted.values.any { it }) sharingLocation = true else composerHint = str(R.string.location_access_is_needed_to_send_where)
     }
     fun askWhere(live: Boolean) {
         sharingLive = live
@@ -580,16 +580,16 @@ internal fun ConversationScreen(
             AttachmentShortcut.Contacts -> try {
                 contactPicker.launch(Unit)
             } catch (_: android.content.ActivityNotFoundException) {
-                composerHint = "No contacts app is available."
+                composerHint = str(R.string.no_contacts_app_is_available)
             }
             AttachmentShortcut.Schedule ->
-                if (draft.isBlank() && attachments.isEmpty()) composerHint = "Write a message first, then schedule it."
+                if (draft.isBlank() && attachments.isEmpty()) composerHint = str(R.string.write_a_message_first_then_schedule_it)
                 else showSchedulePicker = true
         }
         if (shortcut != AttachmentShortcut.Gifs && shortcut != AttachmentShortcut.Stickers) panel = null
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        composerHint = if (granted) "" else "Microphone access is needed to record voice messages."
+        composerHint = if (granted) "" else str(R.string.microphone_access_is_needed_to_record_voice)
         if (granted) recordingLocked = true
     }
 
@@ -778,7 +778,7 @@ internal fun ConversationScreen(
             try {
                 undoSend.hold.invoke(HeldDraft(draft, attachments.toList(), replyingTo?.id, mentionsIn(draft, mentioned)))
             } catch (failure: Exception) {
-                composerHint = failure.message ?: "Message could not be sent."
+                composerHint = failure.message ?: str(R.string.message_could_not_be_sent)
                 return
             }
             attachments.clear()
@@ -800,7 +800,7 @@ internal fun ConversationScreen(
     fun undo(message: ScheduledMessage) {
         val back = undoSend?.undo?.invoke(message.id)
         if (back == null) {
-            composerHint = "Too late to undo, it was already sent."
+            composerHint = str(R.string.too_late_to_undo_it_was_already)
             return
         }
         val begun = if (editing != null) draftBeforeEdit else if (updatingScheduled != null) draftBeforeUpdate else draft
@@ -835,7 +835,7 @@ internal fun ConversationScreen(
             composerHint = ""
         }
     } catch (failure: Exception) {
-        composerHint = failure.message ?: "The microphone could not be started."
+        composerHint = failure.message ?: str(R.string.the_microphone_could_not_be_started)
         false
     }
     /** [startRecording], asking for the microphone first where that is still needed. */
@@ -861,14 +861,14 @@ internal fun ConversationScreen(
         }
         onLeavingMessage()
     }
-    fun closeRecorder() = discardRecording(if (recording || recordedClip != null) "Voice message discarded" else "")
+    fun closeRecorder() = discardRecording(if (recording || recordedClip != null) str(R.string.voice_message_discarded) else "")
     fun togglePlayRecording() {
         val clip = recordedClip
         if (playback.activeId == RECORDED_CLIP_ID) {
             playback.stop()
         } else if (clip != null) {
             runCatching { playback.play(RECORDED_CLIP_ID, clip.file) }
-                .onFailure { composerHint = it.message ?: "This recording could not be played." }
+                .onFailure { composerHint = it.message ?: str(R.string.this_recording_could_not_be_played) }
         }
     }
     /** Stops a locked recording, keeping the clip; false (and back to the composer) when it was too short. */
@@ -880,7 +880,7 @@ internal fun ConversationScreen(
             return true
         }
         recordingLocked = false
-        composerHint = "Voice message too short"
+        composerHint = str(R.string.voice_message_too_short)
         return false
     }
 
@@ -937,7 +937,7 @@ internal fun ConversationScreen(
                 selectedId = null
                 if (selected.id in remindedIds) {
                     onRemind(selected, null)
-                    composerHint = "Reminder removed"
+                    composerHint = str(R.string.reminder_removed)
                 } else remindOf = selected
             }),
             onTranslate = if (translations?.from(selected) == null || translations.shown(selected) != null) null else ({
@@ -955,7 +955,7 @@ internal fun ConversationScreen(
             }),
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Message", translations?.shown(selected) ?: selected.text))
+                    ?.setPrimaryClip(ClipData.newPlainText(str(R.string.message), translations?.shown(selected) ?: selected.text))
                 selectedId = null
             },
             onEdit = { startEdit(selected) },
@@ -977,7 +977,7 @@ internal fun ConversationScreen(
         modifier = Modifier.predictiveBack(leaving).takesDrops(enabled = moved == null && editing == null && !recording && !recordingLocked) { what, done ->
             what.text?.let { compose(field.typed(it)) }
             if (what.files.isEmpty()) done() else stage(what.files, done)
-            if (what.refused > 0) composerHint = "Some of this can't be added here."
+            if (what.refused > 0) composerHint = str(R.string.some_of_this_cant_be_added_here)
         },
         containerColor = colors.surfaceContainer,
         topBar = { Box(backdrop) {
@@ -990,7 +990,7 @@ internal fun ConversationScreen(
                         onClose = { multiSelected = emptyList() },
                         onCopy = if (pickedActions.any { it.copy }) ({
                             val text = picked.filter { actionsFor(it).copy }.joinToString("\n") { it.text }
-                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Messages", text))
+                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(str(R.string.messages), text))
                             multiSelected = emptyList()
                         }) else null,
                         onForward = if (picked.isNotEmpty() && pickedActions.all { it.forward }) ({
@@ -1019,12 +1019,12 @@ internal fun ConversationScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = onBack) {
-                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
                         }
                         // Messages: tapping the contact's avatar or name opens the conversation's details.
                         Row(
                             modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
-                                .clickable(enabled = details != null && threadOf == null, onClickLabel = "Details") {
+                                .clickable(enabled = details != null && threadOf == null, onClickLabel = str(R.string.details)) {
                                     panel = null
                                     showDetails = true
                                 },
@@ -1040,7 +1040,7 @@ internal fun ConversationScreen(
                                 val other = dmUserId?.takeIf { isDirect && details != null && threadOf == null }
                                 Box(
                                     if (other == null) avatarModifier
-                                    else avatarModifier.clip(CircleShape).clickable(onClickLabel = "Show $title") { person = RoomPerson(other, title, avatarUrl) }.testTag(HEADER_AVATAR_TAG),
+                                    else avatarModifier.clip(CircleShape).clickable(onClickLabel = str(R.string.show, title)) { person = RoomPerson(other, title, avatarUrl) }.testTag(HEADER_AVATAR_TAG),
                                 ) { Avatar(name = title, size = 40.dp, url = avatarUrl) }
                                 Spacer(modifier = Modifier.width(12.dp))
                             }
@@ -1059,14 +1059,14 @@ internal fun ConversationScreen(
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
                         if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(true) }) {
-                            Icon(imageVector = Icons.Outlined.Videocam, contentDescription = "Video call")
+                            Icon(imageVector = Icons.Outlined.Videocam, contentDescription = str(R.string.video_call))
                         }
                         if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(false) }) {
-                            Icon(imageVector = Icons.Outlined.Call, contentDescription = "Voice call")
+                            Icon(imageVector = Icons.Outlined.Call, contentDescription = str(R.string.voice_call))
                         }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
-                                Icon(imageVector = Icons.Filled.MoreVert, contentDescription = "More options")
+                                Icon(imageVector = Icons.Filled.MoreVert, contentDescription = str(R.string.more_options))
                             }
                             SendDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                 fun choose(action: () -> Unit): () -> Unit = {
@@ -1076,24 +1076,24 @@ internal fun ConversationScreen(
                                 }
                                 // All but Search is about the conversation.
                                 if (threadOf != null) {
-                                    SendMenuItem("Search", choose { searching = true })
+                                    SendMenuItem(str(R.string.search), choose { searching = true })
                                     return@SendDropdownMenu
                                 }
-                                if (details != null) SendMenuItem("Add people", choose { addPeople = true; showDetails = true })
-                                if (details != null) SendMenuItem("Details", choose { showDetails = true })
-                                if (loadStarred != null) SendMenuItem("Starred", choose { showStarred = true })
-                                if (!threads?.threads.isNullOrEmpty()) SendMenuItem("Threads", choose { showThreads = true })
-                                SendMenuItem("Search", choose { searching = true })
-                                if (readAloud != null && firstUnread != null && !recording) SendMenuItem("Read unread aloud", choose {
+                                if (details != null) SendMenuItem(str(R.string.add_people), choose { addPeople = true; showDetails = true })
+                                if (details != null) SendMenuItem(str(R.string.details), choose { showDetails = true })
+                                if (loadStarred != null) SendMenuItem(str(R.string.starred), choose { showStarred = true })
+                                if (!threads?.threads.isNullOrEmpty()) SendMenuItem(str(R.string.threads), choose { showThreads = true })
+                                SendMenuItem(str(R.string.search), choose { searching = true })
+                                if (readAloud != null && firstUnread != null && !recording) SendMenuItem(str(R.string.read_unread_aloud), choose {
                                     startReading(messages.dropWhile { it.id != firstUnread }.filter { !it.own }, nameSpeakers = !isDirect)
                                 })
-                                if (details != null) SendMenuItem("Chat theme", choose { choosingTheme = true })
-                                if (onToggleMute != null) SendMenuItem(if (muted) "Unmute" else "Mute", choose(onToggleMute))
+                                if (details != null) SendMenuItem(str(R.string.chat_theme), choose { choosingTheme = true })
+                                if (onToggleMute != null) SendMenuItem(if (muted) str(R.string.unmute) else str(R.string.mute), choose(onToggleMute))
                                 if (details != null) {
-                                    SendMenuItem("Archive", choose(details.archive))
-                                    SendMenuItem("Trash", choose { menuDialog = ConversationMenuDialog.Delete })
-                                    if (!isDirect) SendMenuItem("Leave group", choose { menuDialog = ConversationMenuDialog.Leave })
-                                    if (isDirect && dmUserId != null) SendMenuItem("Block & report spam", choose { menuDialog = ConversationMenuDialog.Block })
+                                    SendMenuItem(str(R.string.archive), choose(details.archive))
+                                    SendMenuItem(str(R.string.trash), choose { menuDialog = ConversationMenuDialog.Delete })
+                                    if (!isDirect) SendMenuItem(str(R.string.leave_group), choose { menuDialog = ConversationMenuDialog.Leave })
+                                    if (isDirect && dmUserId != null) SendMenuItem(str(R.string.block_report_spam), choose { menuDialog = ConversationMenuDialog.Block })
                                 }
                             }
                         }
@@ -1118,7 +1118,7 @@ internal fun ConversationScreen(
                             MovedCard(moved)
                             return@Column
                         }
-                        val status = if (uploading) "Sending attachment…" else if (staging > 0) "Adding attachment…" else composerHint
+                        val status = if (uploading) str(R.string.sending_attachment) else if (staging > 0) str(R.string.adding_attachment) else composerHint
                         if (status.isNotBlank()) {
                             Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
                         }
@@ -1127,12 +1127,12 @@ internal fun ConversationScreen(
                         val replyTarget = replyingTo
                         val updateTarget = updatingScheduled
                         if (editTarget != null) {
-                            ComposerContextBar("Editing message", messagePreviewText(editTarget), "Cancel edit", ::cancelEdit)
+                            ComposerContextBar(str(R.string.editing_message), messagePreviewText(editTarget), str(R.string.cancel_edit), ::cancelEdit)
                         } else if (updateTarget != null) {
                             ComposerContextBar(
-                                "Updating scheduled message",
-                                "Scheduled for ${scheduleLabel(context, updateTarget.sendAtMillis)} · hold Send to change",
-                                "Cancel update",
+                                str(R.string.updating_scheduled_message),
+                                str(R.string.scheduled_for_hold_send_to_change, scheduleLabel(context, updateTarget.sendAtMillis)),
+                                str(R.string.cancel_update),
                                 ::cancelUpdateScheduled,
                             )
                         } else if (replyTarget != null) {
@@ -1142,7 +1142,7 @@ internal fun ConversationScreen(
                                 isDirect -> title
                                 else -> replyTarget.sender
                             }
-                            ComposerContextBar("Replying to $name", messagePreviewText(replyTarget), "Cancel reply") { replyingTo = null }
+                            ComposerContextBar(str(R.string.replying_to, name), messagePreviewText(replyTarget), str(R.string.cancel_reply)) { replyingTo = null }
                         }
                         val newest = messages.lastOrNull()
                         val suggested = remember(newest, suggestReplies) {
@@ -1170,7 +1170,7 @@ internal fun ConversationScreen(
                                         clip = clip,
                                         playback = playback,
                                         playing = playback.activeId == RECORDED_CLIP_ID,
-                                        onDelete = { discardRecording("Voice message discarded") },
+                                        onDelete = { discardRecording(str(R.string.voice_message_discarded)) },
                                         onTogglePlay = ::togglePlayRecording,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
@@ -1196,7 +1196,7 @@ internal fun ConversationScreen(
                                             val turn by animateFloatAsState(if (open) 45f else 0f, SendMotion.spatialFast(), label = "attachTurn")
                                             Icon(
                                                 imageVector = if (open) Icons.Filled.AddCircle else Icons.Outlined.AddCircleOutline,
-                                                contentDescription = if (open) "Close attachments" else "Attach file",
+                                                contentDescription = if (open) str(R.string.close_attachments) else str(R.string.attach_file),
                                                 tint = colors.onSurfaceVariant,
                                                 modifier = Modifier.graphicsLayer { rotationZ = turn },
                                             )
@@ -1206,7 +1206,9 @@ internal fun ConversationScreen(
                                         if (senders != null && editing == null && updatingScheduled == null) SenderPicker(senders, typed = draft, mayPick = {
                                             // They are kept with this account's conversation and would be lost.
                                             val stuck = attachments.isNotEmpty() || staging > 0 || replyingTo != null
-                                            if (stuck) composerHint = "Send this first, or remove the ${if (replyingTo != null) "reply" else "attachments"}, to change the account."
+                                            if (stuck) composerHint =
+                                                if (replyingTo != null) str(R.string.send_this_first_or_remove_the_reply)
+                                                else str(R.string.send_this_first_or_remove_the_attachments)
                                             !stuck
                                         })
                                     }
@@ -1250,7 +1252,7 @@ internal fun ConversationScreen(
                                                 singleLine = false,
                                                 visualTransformation = VisualTransformation.None,
                                                 interactionSource = composerInteraction,
-                                                placeholder = { Text(writer?.let { "Message as $it" } ?: "Message", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                placeholder = { Text(writer?.let { str(R.string.message_as, it) } ?: str(R.string.message), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                                 colors = composerColors,
                                                 contentPadding = PaddingValues(vertical = 16.dp),
                                                 container = {},
@@ -1275,14 +1277,14 @@ internal fun ConversationScreen(
                                             // Messages fills the glyph while its panel is open; tapping it again brings the keyboard back.
                                             Icon(
                                                 if (emojiOpen) Icons.Filled.EmojiEmotions else Icons.Outlined.EmojiEmotions,
-                                                contentDescription = if (emojiOpen) "Keyboard" else "Emoji",
+                                                contentDescription = if (emojiOpen) str(R.string.keyboard) else str(R.string.emoji),
                                                 tint = colors.onSurfaceVariant,
                                             )
                                         }
                                     }
                                     val galleryButton = @Composable {
                                         IconButton(onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
-                                            Icon(imageVector = Icons.Outlined.Image, contentDescription = "Gallery", tint = colors.onSurfaceVariant)
+                                            Icon(imageVector = Icons.Outlined.Image, contentDescription = str(R.string.gallery), tint = colors.onSurfaceVariant)
                                         }
                                     }
                                     if (LocalDensity.current.fontScale >= 1.5f) {
@@ -1325,12 +1327,12 @@ internal fun ConversationScreen(
                                         recordedClip = null
                                         recordingLocked = false
                                         recordingAttached = false
-                                        if (clip != null) onSendVoice(clip) else composerHint = "Voice message too short"
+                                        if (clip != null) onSendVoice(clip) else composerHint = str(R.string.voice_message_too_short)
                                     },
                                     modifier = Modifier.size(56.dp),
                                     colors = sendColors,
                                 ) {
-                                    Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "Send voice message")
+                                    Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = str(R.string.send_voice_message))
                                 }
                             } else if (recordingLocked) {
                                 FilledIconButton(
@@ -1338,7 +1340,7 @@ internal fun ConversationScreen(
                                     modifier = Modifier.size(56.dp),
                                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer),
                                 ) {
-                                    Icon(imageVector = Icons.Filled.Mic, contentDescription = "Hide voice recorder")
+                                    Icon(imageVector = Icons.Filled.Mic, contentDescription = str(R.string.hide_voice_recorder))
                                 }
                             } else if (draft.isNotBlank() || (attachments.isNotEmpty() && editing == null) || (updatingScheduled?.attachments?.isNotEmpty() == true)) {
                                 // Messages: tap sends, hold opens "Schedule send" (while updating a scheduled message
@@ -1347,15 +1349,15 @@ internal fun ConversationScreen(
                                 Box(
                                     modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary)
                                         .combinedClickable(
-                                            onClickLabel = "Send",
+                                            onClickLabel = str(R.string.send),
                                             onClick = {
                                                 haptics.confirm()
                                                 sendDraft()
                                             },
-                                            onLongClickLabel = if (canSchedule) "Schedule send" else null,
+                                            onLongClickLabel = if (canSchedule) str(R.string.schedule_send) else null,
                                             onLongClick = if (canSchedule) ({ showSchedulePicker = true }) else null,
                                         )
-                                        .semantics { contentDescription = if (updatingScheduled != null) "Schedule" else "Send" },
+                                        .semantics { contentDescription = if (updatingScheduled != null) str(R.string.schedule) else str(R.string.send) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -1379,7 +1381,7 @@ internal fun ConversationScreen(
                                             if (clip != null) onSendVoice(clip) else openRecorder()
                                         } else {
                                             recorder.cancel()
-                                            composerHint = "Voice message discarded"
+                                            composerHint = str(R.string.voice_message_discarded)
                                         }
                                     },
                                     onTap = ::openRecorder,
@@ -1499,7 +1501,7 @@ internal fun ConversationScreen(
                         onEnd = { onTextZoom?.invoke(zoom) },
                     ),
                 ) {
-                if (waitingForFirst && messages.isEmpty()) LoadingShapes(Modifier.align(Alignment.Center).semantics { contentDescription = "Loading messages" })
+                if (waitingForFirst && messages.isEmpty()) LoadingShapes(Modifier.align(Alignment.Center).semantics { contentDescription = str(R.string.loading_messages) })
                 CompositionLocalProvider(LocalDensity provides if (zoom == 1f) density else ZoomedTextDensity(density, zoom)) { LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(TIMELINE_TAG),
@@ -1531,7 +1533,7 @@ internal fun ConversationScreen(
                                 // rather than a separate item the list would compose only once scrolled to.
                                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp).semantics { contentDescription = "Loading older messages" },
+                                        modifier = Modifier.size(24.dp).semantics { contentDescription = str(R.string.loading_older_messages) },
                                         strokeWidth = 2.5.dp,
                                         color = colors.primary,
                                     )
@@ -1574,7 +1576,7 @@ internal fun ConversationScreen(
                                     Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                                         if (fromMember) Box(Modifier.width(GROUP_AVATAR_INDENT).padding(start = 8.dp, bottom = 1.dp)) {
                                             if (isLastInGroup) Box(
-                                                Modifier.clip(CircleShape).clickable(enabled = details != null && !selecting, onClickLabel = "Show ${senderLabel(message)}") {
+                                                Modifier.clip(CircleShape).clickable(enabled = details != null && !selecting, onClickLabel = str(R.string.show, senderLabel(message))) {
                                                     person = people.firstOrNull { it.userId == message.sender } ?: RoomPerson(message.sender, senderLabel(message), message.senderAvatarUrl)
                                                 }.testTag(SENDER_AVATAR_TAG),
                                             ) { Avatar(name = senderLabel(message), size = 32.dp, url = message.senderAvatarUrl) }
@@ -1656,7 +1658,7 @@ internal fun ConversationScreen(
                                     if (starred) Box(
                                         Modifier.size(24.dp).background(colors.primary, CircleShape),
                                         contentAlignment = Alignment.Center,
-                                    ) { Icon(Icons.Filled.Star, contentDescription = "Starred", tint = colors.onPrimary, modifier = Modifier.size(16.dp)) }
+                                    ) { Icon(Icons.Filled.Star, contentDescription = str(R.string.starred), tint = colors.onPrimary, modifier = Modifier.size(16.dp)) }
                                 }
                                 val thread = message.thread
                                 if (thread != null && threads != null) {
@@ -1676,12 +1678,12 @@ internal fun ConversationScreen(
                                 } else if (showTime || message.edited) {
                                     val time = DateUtils.formatDateTime(context, message.timestampMillis, DateUtils.FORMAT_SHOW_TIME)
                                     val label = if (message.own && message.status == DeliveryStatus.Sending) {
-                                        "Sending…"
+                                        str(R.string.sending)
                                     } else {
                                         val readers = if (chronoIndex == newestOwnIndex) newestOwnReaders.size else 0
                                         listOfNotNull(
                                             time.takeIf { showTime },
-                                            "Edited".takeIf { message.edited },
+                                            str(R.string.edited).takeIf { message.edited },
                                             deliveryLabel(message, readers, isDirect).takeIf { message.own && showTime && !message.deleted },
                                         ).joinToString(" · ")
                                     }
@@ -1768,7 +1770,7 @@ internal fun ConversationScreen(
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    android.widget.Toast.makeText(context, failure.message ?: "This file couldn't be opened.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(context, failure.message ?: str(R.string.this_file_couldnt_be_opened), android.widget.Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1804,7 +1806,7 @@ internal fun ConversationScreen(
         AnimatedVisibility(visible = showMediaGrid, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
             SharedContentScreen(
                 shared = shared,
-                nameOf = { message -> if (message.own) "You" else message.senderName ?: if (isDirect) title else message.sender },
+                nameOf = { message -> if (message.own) str(R.string.you) else message.senderName ?: if (isDirect) title else message.sender },
                 loadMedia = loadMedia,
                 onOpen = { message -> openMedia(message) },
                 onShowInConversation = { message -> showMediaGrid = false; showDetails = false; jumpTo(message.id) },
@@ -1927,7 +1929,7 @@ internal fun ConversationScreen(
         if (attachment != null) {
             MediaViewer(
                 attachment = attachment,
-                senderName = if (message.own) "You" else message.senderName ?: if (isDirect) title else message.sender,
+                senderName = if (message.own) str(R.string.you) else message.senderName ?: if (isDirect) title else message.sender,
                 timestampMillis = message.timestampMillis,
                 loadMedia = loadMedia,
                 onDismiss = { viewing = null },
@@ -1950,12 +1952,12 @@ internal fun ConversationScreen(
     }
     remindOf?.let { message ->
         ScheduleSendSheet(
-            title = "Remind me",
-            confirm = "Set",
+            title = str(R.string.remind_me),
+            confirm = str(R.string.set),
             onPick = { at ->
                 remindOf = null
                 onRemind?.invoke(message, at)
-                composerHint = "Reminder set for ${scheduleLabel(context, at)}"
+                composerHint = str(R.string.reminder_set_for, scheduleLabel(context, at))
             },
             onDismiss = { remindOf = null },
         )
@@ -2013,7 +2015,7 @@ private fun SelectionCheck(picked: Boolean, onToggle: () -> Unit) {
     Box(
         Modifier.padding(start = 4.dp).size(48.dp)
             .toggleable(value = picked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onToggle() })
-            .semantics { contentDescription = "Select message" },
+            .semantics { contentDescription = str(R.string.select_message) },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -2073,7 +2075,7 @@ private fun MessageItem(
     val replyEnabled = swipeEnabled && actions.reply
     // TalkBack can't swipe a bubble: Reply is also a custom action on it (long-press opens the full action bar).
     val a11yActions = if (replyEnabled) {
-        Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Reply") { onReply(); true }) }
+        Modifier.semantics { customActions = listOf(CustomAccessibilityAction(str(R.string.reply)) { onReply(); true }) }
     } else Modifier
     SwipeToReply(enabled = replyEnabled, onReply = onReply) {
         Box(
@@ -2171,7 +2173,7 @@ private fun MessageItem(
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
-    combinedClickable(onClickLabel = "Show time", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongClick)
+    combinedClickable(onClickLabel = str(R.string.show_time), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongClick)
 
 private fun dayHeaderLabel(context: android.content.Context, timestampMillis: Long): String {
     // Messages: time only for today, otherwise "Tuesday, Oct 6 • 4:46 PM".
@@ -2231,7 +2233,7 @@ fun MessageBubble(
                 fontSize = if (jumbo == 1) 56.sp else 44.sp,
                 lineHeight = if (jumbo == 1) 68.sp else 54.sp,
                 modifier = bubbleModifier.graphicsLayer { alpha = if (faded) 0.6f else 1f }.clip(RoundedCornerShape(20.dp))
-                    .combinedClickable(onClickLabel = "Show time", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongPress)
+                    .combinedClickable(onClickLabel = str(R.string.show_time), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress)
                     .padding(horizontal = 8.dp),
             )
         }
@@ -2253,7 +2255,7 @@ fun MessageBubble(
             // Tap reveals the message's time/status (as in Messages); long-press selects it for actions.
             // Clipped before the click, so that the pressed state has the bubble's shape.
             modifier = bubbleModifier.widthIn(max = 280.dp).clip(bubbleShape(isFromMe, isFirstInGroup, isLastInGroup))
-                .combinedClickable(onClickLabel = "Show time", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongPress),
+                .combinedClickable(onClickLabel = str(R.string.show_time), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress),
         ) {
             Column(Modifier.padding(horizontal = if (replyTo != null || preview != null) 6.dp else 0.dp, vertical = if (replyTo != null || preview != null) 6.dp else 0.dp)) {
                 if (replyTo != null) {
@@ -2284,9 +2286,8 @@ private fun JumpToNewestButton(visible: Boolean, newCount: Int, onClick: () -> U
         exit = scaleOut(SendMotion.spatialFast(), targetScale = 0.6f) + fadeOut(SendMotion.effectsFast()),
     ) {
         val label = when (newCount) {
-            0 -> "Jump to newest message"
-            1 -> "1 new message, jump to newest"
-            else -> "$newCount new messages, jump to newest"
+            0 -> str(R.string.jump_to_newest_message)
+            else -> plural(R.plurals.new_messages_jump_to_newest, newCount)
         }
         BadgedBox(
             badge = {
@@ -2330,12 +2331,12 @@ internal fun ComposerAttachmentTray(
                 StagedFileTile(
                     shared,
                     Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
-                        .then(if (editable) Modifier.clickable(onClickLabel = "Edit photo") { onEdit?.invoke(shared) } else Modifier),
+                        .then(if (editable) Modifier.clickable(onClickLabel = str(R.string.edit_photo)) { onEdit?.invoke(shared) } else Modifier),
                 )
                 androidx.compose.material3.FilledTonalIconButton(
                     onClick = { onRemove(shared) },
                     modifier = Modifier.align(Alignment.TopEnd).size(24.dp),
-                ) { Icon(Icons.Filled.Close, contentDescription = "Remove ${shared.name}", modifier = Modifier.size(16.dp)) }
+                ) { Icon(Icons.Filled.Close, contentDescription = str(R.string.remove, shared.name), modifier = Modifier.size(16.dp)) }
             }
         }
     }
@@ -2347,7 +2348,7 @@ private fun NotEncryptedLine() {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.LockOpen, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-        Text("Not encrypted: servers can read what you write here", color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp))
+        Text(str(R.string.not_encrypted_servers_can_read_what_you), color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

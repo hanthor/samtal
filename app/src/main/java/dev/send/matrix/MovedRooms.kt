@@ -62,14 +62,14 @@ internal fun MovedCard(moved: MovedActions, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("This conversation has moved", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(str(R.string.this_conversation_has_moved), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(
-                "Nobody writes here any more. It goes on in a new one.", color = colors.onSurfaceVariant,
+                str(R.string.nobody_writes_here_any_more_it_goes), color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
             Button(onClick = moved.onGo, enabled = !moved.going) {
-                if (moved.going) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = "Joining" }, strokeWidth = 2.dp)
-                else Text("Go to the new one")
+                if (moved.going) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = str(R.string.joining) }, strokeWidth = 2.dp)
+                else Text(str(R.string.go_to_the_new_one))
             }
         }
     }
@@ -81,11 +81,11 @@ internal fun EarlierMessagesRow(onOpen: () -> Unit, modifier: Modifier = Modifie
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(20.dp), modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
         Row(
-            Modifier.clickable(onClickLabel = "Open the old conversation", role = Role.Button, onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.clickable(onClickLabel = str(R.string.open_the_old_conversation), role = Role.Button, onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.History, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
-            Text("Earlier messages are in the old conversation", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp))
+            Text(str(R.string.earlier_messages_are_in_the_old_conversation), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp))
         }
     }
 }

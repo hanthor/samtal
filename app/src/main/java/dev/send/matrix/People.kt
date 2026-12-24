@@ -210,7 +210,7 @@ internal fun PersonRow(name: String, userId: String, enabled: Boolean, onClick: 
         }
         if (from != null) {
             val label = LocalAccountChoice.current?.labelOf(from.id) ?: from.label
-            Box(Modifier.clearAndSetSemantics { contentDescription = "From $label" }) { AccountAvatar(from, 24.dp) }
+            Box(Modifier.clearAndSetSemantics { contentDescription = str(R.string.from, label) }) { AccountAvatar(from, 24.dp) }
         }
     }
 }
@@ -221,7 +221,7 @@ internal fun ChooseAccountDialog(accountIds: List<String>, onPick: (String) -> U
     val choice = LocalAccountChoice.current ?: return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Which account?") },
+        title = { Text(str(R.string.which_account)) },
         text = {
             Column {
                 choice.entries.filter { it.id in accountIds }.forEach { entry ->
@@ -236,6 +236,6 @@ internal fun ChooseAccountDialog(accountIds: List<String>, onPick: (String) -> U
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }

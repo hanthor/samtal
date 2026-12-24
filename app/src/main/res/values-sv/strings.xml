@@ -1,0 +1,1623 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything Samtal says. Used through str() and plural() in AppText.kt; see docs/languages.md. -->
+<resources>
+
+    <!-- The home screen widget and shortcuts -->
+    <string name="new_chat">Ny chatt</string>
+    <string name="new_call">Nytt samtal</string>
+    <string name="start_chat">Starta chatt</string>
+    <string name="search">Sök</string>
+    <string name="send_selection">Skicka meddelande</string>
+    <string name="widget_empty">Dina konversationer visas här när Samtal har hämtat dem.</string>
+    <string name="widget_locked">Samtal är låst. Öppna appen för att se dina konversationer.</string>
+    <string name="widget_description">Dina senaste konversationer</string>
+    <string name="conversations">Konversationer</string>
+
+    <!-- AccountRecovery -->
+    <string name="sign_in_to_a_matrix_account_first">Logga in på ett Matrix-konto först.</string>
+    <string name="that_password_isnt_right">Lösenordet är fel.</string>
+    <string name="s_identity_isnt_known">Identiteten för %1$s är inte känd.</string>
+    <string name="s_identity_changed_since_you_verified_it">Identiteten för %1$s har ändrats sedan du verifierade den</string>
+    <string name="s_identity_changed">Identiteten för %1$s har ändrats</string>
+    <string name="they_may_have_lost_their_devices_and">Personen kan ha förlorat sina enheter och börjat om. Det kan också vara någon annan som använder kontot.</string>
+    <string name="to_be_sure_compare_emoji_with_them">Jämför emojier med personen för att vara säker.</string>
+    <string name="to_be_sure_ask_them_in_person">Fråga personen när ni ses eller i ett samtal för att vara säker.</string>
+    <string name="verify">Verifiera</string>
+    <string name="the_reset_couldnt_be_started">Nollställningen kunde inte startas.</string>
+    <string name="the_reset_couldnt_be_finished">Nollställningen kunde inte slutföras.</string>
+    <string name="you_have_a_new_identity_set_up">Du har en ny identitet. Konfigurera återställning nu, så att du inte behöver börja om igen.</string>
+    <string name="the_reset_isnt_finished_your_old_backup">Nollställningen är inte klar. Din gamla säkerhetskopia och återställningsnyckel är redan raderade, men din identitet är fortfarande den gamla. Nollställ den igen för att slutföra.</string>
+    <string name="change_your_recovery_key">Byt återställningsnyckel</string>
+    <string name="do_this_if_you_lost_your_recovery">Gör detta om du har tappat bort din återställningsnyckel eller om någon annan kan ha sett den. Du får en ny att spara.</string>
+    <string name="your_old_recovery_key_stops_working_at">Din gamla återställningsnyckel slutar fungera direkt. Du förlorar inga meddelanden och dina enheter förblir verifierade.</string>
+    <string name="make_a_new_key">Skapa en ny nyckel</string>
+    <string name="reset_your_identity">Nollställ din identitet</string>
+    <string name="only_do_this_if_you_have_lost">Gör detta bara om du har förlorat din återställningsnyckel och alla enheter som är verifierade. Om du har någon av dem kvar går du tillbaka och använder den.</string>
+    <string name="what_you_lose_for_good">Det här förlorar du för gott</string>
+    <string name="encrypted_messages_that_this_device_cant_read">Krypterade meddelanden som den här enheten inte kan läsa nu. Nycklarna till dem fanns bara i din säkerhetskopia eller på dina andra enheter.</string>
+    <string name="your_key_backup_and_your_old_recovery">Din säkerhetskopia av nycklar och din gamla återställningsnyckel. De raderas så snart du börjar, även om du inte slutför.</string>
+    <string name="what_changes">Det här ändras</string>
+    <string name="your_other_devices_count_as_not_verified">Dina andra enheter räknas som ej verifierade tills du verifierar dem igen.</string>
+    <string name="people_you_write_with_are_told_that">Personer du skriver med får veta att din identitet har ändrats. De som har verifierat dig måste göra det igen, och du dem.</string>
+    <string name="what_stays">Det här finns kvar</string>
+    <string name="your_account_your_conversations_and_groups_and">Ditt konto, dina konversationer och grupper samt de meddelanden som den här enheten kan läsa.</string>
+    <string name="i_understand_that_i_cant_get_those">Jag förstår att jag inte kan få tillbaka de meddelandena</string>
+    <string name="delete_backup_and_reset">Radera säkerhetskopian och nollställ</string>
+    <string name="confirm_its_you">Bekräfta att det är du</string>
+    <string name="your_old_backup_is_deleted_enter_your">Din gamla säkerhetskopia är raderad. Ange lösenordet till ditt konto för att slutföra med en ny identitet. Det är lösenordet du loggar in med, inte din återställningsnyckel.</string>
+    <string name="password">Lösenord</string>
+    <string name="reset_identity">Nollställ identiteten</string>
+    <string name="confirm_in_your_browser">Bekräfta i webbläsaren</string>
+    <string name="your_old_backup_is_deleted_allow_the">Din gamla säkerhetskopia är raderad. Tillåt nollställningen på kontots sida och kom sedan tillbaka hit för att slutföra med en ny identitet.</string>
+    <string name="waiting_for_your_accounts_page">Väntar på kontots sida…</string>
+    <string name="no_browser_is_installed_to_open_your">Det finns ingen webbläsare installerad som kan öppna kontots sida.</string>
+    <string name="open_the_page_again">Öppna sidan igen</string>
+    <string name="open_the_page">Öppna sidan</string>
+
+    <!-- Accounts -->
+    <plurals name="samtal_holds_up_to_accounts">
+        <item quantity="one">Samtal har plats för högst %1$d konto.</item>
+        <item quantity="other">Samtal har plats för högst %1$d konton.</item>
+    </plurals>
+    <string name="the_accounts_could_not_be_saved">Kontona kunde inte sparas.</string>
+
+    <!-- AccountsUi -->
+    <string name="account">Konto</string>
+    <string name="all_accounts">Alla konton</string>
+    <string name="switch_to">Byt till %1$s</string>
+    <string name="show_all_accounts">Visa alla konton</string>
+    <plurals name="unread_conversations">
+        <item quantity="one">%1$d oläst konversation</item>
+        <item quantity="other">%1$d olästa konversationer</item>
+    </plurals>
+    <string name="every_conversation_in_one_list">Alla konversationer i en lista</string>
+    <string name="add_another_account">Lägg till ett konto till</string>
+    <string name="add_account">Lägg till konto</string>
+    <string name="options_for">Alternativ för %1$s</string>
+    <string name="profile">Profil</string>
+    <string name="security">Säkerhet</string>
+    <string name="sign_out">Logga ut</string>
+    <string name="from">Från %1$s</string>
+    <string name="from_2">Från:</string>
+
+    <!-- AdaptiveLayout -->
+    <string name="pick_a_conversation_to_read_it_here">Välj en konversation för att läsa den här</string>
+
+    <!-- AppLock -->
+    <string name="off">Av</string>
+    <string name="at_once">Direkt</string>
+    <string name="after_1_minute">Efter 1 minut</string>
+    <string name="after_1_hour">Efter 1 timme</string>
+    <string name="cancel">Avbryt</string>
+    <string name="that_didnt_work_try_again">Det fungerade inte. Försök igen.</string>
+    <string name="samtal_is_locked">Samtal är låst</string>
+    <string name="this_conversation_is_locked">Konversationen är låst</string>
+    <string name="these_conversations_are_locked">Konversationerna är låsta</string>
+    <string name="unlock_samtal">Lås upp Samtal</string>
+    <string name="unlock_conversations">Lås upp konversationer</string>
+    <string name="this_conversation_is_locked_2">Konversationen är låst.</string>
+    <string name="lock_this_conversation">Lås konversationen</string>
+    <string name="stop_locking_this_conversation">Sluta låsa konversationen</string>
+
+    <!-- AttachmentPanel -->
+    <string name="gallery">Galleri</string>
+    <string name="camera">Kamera</string>
+    <string name="gifs">GIF:ar</string>
+    <string name="stickers">Klistermärken</string>
+    <string name="files">Filer</string>
+    <string name="real_time_location">Plats i realtid</string>
+    <string name="one_time_location">Plats en gång</string>
+    <string name="contacts">Kontakter</string>
+    <string name="poll">Omröstning</string>
+    <string name="schedule_send">Schemalägg</string>
+
+    <!-- Bridges -->
+    <plurals name="and_others">
+        <item quantity="one">%2$s och %1$d annan</item>
+        <item quantity="other">%2$s och %1$d andra</item>
+    </plurals>
+    <string name="and">%1$s och %2$s</string>
+    <string name="messages_are_encrypted_to_the_bridge_not">Meddelanden är krypterade till bryggan, inte hela vägen till den du skriver med. Bryggan skickar dem vidare till %1$s, så den som driver den kan läsa dem.</string>
+
+    <!-- BrowserSignIn -->
+    <string name="this_server_doesnt_sign_in_through_the">Den här servern använder inte inloggning via webbläsaren. Använd ditt användarnamn och lösenord.</string>
+
+    <!-- CallEvents -->
+    <string name="video_call">Videosamtal</string>
+    <string name="voice_call">Röstsamtal</string>
+    <string name="video_call_in_progress">Videosamtal pågår</string>
+    <string name="voice_call_in_progress">Röstsamtal pågår</string>
+    <string name="call_declined">Avvisat samtal</string>
+    <string name="no_answer">Inget svar</string>
+    <string name="missed_video_call">Missat videosamtal</string>
+    <string name="missed_voice_call">Missat röstsamtal</string>
+
+    <!-- CallUi -->
+    <string name="incoming_video_call">Inkommande videosamtal</string>
+    <string name="incoming_voice_call">Inkommande röstsamtal</string>
+    <string name="to">Till %1$s</string>
+    <string name="answer_without_video">Svara utan video</string>
+    <string name="decline">Avvisa</string>
+    <string name="answer">Svara</string>
+    <string name="join">Gå med</string>
+    <string name="call_back">Ring upp</string>
+    <plurals name="people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d personer</item>
+    </plurals>
+    <string name="call">Pågående samtal</string>
+    <string name="return_to_call">Återgå till samtalet</string>
+    <string name="connecting">Ansluter…</string>
+
+    <!-- ChatSettings -->
+    <string name="n_1_hour">1 timme</string>
+    <string name="n_8_hours">8 timmar</string>
+    <string name="n_24_hours">24 timmar</string>
+    <string name="always">Alltid</string>
+    <string name="until_you_turn_it_off">Tills du stänger av det</string>
+    <string name="until">Till %1$s</string>
+    <string name="mute_for">Tysta i…</string>
+    <plurals name="mute_chats_for">
+        <item quantity="one">Tysta %1$d chatt i…</item>
+        <item quantity="other">Tysta %1$d chattar i…</item>
+    </plurals>
+    <string name="you_wont_get_message_notifications_for_this">Du får inga meddelandeaviseringar under den här tiden. Konversationen finns kvar i listan och det ringer fortfarande vid samtal.</string>
+    <string name="default_text">Standard</string>
+    <string name="rose">Rosa</string>
+    <string name="coral">Korall</string>
+    <string name="amber">Bärnsten</string>
+    <string name="green">Grön</string>
+    <string name="teal">Blågrön</string>
+    <string name="violet">Violett</string>
+    <string name="graphite">Grafit</string>
+
+    <!-- ChatThemeScreen -->
+    <string name="dawn">Gryning</string>
+    <string name="sunset">Solnedgång</string>
+    <string name="mountains">Berg</string>
+    <string name="ocean">Hav</string>
+    <string name="forest">Skog</string>
+    <string name="night">Natt</string>
+    <string name="confetti">Konfetti</string>
+    <string name="lilac">Syren</string>
+    <string name="slate">Skiffer</string>
+    <string name="this_photo_could_not_be_used">Fotot kunde inte användas.</string>
+    <string name="back">Tillbaka</string>
+    <string name="chat_theme">Chattema</string>
+    <string name="only_you_will_see_these_changes">Bara du ser de här ändringarna</string>
+    <string name="apply">Använd</string>
+    <string name="reset_to_default">Återställ till standard</string>
+    <string name="colors">Färger</string>
+    <string name="wallpapers">Bakgrunder</string>
+    <string name="no_photo_picker_is_available">Det finns ingen fotoväljare.</string>
+    <string name="choose_a_photo">Välj ett foto</string>
+    <string name="a_photo_you_choose_stays_on_this">Ett foto du väljer stannar på den här telefonen.</string>
+    <string name="preview">Förhandsvisning: %1$s</string>
+    <string name="picnic_on_sunday">Picknick på söndag?</string>
+    <string name="ill_bring_the_cake">Jag tar med kakan</string>
+
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Meddelande i Samtal</string>
+    <string name="show_samtal_in_your_contacts">Visa Samtal bland dina kontakter</string>
+    <string name="adds_a_row_to_contacts_with_a">Lägger till ”%1$s” för kontakter med ett Matrix-ID. Behöver åtkomst till dina kontakter.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal finns inte längre bland dina kontakter</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal kan inte visas bland dina kontakter</string>
+    <string name="it_may_not_use_your_contacts_any">Samtal får inte längre använda dina kontakter och har därför tagit bort sina rader från dem. Dina kontakter är som de var. Du kan slå på det igen i inställningarna.</string>
+    <string name="it_needs_access_to_your_contacts_for">Samtal behöver åtkomst till dina kontakter för det. Om Android inte frågar kan du tillåta det bland appens behörigheter i telefonens inställningar.</string>
+
+    <!-- ContactSharing -->
+    <string name="this_contact_couldnt_be_read">Kontakten kunde inte läsas.</string>
+    <string name="this_contact_has_no_phone_number">Kontakten har inget telefonnummer.</string>
+
+    <!-- ConversationDetails -->
+    <string name="details_couldnt_be_loaded">Informationen kunde inte läsas in.</string>
+    <string name="only_this_groups_admins_can_add_people">Bara gruppens administratörer kan lägga till personer.</string>
+    <string name="the_group_photo_couldnt_be_changed">Gruppfotot kunde inte ändras.</string>
+    <string name="group_photo_updated">Gruppfotot har uppdaterats</string>
+    <string name="change_group_photo">Byt gruppfoto</string>
+    <string name="starred">Stjärnmärkta</string>
+    <string name="pinned_messages">Fästa meddelanden</string>
+    <string name="view_contact">Visa kontakt</string>
+    <string name="add_to_contacts">Lägg till i kontakter</string>
+    <string name="no_contacts_app_is_available">Det finns ingen kontaktapp.</string>
+    <string name="photo">Foto</string>
+    <string name="snooze">Snooza</string>
+    <string name="out_of_the_list_until_later">Borta från listan till senare</string>
+    <string name="snoozed">Snoozade</string>
+    <string name="unsnooze">Sluta snooza</string>
+    <string name="muted_for_now">Tystad just nu</string>
+    <string name="turn_off">Stäng av</string>
+    <string name="notifications">Aviseringar</string>
+    <string name="translate_messages">Översätt meddelanden</string>
+    <string name="group_name">Gruppnamn</string>
+    <string name="description">Beskrivning</string>
+    <string name="add_a_description">Lägg till en beskrivning</string>
+    <string name="archive">Arkivera</string>
+    <string name="trash">Papperskorg</string>
+    <string name="leave_group">Lämna gruppen</string>
+    <string name="block_report_spam">Blockera och rapportera spam</string>
+    <string name="people_2">Personer</string>
+    <plurals name="other_people">
+        <item quantity="one">%1$d annan person</item>
+        <item quantity="other">%1$d andra personer</item>
+    </plurals>
+    <string name="create_group">Skapa grupp</string>
+    <string name="add_people">Lägg till personer</string>
+    <string name="network">Nätverk</string>
+    <string name="encrypted_to_the_bridge">Krypterat till bryggan</string>
+    <string name="end_to_end_encrypted">Totalsträckskrypterat</string>
+    <string name="every_new_message">Varje nytt meddelande</string>
+    <string name="only_when_someone_mentions_you">Bara när någon nämner dig</string>
+    <string name="no_notifications_from_this_conversation">Inga aviseringar från den här konversationen</string>
+    <string name="notifications_couldnt_be_changed">Aviseringarna kunde inte ändras.</string>
+    <string name="your_phone_translates_them_itself_the_text">Telefonen översätter dem själv. Texten skickas inte någonstans.</string>
+    <string name="name">Namn</string>
+    <string name="save">Spara</string>
+    <string name="the_group_couldnt_be_renamed">Gruppen kunde inte byta namn.</string>
+    <string name="group_renamed">Gruppen har bytt namn</string>
+    <string name="the_description_couldnt_be_changed">Beskrivningen kunde inte ändras.</string>
+    <string name="description_updated">Beskrivningen har uppdaterats</string>
+    <string name="matrix_id">Matrix-ID</string>
+    <string name="invite">Bjud in</string>
+    <string name="theyll_get_an_invitation_to_join_this">Personen får en inbjudan till gruppen. Meddelanden som skickas innan personen går med förblir oläsliga för personen.</string>
+    <string name="enter_a_matrix_id_such_as_alice">Ange ett Matrix-ID, till exempel @alice:example.org.</string>
+    <string name="they_couldnt_be_invited">Personen kunde inte bjudas in.</string>
+    <string name="invited">%1$s har bjudits in</string>
+    <string name="create">Skapa</string>
+    <string name="starts_a_new_encrypted_group_with_and">Startar en ny krypterad grupp med %1$s och de du lägger till. Den här konversationen förblir som den är.</string>
+    <string name="add_someone_other_than">Lägg till någon annan än %1$s.</string>
+    <string name="the_group_couldnt_be_created">Gruppen kunde inte skapas.</string>
+    <string name="block">Blockera %1$s?</string>
+    <string name="you_wont_receive_calls_or_messages_from">Du får inga samtal eller meddelanden från %1$s på någon av dina enheter, och dina konversationer med personen försvinner från listan. Du kan häva blockeringen när som helst under Spam och blockerade.</string>
+    <string name="report_as_spam">Rapportera som spam</string>
+    <string name="your_homeserver_is_told_that_this_conversation">Din hemserver får veta att konversationen är spam. Inga meddelanden delas.</string>
+    <string name="yes">Ja</string>
+    <string name="move_chat_to_trash">Flytta chatten till papperskorgen?</string>
+    <plurals name="move_chats_to_trash">
+        <item quantity="one">Flytta %1$d chatt till papperskorgen?</item>
+        <item quantity="other">Flytta %1$d chattar till papperskorgen?</item>
+    </plurals>
+    <string name="you_can_restore_it_from_the_trash">Du kan återställa den från papperskorgen i 30 dagar. Därefter raderas den för gott på alla dina enheter.</string>
+    <string name="you_can_restore_them_from_the_trash">Du kan återställa dem från papperskorgen i 30 dagar. Därefter raderas de för gott på alla dina enheter.</string>
+    <string name="move_to_trash">Flytta till papperskorgen</string>
+    <string name="leave_this_group">Lämna gruppen?</string>
+    <string name="youll_stop_getting_its_messages_and_it">Du får inte längre gruppens meddelanden, och den tas bort från listan på alla dina enheter. För att komma tillbaka behöver du en ny inbjudan.</string>
+    <string name="leave">Lämna</string>
+    <string name="not_encrypted">Inte krypterat</string>
+    <string name="the_servers_this_conversation_passes_through_can">Servrarna som konversationen passerar kan läsa den</string>
+    <string name="messages_and_calls_are_encrypted_for_the">Meddelanden och samtal är krypterade för personerna i gruppen</string>
+    <string name="you_verified_s_identity">Du har verifierat identiteten för %1$s</string>
+    <string name="s_identity_changed_since_you_verified_it_tap">Identiteten för %1$s har ändrats sedan du verifierade den. Tryck för att verifiera igen.</string>
+    <string name="s_identity_isnt_verified_tap_to_compare">Identiteten för %1$s är inte verifierad. Tryck för att jämföra emojier.</string>
+    <string name="messages_and_calls_are_encrypted">Meddelanden och samtal är krypterade</string>
+    <string name="invited_2">Inbjuden</string>
+    <string name="admin">Administratör</string>
+    <string name="moderator">Moderator</string>
+    <string name="you">Du</string>
+    <string name="in_your_contacts_as">I dina kontakter som %1$s</string>
+    <string name="message_verb">Meddelande</string>
+    <string name="contact">Kontakt</string>
+    <string name="add_contact">Lägg till kontakt</string>
+    <string name="block_2">Blockera</string>
+
+    <!-- ConversationListManagement -->
+    <plurals name="conversations_archived">
+        <item quantity="one">%1$d konversation har arkiverats</item>
+        <item quantity="other">%1$d konversationer har arkiverats</item>
+    </plurals>
+    <plurals name="conversations_unarchived">
+        <item quantity="one">%1$d konversation har tagits bort från arkivet</item>
+        <item quantity="other">%1$d konversationer har tagits bort från arkivet</item>
+    </plurals>
+    <string name="undo">Ångra</string>
+    <string name="snoozed_until">Snoozad till %1$s</string>
+    <plurals name="conversations_snoozed_until">
+        <item quantity="one">%1$d konversation snoozad till %2$s</item>
+        <item quantity="other">%1$d konversationer snoozade till %2$s</item>
+    </plurals>
+    <string name="unarchive">Ta bort från arkivet</string>
+    <string name="delete">Radera</string>
+    <string name="mark_as_read">Markera som läst</string>
+    <string name="mark_as_unread">Markera som oläst</string>
+    <string name="none">Ingen</string>
+    <string name="close">Stäng</string>
+    <string name="unpin_conversation">Lossa</string>
+    <string name="pin_conversation">Fäst</string>
+    <string name="unpin">Lossa</string>
+    <string name="pin">Fäst</string>
+    <string name="more_options">Fler alternativ</string>
+    <string name="unmute">Slå på ljudet</string>
+    <string name="mute">Tysta</string>
+    <string name="labels">Etiketter</string>
+    <string name="turn_notifications_back_on">Slå på aviseringar igen</string>
+    <plurals name="delete_conversations">
+        <item quantity="one">Radera %1$d konversation?</item>
+        <item quantity="other">Radera %1$d konversationer?</item>
+    </plurals>
+    <string name="youll_leave_this_conversation_for_good_and">Du lämnar konversationen för gott och den tas bort från listan på alla dina enheter.</string>
+    <string name="youll_leave_these_conversations_for_good_and">Du lämnar konversationerna för gott och de tas bort från listan på alla dina enheter.</string>
+    <string name="archived">Arkiverade</string>
+    <string name="archived_conversations_appear_here">Arkiverade konversationer visas här</string>
+    <string name="empty_trash">Töm papperskorgen</string>
+    <string name="conversations_in_the_trash_are_deleted_for">Konversationer i papperskorgen raderas för gott efter 30 dagar.</string>
+    <string name="the_trash_is_empty">Papperskorgen är tom</string>
+    <string name="restore">Återställ</string>
+    <string name="deleted">Raderad %1$s</string>
+    <string name="empty_trash_2">Töm papperskorgen?</string>
+    <plurals name="the_conversations_in_the_trash_will_be">
+        <item quantity="one">%1$d konversation i papperskorgen raderas för gott på alla dina enheter.</item>
+        <item quantity="other">%1$d konversationer i papperskorgen raderas för gott på alla dina enheter.</item>
+    </plurals>
+    <string name="delete_forever">Radera för gott</string>
+    <string name="spam_blocked">Spam och blockerade</string>
+    <string name="you_wont_receive_calls_or_messages_from_blocked">Du får inga samtal eller meddelanden från blockerade eller rapporterade kontakter på någon av dina enheter.</string>
+    <string name="no_blocked_contacts_block_or_report_someone">Inga blockerade kontakter. Blockera eller rapportera någon från konversationens information eller markeringsmenyn.</string>
+    <string name="unblock">Häv blockering</string>
+    <string name="loading_starred_messages">Läser in stjärnmärkta meddelanden…</string>
+    <string name="starred_messages_could_not_be_loaded">Stjärnmärkta meddelanden kunde inte läsas in.</string>
+    <string name="no_starred_messages_touch_and_hold_a">Inga stjärnmärkta meddelanden. Håll in ett meddelande och tryck sedan på Stjärnmärk.</string>
+    <string name="message_unavailable">Meddelandet är inte tillgängligt</string>
+    <string name="unstar">Ta bort stjärna</string>
+
+    <!-- ConversationScreen -->
+    <string name="the_selected_file_could_not_be_read">Den valda filen kunde inte läsas.</string>
+    <string name="no_camera_app_is_available">Det finns ingen kameraapp.</string>
+    <string name="camera_access_is_needed_to_record_a">Kameraåtkomst krävs för att spela in en video.</string>
+    <string name="camera_access_is_needed_to_take_photos">Kameraåtkomst krävs för att ta foton.</string>
+    <string name="location_access_is_needed_to_send_where">Platsåtkomst krävs för att skicka var du är.</string>
+    <string name="write_a_message_first_then_schedule_it">Skriv ett meddelande först och schemalägg det sedan.</string>
+    <string name="microphone_access_is_needed_to_record_voice">Mikrofonåtkomst krävs för att spela in röstmeddelanden.</string>
+    <string name="message_could_not_be_sent">Meddelandet kunde inte skickas.</string>
+    <string name="too_late_to_undo_it_was_already">För sent att ångra, det har redan skickats.</string>
+    <string name="the_microphone_could_not_be_started">Mikrofonen kunde inte startas.</string>
+    <string name="voice_message_discarded">Röstmeddelandet har slängts</string>
+    <string name="this_recording_could_not_be_played">Inspelningen kunde inte spelas upp.</string>
+    <string name="voice_message_too_short">Röstmeddelandet är för kort</string>
+    <string name="reminder_removed">Påminnelsen har tagits bort</string>
+    <string name="message">Meddelande</string>
+    <string name="some_of_this_cant_be_added_here">En del av detta kan inte läggas till här.</string>
+    <string name="messages">Meddelanden</string>
+    <string name="details">Information</string>
+    <string name="show">Visa %1$s</string>
+    <string name="threads">Trådar</string>
+    <string name="read_unread_aloud">Läs upp olästa</string>
+    <string name="sending_attachment">Skickar bilaga…</string>
+    <string name="adding_attachment">Lägger till bilaga…</string>
+    <string name="editing_message">Redigerar meddelande</string>
+    <string name="cancel_edit">Avbryt redigering</string>
+    <string name="updating_scheduled_message">Uppdaterar schemalagt meddelande</string>
+    <string name="scheduled_for_hold_send_to_change">Schemalagt: %1$s · håll in Skicka för att ändra</string>
+    <string name="cancel_update">Avbryt uppdatering</string>
+    <string name="replying_to">Svarar %1$s</string>
+    <string name="cancel_reply">Avbryt svar</string>
+    <string name="close_attachments">Stäng bilagor</string>
+    <string name="attach_file">Bifoga fil</string>
+    <string name="send_this_first_or_remove_the_reply">Skicka detta först, eller ta bort svaret, för att byta konto.</string>
+    <string name="send_this_first_or_remove_the_attachments">Skicka detta först, eller ta bort bilagorna, för att byta konto.</string>
+    <string name="message_as">Skriv som %1$s</string>
+    <string name="keyboard">Tangentbord</string>
+    <string name="emoji">Emoji</string>
+    <string name="send_voice_message">Skicka röstmeddelande</string>
+    <string name="hide_voice_recorder">Dölj röstinspelaren</string>
+    <string name="send">Skicka</string>
+    <string name="schedule">Schemalägg</string>
+    <string name="loading_messages">Läser in meddelanden</string>
+    <string name="loading_older_messages">Läser in äldre meddelanden</string>
+    <string name="sending">Skickar…</string>
+    <string name="edited">Redigerat</string>
+    <string name="this_file_couldnt_be_opened">Filen kunde inte öppnas.</string>
+    <string name="remind_me">Påminn mig</string>
+    <string name="set">Ställ in</string>
+    <string name="reminder_set_for">Påminnelse inställd: %1$s</string>
+    <string name="select_message">Markera meddelande</string>
+    <string name="reply">Svara</string>
+    <string name="show_time">Visa tid</string>
+    <string name="jump_to_newest_message">Gå till senaste meddelandet</string>
+    <plurals name="new_messages_jump_to_newest">
+        <item quantity="one">%1$d nytt meddelande, gå till det senaste</item>
+        <item quantity="other">%1$d nya meddelanden, gå till det senaste</item>
+    </plurals>
+    <string name="edit_photo">Redigera foto</string>
+    <string name="remove">Ta bort %1$s</string>
+    <string name="not_encrypted_servers_can_read_what_you">Inte krypterat: servrar kan läsa det du skriver här</string>
+
+    <!-- ConversationWidget -->
+    <string name="unread">%1$s olästa</string>
+
+    <!-- DeviceLinking -->
+    <string name="that_code_didnt_match_so_nothing_was">Koden stämde inte, så ingenting delades. Kontrollera att det var din egen enhet som skannade QR-koden och börja sedan om.</string>
+    <string name="the_qr_code_ran_out_show_a">QR-koden har gått ut. Visa en ny.</string>
+    <string name="it_was_cancelled_on_the_other_device">Det avbröts på den andra enheten.</string>
+    <string name="verify_this_device_first_only_then_does">Verifiera den här enheten först: först då har den nycklarna som ska delas.</string>
+    <string name="the_other_device_is_signed_in_already">Den andra enheten är redan inloggad.</string>
+    <string name="the_other_app_or_your_server_cant">Den andra appen eller din server har inte stöd för detta än. Logga in där på något annat sätt.</string>
+    <string name="the_other_device_didnt_finish_signing_in">Den andra enheten slutförde inte inloggningen. Försök igen.</string>
+    <string name="the_other_device_couldnt_be_signed_in">Den andra enheten kunde inte loggas in. Kontrollera båda anslutningarna och försök igen.</string>
+    <string name="that_device_isnt_signed_in_show_the">Den enheten är inte inloggad. Visa koden på en som är det.</string>
+    <string name="that_code_ran_out_show_a_new">Koden har gått ut. Visa en ny på den andra enheten.</string>
+    <string name="the_codes_didnt_match_start_again_on">Koderna stämde inte överens. Börja om på den andra enheten.</string>
+    <string name="the_other_app_or_your_server_cant_do">Den andra appen eller din server har inte stöd för detta än. Logga in på något annat sätt.</string>
+    <string name="qr_sign_in_failed_check_both_connections">QR-inloggningen misslyckades. Kontrollera båda anslutningarna och försök igen.</string>
+    <string name="qr_sign_in_failed">QR-inloggningen misslyckades.</string>
+    <string name="qr_code_for_your_other_device">QR-kod för din andra enhet</string>
+    <string name="set_up_a_screen_lock_or_fingerprint">Ställ först in ett skärmlås eller fingeravtryck på den här telefonen. Annars kan vem som helst som håller i den ta över ditt konto.</string>
+    <string name="link_a_device">Länka en enhet</string>
+    <string name="show_a_qr_code_and_scan_it">Visa en QR-kod och skanna den med Samtal eller en annan Matrix-app på din andra enhet. Den loggas in och verifieras på en gång och kan läsa dina meddelanden.</string>
+    <string name="your_server_cant_sign_devices_in_with">Din server kan inte logga in enheter med en QR-kod. Logga in på den andra enheten på något annat sätt och använd sedan din återställningsnyckel.</string>
+    <string name="show_qr_code">Visa QR-kod</string>
+    <string name="only_for_a_device_you_have_in">Bara för en enhet som du har i händerna. Den som skannar koden får hela ditt konto, så visa den aldrig för att någon i en chatt eller på telefon ber dig om det.</string>
+    <string name="making_a_code">Skapar en kod</string>
+    <string name="one_moment">Ett ögonblick…</string>
+    <string name="scan_this_code">Skanna den här koden</string>
+    <string name="on_the_other_device_choose_to_sign">Välj att logga in med en QR-kod på den andra enheten och rikta dess kamera hit.</string>
+    <string name="the_code_couldnt_be_checked_start_again">Koden kunde inte kontrolleras. Börja om.</string>
+    <string name="enter_the_code">Ange koden</string>
+    <string name="type_the_two_digits_that_your_other">Skriv de två siffror som visas på din andra enhet. De bevisar att det var den, och ingen annan, som skannade QR-koden.</string>
+    <string name="continue_text">Fortsätt</string>
+    <string name="two_digits">Två siffror</string>
+    <string name="approve_the_sign_in">Godkänn inloggningen</string>
+    <string name="the_other_device_sent_an_address_that">Den andra enheten skickade en adress som inte kan öppnas säkert. Avbryt och börja om.</string>
+    <string name="your_server_asks_whether_to_let_the">Din server frågar på %1$s om den nya enheten ska släppas in. Kontrollera att koden där är samma som på den andra enheten.</string>
+    <string name="open_again">Öppna igen</string>
+    <string name="open_page">Öppna sidan</string>
+    <string name="almost_there">Nästan klart</string>
+    <string name="sharing_the_keys_to_your_messages_with">Delar nycklarna till dina meddelanden med den nya enheten. Håll båda öppna.</string>
+    <string name="device_linked">Enheten är länkad</string>
+    <string name="it_is_signed_in_and_verified_you">Den är inloggad och verifierad. Du kan logga ut den igen under Enheter.</string>
+    <string name="done">Klar</string>
+    <string name="enter_this_code_on_the_other_device">Ange den här koden på den andra enheten</string>
+    <string name="approve_on_the_other_device">Godkänn på den andra enheten</string>
+    <string name="it_proves_that_you_scanned_the_right">Den bevisar att du skannade rätt QR-kod.</string>
+    <string name="check_that_the_page_there_shows_this">Kontrollera att sidan där visar den här koden och godkänn sedan.</string>
+    <string name="getting_the_keys_to_your_messages_keep">Hämtar nycklarna till dina meddelanden. Håll båda enheterna öppna.</string>
+    <string name="cancel_sign_in">Avbryt inloggningen</string>
+
+    <!-- EmojiPicker -->
+    <string name="recently_used">Senast använda</string>
+    <string name="people_emoji">Personer</string>
+    <string name="smileys_emotions">Smileyer och känslor</string>
+    <string name="animals_nature">Djur och natur</string>
+    <string name="food_drink">Mat och dryck</string>
+    <string name="travel_places">Resor och platser</string>
+    <string name="activities">Aktiviteter</string>
+    <string name="objects">Föremål</string>
+    <string name="symbols">Symboler</string>
+    <string name="flags">Flaggor</string>
+    <string name="delete_last_character">Radera sista tecknet</string>
+    <string name="search_emoji">Sök emojier</string>
+    <string name="clear_search">Rensa sökningen</string>
+    <string name="no_recently_used_emoji">Inga senast använda emojier</string>
+    <string name="no_emoji_available">Inga emojier tillgängliga</string>
+    <string name="no_emoji_found">Inga emojier hittades</string>
+    <string name="show_variants">Visa varianter</string>
+
+    <!-- Expressive -->
+    <string name="see_who_reacted">Se vilka som reagerat</string>
+    <string name="reactions">Reaktioner</string>
+    <string name="remove_2">Ta bort</string>
+    <string name="tap_to_remove">Tryck för att ta bort</string>
+
+    <!-- FormattedText -->
+    <string name="spoiler">Spoiler</string>
+
+    <!-- Labels -->
+    <string name="this_name_is_too_long">Namnet är för långt.</string>
+    <string name="you_already_have_a_label_with_this">Du har redan en etikett med det här namnet.</string>
+    <plurals name="labels_for_conversations">
+        <item quantity="one">Etiketter för %1$d konversation</item>
+        <item quantity="other">Etiketter för %1$d konversationer</item>
+    </plurals>
+    <string name="new_label">Ny etikett</string>
+    <string name="hold_a_conversation_in_the_list_then">Håll in en konversation i listan och välj sedan Etiketter i menyn för att skapa en.</string>
+    <string name="labels_are_kept_on_your_homeserver_so">Etiketter sparas på din hemserver, så de finns även på dina andra enheter.</string>
+    <plurals name="conversations_2">
+        <item quantity="one">%1$d konversation</item>
+        <item quantity="other">%1$d konversationer</item>
+    </plurals>
+    <string name="hide_from_the_main_list">Dölj från huvudlistan</string>
+    <string name="the_labels_chip_and_search_still_show">De visas fortfarande under etiketten och i sökningen</string>
+    <string name="delete_label">Radera etikett</string>
+    <string name="rename_label">Byt namn på etikett</string>
+    <string name="notifications_for">Aviseringar för %1$s</string>
+    <string name="no_notifications_from_these_conversations">Inga aviseringar från de här konversationerna</string>
+    <string name="calls_still_ring_a_conversation_you_turned">Det ringer fortfarande vid samtal. En konversation som du har dämpat mer förblir så.</string>
+    <string name="delete_2">Radera ”%1$s”?</string>
+    <string name="the_conversations_under_it_stay_without_this">Konversationerna under den finns kvar, utan etiketten, på alla dina enheter.</string>
+
+    <!-- LegalDialog -->
+    <string name="about_licenses">Om och licenser</string>
+    <string name="privacy_policy">Integritetspolicy</string>
+
+    <!-- ListFilters -->
+    <string name="unread_2">Olästa</string>
+    <string name="groups">Grupper</string>
+
+    <!-- LiveLocation -->
+    <string name="for_1_hour">I 1 timme</string>
+    <string name="today_only">Bara idag</string>
+    <string name="until_you_turn_this_off">Tills du stänger av detta</string>
+    <string name="custom">Anpassat</string>
+    <string name="live_location">Liveplats</string>
+    <string name="while_you_share_where_you_are">Medan du delar var du är</string>
+    <string name="sharing_your_live_location">Delar din liveplats</string>
+    <string name="stop_sharing">Sluta dela</string>
+    <string name="with">Med %1$s</string>
+    <string name="in_a_conversation">I en konversation</string>
+    <plurals name="in_conversations">
+        <item quantity="one">I %1$d konversation</item>
+        <item quantity="other">I %1$d konversationer</item>
+    </plurals>
+    <string name="until_you_turn_it_off_2">%1$s tills du stänger av det</string>
+    <string name="until_2">%1$s fram till %2$s</string>
+
+    <!-- LocationSharing -->
+    <string name="this_device_has_no_location_service">Den här enheten har ingen platstjänst.</string>
+    <string name="turn_on_location_in_your_devices_settings">Slå på Plats i enhetens inställningar och försök igen.</string>
+    <string name="your_location_couldnt_be_found_try_again">Din plats kunde inte hittas. Försök igen utomhus eller nära ett fönster.</string>
+    <string name="no_maps_app_is_available">Det finns ingen kartapp.</string>
+    <string name="about_the_map_data">Om kartdata</string>
+    <string name="no_browser_is_available">Det finns ingen webbläsare.</string>
+    <string name="your_location">Din plats</string>
+    <string name="s_location">Plats för %1$s</string>
+    <string name="show_the_live_map">Visa livekartan</string>
+    <string name="open_in_maps">Öppna i kartapp</string>
+    <string name="location_share_ended">Platsdelningen har avslutats</string>
+    <string name="location">Plats</string>
+    <string name="waiting_for_the_first_place">Väntar på den första platsen…</string>
+    <string name="sharing_until_turned_off">Delar tills det stängs av</string>
+    <string name="sharing_until">Delar fram till %1$s</string>
+    <plurals name="people_are_sharing_their_location">
+        <item quantity="one">%1$d person delar sin plats</item>
+        <item quantity="other">%1$d personer delar sin plats</item>
+    </plurals>
+    <string name="updated_just_now">Uppdaterades nyss</string>
+    <string name="updated_min_ago">Uppdaterades för %1$s min sedan</string>
+    <string name="updated_h_ago">Uppdaterades för %1$s tim sedan</string>
+    <string name="stop">Stoppa</string>
+    <string name="not_sharing_your_location">Delar inte din plats</string>
+    <string name="share">Dela</string>
+    <string name="stop_sharing_your_location">Sluta dela din plats?</string>
+    <string name="people_in_this_conversation_will_no_longer">Personerna i konversationen ser inte längre var du är.</string>
+    <string name="your_location_couldnt_be_found">Din plats kunde inte hittas.</string>
+    <string name="finding_your_location">Hittar din plats…</string>
+    <string name="accurate_to_about_m">Noggrannhet cirka %1$s m</string>
+    <string name="people_in_this_conversation_can_see_where">Personerna i konversationen kan se var du är, även när Samtal är stängt, tills tiden är ute eller du slutar dela.</string>
+    <string name="sends_where_you_are_now_once">Skickar var du är nu, en gång.</string>
+    <string name="for_text">I %1$s</string>
+    <string name="change_how_long">Ändra hur länge</string>
+    <string name="is_selected">Valt</string>
+    <string name="min">%1$s min</string>
+    <string name="set_custom_duration">Ställ in anpassad tid</string>
+    <string name="use_the_clock">Använd klockan</string>
+    <string name="type_the_time">Skriv tiden</string>
+
+    <!-- LockUi -->
+    <string name="this_phone_no_longer_has_a_screen">Den här telefonen har inte längre något skärmlås, så Samtal kan inte kontrollera att det är du. Ställ in ett för att fortsätta.</string>
+    <string name="unlock">Lås upp</string>
+    <string name="back_to_your_conversations">Tillbaka till dina konversationer</string>
+    <string name="open_settings">Öppna inställningar</string>
+    <string name="app_lock_notifications">Applås: %1$s · Aviseringar: %2$s</string>
+    <string name="privacy">Integritet</string>
+    <string name="app_lock">Applås</string>
+    <string name="block_screenshots">Blockera skärmbilder</string>
+    <string name="also_keeps_samtal_out_of_screen_recordings">Håller även Samtal borta från skärminspelningar och Senaste</string>
+    <string name="with_the_app_lock_on_samtal_asks">När applåset är på ber appen Samtal om ditt fingeravtryck, ansikte eller skärmlås innan den visar något. Meddelanden kommer fortfarande fram, och det ringer fortfarande vid samtal, som går att besvara: när det ringer och under samtalet visas vem det är, inte konversationen. Widgeten är tom, och aviseringar har varken Svara eller Markera som läst, bubblor eller genvägar, så Android Auto läser inte heller upp dem.</string>
+    <string name="it_keeps_out_someone_who_holds_your">Det stänger ute någon som håller i din upplåsta telefon. Det krypterar inget mer än vad Samtal alltid gör: den som kan telefonens skärmlås kan också öppna Samtal, och dina andra enheter är inte låsta.</string>
+    <string name="notifications_show">Aviseringar visar</string>
+    <string name="with_neither_calls_ring_without_saying_who">Med ”Inget av dem” ringer det vid samtal utan att det framgår vem det är.</string>
+    <string name="locked_conversations">Låsta konversationer</string>
+    <string name="none_lock_one_in_its_details">Inga. Lås en i dess information</string>
+    <string name="counted_from_when_you_leave_samtal_it">Räknas från det att du lämnar Samtal. Upplåsning krävs även efter en omstart. Att välja eller ta ett foto räknas inte som att lämna appen, i upp till 2 minuter.</string>
+    <string name="turn_off_the_app_lock">Stäng av applåset</string>
+    <string name="lock_samtal_with_this">Lås Samtal med detta</string>
+    <string name="set_a_screen_lock_first">Ställ in ett skärmlås först</string>
+    <string name="samtal_uses_your_phones_pin_pattern_or">Samtal använder telefonens pinkod, mönster eller lösenord, eller det fingeravtryck eller ansikte som hör till. Den här telefonen har inget sådant än.</string>
+    <string name="not_now">Inte nu</string>
+    <string name="lock_conversation">Lås konversation</string>
+    <string name="in_locked_conversations_from_your_account_picture">I Låsta konversationer, via din kontobild. Aviseringar säger inte vem som skriver eller ringer.</string>
+    <string name="keep_it_in_a_list_of_its">Ha den i en egen lista på den här telefonen som kräver ditt fingeravtryck eller skärmlås</string>
+    <string name="conversations_you_lock_appear_here">Konversationer du låser visas här</string>
+    <string name="in_the_trash_gone_30_days_after">I papperskorgen, borta 30 dagar efter att du raderade dem</string>
+
+    <!-- MainActivity -->
+    <string name="new_line">Ny rad</string>
+    <string name="settings">Inställningar</string>
+    <string name="draft">Utkast: %1$s</string>
+    <string name="verify_this_device">Verifiera den här enheten</string>
+    <string name="enter_recovery_key">Ange återställningsnyckel</string>
+    <string name="conversation_could_not_be_opened">Konversationen kunde inte öppnas.</string>
+    <string name="the_invitation_could_not_be_accepted">Inbjudan kunde inte accepteras.</string>
+    <string name="the_invitation_could_not_be_declined">Inbjudan kunde inte avvisas.</string>
+    <string name="could_not_be_blocked">%1$s kunde inte blockeras.</string>
+    <string name="conversation_could_not_be_archived">Konversationen kunde inte arkiveras.</string>
+    <string name="conversation_could_not_be_unarchived">Konversationen kunde inte tas bort från arkivet.</string>
+    <string name="conversation_could_not_be_pinned">Konversationen kunde inte fästas.</string>
+    <string name="conversation_could_not_be_unpinned">Konversationen kunde inte lossas.</string>
+    <string name="conversation_could_not_be_marked_unread">Konversationen kunde inte markeras som oläst.</string>
+    <string name="conversation_could_not_be_marked_read">Konversationen kunde inte markeras som läst.</string>
+    <string name="conversation_could_not_be_muted">Konversationen kunde inte tystas.</string>
+    <string name="conversation_could_not_be_unmuted">Ljudet för konversationen kunde inte slås på.</string>
+    <string name="the_labels_could_not_be_changed">Etiketterna kunde inte ändras.</string>
+    <string name="the_label_could_not_be_changed">Etiketten kunde inte ändras.</string>
+    <string name="the_label_could_not_be_renamed">Etiketten kunde inte byta namn.</string>
+    <string name="the_label_could_not_be_deleted">Etiketten kunde inte raderas.</string>
+    <string name="conversation_could_not_be_snoozed">Konversationen kunde inte snoozas.</string>
+    <string name="conversation_could_not_be_unsnoozed">Snoozningen av konversationen kunde inte avslutas.</string>
+    <string name="conversation_could_not_be_deleted">Konversationen kunde inte raderas.</string>
+    <string name="the_conversation_could_not_be_reported">Konversationen kunde inte rapporteras.</string>
+    <string name="the_group_could_not_be_left">Det gick inte att lämna gruppen.</string>
+    <string name="the_chat_theme_could_not_be_saved">Chattemat kunde inte sparas.</string>
+    <string name="the_translation_setting_could_not_be_saved">Översättningsinställningen kunde inte sparas.</string>
+    <string name="your_homeserver_couldnt_be_reached">Det gick inte att nå din hemserver.</string>
+    <string name="unlocking_your_earlier_messages">Låser upp dina tidigare meddelanden…</string>
+    <string name="youre_signed_in_but_your_earlier_messages">Du är inloggad, men dina tidigare meddelanden är fortfarande låsta. %1$s Du kan ange nyckeln igen under Säkerhet.</string>
+    <string name="qr_scanning_was_cancelled">QR-skanningen avbröts.</string>
+    <string name="scan_the_matrix_login_qr_code">Skanna QR-koden för Matrix-inloggning</string>
+    <string name="camera_permission_is_required_to_scan_a">Kamerabehörighet krävs för att skanna en QR-kod för Matrix-inloggning.</string>
+    <string name="sso_sign_in_was_cancelled_or_could">SSO-inloggningen avbröts eller kunde inte slutföras.</string>
+    <string name="could_not_restore_the_matrix_session">Matrix-sessionen kunde inte återställas.</string>
+    <string name="the_new_conversation_could_not_be_opened">Den nya konversationen kunde inte öppnas.</string>
+    <string name="creating_encrypted_conversation">Skapar krypterad konversation…</string>
+    <string name="encrypted_conversation_created">Krypterad konversation har skapats.</string>
+    <string name="conversation_could_not_be_created">Konversationen kunde inte skapas.</string>
+    <string name="creating_encrypted_group">Skapar krypterad grupp…</string>
+    <string name="encrypted_group_created">Krypterad grupp har skapats.</string>
+    <string name="group_could_not_be_created">Gruppen kunde inte skapas.</string>
+    <string name="connecting_to_matrix">Ansluter till Matrix…</string>
+    <string name="sso_sign_in_was_cancelled">SSO-inloggningen avbröts.</string>
+    <string name="could_not_start_sso_sign_in">SSO-inloggningen kunde inte startas.</string>
+    <string name="matrix_sign_in_failed">Matrix-inloggningen misslyckades.</string>
+    <string name="message_could_not_be_edited">Meddelandet kunde inte redigeras.</string>
+    <string name="message_could_not_be_deleted">Meddelandet kunde inte raderas.</string>
+    <string name="the_original_message_isnt_available">Originalmeddelandet är inte tillgängligt.</string>
+    <string name="older_messages_could_not_be_loaded">Äldre meddelanden kunde inte läsas in.</string>
+    <string name="reaction_could_not_be_sent">Reaktionen kunde inte skickas.</string>
+    <string name="open_a_conversation_first">Öppna en konversation först.</string>
+    <string name="s_identity_could_not_be_accepted">Identiteten för %1$s kunde inte godkännas.</string>
+    <string name="attachment_could_not_be_sent">Bilagan kunde inte skickas.</string>
+    <string name="voice_message_could_not_be_sent">Röstmeddelandet kunde inte skickas.</string>
+    <string name="message_could_not_be_starred">Meddelandet kunde inte stjärnmärkas.</string>
+    <string name="message_could_not_be_unstarred">Meddelandets stjärna kunde inte tas bort.</string>
+    <string name="your_live_location_could_not_be_shared">Din liveplats kunde inte delas.</string>
+    <string name="your_location_could_not_be_sent">Din plats kunde inte skickas.</string>
+    <string name="your_vote_could_not_be_sent">Din röst kunde inte skickas.</string>
+    <string name="the_poll_could_not_be_ended">Omröstningen kunde inte avslutas.</string>
+    <plurals name="messages_2">
+        <item quantity="one">%1$d meddelande</item>
+        <item quantity="other">%1$d meddelanden</item>
+    </plurals>
+    <string name="message_could_not_be_forwarded">Meddelandet kunde inte vidarebefordras.</string>
+    <string name="couldnt_share_to">Det gick inte att dela till %1$s.</string>
+    <string name="conversation_could_not_be_restored">Konversationen kunde inte återställas.</string>
+    <string name="link_a_device_to_your_account">Länka en enhet till ditt konto</string>
+    <string name="could_not_be_unblocked">Blockeringen av %1$s kunde inte hävas.</string>
+    <string name="conversations_could_not_be_marked_as_read">Konversationerna kunde inte markeras som lästa.</string>
+    <string name="chats">Chattar</string>
+    <string name="edit_labels">Redigera etiketter</string>
+    <string name="no_conversations_here">Inga konversationer här.</string>
+    <string name="no_results_for">Inga resultat för ”%1$s”.</string>
+    <string name="no_conversations_match">Inga konversationer matchar ”%1$s”.</string>
+    <string name="your_labels_keep_the_conversations_out_of">Dina etiketter håller konversationerna borta från den här listan. Välj en etikett ovan för att se dem.</string>
+    <string name="no_conversations_here_archived_conversations_are_under">Inga konversationer här. Arkiverade konversationer finns under Arkiverade i kontomenyn.</string>
+    <string name="no_conversations_here_snoozed_conversations_are_under">Inga konversationer här. Snoozade konversationer finns under Snoozade i kontomenyn.</string>
+    <string name="no_conversations_are_available_yet">Inga konversationer är tillgängliga än.</string>
+    <string name="tap_start_chat_to_write_to_someone">Tryck på Starta chatt för att skriva till någon. Konversationer från dina andra enheter visas här när de har lästs in.</string>
+    <string name="close_search">Stäng sökningen</string>
+    <string name="search_messages">Sök i meddelanden</string>
+    <string name="clear">Rensa</string>
+    <string name="opening_conversation">Öppnar konversationen…</string>
+    <string name="new_group_chat">Ny gruppchatt</string>
+    <string name="creating">Skapar…</string>
+    <string name="to_2">Till:</string>
+    <string name="name_or_matrix_id">Namn eller Matrix-ID</string>
+    <string name="group_name_optional">Gruppnamn (valfritt)</string>
+    <string name="add_everyone_who_should_be_in_it">Lägg till alla som ska vara med. Gruppen är privat och totalsträckskrypterad.</string>
+    <string name="enter_a_full_matrix_id_like_bob">Ange ett fullständigt Matrix-ID, som @bob:example.org, för att starta en krypterad konversation.</string>
+    <string name="add">Lägg till %1$s</string>
+    <string name="create_chat_with">Skapa chatt med %1$s</string>
+    <string name="open_chat_with">Öppna chatt med %1$s</string>
+    <string name="searching">Söker…</string>
+    <string name="nobody_found_by_that_name_a_full">Ingen med det namnet hittades. Ett fullständigt Matrix-ID, som @bob:example.org, fungerar alltid.</string>
+    <string name="people_you_know">Personer du känner</string>
+    <string name="from_the_directory">Från katalogen</string>
+    <string name="deselect">Avmarkera</string>
+    <string name="select">Markera</string>
+    <string name="pinned">Fäst</string>
+    <string name="muted">Tystad</string>
+    <string name="call_in_progress">Samtal pågår</string>
+    <string name="not_sent">Inte skickat</string>
+    <string name="marked_unread">Markerad som oläst</string>
+    <string name="dismiss_suggestion">Stäng förslaget</string>
+    <string name="now">Nu</string>
+
+    <!-- MatrixRepository -->
+    <string name="all_messages">Alla meddelanden</string>
+    <string name="mentions_only">Bara omnämnanden</string>
+    <string name="no_saved_session_for">Ingen sparad session för %1$s</string>
+    <string name="that_isnt_a_code_for_signing_in">Det är inte en kod för att logga in på Matrix.</string>
+    <string name="that_code_doesnt_say_which_server_it">Koden anger inte vilken server den gäller.</string>
+    <string name="this_homeserver_does_not_support_matrix_qr">Hemservern har inte stöd för Matrix-inloggning med QR-kod.</string>
+    <string name="doesnt_answer_like_a_matrix_server_check">%1$s svarar inte som en Matrix-server. Kontrollera adressen.</string>
+    <string name="doesnt_offer_a_way_to_sign_in">%1$s erbjuder inget inloggningssätt som Samtal känner till: i webbläsaren, med en QR-kod eller med ett lösenord.</string>
+    <string name="this_sso_sign_in_has_expired_start">SSO-inloggningen har gått ut. Börja om.</string>
+    <string name="is_signed_in_to_samtal_already">%1$s är redan inloggad i Samtal.</string>
+    <string name="this_message_is_no_longer_waiting_to">Meddelandet väntar inte längre på att skickas.</string>
+    <string name="conversation_is_unavailable">Konversationen är inte tillgänglig.</string>
+    <string name="the_message_could_not_be_sent">Meddelandet kunde inte skickas.</string>
+    <string name="starting">Startar…</string>
+    <string name="creating_key_backup">Skapar säkerhetskopia av nycklar…</string>
+    <string name="creating_recovery_key">Skapar återställningsnyckel…</string>
+    <string name="backing_up_keys_of">Säkerhetskopierar nycklar (%1$s av %2$s)…</string>
+    <string name="some_keys_will_finish_backing_up_in">Säkerhetskopieringen av vissa nycklar slutförs i bakgrunden.</string>
+    <string name="enter_your_recovery_key">Ange din återställningsnyckel.</string>
+    <string name="your_devices_couldnt_be_loaded">Dina enheter kunde inte läsas in.</string>
+    <string name="the_signed_out_session_could_not_be">Den utloggade sessionen kunde inte rensas.</string>
+    <string name="the_session_could_not_be_saved">Sessionen kunde inte sparas.</string>
+    <string name="someone">Någon</string>
+    <string name="a_group">en grupp</string>
+    <string name="this_invitation_is_no_longer_there">Inbjudan finns inte längre.</string>
+    <string name="you_already_accepted_this_invitation">Du har redan accepterat inbjudan.</string>
+    <string name="invitation">Inbjudan</string>
+    <string name="you_2">Du: %1$s</string>
+    <string name="sticker">Klistermärke</string>
+    <string name="encrypted_message">Krypterat meddelande</string>
+    <string name="message_deleted">Meddelandet har raderats</string>
+    <string name="add_at_least_one_person_to_the">Lägg till minst en person i gruppen.</string>
+    <string name="enter_a_matrix_user_id_such_as">Ange ett Matrix-användar-ID, till exempel @alice:example.org.</string>
+    <string name="this_conversation_doesnt_say_where_it_went">Konversationen anger inte vart den har flyttat.</string>
+    <string name="you_need_an_invitation_to_the_new">Du behöver en inbjudan till den nya konversationen. Fråga någon som är med i den.</string>
+    <string name="the_new_conversation_isnt_here_yet_try">Den nya konversationen finns inte här än. Försök igen om en stund.</string>
+    <string name="the_new_conversation_isnt_encrypted_so_it">Den nya konversationen är inte krypterad, så den öppnades inte. Du hittar den i listan.</string>
+    <string name="the_matrix_sdk_could_not_create_a">Matrix SDK kunde inte skapa ett textmeddelande.</string>
+    <string name="this_message_cant_be_forwarded">Meddelandet kan inte vidarebefordras.</string>
+    <string name="your_stickers">Dina klistermärken</string>
+    <string name="room_pack">Rummets paket</string>
+    <string name="only_pictures_can_be_added_as_stickers">Bara bilder kan läggas till som klistermärken.</string>
+    <string name="stickers_can_be_up_to_mb">Klistermärken får vara högst %1$s MB.</string>
+    <string name="your_live_location_is_only_shared_where">Din liveplats delas bara där meddelanden är krypterade.</string>
+    <string name="enter_your_homeserver_address">Ange adressen till din hemserver.</string>
+    <string name="enter_a_valid_https_homeserver_url">Ange en giltig HTTPS-adress till en hemserver.</string>
+    <string name="android_doesnt_trust_s_certificate_browsers_often">Android litar inte på certifikatet för %1$s. Webbläsare döljer ofta detta: servern kanske inte skickar sitt mellanliggande certifikat, eller så kan certifikatet gälla ett annat namn eller komma från en privat certifikatutfärdare (Android ignorerar AIA-hämtning, så hela kedjan måste skickas).</string>
+    <string name="the_name_couldnt_be_looked_up_on">Namnet %1$s kunde inte slås upp på den här enheten.</string>
+    <string name="this_device_couldnt_connect_to_a_firewall">Enheten kunde inte ansluta till %1$s (en brandvägg, eller en IPv6-adress som inte kan nås härifrån).</string>
+    <string name="android_reaches_but_the_matrix_engines_tls">Android når %1$s, men Matrix-motorns TLS-klient (rustls) gör det inte: servern kanske bara erbjuder TLS 1.0/1.1 eller nyckelutbyte med enbart RSA, eller avvisar klienter som inte är webbläsare.</string>
+    <string name="answers_matrix_client_versions_with_http_so">%1$s svarar på /_matrix/client/versions med HTTP %2$s, så det kanske inte finns någon Matrix-hemserver på den adressen.</string>
+    <string name="couldnt_be_reached_from_this_device">%1$s kunde inte nås från den här enheten.</string>
+    <string name="details_matrix_engine">%1$s\n\nInformation: %2$s\nMatrix-motor: %3$s</string>
+    <string name="enter_a_name">Ange ett namn.</string>
+    <string name="the_photo_could_not_be_read">Fotot kunde inte läsas.</string>
+    <string name="that_file_isnt_a_photo">Filen är inte ett foto.</string>
+    <string name="the_photo_could_not_be_prepared">Fotot kunde inte förberedas.</string>
+    <string name="your_sessions_couldnt_be_loaded">Dina sessioner kunde inte läsas in.</string>
+    <string name="use_sign_out_to_sign_this_device">Använd Logga ut för att logga ut den här enheten.</string>
+    <string name="your_account_page_isnt_available">Din kontosida är inte tillgänglig.</string>
+    <string name="this_session_couldnt_be_signed_out">Sessionen kunde inte loggas ut.</string>
+    <string name="your_homeserver_didnt_say_how_to_confirm">Din hemserver angav inte hur du bekräftar att det är du.</string>
+    <string name="video">Video</string>
+    <string name="voice_message">Röstmeddelande</string>
+    <string name="audio">Ljud</string>
+    <string name="album">Album</string>
+
+    <!-- MediaFiles -->
+    <string name="media_could_not_be_cached">Mediefilen kunde inte mellanlagras.</string>
+
+    <!-- MediaViewer -->
+    <string name="show_in_conversation">Visa i konversationen</string>
+    <string name="saved_to_movies">Sparad i Filmer</string>
+    <string name="saved_to_pictures">Sparad i Bilder</string>
+    <string name="couldnt_save">Det gick inte att spara %1$s</string>
+    <string name="couldnt_load_this_photo">Fotot kunde inte läsas in</string>
+    <string name="couldnt_play_this_video">Videon kunde inte spelas upp</string>
+    <string name="pause">Pausa</string>
+    <string name="play">Spela upp</string>
+    <string name="mediastore_refused">MediaStore nekade %1$s</string>
+    <string name="cant_write">Kan inte skriva %1$s</string>
+
+    <!-- Mentions -->
+    <string name="mention">Nämn</string>
+
+    <!-- MessageActions -->
+    <string name="react">Reagera</string>
+    <string name="more_reactions">Fler reaktioner</string>
+    <string name="forward">Vidarebefordra</string>
+    <string name="copy">Kopiera</string>
+    <string name="star">Stjärnmärk</string>
+    <string name="remove_reminder">Ta bort påminnelse</string>
+    <string name="translate">Översätt</string>
+    <string name="read_aloud">Läs upp</string>
+    <string name="edit">Redigera</string>
+    <string name="select_more">Markera fler</string>
+    <string name="info">Info</string>
+    <string name="delete_message">Radera meddelandet?</string>
+    <plurals name="delete_messages">
+        <item quantity="one">Radera %1$d meddelande?</item>
+        <item quantity="other">Radera %1$d meddelanden?</item>
+    </plurals>
+    <string name="this_message_will_be_deleted_for_everyone">Meddelandet raderas för alla i konversationen.</string>
+    <string name="these_messages_will_be_deleted_for_everyone">Meddelandena raderas för alla i konversationen.</string>
+    <string name="deleted_message">Raderat meddelande</string>
+    <string name="encrypted_message_not_decrypted_yet">Krypterat meddelande (inte dekrypterat än)</string>
+    <string name="file">Fil</string>
+    <string name="text_message">Textmeddelande</string>
+    <string name="type">Typ</string>
+    <string name="from_sender">Från</string>
+    <string name="sent">Skickat</string>
+    <string name="received">Mottaget</string>
+    <string name="status">Status</string>
+    <string name="encryption">Kryptering</string>
+    <string name="message_details">Meddelandeinformation</string>
+    <string name="read_by">Läst av</string>
+    <string name="no_results">Inga resultat</string>
+    <plurals name="results_found">
+        <item quantity="one">%2$s/%1$d resultat hittades</item>
+        <item quantity="other">%2$s/%1$d resultat hittades</item>
+    </plurals>
+    <string name="older_match">Äldre träff</string>
+    <string name="newer_match">Nyare träff</string>
+    <string name="forward_to">Vidarebefordra till</string>
+    <string name="no_other_conversations">Inga andra konversationer.</string>
+    <string name="tap_to_record_your_voice">Tryck för att spela in din röst</string>
+    <string name="audio_recording_waveform">Ljudinspelningens vågform</string>
+    <string name="restart">Börja om</string>
+    <string name="start_recording">Börja spela in</string>
+    <string name="stop_recording">Sluta spela in</string>
+    <string name="attach">Bifoga</string>
+    <string name="pause_recording">Pausa inspelningen</string>
+    <string name="play_recording">Spela upp inspelningen</string>
+    <string name="noise_cancellation">Brusreducering</string>
+    <string name="on">PÅ</string>
+    <string name="off_2">AV</string>
+    <string name="delete_recording">Radera inspelningen</string>
+
+    <!-- MessageAttachments -->
+    <string name="no_app_on_this_device_can_open">Ingen app på enheten kan öppna %1$s.</string>
+    <string name="this_audio_clip_could_not_be_played">Ljudklippet kunde inte spelas upp.</string>
+    <string name="this_attachment_could_not_be_downloaded">Bilagan kunde inte laddas ned.</string>
+    <string name="pause_voice_message">Pausa röstmeddelandet</string>
+    <string name="play_voice_message">Spela upp röstmeddelandet</string>
+    <string name="transcribing">Transkriberar…</string>
+    <string name="try_again">Försök igen</string>
+    <string name="hide_transcript">Dölj transkription</string>
+    <string name="view_transcript">Visa transkription</string>
+    <string name="record_a_voice_message">Spela in ett röstmeddelande</string>
+    <string name="record_hands_free">Spela in handsfree</string>
+    <string name="slide_up_to_lock">Dra uppåt för att låsa</string>
+    <string name="release_to_cancel">Släpp för att avbryta</string>
+    <string name="slide_to_cancel">Dra för att avbryta</string>
+
+    <!-- MessageDecorations -->
+    <string name="original_message">Originalmeddelande</string>
+    <string name="go_to_original_message">Gå till originalmeddelandet</string>
+    <string name="reply_to">Svara %1$s</string>
+    <string name="loading">Läser in…</string>
+    <string name="typing">Skriver</string>
+    <string name="is_typing">%1$s skriver</string>
+    <string name="and_are_typing">%1$s och %2$s skriver</string>
+    <plurals name="people_are_typing">
+        <item quantity="one">%1$d person skriver</item>
+        <item quantity="other">%1$d personer skriver</item>
+    </plurals>
+    <string name="open_link">Öppna länk</string>
+    <string name="link_preview">Förhandsvisning av länk: %1$s</string>
+    <string name="read">Läst</string>
+    <string name="seen_by">Sett av %1$s</string>
+
+    <!-- MessageRequests -->
+    <string name="wants_to_chat_with_you">Vill chatta med dig</string>
+    <string name="invites_you_to">Bjuder in dig till ”%1$s”</string>
+    <string name="message_request">Meddelandeförfrågan</string>
+    <string name="message_requests">Meddelandeförfrågningar</string>
+    <string name="invitations_from_others_appear_here">Inbjudningar från andra visas här</string>
+    <string name="they_cant_tell_that_youve_seen_this">Avsändaren kan inte se att du har sett detta förrän du accepterar eller avvisar.</string>
+    <string name="you_already_have_a_conversation_with_them">Du har redan en konversation med personen</string>
+    <string name="you_have_no_conversation_with_them_yet">Du har ingen konversation med personen än</string>
+    <string name="this_conversation_isnt_end_to_end_encrypted">Konversationen är inte totalsträckskrypterad. Servrarna den passerar kan läsa den.</string>
+    <string name="accept">Acceptera</string>
+
+    <!-- MessageSearch -->
+    <string name="searching_messages">Söker i meddelanden</string>
+    <string name="open_message">Öppna meddelandet</string>
+
+    <!-- MovedRooms -->
+    <string name="this_conversation_has_moved">Konversationen har flyttat</string>
+    <string name="nobody_writes_here_any_more_it_goes">Ingen skriver här längre. Den fortsätter i en ny.</string>
+    <string name="joining">Går med</string>
+    <string name="go_to_the_new_one">Gå till den nya</string>
+    <string name="open_the_old_conversation">Öppna den gamla konversationen</string>
+    <string name="earlier_messages_are_in_the_old_conversation">Tidigare meddelanden finns i den gamla konversationen</string>
+
+    <!-- NativeMatrixCallSession -->
+    <string name="calls_need_the_microphone_allow_it_for">Mikrofonen behövs för att ringa. Tillåt den för appen Samtal i Androids inställningar.</string>
+    <string name="samtal_call">Samtal via appen Samtal</string>
+    <string name="the_call_couldnt_be_placed">Samtalet kunde inte ringas upp</string>
+    <string name="the_connection_was_lost">Anslutningen bröts</string>
+
+    <!-- NewCall -->
+    <string name="search_people">Sök personer</string>
+    <string name="people_you_have_an_encrypted_chat_with">Personer du har en krypterad chatt med visas här, redo att ringa upp.</string>
+    <string name="nobody_matches">Ingen matchar ”%1$s”.</string>
+    <string name="video_call_2">Ring videosamtal till %1$s</string>
+    <string name="voice_call_2">Ring röstsamtal till %1$s</string>
+
+    <!-- Nudges -->
+    <plurals name="received_days_ago_reply">
+        <item quantity="one">Mottaget för %1$d dag sedan. Svara?</item>
+        <item quantity="other">Mottaget för %1$d dagar sedan. Svara?</item>
+    </plurals>
+    <plurals name="sent_days_ago_follow_up">
+        <item quantity="one">Skickat för %1$d dag sedan. Följa upp?</item>
+        <item quantity="other">Skickat för %1$d dagar sedan. Följa upp?</item>
+    </plurals>
+    <string name="replies_and_follow_ups">Svar och uppföljningar</string>
+    <string name="replies">Svar</string>
+    <string name="follow_ups">Uppföljningar</string>
+    <string name="nudges">Puffar</string>
+    <string name="suggest_messages_to_reply_to">Föreslå meddelanden att svara på</string>
+    <string name="questions_you_havent_answered">Frågor du inte har svarat på</string>
+    <string name="suggest_messages_to_follow_up_on">Föreslå meddelanden att följa upp</string>
+    <string name="questions_you_havent_had_an_answer_to">Frågor du inte har fått svar på</string>
+    <string name="after_three_days_a_question_in_a">Efter tre dagar kommer en fråga i en chatt mellan två personer tillbaka överst bland dina konversationer. Samtal hittar dem på den här telefonen.</string>
+
+    <!-- Onboarding -->
+    <string name="couldnt_be_reached">%1$s kunde inte nås.</string>
+    <string name="cancel_sso_sign_in">Avbryt SSO-inloggning</string>
+    <string name="sign_in">Logga in</string>
+    <string name="its_conversations_stay_apart_from_those_of">Dess konversationer hålls åtskilda från dem i dina andra konton.</string>
+    <string name="with_your_matrix_account_on_any_server">Med ditt Matrix-konto, på vilken server som helst.</string>
+    <string name="next">Nästa</string>
+    <string name="matrix_id_or_server">Matrix-ID eller server</string>
+    <string name="add_your_server_as_in_example_org">Lägg till din server, som i @%1$s:example.org</string>
+    <string name="or_just_your_server_such_as_example">Eller bara din server, till exempel example.org.</string>
+    <string name="scan_qr_code">Skanna QR-kod</string>
+    <string name="from_a_device_thats_already_signed_in">Från en enhet som redan är inloggad</string>
+    <string name="use">Använd %1$s</string>
+    <string name="the_largest_public_server">Den största offentliga servern</string>
+    <string name="signing_in_to">Loggar in på %1$s</string>
+    <string name="continue_with_sso">Fortsätt med SSO</string>
+    <string name="sign_in_or_make_an_account_in">Logga in eller skapa ett konto i webbläsaren</string>
+    <string name="use_username_and_password">Använd användarnamn och lösenord</string>
+    <string name="enter_your_password">Ange ditt lösenord</string>
+    <string name="username">Användarnamn</string>
+    <string name="you_or_you_example_org">du eller @du:example.org</string>
+    <string name="hide_password">Dölj lösenord</string>
+    <string name="show_password">Visa lösenord</string>
+    <string name="recovery_key_optional">Återställningsnyckel (valfritt)</string>
+    <string name="a_character_is_wrong_or_missing_compare">Ett tecken är fel eller saknas. Jämför med den du har sparat.</string>
+    <string name="unlocks_your_earlier_encrypted_messages_you_can">Låser upp dina tidigare krypterade meddelanden. Du kan också göra detta senare.</string>
+    <string name="your_server">din server</string>
+    <string name="get_notified_about_new_messages">Få aviseringar om nya meddelanden</string>
+    <string name="see_whos_writing_or_calling_and_reply">Se vem som skriver eller ringer och svara utan att öppna Samtal. Meddelanden dekrypteras på den här enheten, och deras text är dold på låsskärmen.</string>
+    <string name="turn_on">Slå på</string>
+    <string name="welcome_to_samtal">Välkommen till Samtal</string>
+    <string name="fast_end_to_end_encrypted_messages_and">Snabba, totalsträckskrypterade meddelanden och samtal, på den Matrix-server du väljer.</string>
+    <string name="get_started">Kom igång</string>
+    <string name="connecting_2">Ansluter</string>
+
+    <!-- People -->
+    <string name="which_account">Vilket konto?</string>
+
+    <!-- PhoneContacts -->
+    <string name="find_people_in_your_contacts">Hitta personer bland dina kontakter</string>
+    <string name="shows_contacts_with_a_matrix_address_your">Visar kontakter med en Matrix-adress. Dina kontakter stannar på den här telefonen.</string>
+    <string name="none_of_your_contacts_has_a_matrix">Ingen av dina kontakter har en Matrix-adress än. Tryck på någons bild i en chatt för att lägga till personen.</string>
+
+    <!-- PhotoEditor -->
+    <string name="the_photo_could_not_be_saved">Fotot kunde inte sparas.</string>
+    <string name="white">Vit</string>
+    <string name="black">Svart</string>
+    <string name="red">Röd</string>
+    <string name="yellow">Gul</string>
+    <string name="blue">Blå</string>
+    <string name="this_photo_cant_be_edited">Fotot kan inte redigeras.</string>
+    <string name="discard_changes">Släng ändringar</string>
+    <string name="photo_being_edited">Foto som redigeras</string>
+    <string name="pen">%1$s penna</string>
+    <string name="draw">Rita</string>
+    <string name="crop">Beskär</string>
+    <string name="rotate">Rotera</string>
+
+    <!-- PinnedMessages -->
+    <string name="message_could_not_be_pinned">Meddelandet kunde inte fästas.</string>
+    <string name="message_could_not_be_unpinned">Meddelandet kunde inte lossas.</string>
+    <string name="go_to_message">Gå till meddelandet</string>
+    <string name="pinned_message_of">Fäst meddelande %1$s av %2$s</string>
+    <string name="pinned_message">Fäst meddelande</string>
+    <string name="nothing_is_pinned_touch_and_hold_a">Inget är fäst. Håll in ett meddelande och tryck sedan på Fäst.</string>
+    <string name="nothing_is_pinned">Inget är fäst.</string>
+
+    <!-- Polls -->
+    <string name="poll_2">Omröstning: %1$s</string>
+    <string name="the_poll_has_ended">Omröstningen har avslutats.</string>
+    <string name="no_votes_yet">Inga röster än</string>
+    <plurals name="people_voted">
+        <item quantity="one">%1$d person har röstat</item>
+        <item quantity="other">%1$d personer har röstat</item>
+    </plurals>
+    <string name="poll_ended">Omröstningen är avslutad</string>
+    <string name="poll_choose_one">Omröstning · Välj ett</string>
+    <string name="poll_choose_one_or_more">Omröstning · Välj ett eller flera</string>
+    <string name="poll_choose_up_to">Omröstning · Välj högst %1$s</string>
+    <string name="results_show_when_the_poll_ends">%1$s · Resultatet visas när omröstningen avslutas</string>
+    <string name="end_poll">Avsluta omröstningen</string>
+    <string name="take_back_vote">Ta tillbaka rösten</string>
+    <string name="vote">Rösta</string>
+    <string name="most_votes">Flest röster</string>
+    <plurals name="votes">
+        <item quantity="one">%1$d röst</item>
+        <item quantity="other">%1$d röster</item>
+    </plurals>
+    <string name="end_poll_2">Avsluta omröstningen?</string>
+    <string name="nobody_can_vote_after_that_and_everyone">Ingen kan rösta efter det, och alla ser resultatet.</string>
+    <string name="new_poll">Ny omröstning</string>
+    <string name="question">Fråga</string>
+    <string name="answer_2">Svar %1$s</string>
+    <string name="remove_answer">Ta bort svar %1$s</string>
+    <string name="add_answer">Lägg till svar</string>
+    <string name="allow_several_answers">Tillåt flera svar</string>
+    <string name="show_votes_as_they_come_in">Visa röster när de kommer in</string>
+    <string name="everyone_here_sees_who_voted_for_what">Alla här ser vem som röstade på vad</string>
+    <string name="the_totals_show_when_you_end_the">Resultatet visas när du avslutar omröstningen</string>
+    <string name="the_poll_could_not_be_sent">Omröstningen kunde inte skickas.</string>
+    <string name="send_poll">Skicka omröstning</string>
+    <string name="discard_poll">Släng omröstningen?</string>
+    <string name="what_you_wrote_wont_be_kept">Det du har skrivit sparas inte.</string>
+    <string name="discard">Släng</string>
+    <string name="keep_writing">Fortsätt skriva</string>
+
+    <!-- PrivacyPolicyDialog -->
+    <string name="open_on_github">Öppna på GitHub</string>
+
+    <!-- QuietHoursUi -->
+    <string name="no_days_chosen">Inga dagar valda</string>
+    <string name="quiet_hours">Tysta timmar</string>
+    <string name="use_quiet_hours">Använd tysta timmar</string>
+    <string name="messages_still_arrive_and_show_without_a">Meddelanden kommer fortfarande fram och visas, utan ljud, vibration eller popup. Påminnelser och snoozade konversationer kommer tillbaka vid den tid du valt för dem.</string>
+    <string name="from_3">Från</string>
+    <string name="to_3">Till</string>
+    <string name="the_next_day">%1$s, nästa dag</string>
+    <string name="still_alert">Avisera ändå</string>
+    <string name="calls_still_ring">Det ringer ändå vid samtal</string>
+    <string name="only_for_those_who_still_alert">Bara för dem under Avisera ändå</string>
+    <string name="starts_on">Börjar på</string>
+    <string name="choose_at_least_one_day">Välj minst en dag</string>
+    <string name="nobody">Ingen</string>
+    <plurals name="chosen">
+        <item quantity="one">%1$d vald</item>
+        <item quantity="other">%1$d valda</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">%2$s och %1$d till</item>
+        <item quantity="other">%2$s och %1$d till</item>
+    </plurals>
+    <string name="you_have_no_conversations_yet">Du har inga konversationer än</string>
+    <string name="people_alert_you_in_every_conversation_groups">Personer aviserar dig i alla konversationer, grupper vid varje meddelande.</string>
+
+    <!-- ReadAloud -->
+    <string name="the_speech_engine">talmotorn</string>
+    <string name="this_phones_text_to_speech_isnt_working">Telefonens text till tal fungerar inte.</string>
+    <string name="this_message_couldnt_be_read_aloud">Meddelandet kunde inte läsas upp.</string>
+    <string name="there_is_nothing_to_read_here">Det finns inget att läsa upp här.</string>
+    <string name="or">eller</string>
+    <string name="this_phone_has_no_voice_for_androids">Den här telefonen har ingen röst för %1$s. Du kan lägga till en i Androids inställningar för text till tal.</string>
+    <string name="something_else_is_using_the_phones_sound">Något annat använder telefonens ljud. Försök igen efteråt.</string>
+    <string name="reading_aloud">Läser upp</string>
+    <string name="reading_paused">Uppläsningen är pausad</string>
+    <string name="pause_reading">Pausa uppläsningen</string>
+    <string name="go_on_reading">Fortsätt uppläsningen</string>
+    <string name="stop_reading">Stoppa uppläsningen</string>
+    <string name="read_with_an_online_voice">Läsa upp med en onlineröst?</string>
+    <string name="there_is_no_voice_on_this_phone">Det finns ingen röst på telefonen för det här språket som säkert fungerar offline. %1$s kan skicka texten i de här meddelandena till sina servrar, utanför meddelandenas kryptering.\n\nDu kan i stället ladda ned en röst i Androids inställningar för text till tal.</string>
+
+    <!-- RecoveryKeys -->
+    <string name="that_didnt_work">Det fungerade inte: %1$s</string>
+    <string name="a_character_of_that_recovery_key_is">Ett tecken i återställningsnyckeln är fel eller saknas. Jämför med den du har sparat eller klistra in den.</string>
+    <string name="thats_a_recovery_key_but_not_the">Det är en återställningsnyckel, men inte den som kontot använder nu. Den kan vara från innan nyckeln byttes eller från ett annat konto. Leta efter en nyare, eller verifiera med en annan enhet och skapa en ny nyckel där.</string>
+    <string name="that_isnt_this_accounts_recovery_key_or">Det är inte det här kontots återställningsnyckel eller säkerhetsfras.</string>
+
+    <!-- RoomMarks -->
+    <string name="the_homeserver_answered_http">Hemservern svarade HTTP %1$s</string>
+
+    <!-- ScheduledMessages -->
+    <string name="message_not_sent">Meddelandet skickades inte</string>
+    <string name="scheduled_message_not_sent">Schemalagt meddelande skickades inte</string>
+
+    <!-- ScheduledSendUi -->
+    <string name="later_today">Senare idag</string>
+    <string name="later_tonight">Senare ikväll</string>
+    <string name="tomorrow">Imorgon</string>
+    <string name="today">Idag</string>
+    <string name="pick_date_and_time">Välj datum och tid</string>
+    <string name="choose_a_time_at_least_a_minute">Välj en tid minst en minut framåt.</string>
+    <string name="pick_a_time">Välj en tid</string>
+    <string name="scheduled_for">Schemalagt: %1$s</string>
+    <string name="send_now">Skicka nu</string>
+    <string name="update_message">Uppdatera meddelandet</string>
+    <plurals name="attachments">
+        <item quantity="one">%1$d bilaga</item>
+        <item quantity="other">%1$d bilagor</item>
+    </plurals>
+    <string name="scheduled_message_options">Alternativ för schemalagt meddelande</string>
+    <string name="scheduled_message">Schemalagt meddelande: %1$s. %2$s</string>
+
+    <!-- SecurityScreens -->
+    <string name="device_verified">Enheten är verifierad</string>
+    <string name="device_not_verified">Enheten är inte verifierad</string>
+    <string name="checking_device">Kontrollerar enheten</string>
+    <string name="recovery_on">återställning på</string>
+    <string name="recovery_off">återställning av</string>
+    <string name="recovery_key_needed">återställningsnyckel krävs</string>
+    <string name="checking_recovery">kontrollerar återställning</string>
+    <string name="matrix_account">Matrix-konto</string>
+    <string name="mark_all_as_read">Markera alla som lästa</string>
+    <string name="sign_out_2">Logga ut?</string>
+    <string name="sign_out_without_recovery">Logga ut utan återställning?</string>
+    <string name="your_message_keys_are_backed_up_to">Dina meddelandenycklar är säkerhetskopierade. Ange din återställningsnyckel för att läsa din historik när du har loggat in igen.</string>
+    <string name="recovery_isnt_set_up_on_this_device">Återställning är inte konfigurerad på den här enheten. Om du loggar ut förlorar du åtkomsten till krypterade meddelanden som bara den här enheten kan läsa.</string>
+    <string name="signing_out">Loggar ut…</string>
+    <string name="your_homeserver_couldnt_sign_this_session_out">Din hemserver kunde inte logga ut sessionen: %1$s</string>
+    <string name="sign_out_on_this_device_only">Logga ut bara på den här enheten</string>
+    <string name="sign_out_anyway">Logga ut ändå</string>
+    <string name="set_up_recovery">Konfigurera återställning</string>
+    <string name="confirm_its_you_from_another_session_or">Bekräfta att det är du från en annan session eller med din återställningsnyckel för att läsa dina krypterade meddelanden.</string>
+    <string name="waiting_for_this_message">Väntar på meddelandet…</string>
+    <string name="the_key_for_this_encrypted_message_hasnt">Nyckeln till det här krypterade meddelandet har inte nått den här enheten än.</string>
+    <string name="this_message_was_sent_before_you_joined">Meddelandet skickades innan du gick med i konversationen.</string>
+    <string name="verify_this_device_to_read_messages_sent">Verifiera den här enheten för att läsa meddelanden som skickades innan du loggade in.</string>
+    <string name="messages_sent_before_you_signed_in_here">Meddelanden som skickades innan du loggade in här återställs med din återställningsnyckel.</string>
+    <string name="the_sender_only_shares_messages_with_verified">Avsändaren delar bara meddelanden med verifierade enheter.</string>
+    <string name="the_sender_didnt_share_this_message_with">Avsändaren delade inte det här meddelandet med dig.</string>
+    <string name="the_senders_verified_identity_changed_so_this">Avsändarens verifierade identitet har ändrats, så meddelandet blockerades.</string>
+    <string name="this_was_sent_from_a_device_its">Detta skickades från en enhet som ägaren inte har verifierat, så det blockerades.</string>
+    <string name="recovery_couldnt_be_set_up">Återställning kunde inte konfigureras.</string>
+    <string name="recovery_key_accepted_your_message_history_is">Återställningsnyckeln godkändes. Din meddelandehistorik återställs nu.</string>
+    <string name="recovery">Återställning</string>
+    <string name="the_recovery_key_couldnt_be_changed">Återställningsnyckeln kunde inte bytas.</string>
+    <string name="this_device">Den här enheten</string>
+    <string name="verified">Verifierad</string>
+    <string name="not_verified">Inte verifierad</string>
+    <string name="checking">Kontrollerar…</string>
+    <string name="session">Session %1$s</string>
+    <string name="this_device_can_read_your_encrypted_messages">Den här enheten kan läsa dina krypterade meddelanden, och dina kontakter kan lita på den.</string>
+    <string name="verify_this_device_to_read_your_encrypted">Verifiera den här enheten för att läsa din krypterade historik och för att dina kontakter ska kunna lita på den.</string>
+    <string name="verify_with_recovery_key">Verifiera med återställningsnyckel</string>
+    <string name="no_other_verified_session_or_recovery_key">Det finns ingen annan verifierad session eller återställningsnyckel. Om du fortfarande har en verifierad enhet öppnar du Samtal eller en annan Matrix-app där.</string>
+    <string name="checking_this_devices_encryption_status">Kontrollerar enhetens krypteringsstatus…</string>
+    <string name="on_2">På</string>
+    <string name="needs_your_recovery_key">Kräver din återställningsnyckel</string>
+    <string name="your_message_keys_are_backed_up_to_your">Dina meddelandenycklar är säkerhetskopierade till din hemserver, låsta med din återställningsnyckel. Använd den för att återställa din historik på en ny enhet.</string>
+    <string name="set_up_recovery_so_you_dont_lose">Konfigurera återställning så att du inte förlorar dina krypterade meddelanden om du blir av med dina enheter eller loggar ut från dem.</string>
+    <string name="recovery_is_set_up_for_your_account">Återställning är konfigurerad för ditt konto, men den här enheten har inte låsts upp med din återställningsnyckel än.</string>
+    <string name="checking_recovery_2">Kontrollerar återställning…</string>
+    <string name="key_backup">Säkerhetskopia av nycklar: %1$s</string>
+    <string name="verify_this_device_first_to_set_up">Verifiera den här enheten först för att konfigurera återställning.</string>
+    <string name="change_recovery_key">Byt återställningsnyckel</string>
+    <string name="lost_everything">Har du förlorat allt?</string>
+    <string name="no_verified_device_and_no_recovery_key">Ingen verifierad enhet och ingen återställningsnyckel</string>
+    <string name="you_can_start_over_with_a_new">Du kan börja om med en ny identitet. Meddelanden som den här enheten inte kan läsa nu går förlorade för gott.</string>
+    <string name="turning_on">Slås på…</string>
+    <string name="restoring_keys">Återställer nycklar…</string>
+    <string name="turning_off">Stängs av…</string>
+    <string name="off_on_this_device">Av på den här enheten</string>
+    <string name="setting_up_recovery">Konfigurerar återställning</string>
+    <string name="recovery_couldnt_be_set_up_2">Återställning kunde inte konfigureras</string>
+    <string name="save_your_recovery_key">Spara din återställningsnyckel</string>
+    <string name="youll_need_it_to_read_your_encrypted">Du behöver den för att läsa dina krypterade meddelanden på en ny enhet. Förvara den på ett säkert ställe, till exempel i en lösenordshanterare. Samtal visar den inte igen.</string>
+    <string name="copied">Kopierad</string>
+    <string name="ive_saved_my_recovery_key">Jag har sparat min återställningsnyckel</string>
+    <string name="recovery_key">Återställningsnyckel</string>
+    <string name="enter_your_recovery_key_2">Ange din återställningsnyckel</string>
+    <string name="use_the_recovery_key_you_saved_when">Använd återställningsnyckeln som du sparade när du konfigurerade återställning. Den verifierar den här enheten och återställer din krypterade meddelandehistorik.</string>
+    <string name="verification_request">Verifieringsförfrågan</string>
+    <string name="wants_to_verify_that_you_are_really">%1$s vill verifiera att ni verkligen pratar med varandra. Acceptera när ni är tillsammans eller i ett samtal, så att ni kan jämföra emojier.</string>
+    <string name="another_session">En annan session</string>
+    <string name="wants_to_verify_with_this_device_accept">%1$s (%2$s) vill verifiera med den här enheten. Acceptera bara om du precis har startat verifieringen där.</string>
+    <string name="not_known">Inte känt.</string>
+    <string name="cancel_verification">Avbryt verifieringen</string>
+    <string name="verify_device">Verifiera enhet</string>
+    <string name="verify_2">Verifiera %1$s</string>
+    <string name="accept_on_your_other_device">Acceptera på din andra enhet</string>
+    <string name="waiting_for_to_accept">Väntar på att %1$s ska acceptera…</string>
+    <string name="open_samtal_or_another_matrix_app_where">Öppna Samtal eller en annan Matrix-app där du är inloggad och acceptera förfrågan om att verifiera den här enheten.</string>
+    <string name="do_this_together_or_on_a_call">Gör detta tillsammans eller i ett samtal: härnäst jämför ni båda de emojier ni ser.</string>
+    <string name="waiting_for_your_other_device">Väntar på din andra enhet…</string>
+    <string name="waiting_for_s_device">Väntar på enheten som tillhör %1$s…</string>
+    <string name="keep_both_devices_nearby_the_emoji_will">Ha båda enheterna i närheten. Emojierna visas här om en stund.</string>
+    <string name="the_emoji_will_appear_here_in_a">Emojierna visas här om en stund.</string>
+    <string name="compare_emoji">Jämför emojier</string>
+    <string name="make_sure_the_emoji_below_appear_in">Kontrollera att emojierna nedan visas i samma ordning på din andra enhet.</string>
+    <string name="make_sure_the_emoji_below_appear_in_the">Kontrollera att emojierna nedan visas i samma ordning på enheten som tillhör %1$s.</string>
+    <string name="compare_numbers">Jämför siffror</string>
+    <string name="make_sure_these_numbers_appear_in_the">Kontrollera att siffrorna visas i samma ordning på din andra enhet.</string>
+    <string name="make_sure_these_numbers_appear_in_the_same">Kontrollera att siffrorna visas i samma ordning på enheten som tillhör %1$s.</string>
+    <string name="waiting_for_your_other_device_to_confirm">Väntar på att din andra enhet ska bekräfta…</string>
+    <string name="waiting_for_s_device_to_confirm">Väntar på bekräftelse från enheten som tillhör %1$s…</string>
+    <string name="the_emoji_must_be_confirmed_on_your">Emojierna måste bekräftas på din andra enhet också.</string>
+    <string name="the_emoji_must_be_confirmed_on_s">Emojierna måste bekräftas även på enheten som tillhör %1$s.</string>
+    <string name="verified_2">%1$s är verifierad</string>
+    <string name="youll_be_told_if_s_identity_ever">Du får veta om identiteten för %1$s någonsin ändras.</string>
+    <string name="your_devices_now_trust_each_other_and">Dina enheter litar nu på varandra och kan dela nycklarna till dina krypterade meddelanden.</string>
+    <string name="verification_cancelled">Verifieringen avbröts</string>
+    <string name="verification_was_cancelled_on_one_of_the">Verifieringen avbröts på en av enheterna.</string>
+    <string name="verification_failed">Verifieringen misslyckades</string>
+    <string name="something_went_wrong_try_again">Något gick fel. Försök igen.</string>
+    <string name="asked">Tillfrågade: %1$s.</string>
+    <string name="cant_help_because_this_account_hasnt_verified">Kan inte hjälpa till, eftersom kontot inte har verifierat dem: %1$s.</string>
+    <string name="none_of_your_other_devices_can_verify">Ingen av dina andra enheter kan verifiera den här. Använd din återställningsnyckel i stället.</string>
+    <string name="nothing_there_check_that_the_other_app">Syns inget där? Kontrollera att den andra appen är öppen och inloggad som %1$s. Du kan också stänga detta och använda din återställningsnyckel.</string>
+    <string name="nothing_there_check_that_the_other_app_is">Syns inget där? Kontrollera att den andra appen är öppen och inloggad på det här kontot. Du kan också stänga detta och använda din återställningsnyckel.</string>
+    <string name="ask_again">Fråga igen</string>
+    <string name="they_dont_match">De stämmer inte överens</string>
+    <string name="they_match">De stämmer överens</string>
+
+    <!-- SendSettings -->
+    <string name="light">Ljust</string>
+    <string name="dark">Mörkt</string>
+    <string name="system_default">Systemstandard</string>
+    <string name="mark_as_read_or_unread">Markera som läst eller oläst</string>
+    <string name="optimized_for_chat">Optimerad för chatt</string>
+    <string name="smaller_and_faster_to_send_without_the">Mindre och snabbare att skicka, utan platsen där fotot togs</string>
+    <string name="original_quality">Originalkvalitet</string>
+    <string name="the_file_as_it_is_with_everything">Filen som den är, med allt som kameran har sparat i den</string>
+
+    <!-- SettingsScreens -->
+    <string name="language">Språk</string>
+    <string name="the_phones_language">Telefonens språk</string>
+    <string name="right_left">Höger: %1$s · Vänster: %2$s</string>
+    <string name="swipe_actions">Svepåtgärder</string>
+    <string name="swipe_right">Svep åt höger</string>
+    <string name="swipe_left">Svep åt vänster</string>
+    <string name="automatic_previews">Automatiska förhandsvisningar</string>
+    <string name="show_web_link_previews">Visa förhandsvisning av webblänkar</string>
+    <string name="previews_are_fetched_by_your_homeserver_which">Förhandsvisningar hämtas av din hemserver, som då får veta vilka länkar som finns i dina meddelanden.</string>
+    <string name="show_street_maps">Visa gatukartor</string>
+    <string name="maps_of_shared_places_come_from_openfreemap">Kartor över delade platser kommer från OpenFreeMap, som då får veta vilket område du tittar på. Utan dem ritar Samtal en skiss.</string>
+    <string name="bubbles">Bubblor</string>
+    <string name="hear_outgoing_and_incoming_message_sounds">Spela upp ljud för skickade och mottagna meddelanden</string>
+    <string name="pinch_to_zoom_conversation_text">Nyp för att zooma konversationstext</string>
+    <string name="show_expressive_animations">Visa uttrycksfulla animationer</string>
+    <string name="suggest_replies">Föreslå svar</string>
+    <string name="choose_theme">Välj tema</string>
+    <string name="wallpaper_colors">Bakgrundens färger</string>
+    <string name="use_the_colors_of_your_phones_wallpaper">Använd färgerna i telefonens bakgrund</string>
+    <string name="photo_quality">Fotokvalitet</string>
+    <string name="undo_send">Ångra skicka</string>
+    <string name="messages_wait">Meddelanden väntar %1$s</string>
+    <string name="send_read_receipts">Skicka läskvitton</string>
+    <string name="show_typing_indicators">Visa skrivindikatorer</string>
+    <string name="devices">Enheter</string>
+    <string name="sessions_signed_in_to_your_account">Sessioner som är inloggade på ditt konto</string>
+    <string name="deleted_conversations_kept_for_30_days">Raderade konversationer, sparas i 30 dagar</string>
+    <string name="samtal_agpl_3_0">Samtal %1$s · AGPL-3.0</string>
+    <string name="developer_options">Utvecklaralternativ</string>
+    <string name="sync_status_and_debug_log">Synkstatus och felsökningslogg</string>
+    <string name="this_device_doesnt_support_bubbles">Enheten har inte stöd för bubblor.</string>
+    <string name="dont_show_previews">Visa inte förhandsvisningar</string>
+    <string name="your_photo_couldnt_be_changed">Ditt foto kunde inte ändras.</string>
+    <string name="profile_photo_updated">Profilfotot har uppdaterats</string>
+    <string name="change_profile_photo">Byt profilfoto</string>
+    <string name="your_photo_couldnt_be_removed">Ditt foto kunde inte tas bort.</string>
+    <string name="profile_photo_removed">Profilfotot har tagits bort</string>
+    <string name="remove_photo">Ta bort foto</string>
+    <string name="people_you_chat_with_see_this_name">Personer du chattar med ser det här namnet och fotot.</string>
+    <string name="your_name_couldnt_be_changed">Ditt namn kunde inte ändras.</string>
+    <string name="name_updated">Namnet har uppdaterats</string>
+    <string name="matrix_id_copied">Matrix-ID har kopierats</string>
+    <string name="copy_matrix_id">Kopiera Matrix-ID</string>
+    <string name="saving">Sparar…</string>
+    <string name="signed_out_of">Utloggad från %1$s</string>
+    <string name="sessions_signed_in_to_your_matrix_account">Sessioner som är inloggade på ditt Matrix-konto. Logga ut alla du inte känner igen. De förlorar åtkomsten till dina meddelanden.</string>
+    <string name="sign_in_elsewhere_with_a_qr_code">Logga in på en annan enhet med en QR-kod</string>
+    <string name="other_devices">Andra enheter</string>
+    <string name="youre_not_signed_in_anywhere_else">Du är inte inloggad någon annanstans.</string>
+    <string name="your_server_doesnt_tell_apps_when_these">Din server talar inte om för appar när dessa senast var aktiva. Din kontosida kanske gör det.</string>
+    <string name="your_server_doesnt_tell_apps_when_these_were">Din server talar inte om för appar när dessa senast var aktiva.</string>
+    <string name="open_account_page">Öppna kontosidan</string>
+    <string name="sign_out_of">Logga ut från %1$s?</string>
+    <string name="that_session_will_be_signed_out_and">Sessionen loggas ut och förlorar åtkomsten till dina krypterade meddelanden.</string>
+    <string name="enter_your_account_password_to_sign_out">Ange lösenordet till ditt konto för att logga ut från %1$s.</string>
+    <string name="finish_in_your_browser">Slutför i webbläsaren</string>
+    <string name="confirm_its_you_on_the_page_that">Bekräfta att det är du på sidan som öppnades och kom sedan tillbaka för att slutföra utloggningen från %1$s.</string>
+    <string name="active_now">Aktiv nu</string>
+    <string name="last_active">Senast aktiv %1$s</string>
+
+    <!-- ShareTarget -->
+    <string name="nothing_to_share">Inget att dela</string>
+    <plurals name="photos">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="other">%1$d foton</item>
+    </plurals>
+    <plurals name="videos">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videor</item>
+    </plurals>
+    <plurals name="files_2">
+        <item quantity="one">%1$d fil</item>
+        <item quantity="other">%1$d filer</item>
+    </plurals>
+    <string name="and_a_message">%1$s och ett meddelande</string>
+    <string name="share_to">Dela till</string>
+    <string name="no_conversations_yet">Inga konversationer än.</string>
+    <string name="send_to">Skicka till %1$s?</string>
+    <plurals name="items_couldnt_be_read_and_wont_be">
+        <item quantity="one">%1$d objekt kunde inte läsas och skickas inte.</item>
+        <item quantity="other">%1$d objekt kunde inte läsas och skickas inte.</item>
+    </plurals>
+    <string name="preview_of">Förhandsvisning av %1$s</string>
+
+    <!-- SharedContent -->
+    <string name="photos_2">Foton</string>
+    <string name="links">Länkar</string>
+
+    <!-- SharedContentUi -->
+    <string name="older_messages_couldnt_be_looked_through">Äldre meddelanden kunde inte sökas igenom.</string>
+    <string name="photos_files_and_links">Foton, filer och länkar</string>
+    <string name="looking_through_older_messages">Söker igenom äldre meddelanden…</string>
+    <string name="no_recent_photos">Inga foton nyligen</string>
+    <string name="see_all">Visa alla</string>
+    <string name="photos_and_videos_in_this_conversation_appear">Foton och videor i konversationen visas här.</string>
+    <string name="files_in_this_conversation_appear_here">Filer i konversationen visas här.</string>
+    <string name="links_in_this_conversation_appear_here">Länkar i konversationen visas här.</string>
+    <string name="nothing_in_the_newer_messages">Inget i de nyare meddelandena.</string>
+    <string name="nothing_more_in_a_long_stretch_of">Inget mer på en lång rad meddelanden.</string>
+    <string name="look_further_back">Sök längre bakåt</string>
+
+    <!-- SharedRooms -->
+    <string name="send_as_change_account">Skicka som %1$s. Byt konto</string>
+
+    <!-- Snooze -->
+    <string name="this_morning">Nu på morgonen</string>
+    <string name="this_weekend">I helgen</string>
+    <string name="next_week">Nästa vecka</string>
+    <string name="snooze_until">Snooza till</string>
+    <plurals name="snooze_conversations_until">
+        <item quantity="one">Snooza %1$d konversation till</item>
+        <item quantity="other">Snooza %1$d konversationer till</item>
+    </plurals>
+    <string name="bring_it_back_early_for_a_new">Ta tillbaka den tidigare vid ett nytt meddelande</string>
+    <string name="new_messages_wont_notify_you_until_then">Du får inga aviseringar om nya meddelanden förrän då</string>
+    <string name="conversations_you_snooze_wait_here_until_their">Konversationer du snoozar väntar här tills deras tid är inne</string>
+    <string name="change">Ändra</string>
+
+    <!-- SnoozeReturns -->
+    <string name="back_in_your_conversations">Tillbaka bland dina konversationer</string>
+    <string name="a_snoozed_conversation_is_back">En snoozad konversation är tillbaka</string>
+    <string name="snoozed_until_now">Snoozad tills nu</string>
+    <string name="open_samtal_to_do_this">Öppna Samtal för att göra detta</string>
+
+    <!-- StickerPicker -->
+    <string name="stickers_could_not_be_loaded">Klistermärkena kunde inte läsas in.</string>
+    <string name="the_picture_could_not_be_added">Bilden kunde inte läggas till.</string>
+    <string name="the_gif_could_not_be_sent">GIF:en kunde inte skickas.</string>
+    <string name="the_sticker_could_not_be_sent">Klistermärket kunde inte skickas.</string>
+    <string name="add_a_gif_from_your_photos">Lägg till en GIF från dina foton</string>
+    <string name="add_a_sticker_from_your_photos">Lägg till ett klistermärke från dina foton</string>
+    <string name="no_gifs_yet">Inga GIF:ar än</string>
+    <string name="no_stickers_yet">Inga klistermärken än</string>
+    <string name="add_gifs_from_your_photos_to_send">Lägg till GIF:ar från dina foton för att skicka dem i alla konversationer. Om ditt tangentbord har GIF-sökning hamnar det du väljer där också i meddelandet.</string>
+    <string name="add_stickers_from_your_photos_or_join">Lägg till klistermärken från dina foton, eller gå med i ett rum som delar ett klistermärkespaket.</string>
+    <string name="add_gif">Lägg till GIF</string>
+    <string name="add_sticker">Lägg till klistermärke</string>
+    <string name="search_gifs">Sök GIF:ar</string>
+    <string name="search_stickers">Sök klistermärken</string>
+    <string name="no_gifs_found">Inga GIF:ar hittades</string>
+    <string name="no_stickers_found">Inga klistermärken hittades</string>
+    <string name="send_gif">Skicka GIF: %1$s</string>
+    <string name="send_sticker">Skicka klistermärke: %1$s</string>
+    <string name="remove_from_your_stickers">Ta bort från dina klistermärken</string>
+    <string name="remove_this_gif">Ta bort GIF:en?</string>
+    <string name="remove_this_sticker">Ta bort klistermärket?</string>
+    <string name="it_leaves_your_gifs_on_every_device">Den försvinner från dina GIF:ar på alla enheter. Meddelanden där den har använts behåller den.</string>
+    <string name="it_leaves_your_stickers_on_every_device">Det försvinner från dina klistermärken på alla enheter. Meddelanden där det har använts behåller det.</string>
+    <string name="it_could_not_be_removed">Det gick inte att ta bort.</string>
+
+    <!-- ThreadScreens -->
+    <string name="this_thread_could_not_be_opened">Tråden kunde inte öppnas.</string>
+    <string name="this_thread_could_not_be_loaded">Tråden kunde inte läsas in.</string>
+    <string name="thread">Tråd</string>
+    <string name="unread_3">oläst</string>
+    <string name="open">Öppna</string>
+    <string name="new_replies_in_a_thread">Nya svar i en tråd</string>
+    <plurals name="new_replies_in_threads">
+        <item quantity="one">Nya svar i %1$d tråd</item>
+        <item quantity="other">Nya svar i %1$d trådar</item>
+    </plurals>
+    <string name="there_are_no_threads_here">Det finns inga trådar här.</string>
+    <string name="open_thread">Öppna tråden</string>
+
+    <!-- Threads -->
+    <plurals name="replies_2">
+        <item quantity="one">%1$d svar</item>
+        <item quantity="other">%1$d svar</item>
+    </plurals>
+
+    <!-- TimelineLayout -->
+    <string name="not_sent_2">Inte skickat.</string>
+    <string name="check_options">Visa alternativ</string>
+    <string name="check_your_connection_then_send_it_again">Kontrollera anslutningen och skicka det sedan igen. Om du raderar det tas det bort från den här enheten; ingen har fått det.</string>
+    <string name="send_again">Skicka igen</string>
+
+    <!-- Transcription -->
+    <string name="this_voice_message_couldnt_be_transcribed">Röstmeddelandet kunde inte transkriberas.</string>
+    <string name="android_needs_the_microphone_permission_for_this">Android kräver mikrofonbehörighet för detta, trots att inget spelas in.</string>
+    <string name="transcribing_took_too_long_try_again">Transkriberingen tog för lång tid. Försök igen.</string>
+    <string name="this_phone_cant_transcribe">Telefonen kan inte transkribera %1$s.</string>
+    <string name="your_phone_is_downloading_speech_recognition_for">Telefonen laddar ned taligenkänning för %1$s. Försök igen om en stund.</string>
+    <string name="this_phone_cant_transcribe_yet">Telefonen kan inte transkribera %1$s än.</string>
+    <string name="speech_recognition_is_busy_try_again_in">Taligenkänningen är upptagen. Försök igen om en stund.</string>
+    <string name="no_words_were_recognized">Inga ord kändes igen.</string>
+    <string name="there_is_no_sound_in_this_voice">Det finns inget ljud i röstmeddelandet.</string>
+
+    <!-- Translation -->
+    <string name="when_i_ask">När jag ber om det</string>
+    <string name="touch_and_hold_a_message">Håll in ett meddelande</string>
+    <string name="always_offer">Erbjud alltid</string>
+    <string name="under_every_message_in_another_language">Under varje meddelande på ett annat språk</string>
+    <string name="never">Aldrig</string>
+    <string name="not_in_this_conversation">Inte i den här konversationen</string>
+    <string name="your_phone_is_still_downloading_try_again">Telefonen laddar fortfarande ned %1$s. Försök igen om en stund.</string>
+    <string name="isnt_on_this_phone_yet_download_it">%1$s finns inte på telefonen än. Ladda ned det i Androids översättningsinställningar.</string>
+    <string name="this_phone_cant_translate">Telefonen kan inte översätta %1$s.</string>
+    <string name="this_message_couldnt_be_translated">Meddelandet kunde inte översättas.</string>
+    <string name="your_phones_translation_is_busy_try_again">Telefonens översättning är upptagen. Försök igen om en stund.</string>
+    <string name="translating_took_too_long_try_again">Översättningen tog för lång tid. Försök igen.</string>
+    <string name="translate_from">Översätt från %1$s</string>
+    <string name="translating">Översätter…</string>
+    <string name="translated_from_show_original">Översatt från %1$s · Visa original</string>
+    <string name="show_translation">Visa översättning</string>
+
+    <!-- UndoSend -->
+    <plurals name="seconds">
+        <item quantity="one">%1$d sekund</item>
+        <item quantity="other">%1$d sekunder</item>
+    </plurals>
+    <string name="sending_in_s">Skickas om %1$s s</string>
+    <string name="not_sent_yet_can_be_undone">Inte skickat än, kan ångras</string>
+    <string name="sending_2">Skickar</string>
+
+    <!-- UnifiedInbox -->
+    <string name="the_suggestion_could_not_be_dismissed">Förslaget kunde inte stängas.</string>
+    <string name="and_2">och</string>
+    <string name="in_accounts">I %1$s</string>
+
+    <!-- UnshownMessages -->
+    <string name="call_that_samtal_cant_answer">Uppringning som Samtal inte kan besvara</string>
+    <string name="message_that_samtal_cant_read">Meddelande som Samtal inte kan läsa</string>
+    <string name="sticker_that_samtal_cant_show">Klistermärke som Samtal inte kan visa</string>
+    <string name="poll_that_samtal_cant_show">Omröstning som Samtal inte kan visa</string>
+    <string name="message_that_samtal_cant_show">Meddelande som Samtal inte kan visa</string>
+    <string name="photo_that_samtal_cant_show">Foto som Samtal inte kan visa</string>
+    <string name="video_that_samtal_cant_show">Video som Samtal inte kan visa</string>
+    <string name="voice_message_that_samtal_cant_show">Röstmeddelande som Samtal inte kan visa</string>
+    <string name="audio_that_samtal_cant_show">Ljud som Samtal inte kan visa</string>
+    <string name="file_that_samtal_cant_show">Fil som Samtal inte kan visa</string>
+    <string name="location_that_samtal_cant_show">Plats som Samtal inte kan visa</string>
+    <string name="album_that_samtal_cant_show">Album som Samtal inte kan visa</string>
+    <plurals name="album_with_items_that_samtal_cant_show">
+        <item quantity="one">Album med %1$d objekt som Samtal inte kan visa</item>
+        <item quantity="other">Album med %1$d objekt som Samtal inte kan visa</item>
+    </plurals>
+
+    <!-- VerificationHelpers -->
+    <string name="unnamed_device">Namnlös enhet</string>
+
+    <!-- WelcomeHero -->
+    <string name="fika_at_three">Fika klockan tre?</string>
+    <string name="save_me_a_stool">Spara en pall åt mig!</string>
+
+    <!-- CallActivity -->
+    <string name="unmute_microphone">Slå på ljudet</string>
+    <string name="mute_microphone">Stäng av ljudet</string>
+    <string name="end_call">Lägg på</string>
+
+    <!-- CallScreen -->
+    <string name="hide_controls">Dölj kontroller</string>
+    <string name="show_controls">Visa kontroller</string>
+    <string name="minimize_call">Minimera samtalet</string>
+    <string name="leave_a_video_message">Lämna ett videomeddelande</string>
+    <string name="leave_a_voice_message">Lämna ett röstmeddelande</string>
+    <string name="calling">Ringer…</string>
+    <string name="calling_2">Ringer</string>
+    <string name="reconnecting">Återansluter…</string>
+    <string name="reconnecting_2">Återansluter</string>
+    <string name="call_ended">Samtalet är avslutat</string>
+    <string name="the_call_couldnt_connect">Samtalet kunde inte anslutas</string>
+    <string name="waiting_for">Väntar på %1$s</string>
+    <string name="nobody_else_is_here_yet">Ingen annan är här än</string>
+    <string name="connected">Ansluten</string>
+    <string name="more">+%1$s till</string>
+    <string name="muted_microphone">Ljud av</string>
+    <string name="hand_raised">Handen uppräckt</string>
+    <string name="s_screen">Skärmen för %1$s</string>
+    <string name="your_video">Din video</string>
+    <string name="switch_camera">Byt kamera</string>
+    <string name="shown">Visas</string>
+    <string name="hidden">Dolda</string>
+    <string name="react_with">Reagera med %1$s</string>
+    <string name="reacted_with">%1$s reagerade med %2$s</string>
+    <string name="lower_hand">Ta ned handen</string>
+    <string name="raise_hand">Räck upp handen</string>
+    <string name="in_call_messages">Meddelanden i samtalet</string>
+    <string name="share_screen">Dela skärmen</string>
+    <string name="speaker">Högtalare</string>
+    <string name="phone">Telefon</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="headset">Headset</string>
+
+    <!-- CallScreenState -->
+    <string name="your_server_took_too_long_to_answer">Din server tog för lång tid på sig att svara</string>
+    <string name="your_server_refused_the_call">Din server nekade samtalet</string>
+
+    <!-- SystemCallHandler -->
+    <string name="signed_out">Utloggad</string>
+
+    <!-- AccountNotifications -->
+    <string name="notify_for">Avisera om</string>
+
+    <!-- IncomingCalls -->
+    <string name="missed_calls">Missade samtal</string>
+    <string name="calls_you_didnt_answer">Samtal du inte besvarade</string>
+    <string name="group_calls">Gruppsamtal</string>
+    <string name="calls_that_started_in_your_groups">Samtal som startats i dina grupper</string>
+    <string name="calls">Inkommande samtal</string>
+    <string name="incoming_voice_and_video_calls">Inkommande röst- och videosamtal</string>
+    <string name="without_video">Utan video</string>
+    <string name="started_a_video_call">%1$s startade ett videosamtal</string>
+    <string name="started_a_voice_call">%1$s startade ett röstsamtal</string>
+
+    <!-- MessageNotifier -->
+    <string name="new_messages_in_your_conversations">Nya meddelanden i dina konversationer</string>
+    <string name="reminders">Påminnelser</string>
+    <string name="messages_you_asked_to_be_reminded_of">Meddelanden du bett att bli påmind om och snoozade konversationer som kommer tillbaka</string>
+    <string name="reminder">Påminnelse</string>
+    <string name="reminder_2">Påminnelse: %1$s</string>
+    <string name="tap_to_see_the_message">Tryck för att se meddelandet</string>
+    <string name="new_message">Nytt meddelande</string>
+    <plurals name="new_messages">
+        <item quantity="one">%1$d nytt meddelande</item>
+        <item quantity="other">%1$d nya meddelanden</item>
+    </plurals>
+    <string name="conversation">Konversation</string>
+    <string name="copy_2">Kopiera %1$s</string>
+
+    <!-- NotificationActions -->
+    <string name="code">Kod</string>
+    <string name="reply_not_sent">Svaret skickades inte</string>
+    <string name="couldnt_mark_as_read">Kunde inte markera som läst</string>
+    <string name="couldnt_snooze">Kunde inte snooza</string>
+    <string name="couldnt_accept">Kunde inte acceptera</string>
+    <string name="couldnt_decline">Kunde inte avvisa</string>
+
+    <!-- NotificationRules -->
+    <string name="name_and_message">Namn och meddelande</string>
+    <string name="name_only">Bara namn</string>
+    <string name="neither">Inget av dem</string>
+    <string name="reply_sent">Svaret har skickats</string>
+
+    <!-- NotificationsUi -->
+    <string name="google_play_services">Google Play-tjänster</string>
+    <string name="push_via">Push via %1$s</string>
+    <string name="connecting_to">Ansluter till %1$s…</string>
+    <string name="background_sync_every_15_minutes">Bakgrundssynk var 15:e minut</string>
+    <string name="new_messages_arrive_instantly_through">Nya meddelanden kommer direkt via %1$s.</string>
+    <string name="connecting_to_until_push_is_set_up">Ansluter till %1$s… Tills push är konfigurerat letar Samtal efter nya meddelanden ungefär var 15:e minut.</string>
+    <string name="push_isnt_working_samtal_checks_for_new">Push fungerar inte: %1$s Samtal letar i stället efter nya meddelanden ungefär var 15:e minut.</string>
+    <string name="samtal_checks_for_new_messages_about_every">Samtal letar efter nya meddelanden ungefär var 15:e minut när appen inte är öppen, och direkt medan den körs.</string>
+    <string name="notifications_are_off_for_samtal">Aviseringar är avstängda för Samtal.</string>
+    <string name="turn_on_notifications">Slå på aviseringar</string>
+    <string name="sounds_pop_ups_and_lock_screen">Ljud, popup-rutor och låsskärm</string>
+    <string name="incoming_calls_cant_take_over_the_screen">Inkommande samtal kan inte ta över skärmen, så de ringer bara som en avisering.</string>
+    <string name="allow_full_screen_calls">Tillåt samtal i helskärm</string>
+    <string name="deliver_new_messages_with">Leverera nya meddelanden med</string>
+    <string name="background_sync_only">Bara bakgrundssynk</string>
+    <string name="google_learns_when_this_phone_gets_a">Google får veta när den här telefonen får ett meddelande, men inte vad det står eller vem det är från. Om du vill hålla Google utanför installerar du en UnifiedPush-distributör, till exempel ntfy, och väljer den här.</string>
+    <string name="for_instant_notifications_install_a_unifiedpush_distributor">För omedelbara aviseringar installerar du en UnifiedPush-distributör, till exempel ntfy, och väljer den sedan här.</string>
+
+    <!-- PushRegistration -->
+    <string name="this_version_of_samtal_has_no_gateway">Den här versionen av Samtal har ingen gateway för Googles push.</string>
+    <string name="the_push_registration_came_without_keys">Pushregistreringen kom utan nycklar.</string>
+    <string name="the_homeserver_didnt_accept_the_push_endpoint">Hemservern godkände inte pushadressen.</string>
+    <string name="google_play_services_didnt_answer">Google Play-tjänster svarade inte.</string>
+    <string name="the_push_distributor_couldnt_reach_its_server">Pushdistributören kunde inte nå sin server.</string>
+    <string name="open_your_push_distributor_to_finish_setting">Öppna din pushdistributör för att slutföra konfigurationen.</string>
+    <string name="the_push_distributor_refused_the_registration">Pushdistributören nekade registreringen.</string>
+</resources>

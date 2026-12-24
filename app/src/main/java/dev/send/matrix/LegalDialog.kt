@@ -31,7 +31,7 @@ fun LegalNoticesDialog(onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("About & licenses") },
+        title = { Text(str(R.string.about_licenses)) },
         text = {
             androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -53,10 +53,10 @@ fun LegalNoticesDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(str(R.string.close)) }
         },
         dismissButton = {
-            TextButton(onClick = { showPrivacy = true }) { Text("Privacy policy") }
+            TextButton(onClick = { showPrivacy = true }) { Text(str(R.string.privacy_policy)) }
         },
     )
 }

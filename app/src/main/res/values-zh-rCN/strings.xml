@@ -1,0 +1,1585 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything Samtal says. Used through str() and plural() in AppText.kt; see docs/languages.md. -->
+<resources>
+
+    <!-- The home screen widget and shortcuts -->
+    <string name="new_chat">新聊天</string>
+    <string name="new_call">新通话</string>
+    <string name="start_chat">开始聊天</string>
+    <string name="search">搜索</string>
+    <string name="send_selection">发送消息</string>
+    <string name="widget_empty">Samtal 载入你的对话后，会显示在这里。</string>
+    <string name="widget_locked">Samtal 已锁定。打开应用即可查看你的对话。</string>
+    <string name="widget_description">你最近的对话</string>
+    <string name="conversations">对话</string>
+
+    <!-- AccountRecovery -->
+    <string name="sign_in_to_a_matrix_account_first">请先登录 Matrix 账号。</string>
+    <string name="that_password_isnt_right">密码不正确。</string>
+    <string name="s_identity_isnt_known">%1$s 的身份未知。</string>
+    <string name="s_identity_changed_since_you_verified_it">自你验证后，%1$s 的身份已更改</string>
+    <string name="s_identity_changed">%1$s 的身份已更改</string>
+    <string name="they_may_have_lost_their_devices_and">对方可能丢失了设备并重新开始，也可能是其他人在使用对方的账号。</string>
+    <string name="to_be_sure_compare_emoji_with_them">为了确认，请与对方比对表情符号。</string>
+    <string name="to_be_sure_ask_them_in_person">为了确认，请当面或在通话中询问对方。</string>
+    <string name="verify">验证</string>
+    <string name="the_reset_couldnt_be_started">无法开始重置。</string>
+    <string name="the_reset_couldnt_be_finished">无法完成重置。</string>
+    <string name="you_have_a_new_identity_set_up">你有了新的身份。请立即设置恢复功能，以免再次从头开始。</string>
+    <string name="the_reset_isnt_finished_your_old_backup">重置尚未完成。你的旧备份和旧恢复密钥已被删除，但你的身份仍是原来的。请再次重置以完成操作。</string>
+    <string name="change_your_recovery_key">更换恢复密钥</string>
+    <string name="do_this_if_you_lost_your_recovery">如果你丢失了恢复密钥，或者其他人可能看到过它，请执行此操作。你会得到一个新密钥，请妥善保存。</string>
+    <string name="your_old_recovery_key_stops_working_at">你的旧恢复密钥会立即失效。你不会丢失任何消息，你的设备也会保持已验证状态。</string>
+    <string name="make_a_new_key">生成新密钥</string>
+    <string name="reset_your_identity">重置你的身份</string>
+    <string name="only_do_this_if_you_have_lost">仅当你丢失了恢复密钥以及所有已验证的设备时，才执行此操作。如果你还有其中任何一个，请返回并使用它。</string>
+    <string name="what_you_lose_for_good">你将永久失去的内容</string>
+    <string name="encrypted_messages_that_this_device_cant_read">此设备目前无法读取的加密消息。它们的密钥只存在于你的备份或你的其他设备中。</string>
+    <string name="your_key_backup_and_your_old_recovery">你的密钥备份和旧恢复密钥。一旦开始，它们就会被删除，即使你没有完成重置。</string>
+    <string name="what_changes">会发生变化的内容</string>
+    <string name="your_other_devices_count_as_not_verified">你的其他设备会被视为未验证，直到你重新验证它们。</string>
+    <string name="people_you_write_with_are_told_that">与你通信的人会收到你的身份已更改的提示。验证过你的人需要重新验证你，你也需要重新验证他们。</string>
+    <string name="what_stays">保留的内容</string>
+    <string name="your_account_your_conversations_and_groups_and">你的账号、你的对话和群组，以及此设备能够读取的消息。</string>
+    <string name="i_understand_that_i_cant_get_those">我明白这些消息将无法找回</string>
+    <string name="delete_backup_and_reset">删除备份并重置</string>
+    <string name="confirm_its_you">确认是你本人</string>
+    <string name="your_old_backup_is_deleted_enter_your">你的旧备份已删除。请输入你的账号密码，以使用新身份完成重置。这是你登录时使用的密码，不是恢复密钥。</string>
+    <string name="password">密码</string>
+    <string name="reset_identity">重置身份</string>
+    <string name="confirm_in_your_browser">在浏览器中确认</string>
+    <string name="your_old_backup_is_deleted_allow_the">你的旧备份已删除。请在你的账号页面上允许重置，然后回到这里，以使用新身份完成重置。</string>
+    <string name="waiting_for_your_accounts_page">正在等待你的账号页面…</string>
+    <string name="no_browser_is_installed_to_open_your">未安装可打开账号页面的浏览器。</string>
+    <string name="open_the_page_again">再次打开页面</string>
+    <string name="open_the_page">打开页面</string>
+
+    <!-- Accounts -->
+    <plurals name="samtal_holds_up_to_accounts">
+        <item quantity="other">Samtal 最多可添加 %1$d 个账号。</item>
+    </plurals>
+    <string name="the_accounts_could_not_be_saved">无法保存账号。</string>
+
+    <!-- AccountsUi -->
+    <string name="account">账号</string>
+    <string name="all_accounts">所有账号</string>
+    <string name="switch_to">切换到 %1$s</string>
+    <string name="show_all_accounts">显示所有账号</string>
+    <plurals name="unread_conversations">
+        <item quantity="other">%1$d 个未读对话</item>
+    </plurals>
+    <string name="every_conversation_in_one_list">所有对话集中在一个列表中</string>
+    <string name="add_another_account">添加其他账号</string>
+    <string name="add_account">添加账号</string>
+    <string name="options_for">%1$s 的选项</string>
+    <string name="profile">个人资料</string>
+    <string name="security">安全</string>
+    <string name="sign_out">退出登录</string>
+    <string name="from">来自 %1$s</string>
+    <string name="from_2">发件人：</string>
+
+    <!-- AdaptiveLayout -->
+    <string name="pick_a_conversation_to_read_it_here">选择一个对话即可在此处阅读</string>
+
+    <!-- AppLock -->
+    <string name="off">关闭</string>
+    <string name="at_once">立即</string>
+    <string name="after_1_minute">1 分钟后</string>
+    <string name="after_1_hour">1 小时后</string>
+    <string name="cancel">取消</string>
+    <string name="that_didnt_work_try_again">操作未成功，请重试。</string>
+    <string name="samtal_is_locked">Samtal 已锁定</string>
+    <string name="this_conversation_is_locked">此对话已锁定</string>
+    <string name="these_conversations_are_locked">这些对话已锁定</string>
+    <string name="unlock_samtal">解锁 Samtal</string>
+    <string name="unlock_conversations">解锁对话</string>
+    <string name="this_conversation_is_locked_2">此对话已锁定。</string>
+    <string name="lock_this_conversation">锁定此对话</string>
+    <string name="stop_locking_this_conversation">不再锁定此对话</string>
+
+    <!-- AttachmentPanel -->
+    <string name="gallery">图库</string>
+    <string name="camera">相机</string>
+    <string name="gifs">GIF</string>
+    <string name="stickers">贴纸</string>
+    <string name="files">文件</string>
+    <string name="real_time_location">实时位置</string>
+    <string name="one_time_location">单次位置</string>
+    <string name="contacts">联系人</string>
+    <string name="poll">投票</string>
+    <string name="schedule_send">定时发送</string>
+
+    <!-- Bridges -->
+    <plurals name="and_others">
+        <item quantity="other">%2$s 和另外 %1$d 人</item>
+    </plurals>
+    <string name="and">%1$s 和 %2$s</string>
+    <string name="messages_are_encrypted_to_the_bridge_not">消息只加密到桥接服务，并未一直加密到与你通信的人。桥接服务会将消息转发到 %1$s，因此运行桥接服务的人可以读取这些消息。</string>
+
+    <!-- BrowserSignIn -->
+    <string name="this_server_doesnt_sign_in_through_the">此服务器不支持通过浏览器登录。请使用你的用户名和密码。</string>
+
+    <!-- CallEvents -->
+    <string name="video_call">视频通话</string>
+    <string name="voice_call">语音通话</string>
+    <string name="video_call_in_progress">视频通话进行中</string>
+    <string name="voice_call_in_progress">语音通话进行中</string>
+    <string name="call_declined">通话已被拒绝</string>
+    <string name="no_answer">无人接听</string>
+    <string name="missed_video_call">未接视频通话</string>
+    <string name="missed_voice_call">未接语音通话</string>
+
+    <!-- CallUi -->
+    <string name="incoming_video_call">视频通话来电</string>
+    <string name="incoming_voice_call">语音通话来电</string>
+    <string name="to">至 %1$s</string>
+    <string name="answer_without_video">不开视频接听</string>
+    <string name="decline">拒绝</string>
+    <string name="answer">接听</string>
+    <string name="join">加入</string>
+    <string name="call_back">回拨</string>
+    <plurals name="people">
+        <item quantity="other">%1$d 人</item>
+    </plurals>
+    <string name="call">通话</string>
+    <string name="return_to_call">返回通话</string>
+    <string name="connecting">正在连接…</string>
+
+    <!-- ChatSettings -->
+    <string name="n_1_hour">1 小时</string>
+    <string name="n_8_hours">8 小时</string>
+    <string name="n_24_hours">24 小时</string>
+    <string name="always">始终</string>
+    <string name="until_you_turn_it_off">直到你将其关闭</string>
+    <string name="until">直到 %1$s</string>
+    <string name="mute_for">静音时长…</string>
+    <plurals name="mute_chats_for">
+        <item quantity="other">将 %1$d 个聊天静音…</item>
+    </plurals>
+    <string name="you_wont_get_message_notifications_for_this">在这段时间内，你不会收到消息通知。对话会保留在列表中，来电仍会响铃。</string>
+    <string name="default_text">默认</string>
+    <string name="rose">玫瑰色</string>
+    <string name="coral">珊瑚色</string>
+    <string name="amber">琥珀色</string>
+    <string name="green">绿色</string>
+    <string name="teal">青色</string>
+    <string name="violet">紫罗兰色</string>
+    <string name="graphite">石墨色</string>
+
+    <!-- ChatThemeScreen -->
+    <string name="dawn">黎明</string>
+    <string name="sunset">日落</string>
+    <string name="mountains">群山</string>
+    <string name="ocean">海洋</string>
+    <string name="forest">森林</string>
+    <string name="night">夜晚</string>
+    <string name="confetti">彩纸</string>
+    <string name="lilac">丁香</string>
+    <string name="slate">板岩</string>
+    <string name="this_photo_could_not_be_used">无法使用这张照片。</string>
+    <string name="back">返回</string>
+    <string name="chat_theme">聊天主题</string>
+    <string name="only_you_will_see_these_changes">只有你能看到这些更改</string>
+    <string name="apply">应用</string>
+    <string name="reset_to_default">恢复默认设置</string>
+    <string name="colors">颜色</string>
+    <string name="wallpapers">壁纸</string>
+    <string name="no_photo_picker_is_available">没有可用的照片选择器。</string>
+    <string name="choose_a_photo">选择照片</string>
+    <string name="a_photo_you_choose_stays_on_this">你选择的照片只会保留在此手机上。</string>
+    <string name="preview">预览：%1$s</string>
+    <string name="picnic_on_sunday">周日去野餐吗？</string>
+    <string name="ill_bring_the_cake">我带蛋糕</string>
+
+    <!-- ContactRows -->
+    <string name="message_on_samtal">通过 Samtal 发消息</string>
+    <string name="show_samtal_in_your_contacts">在联系人中显示 Samtal</string>
+    <string name="adds_a_row_to_contacts_with_a">为拥有 Matrix ID 的联系人添加“%1$s”。需要访问你的联系人。</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal 已不在你的联系人中</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal 无法显示在你的联系人中</string>
+    <string name="it_may_not_use_your_contacts_any">Samtal 不再有权访问你的联系人，因此已移除其中由它添加的条目。你的联系人保持原样。你可以在设置中重新开启此功能。</string>
+    <string name="it_needs_access_to_your_contacts_for">此功能需要访问你的联系人。如果 Android 没有询问，你可以在手机设置的应用权限中允许访问。</string>
+
+    <!-- ContactSharing -->
+    <string name="this_contact_couldnt_be_read">无法读取此联系人。</string>
+    <string name="this_contact_has_no_phone_number">此联系人没有电话号码。</string>
+
+    <!-- ConversationDetails -->
+    <string name="details_couldnt_be_loaded">无法加载详细信息。</string>
+    <string name="only_this_groups_admins_can_add_people">只有此群组的管理员可以添加成员。</string>
+    <string name="the_group_photo_couldnt_be_changed">无法更改群组照片。</string>
+    <string name="group_photo_updated">群组照片已更新</string>
+    <string name="change_group_photo">更改群组照片</string>
+    <string name="starred">已加星标</string>
+    <string name="pinned_messages">固定的消息</string>
+    <string name="view_contact">查看联系人</string>
+    <string name="add_to_contacts">添加到联系人</string>
+    <string name="no_contacts_app_is_available">没有可用的通讯录应用。</string>
+    <string name="photo">照片</string>
+    <string name="snooze">稍后提醒</string>
+    <string name="out_of_the_list_until_later">暂时移出列表，稍后再显示</string>
+    <string name="snoozed">已设为稍后提醒</string>
+    <string name="unsnooze">取消稍后提醒</string>
+    <string name="muted_for_now">暂时静音</string>
+    <string name="turn_off">关闭</string>
+    <string name="notifications">通知</string>
+    <string name="translate_messages">翻译消息</string>
+    <string name="group_name">群组名称</string>
+    <string name="description">说明</string>
+    <string name="add_a_description">添加说明</string>
+    <string name="archive">归档</string>
+    <string name="trash">回收站</string>
+    <string name="leave_group">退出群组</string>
+    <string name="block_report_spam">屏蔽并举报垃圾信息</string>
+    <string name="people_2">成员</string>
+    <plurals name="other_people">
+        <item quantity="other">另外 %1$d 人</item>
+    </plurals>
+    <string name="create_group">创建群组</string>
+    <string name="add_people">添加成员</string>
+    <string name="network">网络</string>
+    <string name="encrypted_to_the_bridge">已加密到桥接服务</string>
+    <string name="end_to_end_encrypted">端到端加密</string>
+    <string name="every_new_message">每条新消息</string>
+    <string name="only_when_someone_mentions_you">仅当有人提及你时</string>
+    <string name="no_notifications_from_this_conversation">不接收此对话的通知</string>
+    <string name="notifications_couldnt_be_changed">无法更改通知设置。</string>
+    <string name="your_phone_translates_them_itself_the_text">翻译由你的手机自行完成，文字不会发送到任何地方。</string>
+    <string name="name">名称</string>
+    <string name="save">保存</string>
+    <string name="the_group_couldnt_be_renamed">无法重命名群组。</string>
+    <string name="group_renamed">群组已重命名</string>
+    <string name="the_description_couldnt_be_changed">无法更改说明。</string>
+    <string name="description_updated">说明已更新</string>
+    <string name="matrix_id">Matrix ID</string>
+    <string name="invite">邀请</string>
+    <string name="theyll_get_an_invitation_to_join_this">对方会收到加入此群组的邀请。对方加入前发送的消息，对方始终无法读取。</string>
+    <string name="enter_a_matrix_id_such_as_alice">请输入 Matrix ID，例如 @alice:example.org。</string>
+    <string name="they_couldnt_be_invited">无法邀请对方。</string>
+    <string name="invited">已邀请 %1$s</string>
+    <string name="create">创建</string>
+    <string name="starts_a_new_encrypted_group_with_and">与 %1$s 和你添加的人创建一个新的加密群组。此对话保持不变。</string>
+    <string name="add_someone_other_than">请添加 %1$s 以外的人。</string>
+    <string name="the_group_couldnt_be_created">无法创建群组。</string>
+    <string name="block">要屏蔽 %1$s 吗？</string>
+    <string name="you_wont_receive_calls_or_messages_from">你的所有设备都不会再收到来自 %1$s 的来电或消息，你与对方的对话也会从列表中移除。你可以随时在“垃圾信息和已屏蔽”中取消屏蔽。</string>
+    <string name="report_as_spam">举报为垃圾信息</string>
+    <string name="your_homeserver_is_told_that_this_conversation">系统会告知你的主服务器此对话是垃圾信息。消息内容不会被分享。</string>
+    <string name="yes">是</string>
+    <string name="move_chat_to_trash">要将聊天移至回收站吗？</string>
+    <plurals name="move_chats_to_trash">
+        <item quantity="other">要将 %1$d 个聊天移至回收站吗？</item>
+    </plurals>
+    <string name="you_can_restore_it_from_the_trash">你可以在 30 天内从回收站恢复它。之后，它会从你的所有设备上永久删除。</string>
+    <string name="you_can_restore_them_from_the_trash">你可以在 30 天内从回收站恢复它们。之后，它们会从你的所有设备上永久删除。</string>
+    <string name="move_to_trash">移至回收站</string>
+    <string name="leave_this_group">要退出此群组吗？</string>
+    <string name="youll_stop_getting_its_messages_and_it">你将不再收到此群组的消息，群组也会从你所有设备的列表中移除。如需重新加入，必须再次获得邀请。</string>
+    <string name="leave">退出</string>
+    <string name="not_encrypted">未加密</string>
+    <string name="the_servers_this_conversation_passes_through_can">此对话经过的服务器可以读取其内容</string>
+    <string name="messages_and_calls_are_encrypted_for_the">消息和通话已为此群组的成员加密</string>
+    <string name="you_verified_s_identity">你已验证 %1$s 的身份</string>
+    <string name="s_identity_changed_since_you_verified_it_tap">自你验证后，%1$s 的身份已更改。点按即可重新验证。</string>
+    <string name="s_identity_isnt_verified_tap_to_compare">%1$s 的身份未经验证。点按即可比对表情符号。</string>
+    <string name="messages_and_calls_are_encrypted">消息和通话已加密</string>
+    <string name="invited_2">已邀请</string>
+    <string name="admin">管理员</string>
+    <string name="moderator">协管员</string>
+    <string name="you">你</string>
+    <string name="in_your_contacts_as">在你的联系人中显示为 %1$s</string>
+    <string name="message_verb">发消息</string>
+    <string name="contact">联系人</string>
+    <string name="add_contact">添加联系人</string>
+    <string name="block_2">屏蔽</string>
+
+    <!-- ConversationListManagement -->
+    <plurals name="conversations_archived">
+        <item quantity="other">已归档 %1$d 个对话</item>
+    </plurals>
+    <plurals name="conversations_unarchived">
+        <item quantity="other">已取消归档 %1$d 个对话</item>
+    </plurals>
+    <string name="undo">撤消</string>
+    <string name="snoozed_until">将于 %1$s 提醒</string>
+    <plurals name="conversations_snoozed_until">
+        <item quantity="other">%1$d 个对话将于 %2$s 提醒</item>
+    </plurals>
+    <string name="unarchive">取消归档</string>
+    <string name="delete">删除</string>
+    <string name="mark_as_read">标为已读</string>
+    <string name="mark_as_unread">标为未读</string>
+    <string name="none">无</string>
+    <string name="close">关闭</string>
+    <string name="unpin_conversation">取消置顶</string>
+    <string name="pin_conversation">置顶</string>
+    <string name="unpin">取消固定</string>
+    <string name="pin">固定</string>
+    <string name="more_options">更多选项</string>
+    <string name="unmute">取消静音</string>
+    <string name="mute">静音</string>
+    <string name="labels">标签</string>
+    <string name="turn_notifications_back_on">重新开启通知</string>
+    <plurals name="delete_conversations">
+        <item quantity="other">要删除 %1$d 个对话吗？</item>
+    </plurals>
+    <string name="youll_leave_this_conversation_for_good_and">你将永久退出此对话，它会从你所有设备的列表中移除。</string>
+    <string name="youll_leave_these_conversations_for_good_and">你将永久退出这些对话，它们会从你所有设备的列表中移除。</string>
+    <string name="archived">已归档</string>
+    <string name="archived_conversations_appear_here">已归档的对话会显示在这里</string>
+    <string name="empty_trash">清空回收站</string>
+    <string name="conversations_in_the_trash_are_deleted_for">回收站中的对话会在 30 天后永久删除。</string>
+    <string name="the_trash_is_empty">回收站是空的</string>
+    <string name="restore">恢复</string>
+    <string name="deleted">删除于 %1$s</string>
+    <string name="empty_trash_2">要清空回收站吗？</string>
+    <plurals name="the_conversations_in_the_trash_will_be">
+        <item quantity="other">回收站中的 %1$d 个对话将从你的所有设备上永久删除。</item>
+    </plurals>
+    <string name="delete_forever">永久删除</string>
+    <string name="spam_blocked">垃圾信息和已屏蔽</string>
+    <string name="you_wont_receive_calls_or_messages_from_blocked">你的所有设备都不会收到来自已屏蔽或已举报联系人的来电或消息。</string>
+    <string name="no_blocked_contacts_block_or_report_someone">没有已屏蔽的联系人。你可以在对话的详细信息或选择菜单中屏蔽或举报他人。</string>
+    <string name="unblock">取消屏蔽</string>
+    <string name="loading_starred_messages">正在加载已加星标的消息…</string>
+    <string name="starred_messages_could_not_be_loaded">无法加载已加星标的消息。</string>
+    <string name="no_starred_messages_touch_and_hold_a">没有已加星标的消息。轻触并按住一条消息，然后点按“加星标”。</string>
+    <string name="message_unavailable">消息不可用</string>
+    <string name="unstar">移除星标</string>
+
+    <!-- ConversationScreen -->
+    <string name="the_selected_file_could_not_be_read">无法读取所选文件。</string>
+    <string name="no_camera_app_is_available">没有可用的相机应用。</string>
+    <string name="camera_access_is_needed_to_record_a">需要相机权限才能录制视频。</string>
+    <string name="camera_access_is_needed_to_take_photos">需要相机权限才能拍照。</string>
+    <string name="location_access_is_needed_to_send_where">需要位置权限才能发送你所在的位置。</string>
+    <string name="write_a_message_first_then_schedule_it">请先撰写消息，再设置定时发送。</string>
+    <string name="microphone_access_is_needed_to_record_voice">需要麦克风权限才能录制语音消息。</string>
+    <string name="message_could_not_be_sent">无法发送消息。</string>
+    <string name="too_late_to_undo_it_was_already">来不及撤消，消息已发送。</string>
+    <string name="the_microphone_could_not_be_started">无法启动麦克风。</string>
+    <string name="voice_message_discarded">语音消息已舍弃</string>
+    <string name="this_recording_could_not_be_played">无法播放此录音。</string>
+    <string name="voice_message_too_short">语音消息过短</string>
+    <string name="reminder_removed">提醒已移除</string>
+    <string name="message">消息</string>
+    <string name="some_of_this_cant_be_added_here">其中部分内容无法添加到这里。</string>
+    <string name="messages">消息</string>
+    <string name="details">详细信息</string>
+    <string name="show">显示 %1$s</string>
+    <string name="threads">消息列</string>
+    <string name="read_unread_aloud">朗读未读消息</string>
+    <string name="sending_attachment">正在发送附件…</string>
+    <string name="adding_attachment">正在添加附件…</string>
+    <string name="editing_message">正在修改消息</string>
+    <string name="cancel_edit">取消修改</string>
+    <string name="updating_scheduled_message">正在更新定时消息</string>
+    <string name="scheduled_for_hold_send_to_change">定于 %1$s 发送 · 按住“发送”可更改</string>
+    <string name="cancel_update">取消更新</string>
+    <string name="replying_to">正在回复 %1$s</string>
+    <string name="cancel_reply">取消回复</string>
+    <string name="close_attachments">关闭附件面板</string>
+    <string name="attach_file">附加文件</string>
+    <string name="send_this_first_or_remove_the_reply">如需更换账号，请先发送此消息，或移除回复。</string>
+    <string name="send_this_first_or_remove_the_attachments">如需更换账号，请先发送此消息，或移除附件。</string>
+    <string name="message_as">以 %1$s 的身份发消息</string>
+    <string name="keyboard">键盘</string>
+    <string name="emoji">表情符号</string>
+    <string name="send_voice_message">发送语音消息</string>
+    <string name="hide_voice_recorder">隐藏录音器</string>
+    <string name="send">发送</string>
+    <string name="schedule">定时</string>
+    <string name="loading_messages">正在加载消息</string>
+    <string name="loading_older_messages">正在加载更早的消息</string>
+    <string name="sending">正在发送…</string>
+    <string name="edited">已修改</string>
+    <string name="this_file_couldnt_be_opened">无法打开此文件。</string>
+    <string name="remind_me">提醒我</string>
+    <string name="set">设置</string>
+    <string name="reminder_set_for">提醒已设为 %1$s</string>
+    <string name="select_message">选择消息</string>
+    <string name="reply">回复</string>
+    <string name="show_time">显示时间</string>
+    <string name="jump_to_newest_message">跳转到最新消息</string>
+    <plurals name="new_messages_jump_to_newest">
+        <item quantity="other">%1$d 条新消息，跳转到最新消息</item>
+    </plurals>
+    <string name="edit_photo">修改照片</string>
+    <string name="remove">移除 %1$s</string>
+    <string name="not_encrypted_servers_can_read_what_you">未加密：服务器可以读取你在这里写的内容</string>
+
+    <!-- ConversationWidget -->
+    <string name="unread">%1$s 条未读</string>
+
+    <!-- DeviceLinking -->
+    <string name="that_code_didnt_match_so_nothing_was">代码不匹配，因此未分享任何内容。请确认扫描二维码的是你自己的设备，然后重新开始。</string>
+    <string name="the_qr_code_ran_out_show_a">二维码已过期。请显示新的二维码。</string>
+    <string name="it_was_cancelled_on_the_other_device">操作已在另一台设备上取消。</string>
+    <string name="verify_this_device_first_only_then_does">请先验证此设备：只有验证后，它才拥有可分享的密钥。</string>
+    <string name="the_other_device_is_signed_in_already">另一台设备已登录。</string>
+    <string name="the_other_app_or_your_server_cant">另一个应用或你的服务器目前还不支持此操作。请在那台设备上以其他方式登录。</string>
+    <string name="the_other_device_didnt_finish_signing_in">另一台设备未完成登录。请重试。</string>
+    <string name="the_other_device_couldnt_be_signed_in">无法登录另一台设备。请检查两台设备的连接，然后重试。</string>
+    <string name="that_device_isnt_signed_in_show_the">那台设备尚未登录。请在已登录的设备上显示二维码。</string>
+    <string name="that_code_ran_out_show_a_new">该二维码已过期。请在另一台设备上显示新的二维码。</string>
+    <string name="the_codes_didnt_match_start_again_on">代码不匹配。请在另一台设备上重新开始。</string>
+    <string name="the_other_app_or_your_server_cant_do">另一个应用或你的服务器目前还不支持此操作。请以其他方式登录。</string>
+    <string name="qr_sign_in_failed_check_both_connections">二维码登录失败。请检查两台设备的连接，然后重试。</string>
+    <string name="qr_sign_in_failed">二维码登录失败。</string>
+    <string name="qr_code_for_your_other_device">供另一台设备扫描的二维码</string>
+    <string name="set_up_a_screen_lock_or_fingerprint">请先在此手机上设置屏幕锁定或指纹。否则，任何拿到这部手机的人都可能接管你的账号。</string>
+    <string name="link_a_device">关联设备</string>
+    <string name="show_a_qr_code_and_scan_it">显示二维码，然后在另一台设备上使用 Samtal 或其他 Matrix 应用扫描。该设备会一次完成登录和验证，并且可以读取你的消息。</string>
+    <string name="your_server_cant_sign_devices_in_with">你的服务器不支持使用二维码登录设备。请在另一台设备上以其他方式登录，然后使用你的恢复密钥。</string>
+    <string name="show_qr_code">显示二维码</string>
+    <string name="only_for_a_device_you_have_in">仅限用于你手中的设备。扫描此二维码的人会获得你的整个账号，因此切勿因为有人在聊天或电话中要求就出示它。</string>
+    <string name="making_a_code">正在生成二维码</string>
+    <string name="one_moment">请稍候…</string>
+    <string name="scan_this_code">扫描此二维码</string>
+    <string name="on_the_other_device_choose_to_sign">在另一台设备上选择使用二维码登录，然后将其相机对准这里。</string>
+    <string name="the_code_couldnt_be_checked_start_again">无法检查代码。请重新开始。</string>
+    <string name="enter_the_code">输入代码</string>
+    <string name="type_the_two_digits_that_your_other">请输入另一台设备上显示的两位数字。它们可证明扫描二维码的是那台设备，而不是其他人。</string>
+    <string name="continue_text">继续</string>
+    <string name="two_digits">两位数字</string>
+    <string name="approve_the_sign_in">批准登录</string>
+    <string name="the_other_device_sent_an_address_that">另一台设备发送的网址无法安全打开。请取消并重新开始。</string>
+    <string name="your_server_asks_whether_to_let_the">你的服务器会在 %1$s 上询问是否允许新设备登录。请确认那里显示的代码与另一台设备上的代码一致。</string>
+    <string name="open_again">再次打开</string>
+    <string name="open_page">打开页面</string>
+    <string name="almost_there">即将完成</string>
+    <string name="sharing_the_keys_to_your_messages_with">正在与新设备分享你的消息密钥。请让两台设备都保持打开。</string>
+    <string name="device_linked">设备已关联</string>
+    <string name="it_is_signed_in_and_verified_you">该设备已登录并通过验证。你可以在“设备”中将其退出登录。</string>
+    <string name="done">完成</string>
+    <string name="enter_this_code_on_the_other_device">在另一台设备上输入此代码</string>
+    <string name="approve_on_the_other_device">在另一台设备上批准</string>
+    <string name="it_proves_that_you_scanned_the_right">它可证明你扫描的是正确的二维码。</string>
+    <string name="check_that_the_page_there_shows_this">请确认那台设备上的页面显示此代码，然后批准。</string>
+    <string name="getting_the_keys_to_your_messages_keep">正在获取你的消息密钥。请让两台设备都保持打开。</string>
+    <string name="cancel_sign_in">取消登录</string>
+
+    <!-- EmojiPicker -->
+    <string name="recently_used">最近用过</string>
+    <string name="people_emoji">人物</string>
+    <string name="smileys_emotions">笑脸和情感</string>
+    <string name="animals_nature">动物和自然</string>
+    <string name="food_drink">食物和饮料</string>
+    <string name="travel_places">旅行和地点</string>
+    <string name="activities">活动</string>
+    <string name="objects">物品</string>
+    <string name="symbols">符号</string>
+    <string name="flags">旗帜</string>
+    <string name="delete_last_character">删除最后一个字符</string>
+    <string name="search_emoji">搜索表情符号</string>
+    <string name="clear_search">清除搜索内容</string>
+    <string name="no_recently_used_emoji">没有最近用过的表情符号</string>
+    <string name="no_emoji_available">没有可用的表情符号</string>
+    <string name="no_emoji_found">未找到表情符号</string>
+    <string name="show_variants">显示变体</string>
+
+    <!-- Expressive -->
+    <string name="see_who_reacted">查看谁做出了回应</string>
+    <string name="reactions">回应</string>
+    <string name="remove_2">移除</string>
+    <string name="tap_to_remove">点按即可移除</string>
+
+    <!-- FormattedText -->
+    <string name="spoiler">剧透</string>
+
+    <!-- Labels -->
+    <string name="this_name_is_too_long">此名称过长。</string>
+    <string name="you_already_have_a_label_with_this">你已有同名标签。</string>
+    <plurals name="labels_for_conversations">
+        <item quantity="other">%1$d 个对话的标签</item>
+    </plurals>
+    <string name="new_label">新标签</string>
+    <string name="hold_a_conversation_in_the_list_then">在列表中按住一个对话，然后在菜单中选择“标签”即可创建标签。</string>
+    <string name="labels_are_kept_on_your_homeserver_so">标签保存在你的主服务器上，因此你的其他设备上也会有这些标签。</string>
+    <plurals name="conversations_2">
+        <item quantity="other">%1$d 个对话</item>
+    </plurals>
+    <string name="hide_from_the_main_list">在主列表中隐藏</string>
+    <string name="the_labels_chip_and_search_still_show">通过标签筛选条和搜索仍可看到它们</string>
+    <string name="delete_label">删除标签</string>
+    <string name="rename_label">重命名标签</string>
+    <string name="notifications_for">%1$s 的通知</string>
+    <string name="no_notifications_from_these_conversations">不接收这些对话的通知</string>
+    <string name="calls_still_ring_a_conversation_you_turned">来电仍会响铃。如果某个对话的通知已被你调得更少，则会保持原样。</string>
+    <string name="delete_2">要删除“%1$s”吗？</string>
+    <string name="the_conversations_under_it_stay_without_this">此标签下的对话会保留在你的所有设备上，只是不再带有此标签。</string>
+
+    <!-- LegalDialog -->
+    <string name="about_licenses">关于和许可</string>
+    <string name="privacy_policy">隐私权政策</string>
+
+    <!-- ListFilters -->
+    <string name="unread_2">未读</string>
+    <string name="groups">群组</string>
+
+    <!-- LiveLocation -->
+    <string name="for_1_hour">1 小时</string>
+    <string name="today_only">仅限今天</string>
+    <string name="until_you_turn_this_off">直到你将其关闭</string>
+    <string name="custom">自定义</string>
+    <string name="live_location">实时位置</string>
+    <string name="while_you_share_where_you_are">在你分享所在位置期间</string>
+    <string name="sharing_your_live_location">正在分享你的实时位置</string>
+    <string name="stop_sharing">停止分享</string>
+    <string name="with">与 %1$s 分享</string>
+    <string name="in_a_conversation">在一个对话中</string>
+    <plurals name="in_conversations">
+        <item quantity="other">在 %1$d 个对话中</item>
+    </plurals>
+    <string name="until_you_turn_it_off_2">%1$s，直到你将其关闭</string>
+    <string name="until_2">%1$s，直到 %2$s</string>
+
+    <!-- LocationSharing -->
+    <string name="this_device_has_no_location_service">此设备没有位置信息服务。</string>
+    <string name="turn_on_location_in_your_devices_settings">请在设备设置中开启位置信息，然后重试。</string>
+    <string name="your_location_couldnt_be_found_try_again">找不到你的位置。请到室外或窗边重试。</string>
+    <string name="no_maps_app_is_available">没有可用的地图应用。</string>
+    <string name="about_the_map_data">关于地图数据</string>
+    <string name="no_browser_is_available">没有可用的浏览器。</string>
+    <string name="your_location">你的位置</string>
+    <string name="s_location">%1$s 的位置</string>
+    <string name="show_the_live_map">显示实时地图</string>
+    <string name="open_in_maps">在地图中打开</string>
+    <string name="location_share_ended">位置分享已结束</string>
+    <string name="location">位置</string>
+    <string name="waiting_for_the_first_place">正在等待首个位置…</string>
+    <string name="sharing_until_turned_off">持续分享，直到关闭</string>
+    <string name="sharing_until">分享至 %1$s</string>
+    <plurals name="people_are_sharing_their_location">
+        <item quantity="other">%1$d 人正在分享位置</item>
+    </plurals>
+    <string name="updated_just_now">刚刚更新</string>
+    <string name="updated_min_ago">%1$s 分钟前更新</string>
+    <string name="updated_h_ago">%1$s 小时前更新</string>
+    <string name="stop">停止</string>
+    <string name="not_sharing_your_location">未分享你的位置</string>
+    <string name="share">分享</string>
+    <string name="stop_sharing_your_location">要停止分享你的位置吗？</string>
+    <string name="people_in_this_conversation_will_no_longer">此对话中的人将无法再看到你在哪里。</string>
+    <string name="your_location_couldnt_be_found">找不到你的位置。</string>
+    <string name="finding_your_location">正在查找你的位置…</string>
+    <string name="accurate_to_about_m">精确到约 %1$s 米</string>
+    <string name="people_in_this_conversation_can_see_where">此对话中的人可以看到你在哪里，即使 Samtal 已关闭，直到时间结束或你停止分享。</string>
+    <string name="sends_where_you_are_now_once">仅发送一次你现在的位置。</string>
+    <string name="for_text">持续 %1$s</string>
+    <string name="change_how_long">更改时长</string>
+    <string name="is_selected">已选择</string>
+    <string name="min">%1$s 分钟</string>
+    <string name="set_custom_duration">设置自定义时长</string>
+    <string name="use_the_clock">使用时钟选择</string>
+    <string name="type_the_time">输入时间</string>
+
+    <!-- LockUi -->
+    <string name="this_phone_no_longer_has_a_screen">此手机已没有屏幕锁定，因此 Samtal 无法确认是你本人。请设置屏幕锁定以继续。</string>
+    <string name="unlock">解锁</string>
+    <string name="back_to_your_conversations">返回你的对话</string>
+    <string name="open_settings">打开设置</string>
+    <string name="app_lock_notifications">应用锁：%1$s · 通知：%2$s</string>
+    <string name="privacy">隐私</string>
+    <string name="app_lock">应用锁</string>
+    <string name="block_screenshots">禁止截屏</string>
+    <string name="also_keeps_samtal_out_of_screen_recordings">也会让 Samtal 的内容不出现在屏幕录制和“最近用过的应用”中</string>
+    <string name="with_the_app_lock_on_samtal_asks">开启应用锁后，Samtal 会先要求你使用指纹、面孔或屏幕锁定进行验证，然后才显示任何内容。消息仍会送达，来电仍会响铃并可接听：响铃和通话界面会显示对方是谁，但不会显示对话。微件会保持空白，通知中没有“回复”或“标为已读”，也没有对话泡或快捷方式，因此 Android Auto 也不会朗读通知。</string>
+    <string name="it_keeps_out_someone_who_holds_your">它可以阻止拿到你已解锁手机的人。它不会在 Samtal 一贯的加密之外再加密任何内容：知道你手机屏幕锁定方式的人也能打开 Samtal，而且你的其他设备不会被锁定。</string>
+    <string name="notifications_show">通知显示</string>
+    <string name="with_neither_calls_ring_without_saying_who">选择“都不显示”时，来电响铃不会显示对方是谁。</string>
+    <string name="locked_conversations">已锁定的对话</string>
+    <string name="none_lock_one_in_its_details">无。可在对话的详细信息中锁定</string>
+    <string name="counted_from_when_you_leave_samtal_it">从你离开 Samtal 时开始计算。重启后也会要求验证。选择照片或拍照不算离开，最长 2 分钟。</string>
+    <string name="turn_off_the_app_lock">关闭应用锁</string>
+    <string name="lock_samtal_with_this">使用此方式锁定 Samtal</string>
+    <string name="set_a_screen_lock_first">请先设置屏幕锁定</string>
+    <string name="samtal_uses_your_phones_pin_pattern_or">Samtal 使用你手机的 PIN 码、图案或密码，或与之配套的指纹或面孔。此手机尚未设置任何一种。</string>
+    <string name="not_now">以后再说</string>
+    <string name="lock_conversation">锁定对话</string>
+    <string name="in_locked_conversations_from_your_account_picture">位于“已锁定的对话”中，可通过你的账号头像进入。通知不会显示是谁发来消息或来电。</string>
+    <string name="keep_it_in_a_list_of_its">在此手机上将其放入单独的列表，查看时需要你的指纹或屏幕锁定</string>
+    <string name="conversations_you_lock_appear_here">你锁定的对话会显示在这里</string>
+    <string name="in_the_trash_gone_30_days_after">位于回收站中，删除 30 天后彻底清除</string>
+
+    <!-- MainActivity -->
+    <string name="new_line">换行</string>
+    <string name="settings">设置</string>
+    <string name="draft">草稿：%1$s</string>
+    <string name="verify_this_device">验证此设备</string>
+    <string name="enter_recovery_key">输入恢复密钥</string>
+    <string name="conversation_could_not_be_opened">无法打开对话。</string>
+    <string name="the_invitation_could_not_be_accepted">无法接受邀请。</string>
+    <string name="the_invitation_could_not_be_declined">无法拒绝邀请。</string>
+    <string name="could_not_be_blocked">无法屏蔽 %1$s。</string>
+    <string name="conversation_could_not_be_archived">无法归档对话。</string>
+    <string name="conversation_could_not_be_unarchived">无法取消归档对话。</string>
+    <string name="conversation_could_not_be_pinned">无法置顶对话。</string>
+    <string name="conversation_could_not_be_unpinned">无法取消置顶对话。</string>
+    <string name="conversation_could_not_be_marked_unread">无法将对话标为未读。</string>
+    <string name="conversation_could_not_be_marked_read">无法将对话标为已读。</string>
+    <string name="conversation_could_not_be_muted">无法将对话静音。</string>
+    <string name="conversation_could_not_be_unmuted">无法取消对话静音。</string>
+    <string name="the_labels_could_not_be_changed">无法更改这些标签。</string>
+    <string name="the_label_could_not_be_changed">无法更改标签。</string>
+    <string name="the_label_could_not_be_renamed">无法重命名标签。</string>
+    <string name="the_label_could_not_be_deleted">无法删除标签。</string>
+    <string name="conversation_could_not_be_snoozed">无法为对话设置稍后提醒。</string>
+    <string name="conversation_could_not_be_unsnoozed">无法取消对话的稍后提醒。</string>
+    <string name="conversation_could_not_be_deleted">无法删除对话。</string>
+    <string name="the_conversation_could_not_be_reported">无法举报对话。</string>
+    <string name="the_group_could_not_be_left">无法退出群组。</string>
+    <string name="the_chat_theme_could_not_be_saved">无法保存聊天主题。</string>
+    <string name="the_translation_setting_could_not_be_saved">无法保存翻译设置。</string>
+    <string name="your_homeserver_couldnt_be_reached">无法连接到你的主服务器。</string>
+    <string name="unlocking_your_earlier_messages">正在解锁你之前的消息…</string>
+    <string name="youre_signed_in_but_your_earlier_messages">你已登录，但之前的消息仍处于锁定状态。%1$s 你可以在“安全”中再次输入密钥。</string>
+    <string name="qr_scanning_was_cancelled">二维码扫描已取消。</string>
+    <string name="scan_the_matrix_login_qr_code">扫描 Matrix 登录二维码</string>
+    <string name="camera_permission_is_required_to_scan_a">需要相机权限才能扫描 Matrix 登录二维码。</string>
+    <string name="sso_sign_in_was_cancelled_or_could">SSO 登录已取消或无法完成。</string>
+    <string name="could_not_restore_the_matrix_session">无法恢复 Matrix 会话。</string>
+    <string name="the_new_conversation_could_not_be_opened">无法打开新对话。</string>
+    <string name="creating_encrypted_conversation">正在创建加密对话…</string>
+    <string name="encrypted_conversation_created">加密对话已创建。</string>
+    <string name="conversation_could_not_be_created">无法创建对话。</string>
+    <string name="creating_encrypted_group">正在创建加密群组…</string>
+    <string name="encrypted_group_created">加密群组已创建。</string>
+    <string name="group_could_not_be_created">无法创建群组。</string>
+    <string name="connecting_to_matrix">正在连接到 Matrix…</string>
+    <string name="sso_sign_in_was_cancelled">SSO 登录已取消。</string>
+    <string name="could_not_start_sso_sign_in">无法启动 SSO 登录。</string>
+    <string name="matrix_sign_in_failed">Matrix 登录失败。</string>
+    <string name="message_could_not_be_edited">无法修改消息。</string>
+    <string name="message_could_not_be_deleted">无法删除消息。</string>
+    <string name="the_original_message_isnt_available">原始消息不可用。</string>
+    <string name="older_messages_could_not_be_loaded">无法加载更早的消息。</string>
+    <string name="reaction_could_not_be_sent">无法发送回应。</string>
+    <string name="open_a_conversation_first">请先打开一个对话。</string>
+    <string name="s_identity_could_not_be_accepted">无法接受 %1$s 的身份。</string>
+    <string name="attachment_could_not_be_sent">无法发送附件。</string>
+    <string name="voice_message_could_not_be_sent">无法发送语音消息。</string>
+    <string name="message_could_not_be_starred">无法为消息加星标。</string>
+    <string name="message_could_not_be_unstarred">无法移除消息的星标。</string>
+    <string name="your_live_location_could_not_be_shared">无法分享你的实时位置。</string>
+    <string name="your_location_could_not_be_sent">无法发送你的位置。</string>
+    <string name="your_vote_could_not_be_sent">无法发送你的投票。</string>
+    <string name="the_poll_could_not_be_ended">无法结束投票。</string>
+    <plurals name="messages_2">
+        <item quantity="other">%1$d 条消息</item>
+    </plurals>
+    <string name="message_could_not_be_forwarded">无法转发消息。</string>
+    <string name="couldnt_share_to">无法分享给 %1$s。</string>
+    <string name="conversation_could_not_be_restored">无法恢复对话。</string>
+    <string name="link_a_device_to_your_account">将设备关联到你的账号</string>
+    <string name="could_not_be_unblocked">无法取消屏蔽 %1$s。</string>
+    <string name="conversations_could_not_be_marked_as_read">无法将对话标为已读。</string>
+    <string name="chats">聊天</string>
+    <string name="edit_labels">修改标签</string>
+    <string name="no_conversations_here">这里没有对话。</string>
+    <string name="no_results_for">没有与“%1$s”相关的结果。</string>
+    <string name="no_conversations_match">没有与“%1$s”匹配的对话。</string>
+    <string name="your_labels_keep_the_conversations_out_of">由于你的标签设置，对话未显示在此列表中。请在上方选择一个标签来查看。</string>
+    <string name="no_conversations_here_archived_conversations_are_under">这里没有对话。已归档的对话位于账号菜单的“已归档”中。</string>
+    <string name="no_conversations_here_snoozed_conversations_are_under">这里没有对话。已设为稍后提醒的对话位于账号菜单的“已设为稍后提醒”中。</string>
+    <string name="no_conversations_are_available_yet">还没有对话。</string>
+    <string name="tap_start_chat_to_write_to_someone">点按“开始聊天”即可给他人发消息。你其他设备上的对话加载后会显示在这里。</string>
+    <string name="close_search">关闭搜索</string>
+    <string name="search_messages">搜索消息</string>
+    <string name="clear">清除</string>
+    <string name="opening_conversation">正在打开对话…</string>
+    <string name="new_group_chat">新群聊</string>
+    <string name="creating">正在创建…</string>
+    <string name="to_2">收件人：</string>
+    <string name="name_or_matrix_id">姓名或 Matrix ID</string>
+    <string name="group_name_optional">群组名称（可选）</string>
+    <string name="add_everyone_who_should_be_in_it">请添加所有应加入的人。此群组为私密群组，并采用端到端加密。</string>
+    <string name="enter_a_full_matrix_id_like_bob">输入完整的 Matrix ID（例如 @bob:example.org）即可开始加密对话。</string>
+    <string name="add">添加 %1$s</string>
+    <string name="create_chat_with">与 %1$s 创建聊天</string>
+    <string name="open_chat_with">打开与 %1$s 的聊天</string>
+    <string name="searching">正在搜索…</string>
+    <string name="nobody_found_by_that_name_a_full">找不到叫此名字的人。使用完整的 Matrix ID（例如 @bob:example.org）始终有效。</string>
+    <string name="people_you_know">你认识的人</string>
+    <string name="from_the_directory">来自目录</string>
+    <string name="deselect">取消选择</string>
+    <string name="select">选择</string>
+    <string name="pinned">已置顶</string>
+    <string name="muted">已静音</string>
+    <string name="call_in_progress">通话进行中</string>
+    <string name="not_sent">未发送</string>
+    <string name="marked_unread">已标为未读</string>
+    <string name="dismiss_suggestion">关闭建议</string>
+    <string name="now">刚刚</string>
+
+    <!-- MatrixRepository -->
+    <string name="all_messages">所有消息</string>
+    <string name="mentions_only">仅限提及</string>
+    <string name="no_saved_session_for">没有 %1$s 的已保存会话</string>
+    <string name="that_isnt_a_code_for_signing_in">这不是用于登录 Matrix 的二维码。</string>
+    <string name="that_code_doesnt_say_which_server_it">该二维码未注明适用于哪个服务器。</string>
+    <string name="this_homeserver_does_not_support_matrix_qr">此主服务器不支持 Matrix 二维码登录。</string>
+    <string name="doesnt_answer_like_a_matrix_server_check">%1$s 的响应不像 Matrix 服务器。请检查地址。</string>
+    <string name="doesnt_offer_a_way_to_sign_in">%1$s 未提供 Samtal 支持的登录方式：通过浏览器、二维码或密码登录。</string>
+    <string name="this_sso_sign_in_has_expired_start">此次 SSO 登录已过期。请重新开始。</string>
+    <string name="is_signed_in_to_samtal_already">%1$s 已登录 Samtal。</string>
+    <string name="this_message_is_no_longer_waiting_to">此消息已不在等待发送。</string>
+    <string name="conversation_is_unavailable">对话不可用。</string>
+    <string name="the_message_could_not_be_sent">无法发送此消息。</string>
+    <string name="starting">正在启动…</string>
+    <string name="creating_key_backup">正在创建密钥备份…</string>
+    <string name="creating_recovery_key">正在创建恢复密钥…</string>
+    <string name="backing_up_keys_of">正在备份密钥（%1$s/%2$s）…</string>
+    <string name="some_keys_will_finish_backing_up_in">部分密钥将在后台完成备份。</string>
+    <string name="enter_your_recovery_key">请输入你的恢复密钥。</string>
+    <string name="your_devices_couldnt_be_loaded">无法加载你的设备。</string>
+    <string name="the_signed_out_session_could_not_be">无法清除已退出登录的会话。</string>
+    <string name="the_session_could_not_be_saved">无法保存会话。</string>
+    <string name="someone">某人</string>
+    <string name="a_group">某个群组</string>
+    <string name="this_invitation_is_no_longer_there">此邀请已不存在。</string>
+    <string name="you_already_accepted_this_invitation">你已接受此邀请。</string>
+    <string name="invitation">邀请</string>
+    <string name="you_2">你：%1$s</string>
+    <string name="sticker">贴纸</string>
+    <string name="encrypted_message">加密消息</string>
+    <string name="message_deleted">消息已删除</string>
+    <string name="add_at_least_one_person_to_the">请至少添加一人到群组。</string>
+    <string name="enter_a_matrix_user_id_such_as">请输入 Matrix 用户 ID，例如 @alice:example.org。</string>
+    <string name="this_conversation_doesnt_say_where_it_went">此对话未注明迁移到了哪里。</string>
+    <string name="you_need_an_invitation_to_the_new">你需要获得新对话的邀请。请联系已在其中的人。</string>
+    <string name="the_new_conversation_isnt_here_yet_try">新对话尚未出现。请稍后重试。</string>
+    <string name="the_new_conversation_isnt_encrypted_so_it">新对话未加密，因此未打开。你可以在列表中找到它。</string>
+    <string name="the_matrix_sdk_could_not_create_a">Matrix SDK 无法创建文字消息。</string>
+    <string name="this_message_cant_be_forwarded">无法转发此消息。</string>
+    <string name="your_stickers">你的贴纸</string>
+    <string name="room_pack">聊天室贴纸包</string>
+    <string name="only_pictures_can_be_added_as_stickers">只能将图片添加为贴纸。</string>
+    <string name="stickers_can_be_up_to_mb">贴纸大小不能超过 %1$s MB。</string>
+    <string name="your_live_location_is_only_shared_where">你的实时位置只会在消息已加密的地方分享。</string>
+    <string name="enter_your_homeserver_address">请输入你的主服务器地址。</string>
+    <string name="enter_a_valid_https_homeserver_url">请输入有效的 HTTPS 主服务器网址。</string>
+    <string name="android_doesnt_trust_s_certificate_browsers_often">Android 不信任 %1$s 的证书。浏览器往往会掩盖此问题：服务器可能未发送中间证书，也可能证书对应的是其他名称或来自私有 CA（Android 会忽略 AIA 获取，因此必须提供完整的证书链）。</string>
+    <string name="the_name_couldnt_be_looked_up_on">无法在此设备上解析名称 %1$s。</string>
+    <string name="this_device_couldnt_connect_to_a_firewall">此设备无法连接到 %1$s（可能是防火墙，或无法从此处路由的 IPv6 地址）。</string>
+    <string name="android_reaches_but_the_matrix_engines_tls">Android 可以连接到 %1$s，但 Matrix 引擎的 TLS 客户端 (rustls) 无法连接：服务器可能只提供 TLS 1.0/1.1 或仅限 RSA 的密钥交换，或会切断非浏览器客户端的连接。</string>
+    <string name="answers_matrix_client_versions_with_http_so">%1$s 对 /_matrix/client/versions 的响应为 HTTP %2$s，因此该地址上可能不是 Matrix 主服务器。</string>
+    <string name="couldnt_be_reached_from_this_device">无法从此设备连接到 %1$s。</string>
+    <string name="details_matrix_engine">%1$s\n\n详细信息：%2$s\nMatrix 引擎：%3$s</string>
+    <string name="enter_a_name">请输入名称。</string>
+    <string name="the_photo_could_not_be_read">无法读取照片。</string>
+    <string name="that_file_isnt_a_photo">该文件不是照片。</string>
+    <string name="the_photo_could_not_be_prepared">无法处理照片。</string>
+    <string name="your_sessions_couldnt_be_loaded">无法加载你的会话。</string>
+    <string name="use_sign_out_to_sign_this_device">请使用“退出登录”来让此设备退出登录。</string>
+    <string name="your_account_page_isnt_available">你的账号页面不可用。</string>
+    <string name="this_session_couldnt_be_signed_out">无法让此会话退出登录。</string>
+    <string name="your_homeserver_didnt_say_how_to_confirm">你的主服务器未说明如何确认是你本人。</string>
+    <string name="video">视频</string>
+    <string name="voice_message">语音消息</string>
+    <string name="audio">音频</string>
+    <string name="album">相册</string>
+
+    <!-- MediaFiles -->
+    <string name="media_could_not_be_cached">无法缓存媒体内容。</string>
+
+    <!-- MediaViewer -->
+    <string name="show_in_conversation">在对话中显示</string>
+    <string name="saved_to_movies">已保存到 Movies 文件夹</string>
+    <string name="saved_to_pictures">已保存到 Pictures 文件夹</string>
+    <string name="couldnt_save">无法保存 %1$s</string>
+    <string name="couldnt_load_this_photo">无法加载此照片</string>
+    <string name="couldnt_play_this_video">无法播放此视频</string>
+    <string name="pause">暂停</string>
+    <string name="play">播放</string>
+    <string name="mediastore_refused">MediaStore 拒绝了 %1$s</string>
+    <string name="cant_write">无法写入 %1$s</string>
+
+    <!-- Mentions -->
+    <string name="mention">提及</string>
+
+    <!-- MessageActions -->
+    <string name="react">回应</string>
+    <string name="more_reactions">更多回应</string>
+    <string name="forward">转发</string>
+    <string name="copy">复制</string>
+    <string name="star">加星标</string>
+    <string name="remove_reminder">移除提醒</string>
+    <string name="translate">翻译</string>
+    <string name="read_aloud">朗读</string>
+    <string name="edit">修改</string>
+    <string name="select_more">选择更多</string>
+    <string name="info">信息</string>
+    <string name="delete_message">要删除消息吗？</string>
+    <plurals name="delete_messages">
+        <item quantity="other">要删除 %1$d 条消息吗？</item>
+    </plurals>
+    <string name="this_message_will_be_deleted_for_everyone">系统会为此对话中的所有人删除这条消息。</string>
+    <string name="these_messages_will_be_deleted_for_everyone">系统会为此对话中的所有人删除这些消息。</string>
+    <string name="deleted_message">已删除的消息</string>
+    <string name="encrypted_message_not_decrypted_yet">加密消息（尚未解密）</string>
+    <string name="file">文件</string>
+    <string name="text_message">文字消息</string>
+    <string name="type">类型</string>
+    <string name="from_sender">发件人</string>
+    <string name="sent">已发送</string>
+    <string name="received">已接收</string>
+    <string name="status">状态</string>
+    <string name="encryption">加密</string>
+    <string name="message_details">消息详情</string>
+    <string name="read_by">已读成员</string>
+    <string name="no_results">没有结果</string>
+    <plurals name="results_found">
+        <item quantity="other">第 %2$s 条，共找到 %1$d 条结果</item>
+    </plurals>
+    <string name="older_match">较早的匹配项</string>
+    <string name="newer_match">较新的匹配项</string>
+    <string name="forward_to">转发给</string>
+    <string name="no_other_conversations">没有其他对话。</string>
+    <string name="tap_to_record_your_voice">点按即可录制语音</string>
+    <string name="audio_recording_waveform">录音波形</string>
+    <string name="restart">重新开始</string>
+    <string name="start_recording">开始录音</string>
+    <string name="stop_recording">停止录音</string>
+    <string name="attach">附加</string>
+    <string name="pause_recording">暂停播放录音</string>
+    <string name="play_recording">播放录音</string>
+    <string name="noise_cancellation">降噪</string>
+    <string name="on">开</string>
+    <string name="off_2">关</string>
+    <string name="delete_recording">删除录音</string>
+
+    <!-- MessageAttachments -->
+    <string name="no_app_on_this_device_can_open">此设备上没有可打开 %1$s 的应用。</string>
+    <string name="this_audio_clip_could_not_be_played">无法播放此音频。</string>
+    <string name="this_attachment_could_not_be_downloaded">无法下载此附件。</string>
+    <string name="pause_voice_message">暂停播放语音消息</string>
+    <string name="play_voice_message">播放语音消息</string>
+    <string name="transcribing">正在转写…</string>
+    <string name="try_again">重试</string>
+    <string name="hide_transcript">隐藏转写内容</string>
+    <string name="view_transcript">查看转写内容</string>
+    <string name="record_a_voice_message">录制语音消息</string>
+    <string name="record_hands_free">免按住录音</string>
+    <string name="slide_up_to_lock">上滑即可锁定</string>
+    <string name="release_to_cancel">松开即可取消</string>
+    <string name="slide_to_cancel">滑动即可取消</string>
+
+    <!-- MessageDecorations -->
+    <string name="original_message">原始消息</string>
+    <string name="go_to_original_message">转到原始消息</string>
+    <string name="reply_to">回复 %1$s</string>
+    <string name="loading">正在加载…</string>
+    <string name="typing">正在输入</string>
+    <string name="is_typing">%1$s 正在输入</string>
+    <string name="and_are_typing">%1$s 和 %2$s 正在输入</string>
+    <plurals name="people_are_typing">
+        <item quantity="other">%1$d 人正在输入</item>
+    </plurals>
+    <string name="open_link">打开链接</string>
+    <string name="link_preview">链接预览：%1$s</string>
+    <string name="read">已读</string>
+    <string name="seen_by">%1$s 人已读</string>
+
+    <!-- MessageRequests -->
+    <string name="wants_to_chat_with_you">想与你聊天</string>
+    <string name="invites_you_to">邀请你加入“%1$s”</string>
+    <string name="message_request">消息请求</string>
+    <string name="message_requests">消息请求</string>
+    <string name="invitations_from_others_appear_here">他人发来的邀请会显示在这里</string>
+    <string name="they_cant_tell_that_youve_seen_this">在你接受或拒绝之前，对方无法得知你已看到此邀请。</string>
+    <string name="you_already_have_a_conversation_with_them">你与对方已有对话</string>
+    <string name="you_have_no_conversation_with_them_yet">你与对方还没有对话</string>
+    <string name="this_conversation_isnt_end_to_end_encrypted">此对话未采用端到端加密。它经过的服务器可以读取其内容。</string>
+    <string name="accept">接受</string>
+
+    <!-- MessageSearch -->
+    <string name="searching_messages">正在搜索消息</string>
+    <string name="open_message">打开消息</string>
+
+    <!-- MovedRooms -->
+    <string name="this_conversation_has_moved">此对话已迁移</string>
+    <string name="nobody_writes_here_any_more_it_goes">这里已不再使用，对话会在新的地方继续。</string>
+    <string name="joining">正在加入</string>
+    <string name="go_to_the_new_one">前往新对话</string>
+    <string name="open_the_old_conversation">打开旧对话</string>
+    <string name="earlier_messages_are_in_the_old_conversation">更早的消息在旧对话中</string>
+
+    <!-- NativeMatrixCallSession -->
+    <string name="calls_need_the_microphone_allow_it_for">通话需要使用麦克风。请在 Android 设置中向 Samtal 授予此权限。</string>
+    <string name="samtal_call">Samtal 通话</string>
+    <string name="the_call_couldnt_be_placed">无法拨打电话</string>
+    <string name="the_connection_was_lost">连接已断开</string>
+
+    <!-- NewCall -->
+    <string name="search_people">搜索联系人</string>
+    <string name="people_you_have_an_encrypted_chat_with">与你有加密聊天的人会显示在这里，可随时呼叫。</string>
+    <string name="nobody_matches">没有与“%1$s”匹配的人。</string>
+    <string name="video_call_2">与 %1$s 视频通话</string>
+    <string name="voice_call_2">与 %1$s 语音通话</string>
+
+    <!-- Nudges -->
+    <plurals name="received_days_ago_reply">
+        <item quantity="other">%1$d 天前收到。要回复吗？</item>
+    </plurals>
+    <plurals name="sent_days_ago_follow_up">
+        <item quantity="other">%1$d 天前发送。要跟进吗？</item>
+    </plurals>
+    <string name="replies_and_follow_ups">回复和跟进</string>
+    <string name="replies">回复</string>
+    <string name="follow_ups">跟进</string>
+    <string name="nudges">跟进提示</string>
+    <string name="suggest_messages_to_reply_to">建议需要回复的消息</string>
+    <string name="questions_you_havent_answered">你尚未回答的问题</string>
+    <string name="suggest_messages_to_follow_up_on">建议需要跟进的消息</string>
+    <string name="questions_you_havent_had_an_answer_to">你尚未得到回答的问题</string>
+    <string name="after_three_days_a_question_in_a">三天后，两人聊天中的问题会重新出现在对话列表顶部。Samtal 在此手机上查找这些问题。</string>
+
+    <!-- Onboarding -->
+    <string name="couldnt_be_reached">无法连接到 %1$s。</string>
+    <string name="cancel_sso_sign_in">取消 SSO 登录</string>
+    <string name="sign_in">登录</string>
+    <string name="its_conversations_stay_apart_from_those_of">此账号的对话会与你其他账号的对话分开。</string>
+    <string name="with_your_matrix_account_on_any_server">使用你的 Matrix 账号，不限服务器。</string>
+    <string name="next">下一步</string>
+    <string name="matrix_id_or_server">Matrix ID 或服务器</string>
+    <string name="add_your_server_as_in_example_org">请加上你的服务器，例如 @%1$s:example.org</string>
+    <string name="or_just_your_server_such_as_example">也可以只输入你的服务器，例如 example.org。</string>
+    <string name="scan_qr_code">扫描二维码</string>
+    <string name="from_a_device_thats_already_signed_in">来自已登录的设备</string>
+    <string name="use">使用 %1$s</string>
+    <string name="the_largest_public_server">规模最大的公共服务器</string>
+    <string name="signing_in_to">正在登录 %1$s</string>
+    <string name="continue_with_sso">通过 SSO 继续</string>
+    <string name="sign_in_or_make_an_account_in">在浏览器中登录或创建账号</string>
+    <string name="use_username_and_password">使用用户名和密码</string>
+    <string name="enter_your_password">输入你的密码</string>
+    <string name="username">用户名</string>
+    <string name="you_or_you_example_org">you 或 @you:example.org</string>
+    <string name="hide_password">隐藏密码</string>
+    <string name="show_password">显示密码</string>
+    <string name="recovery_key_optional">恢复密钥（可选）</string>
+    <string name="a_character_is_wrong_or_missing_compare">有字符错误或缺失。请与你保存的密钥核对。</string>
+    <string name="unlocks_your_earlier_encrypted_messages_you_can">用于解锁你之前的加密消息。你也可以稍后再输入。</string>
+    <string name="your_server">你的服务器</string>
+    <string name="get_notified_about_new_messages">接收新消息通知</string>
+    <string name="see_whos_writing_or_calling_and_reply">查看是谁发来消息或来电，无需打开 Samtal 即可回复。消息在此设备上解密，其文字在锁定屏幕上保持隐藏。</string>
+    <string name="turn_on">开启</string>
+    <string name="welcome_to_samtal">欢迎使用 Samtal</string>
+    <string name="fast_end_to_end_encrypted_messages_and">快速、端到端加密的消息和通话，在你选择的 Matrix 服务器上进行。</string>
+    <string name="get_started">开始使用</string>
+    <string name="connecting_2">正在连接</string>
+
+    <!-- People -->
+    <string name="which_account">使用哪个账号？</string>
+
+    <!-- PhoneContacts -->
+    <string name="find_people_in_your_contacts">在联系人中查找</string>
+    <string name="shows_contacts_with_a_matrix_address_your">显示拥有 Matrix 地址的联系人。你的联系人信息只会保留在此手机上。</string>
+    <string name="none_of_your_contacts_has_a_matrix">你的联系人都还没有 Matrix 地址。在聊天中点按某人的头像即可添加。</string>
+
+    <!-- PhotoEditor -->
+    <string name="the_photo_could_not_be_saved">无法保存照片。</string>
+    <string name="white">白色</string>
+    <string name="black">黑色</string>
+    <string name="red">红色</string>
+    <string name="yellow">黄色</string>
+    <string name="blue">蓝色</string>
+    <string name="this_photo_cant_be_edited">无法修改此照片。</string>
+    <string name="discard_changes">舍弃更改</string>
+    <string name="photo_being_edited">正在修改的照片</string>
+    <string name="pen">%1$s画笔</string>
+    <string name="draw">涂鸦</string>
+    <string name="crop">剪裁</string>
+    <string name="rotate">旋转</string>
+
+    <!-- PinnedMessages -->
+    <string name="message_could_not_be_pinned">无法固定消息。</string>
+    <string name="message_could_not_be_unpinned">无法取消固定消息。</string>
+    <string name="go_to_message">转到消息</string>
+    <string name="pinned_message_of">第 %1$s 条固定的消息，共 %2$s 条</string>
+    <string name="pinned_message">固定的消息</string>
+    <string name="nothing_is_pinned_touch_and_hold_a">没有固定的消息。轻触并按住一条消息，然后点按“固定”。</string>
+    <string name="nothing_is_pinned">没有固定的消息。</string>
+
+    <!-- Polls -->
+    <string name="poll_2">投票：%1$s</string>
+    <string name="the_poll_has_ended">投票已结束。</string>
+    <string name="no_votes_yet">还没有人投票</string>
+    <plurals name="people_voted">
+        <item quantity="other">%1$d 人已投票</item>
+    </plurals>
+    <string name="poll_ended">投票已结束</string>
+    <string name="poll_choose_one">投票 · 单选</string>
+    <string name="poll_choose_one_or_more">投票 · 可选一项或多项</string>
+    <string name="poll_choose_up_to">投票 · 最多选 %1$s 项</string>
+    <string name="results_show_when_the_poll_ends">%1$s · 投票结束后显示结果</string>
+    <string name="end_poll">结束投票</string>
+    <string name="take_back_vote">撤回投票</string>
+    <string name="vote">投票</string>
+    <string name="most_votes">得票最多</string>
+    <plurals name="votes">
+        <item quantity="other">%1$d 票</item>
+    </plurals>
+    <string name="end_poll_2">要结束投票吗？</string>
+    <string name="nobody_can_vote_after_that_and_everyone">结束后，任何人都无法再投票，所有人都会看到结果。</string>
+    <string name="new_poll">新投票</string>
+    <string name="question">问题</string>
+    <string name="answer_2">选项 %1$s</string>
+    <string name="remove_answer">移除选项 %1$s</string>
+    <string name="add_answer">添加选项</string>
+    <string name="allow_several_answers">允许多选</string>
+    <string name="show_votes_as_they_come_in">实时显示投票情况</string>
+    <string name="everyone_here_sees_who_voted_for_what">这里的所有人都能看到谁投了哪一项</string>
+    <string name="the_totals_show_when_you_end_the">你结束投票后才会显示总票数</string>
+    <string name="the_poll_could_not_be_sent">无法发送投票。</string>
+    <string name="send_poll">发送投票</string>
+    <string name="discard_poll">要舍弃投票吗？</string>
+    <string name="what_you_wrote_wont_be_kept">你所写的内容不会保留。</string>
+    <string name="discard">舍弃</string>
+    <string name="keep_writing">继续编写</string>
+
+    <!-- PrivacyPolicyDialog -->
+    <string name="open_on_github">在 GitHub 上打开</string>
+
+    <!-- QuietHoursUi -->
+    <string name="no_days_chosen">未选择日期</string>
+    <string name="quiet_hours">免打扰时段</string>
+    <string name="use_quiet_hours">使用免打扰时段</string>
+    <string name="messages_still_arrive_and_show_without_a">消息仍会送达并显示，但不会有提示音、振动或弹出通知。提醒和设为稍后提醒的对话会在你选择的时间重新出现。</string>
+    <string name="from_3">开始</string>
+    <string name="to_3">结束</string>
+    <string name="the_next_day">%1$s（次日）</string>
+    <string name="still_alert">仍会提醒</string>
+    <string name="calls_still_ring">来电仍会响铃</string>
+    <string name="only_for_those_who_still_alert">仅限“仍会提醒”中的人</string>
+    <string name="starts_on">开始日</string>
+    <string name="choose_at_least_one_day">请至少选择一天</string>
+    <string name="nobody">无</string>
+    <plurals name="chosen">
+        <item quantity="other">已选择 %1$d 个</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="other">%2$s 和另外 %1$d 个</item>
+    </plurals>
+    <string name="you_have_no_conversations_yet">你还没有对话</string>
+    <string name="people_alert_you_in_every_conversation_groups">选择个人时，对方在任何对话中的消息都会提醒你；选择群组时，其中每条消息都会提醒你。</string>
+
+    <!-- ReadAloud -->
+    <string name="the_speech_engine">语音引擎</string>
+    <string name="this_phones_text_to_speech_isnt_working">此手机的文字转语音功能无法使用。</string>
+    <string name="this_message_couldnt_be_read_aloud">无法朗读此消息。</string>
+    <string name="there_is_nothing_to_read_here">这里没有可朗读的内容。</string>
+    <string name="or">或</string>
+    <string name="this_phone_has_no_voice_for_androids">此手机没有%1$s的语音。你可以在 Android 的文字转语音设置中添加。</string>
+    <string name="something_else_is_using_the_phones_sound">其他应用正在使用手机的声音。请等它结束后重试。</string>
+    <string name="reading_aloud">正在朗读</string>
+    <string name="reading_paused">朗读已暂停</string>
+    <string name="pause_reading">暂停朗读</string>
+    <string name="go_on_reading">继续朗读</string>
+    <string name="stop_reading">停止朗读</string>
+    <string name="read_with_an_online_voice">要使用在线语音朗读吗？</string>
+    <string name="there_is_no_voice_on_this_phone">此手机上没有确定可离线使用的该语言语音。%1$s可能会将这些消息的文字发送到其服务器，使其脱离加密保护。\n\n你也可以改为在 Android 的文字转语音设置中下载语音。</string>
+
+    <!-- RecoveryKeys -->
+    <string name="that_didnt_work">操作未成功：%1$s</string>
+    <string name="a_character_of_that_recovery_key_is">该恢复密钥有字符错误或缺失。请与你保存的密钥核对，或直接粘贴。</string>
+    <string name="thats_a_recovery_key_but_not_the">这是一个恢复密钥，但不是此账号目前使用的密钥。它可能是密钥更换前的旧密钥，也可能属于其他账号。请查找更新的密钥，或使用另一台设备进行验证，并在那台设备上生成新密钥。</string>
+    <string name="that_isnt_this_accounts_recovery_key_or">这不是此账号的恢复密钥或安全短语。</string>
+
+    <!-- RoomMarks -->
+    <string name="the_homeserver_answered_http">主服务器响应了 HTTP %1$s</string>
+
+    <!-- ScheduledMessages -->
+    <string name="message_not_sent">消息未发送</string>
+    <string name="scheduled_message_not_sent">定时消息未发送</string>
+
+    <!-- ScheduledSendUi -->
+    <string name="later_today">今天晚些时候</string>
+    <string name="later_tonight">今晚晚些时候</string>
+    <string name="tomorrow">明天</string>
+    <string name="today">今天</string>
+    <string name="pick_date_and_time">选择日期和时间</string>
+    <string name="choose_a_time_at_least_a_minute">请选择至少一分钟后的时间。</string>
+    <string name="pick_a_time">选择时间</string>
+    <string name="scheduled_for">定于 %1$s 发送</string>
+    <string name="send_now">立即发送</string>
+    <string name="update_message">更新消息</string>
+    <plurals name="attachments">
+        <item quantity="other">%1$d 个附件</item>
+    </plurals>
+    <string name="scheduled_message_options">定时消息选项</string>
+    <string name="scheduled_message">定时消息：%1$s。%2$s</string>
+
+    <!-- SecurityScreens -->
+    <string name="device_verified">设备已验证</string>
+    <string name="device_not_verified">设备未验证</string>
+    <string name="checking_device">正在检查设备</string>
+    <string name="recovery_on">恢复功能已开启</string>
+    <string name="recovery_off">恢复功能已关闭</string>
+    <string name="recovery_key_needed">需要恢复密钥</string>
+    <string name="checking_recovery">正在检查恢复功能</string>
+    <string name="matrix_account">Matrix 账号</string>
+    <string name="mark_all_as_read">全部标为已读</string>
+    <string name="sign_out_2">要退出登录吗？</string>
+    <string name="sign_out_without_recovery">要在未设置恢复功能的情况下退出登录吗？</string>
+    <string name="your_message_keys_are_backed_up_to">你的消息密钥已备份。重新登录后，如需读取历史记录，请输入你的恢复密钥。</string>
+    <string name="recovery_isnt_set_up_on_this_device">此设备上未设置恢复功能。如果你退出登录，将无法再访问只有此设备能读取的加密消息。</string>
+    <string name="signing_out">正在退出登录…</string>
+    <string name="your_homeserver_couldnt_sign_this_session_out">你的主服务器无法让此会话退出登录：%1$s</string>
+    <string name="sign_out_on_this_device_only">仅在此设备上退出登录</string>
+    <string name="sign_out_anyway">仍要退出登录</string>
+    <string name="set_up_recovery">设置恢复功能</string>
+    <string name="confirm_its_you_from_another_session_or">请通过另一个会话或你的恢复密钥确认是你本人，以读取你的加密消息。</string>
+    <string name="waiting_for_this_message">正在等待此消息…</string>
+    <string name="the_key_for_this_encrypted_message_hasnt">此加密消息的密钥尚未到达此设备。</string>
+    <string name="this_message_was_sent_before_you_joined">此消息在你加入对话之前发送。</string>
+    <string name="verify_this_device_to_read_messages_sent">请验证此设备，以读取你登录前发送的消息。</string>
+    <string name="messages_sent_before_you_signed_in_here">你在此处登录前发送的消息可通过恢复密钥恢复。</string>
+    <string name="the_sender_only_shares_messages_with_verified">发送者只与已验证的设备分享消息。</string>
+    <string name="the_sender_didnt_share_this_message_with">发送者未与你分享此消息。</string>
+    <string name="the_senders_verified_identity_changed_so_this">发送者已验证的身份发生了更改，因此此消息已被阻止。</string>
+    <string name="this_was_sent_from_a_device_its">此消息来自一台其所有者未验证的设备，因此已被阻止。</string>
+    <string name="recovery_couldnt_be_set_up">无法设置恢复功能。</string>
+    <string name="recovery_key_accepted_your_message_history_is">恢复密钥已接受。正在恢复你的消息记录。</string>
+    <string name="recovery">恢复功能</string>
+    <string name="the_recovery_key_couldnt_be_changed">无法更换恢复密钥。</string>
+    <string name="this_device">此设备</string>
+    <string name="verified">已验证</string>
+    <string name="not_verified">未验证</string>
+    <string name="checking">正在检查…</string>
+    <string name="session">会话 %1$s</string>
+    <string name="this_device_can_read_your_encrypted_messages">此设备可以读取你的加密消息，你的联系人也可以信任它。</string>
+    <string name="verify_this_device_to_read_your_encrypted">请验证此设备，以读取你的加密历史记录，并让你的联系人可以信任它。</string>
+    <string name="verify_with_recovery_key">使用恢复密钥验证</string>
+    <string name="no_other_verified_session_or_recovery_key">没有其他已验证的会话或恢复密钥可用。如果你仍有已验证的设备，请在那台设备上打开 Samtal 或其他 Matrix 应用。</string>
+    <string name="checking_this_devices_encryption_status">正在检查此设备的加密状态…</string>
+    <string name="on_2">开启</string>
+    <string name="needs_your_recovery_key">需要你的恢复密钥</string>
+    <string name="your_message_keys_are_backed_up_to_your">你的消息密钥已备份到你的主服务器，并用你的恢复密钥锁定。你可以使用它在新设备上恢复历史记录。</string>
+    <string name="set_up_recovery_so_you_dont_lose">请设置恢复功能，以免在丢失设备或在设备上退出登录时丢失加密消息。</string>
+    <string name="recovery_is_set_up_for_your_account">你的账号已设置恢复功能，但此设备尚未使用你的恢复密钥解锁。</string>
+    <string name="checking_recovery_2">正在检查恢复功能…</string>
+    <string name="key_backup">密钥备份：%1$s</string>
+    <string name="verify_this_device_first_to_set_up">请先验证此设备，再设置恢复功能。</string>
+    <string name="change_recovery_key">更换恢复密钥</string>
+    <string name="lost_everything">全都丢失了？</string>
+    <string name="no_verified_device_and_no_recovery_key">没有已验证的设备，也没有恢复密钥</string>
+    <string name="you_can_start_over_with_a_new">你可以使用新身份从头开始。此设备目前无法读取的消息将永久丢失。</string>
+    <string name="turning_on">正在开启…</string>
+    <string name="restoring_keys">正在恢复密钥…</string>
+    <string name="turning_off">正在关闭…</string>
+    <string name="off_on_this_device">在此设备上已关闭</string>
+    <string name="setting_up_recovery">正在设置恢复功能</string>
+    <string name="recovery_couldnt_be_set_up_2">无法设置恢复功能</string>
+    <string name="save_your_recovery_key">保存你的恢复密钥</string>
+    <string name="youll_need_it_to_read_your_encrypted">在新设备上读取加密消息时，你需要用到它。请将它保存在安全的地方，例如密码管理工具。Samtal 不会再次显示它。</string>
+    <string name="copied">已复制</string>
+    <string name="ive_saved_my_recovery_key">我已保存恢复密钥</string>
+    <string name="recovery_key">恢复密钥</string>
+    <string name="enter_your_recovery_key_2">输入你的恢复密钥</string>
+    <string name="use_the_recovery_key_you_saved_when">请使用你在设置恢复功能时保存的恢复密钥。它会验证此设备，并恢复你的加密消息记录。</string>
+    <string name="verification_request">验证请求</string>
+    <string name="wants_to_verify_that_you_are_really">%1$s 想验证你们确实是在与彼此交谈。请在你们当面或通话时接受，以便比对表情符号。</string>
+    <string name="another_session">另一个会话</string>
+    <string name="wants_to_verify_with_this_device_accept">%1$s (%2$s) 想与此设备进行验证。仅当你刚刚在那里发起验证时才接受。</string>
+    <string name="not_known">未知。</string>
+    <string name="cancel_verification">取消验证</string>
+    <string name="verify_device">验证设备</string>
+    <string name="verify_2">验证 %1$s</string>
+    <string name="accept_on_your_other_device">在另一台设备上接受</string>
+    <string name="waiting_for_to_accept">正在等待 %1$s 接受…</string>
+    <string name="open_samtal_or_another_matrix_app_where">请在你已登录的设备上打开 Samtal 或其他 Matrix 应用，并接受验证此设备的请求。</string>
+    <string name="do_this_together_or_on_a_call">请在当面或通话时进行：接下来，你们双方要比对各自看到的表情符号。</string>
+    <string name="waiting_for_your_other_device">正在等待你的另一台设备…</string>
+    <string name="waiting_for_s_device">正在等待 %1$s 的设备…</string>
+    <string name="keep_both_devices_nearby_the_emoji_will">请将两台设备放在身边。表情符号稍后会显示在这里。</string>
+    <string name="the_emoji_will_appear_here_in_a">表情符号稍后会显示在这里。</string>
+    <string name="compare_emoji">比对表情符号</string>
+    <string name="make_sure_the_emoji_below_appear_in">请确认另一台设备上以相同的顺序显示以下表情符号。</string>
+    <string name="make_sure_the_emoji_below_appear_in_the">请确认 %1$s 的设备上以相同的顺序显示以下表情符号。</string>
+    <string name="compare_numbers">比对数字</string>
+    <string name="make_sure_these_numbers_appear_in_the">请确认另一台设备上以相同的顺序显示这些数字。</string>
+    <string name="make_sure_these_numbers_appear_in_the_same">请确认 %1$s 的设备上以相同的顺序显示这些数字。</string>
+    <string name="waiting_for_your_other_device_to_confirm">正在等待你的另一台设备确认…</string>
+    <string name="waiting_for_s_device_to_confirm">正在等待 %1$s 的设备确认…</string>
+    <string name="the_emoji_must_be_confirmed_on_your">还必须在你的另一台设备上确认表情符号。</string>
+    <string name="the_emoji_must_be_confirmed_on_s">还必须在 %1$s 的设备上确认表情符号。</string>
+    <string name="verified_2">%1$s 已通过验证</string>
+    <string name="youll_be_told_if_s_identity_ever">如果 %1$s 的身份发生更改，你会收到提示。</string>
+    <string name="your_devices_now_trust_each_other_and">你的设备现在相互信任，并且可以分享你的加密消息密钥。</string>
+    <string name="verification_cancelled">验证已取消</string>
+    <string name="verification_was_cancelled_on_one_of_the">其中一台设备取消了验证。</string>
+    <string name="verification_failed">验证失败</string>
+    <string name="something_went_wrong_try_again">出了点问题，请重试。</string>
+    <string name="asked">已向以下设备发出请求：%1$s。</string>
+    <string name="cant_help_because_this_account_hasnt_verified">以下设备无法协助，因为此账号尚未验证它们：%1$s。</string>
+    <string name="none_of_your_other_devices_can_verify">你的其他设备都无法验证此设备。请改用恢复密钥。</string>
+    <string name="nothing_there_check_that_the_other_app">那里没有显示任何内容？请确认另一个应用已打开，并以 %1$s 的身份登录。你也可以关闭此页面，改用恢复密钥。</string>
+    <string name="nothing_there_check_that_the_other_app_is">那里没有显示任何内容？请确认另一个应用已打开，并登录了此账号。你也可以关闭此页面，改用恢复密钥。</string>
+    <string name="ask_again">再次请求</string>
+    <string name="they_dont_match">不一致</string>
+    <string name="they_match">一致</string>
+
+    <!-- SendSettings -->
+    <string name="light">浅色</string>
+    <string name="dark">深色</string>
+    <string name="system_default">系统默认</string>
+    <string name="mark_as_read_or_unread">标为已读或未读</string>
+    <string name="optimized_for_chat">针对聊天优化</string>
+    <string name="smaller_and_faster_to_send_without_the">文件更小、发送更快，不含照片拍摄地点</string>
+    <string name="original_quality">原始画质</string>
+    <string name="the_file_as_it_is_with_everything">保持文件原样，包含相机存储在其中的所有信息</string>
+
+    <!-- SettingsScreens -->
+    <string name="language">语言</string>
+    <string name="the_phones_language">手机的语言</string>
+    <string name="right_left">向右：%1$s · 向左：%2$s</string>
+    <string name="swipe_actions">滑动操作</string>
+    <string name="swipe_right">向右滑动</string>
+    <string name="swipe_left">向左滑动</string>
+    <string name="automatic_previews">自动预览</string>
+    <string name="show_web_link_previews">显示网页链接预览</string>
+    <string name="previews_are_fetched_by_your_homeserver_which">预览由你的主服务器获取，因此它会得知你消息中的链接。</string>
+    <string name="show_street_maps">显示街道地图</string>
+    <string name="maps_of_shared_places_come_from_openfreemap">所分享地点的地图来自 OpenFreeMap，因此它会得知你查看的是哪个区域。如不使用地图，Samtal 会绘制示意图。</string>
+    <string name="bubbles">对话泡</string>
+    <string name="hear_outgoing_and_incoming_message_sounds">播放收发消息的提示音</string>
+    <string name="pinch_to_zoom_conversation_text">双指张合可缩放对话文字</string>
+    <string name="show_expressive_animations">显示生动的动画</string>
+    <string name="suggest_replies">建议回复</string>
+    <string name="choose_theme">选择主题</string>
+    <string name="wallpaper_colors">壁纸颜色</string>
+    <string name="use_the_colors_of_your_phones_wallpaper">使用手机壁纸的颜色</string>
+    <string name="photo_quality">照片画质</string>
+    <string name="undo_send">撤消发送</string>
+    <string name="messages_wait">消息会在 %1$s后发送</string>
+    <string name="send_read_receipts">发送已读回执</string>
+    <string name="show_typing_indicators">显示输入状态</string>
+    <string name="devices">设备</string>
+    <string name="sessions_signed_in_to_your_account">已登录你账号的会话</string>
+    <string name="deleted_conversations_kept_for_30_days">已删除的对话，保留 30 天</string>
+    <string name="samtal_agpl_3_0">Samtal %1$s · AGPL-3.0</string>
+    <string name="developer_options">开发者选项</string>
+    <string name="sync_status_and_debug_log">同步状态和调试日志</string>
+    <string name="this_device_doesnt_support_bubbles">此设备不支持对话泡。</string>
+    <string name="dont_show_previews">不显示预览</string>
+    <string name="your_photo_couldnt_be_changed">无法更改你的照片。</string>
+    <string name="profile_photo_updated">个人资料照片已更新</string>
+    <string name="change_profile_photo">更改个人资料照片</string>
+    <string name="your_photo_couldnt_be_removed">无法移除你的照片。</string>
+    <string name="profile_photo_removed">个人资料照片已移除</string>
+    <string name="remove_photo">移除照片</string>
+    <string name="people_you_chat_with_see_this_name">与你聊天的人会看到此名称和照片。</string>
+    <string name="your_name_couldnt_be_changed">无法更改你的名称。</string>
+    <string name="name_updated">名称已更新</string>
+    <string name="matrix_id_copied">Matrix ID 已复制</string>
+    <string name="copy_matrix_id">复制 Matrix ID</string>
+    <string name="saving">正在保存…</string>
+    <string name="signed_out_of">已让 %1$s 退出登录</string>
+    <string name="sessions_signed_in_to_your_matrix_account">已登录你 Matrix 账号的会话。请让你不认识的会话退出登录；它们将无法再访问你的消息。</string>
+    <string name="sign_in_elsewhere_with_a_qr_code">使用二维码在其他设备上登录</string>
+    <string name="other_devices">其他设备</string>
+    <string name="youre_not_signed_in_anywhere_else">你未在其他任何地方登录。</string>
+    <string name="your_server_doesnt_tell_apps_when_these">你的服务器不会告诉应用这些设备上次活跃的时间。你的账号页面上也许可以查到。</string>
+    <string name="your_server_doesnt_tell_apps_when_these_were">你的服务器不会告诉应用这些设备上次活跃的时间。</string>
+    <string name="open_account_page">打开账号页面</string>
+    <string name="sign_out_of">要让 %1$s 退出登录吗？</string>
+    <string name="that_session_will_be_signed_out_and">该会话将退出登录，并无法再访问你的加密消息。</string>
+    <string name="enter_your_account_password_to_sign_out">请输入你的账号密码，以让 %1$s 退出登录。</string>
+    <string name="finish_in_your_browser">在浏览器中完成操作</string>
+    <string name="confirm_its_you_on_the_page_that">请在已打开的页面上确认是你本人，然后返回此处，以完成让 %1$s 退出登录的操作。</string>
+    <string name="active_now">当前活跃</string>
+    <string name="last_active">上次活跃：%1$s</string>
+
+    <!-- ShareTarget -->
+    <string name="nothing_to_share">没有可分享的内容</string>
+    <plurals name="photos">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <plurals name="videos">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <plurals name="files_2">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
+    <string name="and_a_message">%1$s 和一条消息</string>
+    <string name="share_to">分享给</string>
+    <string name="no_conversations_yet">还没有对话。</string>
+    <string name="send_to">要发送给 %1$s 吗？</string>
+    <plurals name="items_couldnt_be_read_and_wont_be">
+        <item quantity="other">%1$d 项内容无法读取，不会发送。</item>
+    </plurals>
+    <string name="preview_of">%1$s 的预览</string>
+
+    <!-- SharedContent -->
+    <string name="photos_2">照片</string>
+    <string name="links">链接</string>
+
+    <!-- SharedContentUi -->
+    <string name="older_messages_couldnt_be_looked_through">无法查找更早的消息。</string>
+    <string name="photos_files_and_links">照片、文件和链接</string>
+    <string name="looking_through_older_messages">正在查找更早的消息…</string>
+    <string name="no_recent_photos">没有近期照片</string>
+    <string name="see_all">查看全部</string>
+    <string name="photos_and_videos_in_this_conversation_appear">此对话中的照片和视频会显示在这里。</string>
+    <string name="files_in_this_conversation_appear_here">此对话中的文件会显示在这里。</string>
+    <string name="links_in_this_conversation_appear_here">此对话中的链接会显示在这里。</string>
+    <string name="nothing_in_the_newer_messages">较新的消息中没有相关内容。</string>
+    <string name="nothing_more_in_a_long_stretch_of">已查找大量消息，没有更多内容。</string>
+    <string name="look_further_back">继续往前查找</string>
+
+    <!-- SharedRooms -->
+    <string name="send_as_change_account">以 %1$s 的身份发送。更换账号</string>
+
+    <!-- Snooze -->
+    <string name="this_morning">今天上午</string>
+    <string name="this_weekend">本周末</string>
+    <string name="next_week">下周</string>
+    <string name="snooze_until">稍后提醒时间</string>
+    <plurals name="snooze_conversations_until">
+        <item quantity="other">%1$d 个对话的稍后提醒时间</item>
+    </plurals>
+    <string name="bring_it_back_early_for_a_new">有新消息时提前显示</string>
+    <string name="new_messages_wont_notify_you_until_then">在此之前，新消息不会通知你</string>
+    <string name="conversations_you_snooze_wait_here_until_their">你设为稍后提醒的对话会在这里等待，直到设定的时间</string>
+    <string name="change">更改</string>
+
+    <!-- SnoozeReturns -->
+    <string name="back_in_your_conversations">已回到你的对话列表</string>
+    <string name="a_snoozed_conversation_is_back">一个稍后提醒的对话已重新出现</string>
+    <string name="snoozed_until_now">稍后提醒时间已到</string>
+    <string name="open_samtal_to_do_this">请打开 Samtal 执行此操作</string>
+
+    <!-- StickerPicker -->
+    <string name="stickers_could_not_be_loaded">无法加载贴纸。</string>
+    <string name="the_picture_could_not_be_added">无法添加图片。</string>
+    <string name="the_gif_could_not_be_sent">无法发送 GIF。</string>
+    <string name="the_sticker_could_not_be_sent">无法发送贴纸。</string>
+    <string name="add_a_gif_from_your_photos">从照片中添加 GIF</string>
+    <string name="add_a_sticker_from_your_photos">从照片中添加贴纸</string>
+    <string name="no_gifs_yet">还没有 GIF</string>
+    <string name="no_stickers_yet">还没有贴纸</string>
+    <string name="add_gifs_from_your_photos_to_send">从照片中添加 GIF，即可在所有对话中发送。如果你的键盘支持 GIF 搜索，你在其中选择的内容也会加入消息。</string>
+    <string name="add_stickers_from_your_photos_or_join">从照片中添加贴纸，或加入分享贴纸包的聊天室。</string>
+    <string name="add_gif">添加 GIF</string>
+    <string name="add_sticker">添加贴纸</string>
+    <string name="search_gifs">搜索 GIF</string>
+    <string name="search_stickers">搜索贴纸</string>
+    <string name="no_gifs_found">未找到 GIF</string>
+    <string name="no_stickers_found">未找到贴纸</string>
+    <string name="send_gif">发送 GIF：%1$s</string>
+    <string name="send_sticker">发送贴纸：%1$s</string>
+    <string name="remove_from_your_stickers">从你的贴纸中移除</string>
+    <string name="remove_this_gif">要移除此 GIF 吗？</string>
+    <string name="remove_this_sticker">要移除此贴纸吗？</string>
+    <string name="it_leaves_your_gifs_on_every_device">它会从你所有设备的 GIF 中移除。用过它的消息会保留它。</string>
+    <string name="it_leaves_your_stickers_on_every_device">它会从你所有设备的贴纸中移除。用过它的消息会保留它。</string>
+    <string name="it_could_not_be_removed">无法移除。</string>
+
+    <!-- ThreadScreens -->
+    <string name="this_thread_could_not_be_opened">无法打开此消息列。</string>
+    <string name="this_thread_could_not_be_loaded">无法加载此消息列。</string>
+    <string name="thread">消息列</string>
+    <string name="unread_3">未读</string>
+    <string name="open">打开</string>
+    <string name="new_replies_in_a_thread">消息列中有新回复</string>
+    <plurals name="new_replies_in_threads">
+        <item quantity="other">%1$d 个消息列中有新回复</item>
+    </plurals>
+    <string name="there_are_no_threads_here">这里没有消息列。</string>
+    <string name="open_thread">打开消息列</string>
+
+    <!-- Threads -->
+    <plurals name="replies_2">
+        <item quantity="other">%1$d 条回复</item>
+    </plurals>
+
+    <!-- TimelineLayout -->
+    <string name="not_sent_2">未发送。</string>
+    <string name="check_options">查看选项</string>
+    <string name="check_your_connection_then_send_it_again">请检查网络连接，然后重新发送。删除后，它会从此设备上移除；没有人收到过它。</string>
+    <string name="send_again">重新发送</string>
+
+    <!-- Transcription -->
+    <string name="this_voice_message_couldnt_be_transcribed">无法转写此语音消息。</string>
+    <string name="android_needs_the_microphone_permission_for_this">Android 需要麦克风权限才能执行此操作，但不会录制任何内容。</string>
+    <string name="transcribing_took_too_long_try_again">转写时间过长，请重试。</string>
+    <string name="this_phone_cant_transcribe">此手机无法转写%1$s。</string>
+    <string name="your_phone_is_downloading_speech_recognition_for">你的手机正在下载%1$s语音识别数据。请过一会儿再试。</string>
+    <string name="this_phone_cant_transcribe_yet">此手机目前还无法转写%1$s。</string>
+    <string name="speech_recognition_is_busy_try_again_in">语音识别正忙，请稍后重试。</string>
+    <string name="no_words_were_recognized">未识别出任何字词。</string>
+    <string name="there_is_no_sound_in_this_voice">此语音消息中没有声音。</string>
+
+    <!-- Translation -->
+    <string name="when_i_ask">仅在我要求时</string>
+    <string name="touch_and_hold_a_message">轻触并按住消息</string>
+    <string name="always_offer">始终提供</string>
+    <string name="under_every_message_in_another_language">显示在每条其他语言的消息下方</string>
+    <string name="never">从不</string>
+    <string name="not_in_this_conversation">不在此对话中提供</string>
+    <string name="your_phone_is_still_downloading_try_again">你的手机仍在下载%1$s。请过一会儿再试。</string>
+    <string name="isnt_on_this_phone_yet_download_it">此手机上还没有%1$s。请在 Android 的翻译设置中下载。</string>
+    <string name="this_phone_cant_translate">此手机无法翻译%1$s。</string>
+    <string name="this_message_couldnt_be_translated">无法翻译此消息。</string>
+    <string name="your_phones_translation_is_busy_try_again">手机的翻译功能正忙，请稍后重试。</string>
+    <string name="translating_took_too_long_try_again">翻译时间过长，请重试。</string>
+    <string name="translate_from">从%1$s翻译</string>
+    <string name="translating">正在翻译…</string>
+    <string name="translated_from_show_original">译自%1$s · 显示原文</string>
+    <string name="show_translation">显示译文</string>
+
+    <!-- UndoSend -->
+    <plurals name="seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
+    <string name="sending_in_s">%1$s 秒后发送</string>
+    <string name="not_sent_yet_can_be_undone">尚未发送，可以撤消</string>
+    <string name="sending_2">正在发送</string>
+
+    <!-- UnifiedInbox -->
+    <string name="the_suggestion_could_not_be_dismissed">无法关闭建议。</string>
+    <string name="and_2">和</string>
+    <string name="in_accounts">在 %1$s 中</string>
+
+    <!-- UnshownMessages -->
+    <string name="call_that_samtal_cant_answer">Samtal 无法接听的通话</string>
+    <string name="message_that_samtal_cant_read">Samtal 无法读取的消息</string>
+    <string name="sticker_that_samtal_cant_show">Samtal 无法显示的贴纸</string>
+    <string name="poll_that_samtal_cant_show">Samtal 无法显示的投票</string>
+    <string name="message_that_samtal_cant_show">Samtal 无法显示的消息</string>
+    <string name="photo_that_samtal_cant_show">Samtal 无法显示的照片</string>
+    <string name="video_that_samtal_cant_show">Samtal 无法显示的视频</string>
+    <string name="voice_message_that_samtal_cant_show">Samtal 无法显示的语音消息</string>
+    <string name="audio_that_samtal_cant_show">Samtal 无法显示的音频</string>
+    <string name="file_that_samtal_cant_show">Samtal 无法显示的文件</string>
+    <string name="location_that_samtal_cant_show">Samtal 无法显示的位置</string>
+    <string name="album_that_samtal_cant_show">Samtal 无法显示的相册</string>
+    <plurals name="album_with_items_that_samtal_cant_show">
+        <item quantity="other">Samtal 无法显示的相册，含 %1$d 项内容</item>
+    </plurals>
+
+    <!-- VerificationHelpers -->
+    <string name="unnamed_device">未命名设备</string>
+
+    <!-- WelcomeHero -->
+    <string name="fika_at_three">三点喝咖啡？</string>
+    <string name="save_me_a_stool">给我留个座！</string>
+
+    <!-- CallActivity -->
+    <string name="unmute_microphone">取消静音</string>
+    <string name="mute_microphone">静音</string>
+    <string name="end_call">结束通话</string>
+
+    <!-- CallScreen -->
+    <string name="hide_controls">隐藏控件</string>
+    <string name="show_controls">显示控件</string>
+    <string name="minimize_call">最小化通话</string>
+    <string name="leave_a_video_message">留下视频消息</string>
+    <string name="leave_a_voice_message">留下语音消息</string>
+    <string name="calling">正在呼叫…</string>
+    <string name="calling_2">正在呼叫</string>
+    <string name="reconnecting">正在重新连接…</string>
+    <string name="reconnecting_2">正在重新连接</string>
+    <string name="call_ended">通话已结束</string>
+    <string name="the_call_couldnt_connect">无法接通通话</string>
+    <string name="waiting_for">正在等待 %1$s</string>
+    <string name="nobody_else_is_here_yet">其他人还没有加入</string>
+    <string name="connected">已接通</string>
+    <string name="more">另外 %1$s 人</string>
+    <string name="muted_microphone">已静音</string>
+    <string name="hand_raised">已举手</string>
+    <string name="s_screen">%1$s 的屏幕</string>
+    <string name="your_video">你的视频</string>
+    <string name="switch_camera">切换摄像头</string>
+    <string name="shown">已显示</string>
+    <string name="hidden">已隐藏</string>
+    <string name="react_with">用 %1$s 回应</string>
+    <string name="reacted_with">%1$s 用 %2$s 做出了回应</string>
+    <string name="lower_hand">放下手</string>
+    <string name="raise_hand">举手</string>
+    <string name="in_call_messages">通话中的消息</string>
+    <string name="share_screen">共享屏幕</string>
+    <string name="speaker">扬声器</string>
+    <string name="phone">手机听筒</string>
+    <string name="bluetooth">蓝牙</string>
+    <string name="headset">耳机</string>
+
+    <!-- CallScreenState -->
+    <string name="your_server_took_too_long_to_answer">你的服务器响应时间过长</string>
+    <string name="your_server_refused_the_call">你的服务器拒绝了通话</string>
+
+    <!-- SystemCallHandler -->
+    <string name="signed_out">已退出登录</string>
+
+    <!-- AccountNotifications -->
+    <string name="notify_for">通知范围</string>
+
+    <!-- IncomingCalls -->
+    <string name="missed_calls">未接来电</string>
+    <string name="calls_you_didnt_answer">你未接听的来电</string>
+    <string name="group_calls">群组通话</string>
+    <string name="calls_that_started_in_your_groups">在你的群组中发起的通话</string>
+    <string name="calls">来电</string>
+    <string name="incoming_voice_and_video_calls">语音和视频通话来电</string>
+    <string name="without_video">不开视频</string>
+    <string name="started_a_video_call">%1$s 发起了视频通话</string>
+    <string name="started_a_voice_call">%1$s 发起了语音通话</string>
+
+    <!-- MessageNotifier -->
+    <string name="new_messages_in_your_conversations">你的对话中的新消息</string>
+    <string name="reminders">提醒</string>
+    <string name="messages_you_asked_to_be_reminded_of">你要求提醒的消息，以及重新出现的稍后提醒对话</string>
+    <string name="reminder">提醒</string>
+    <string name="reminder_2">提醒：%1$s</string>
+    <string name="tap_to_see_the_message">点按即可查看消息</string>
+    <string name="new_message">新消息</string>
+    <plurals name="new_messages">
+        <item quantity="other">%1$d 条新消息</item>
+    </plurals>
+    <string name="conversation">对话</string>
+    <string name="copy_2">复制 %1$s</string>
+
+    <!-- NotificationActions -->
+    <string name="code">验证码</string>
+    <string name="reply_not_sent">回复未发送</string>
+    <string name="couldnt_mark_as_read">无法标为已读</string>
+    <string name="couldnt_snooze">无法设置稍后提醒</string>
+    <string name="couldnt_accept">无法接受</string>
+    <string name="couldnt_decline">无法拒绝</string>
+
+    <!-- NotificationRules -->
+    <string name="name_and_message">姓名和消息</string>
+    <string name="name_only">仅姓名</string>
+    <string name="neither">都不显示</string>
+    <string name="reply_sent">回复已发送</string>
+
+    <!-- NotificationsUi -->
+    <string name="google_play_services">Google Play 服务</string>
+    <string name="push_via">通过 %1$s 推送</string>
+    <string name="connecting_to">正在连接到 %1$s…</string>
+    <string name="background_sync_every_15_minutes">每 15 分钟在后台同步一次</string>
+    <string name="new_messages_arrive_instantly_through">新消息会通过 %1$s 即时送达。</string>
+    <string name="connecting_to_until_push_is_set_up">正在连接到 %1$s… 在推送设置完成之前，Samtal 大约每 15 分钟检查一次新消息。</string>
+    <string name="push_isnt_working_samtal_checks_for_new">推送无法使用：%1$s Samtal 改为大约每 15 分钟检查一次新消息。</string>
+    <string name="samtal_checks_for_new_messages_about_every">Samtal 未打开时，大约每 15 分钟检查一次新消息；运行时会立即检查。</string>
+    <string name="notifications_are_off_for_samtal">Samtal 的通知已关闭。</string>
+    <string name="turn_on_notifications">开启通知</string>
+    <string name="sounds_pop_ups_and_lock_screen">提示音、弹出通知和锁定屏幕</string>
+    <string name="incoming_calls_cant_take_over_the_screen">来电无法全屏显示，因此只会以通知形式响铃。</string>
+    <string name="allow_full_screen_calls">允许全屏显示来电</string>
+    <string name="deliver_new_messages_with">新消息送达方式</string>
+    <string name="background_sync_only">仅后台同步</string>
+    <string name="google_learns_when_this_phone_gets_a">Google 会得知此手机何时收到消息，但不会得知消息内容或发送者。如需避开 Google，请安装 ntfy 等 UnifiedPush 分发应用，并在此处选择它。</string>
+    <string name="for_instant_notifications_install_a_unifiedpush_distributor">如需即时通知，请安装 ntfy 等 UnifiedPush 分发应用，然后在此处选择它。</string>
+
+    <!-- PushRegistration -->
+    <string name="this_version_of_samtal_has_no_gateway">此版本的 Samtal 没有用于 Google 推送的网关。</string>
+    <string name="the_push_registration_came_without_keys">推送注册信息中缺少密钥。</string>
+    <string name="the_homeserver_didnt_accept_the_push_endpoint">主服务器未接受推送端点。</string>
+    <string name="google_play_services_didnt_answer">Google Play 服务没有响应。</string>
+    <string name="the_push_distributor_couldnt_reach_its_server">推送分发应用无法连接到其服务器。</string>
+    <string name="open_your_push_distributor_to_finish_setting">请打开你的推送分发应用以完成设置。</string>
+    <string name="the_push_distributor_refused_the_registration">推送分发应用拒绝了注册。</string>
+</resources>

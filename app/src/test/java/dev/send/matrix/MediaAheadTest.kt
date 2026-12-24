@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import dev.send.matrix.calls.MediaAhead
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
@@ -19,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** The connection to the media server that is made while a call still rings. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class MediaAheadTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val done = mutableListOf<String>()

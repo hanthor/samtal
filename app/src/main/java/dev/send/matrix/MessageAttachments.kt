@@ -152,7 +152,7 @@ internal fun openMediaExternally(context: Context, file: File, mimetype: String)
     try {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No app on this device can open ${file.name}.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, str(R.string.no_app_on_this_device_can_open, file.name), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -175,7 +175,7 @@ internal class VoicePlayback {
             mediaPlayer.prepare()
         } catch (failure: Exception) {
             mediaPlayer.release()
-            throw IllegalStateException("This audio clip could not be played.", failure)
+            throw IllegalStateException(str(R.string.this_audio_clip_could_not_be_played), failure)
         }
         mediaPlayer.setOnCompletionListener { stop() }
         mediaPlayer.start()
@@ -245,7 +245,7 @@ internal fun AttachmentBubble(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                Toast.makeText(context, failure.message ?: "This attachment could not be downloaded.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, failure.message ?: str(R.string.this_attachment_could_not_be_downloaded), Toast.LENGTH_LONG).show()
             } finally {
                 busy = false
             }
@@ -257,7 +257,7 @@ internal fun AttachmentBubble(
             loadMedia = loadMedia,
             modifier = modifier.combinedClickable(
                 onClick = { if (onOpenVisual != null) onOpenVisual() else open() },
-                onLongClickLabel = "Select message",
+                onLongClickLabel = str(R.string.select_message),
                 onLongClick = onLongPress,
             ),
         )
@@ -268,7 +268,7 @@ internal fun AttachmentBubble(
             busy = busy,
             modifier = modifier.combinedClickable(
                 onClick = { if (onOpenVisual != null) onOpenVisual() else open() },
-                onLongClickLabel = "Select message",
+                onLongClickLabel = str(R.string.select_message),
                 onLongClick = onLongPress,
             ),
         )
@@ -288,7 +288,7 @@ internal fun AttachmentBubble(
             isFromMe = isFromMe,
             shape = shape,
             busy = busy,
-            modifier = modifier.combinedClickable(onClick = ::open, onLongClickLabel = "Select message", onLongClick = onLongPress),
+            modifier = modifier.combinedClickable(onClick = ::open, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress),
         )
     }
 }
@@ -332,9 +332,9 @@ internal fun MediaTile(attachment: MatrixAttachment, loadMedia: MediaLoader, mod
         modifier.then(if (rounded) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier).background(colors.surfaceContainerHighest)
             .semantics {
                 contentDescription = when (attachment.kind) {
-                    AttachmentKind.Video -> "Video"
-                    AttachmentKind.Sticker -> "Sticker"
-                    AttachmentKind.Image -> if (attachment.mimetype == "image/gif") "GIF" else "Photo"
+                    AttachmentKind.Video -> str(R.string.video)
+                    AttachmentKind.Sticker -> str(R.string.sticker)
+                    AttachmentKind.Image -> if (attachment.mimetype == "image/gif") "GIF" else str(R.string.photo)
                     else -> attachment.filename
                 }
             },
@@ -364,7 +364,7 @@ internal fun MediaTile(attachment: MatrixAttachment, loadMedia: MediaLoader, mod
                     tint = colors.onSurfaceVariant,
                 )
                 Text(
-                    if (attachment.kind == AttachmentKind.Voice) "Voice message" else attachment.filename,
+                    if (attachment.kind == AttachmentKind.Voice) str(R.string.voice_message) else attachment.filename,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
@@ -392,7 +392,7 @@ private fun VisualMedia(attachment: MatrixAttachment, shape: Shape, loadMedia: M
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .then(modifier)
-            .semantics { contentDescription = if (isVideo) "Video" else if (attachment.mimetype == "image/gif") "GIF" else "Photo" },
+            .semantics { contentDescription = if (isVideo) str(R.string.video) else if (attachment.mimetype == "image/gif") "GIF" else str(R.string.photo) },
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = preview
@@ -438,7 +438,7 @@ private fun StickerImage(attachment: MatrixAttachment, loadMedia: MediaLoader, m
     } else 1f
     val width = if (aspect >= 1f) STICKER_DP else STICKER_DP * aspect
     val height = if (aspect >= 1f) STICKER_DP / aspect else STICKER_DP
-    val description = "Sticker" + attachment.filename.takeIf { it.isNotBlank() && it != "Sticker" }?.let { ": $it" }.orEmpty()
+    val description = str(R.string.sticker) + attachment.filename.takeIf { it.isNotBlank() && it != str(R.string.sticker) }?.let { ": $it" }.orEmpty()
     Box(
         modifier = Modifier.size(width, height).then(modifier).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -555,7 +555,7 @@ private fun AudioRow(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                Toast.makeText(context, failure.message ?: "This audio clip could not be played.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, failure.message ?: str(R.string.this_audio_clip_could_not_be_played), Toast.LENGTH_LONG).show()
             } finally {
                 loading = false
             }
@@ -566,9 +566,9 @@ private fun AudioRow(
         color = container,
         contentColor = content,
         modifier = modifier.widthIn(max = 280.dp).clip(shape).combinedClickable(
-            onClickLabel = if (playing) "Pause" else "Play",
+            onClickLabel = if (playing) str(R.string.pause) else str(R.string.play),
             onClick = ::toggle,
-            onLongClickLabel = "Select message",
+            onLongClickLabel = str(R.string.select_message),
             onLongClick = onLongPress,
         ),
     ) {
@@ -576,7 +576,7 @@ private fun AudioRow(
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(40.dp).background(content, CircleShape)
-                        .semantics { contentDescription = if (playing) "Pause voice message" else "Play voice message"; role = Role.Button },
+                        .semantics { contentDescription = if (playing) str(R.string.pause_voice_message) else str(R.string.play_voice_message); role = Role.Button },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (loading) {
@@ -646,10 +646,10 @@ private fun TranscriptPart(transcripts: Transcripts, messageId: String, content:
         ) {
             Text(
                 when {
-                    state is Transcript.Working -> "Transcribing…"
-                    state is Transcript.Failed -> "Try again"
-                    shown != null -> "Hide transcript"
-                    else -> "View transcript"
+                    state is Transcript.Working -> str(R.string.transcribing)
+                    state is Transcript.Failed -> str(R.string.try_again)
+                    shown != null -> str(R.string.hide_transcript)
+                    else -> str(R.string.view_transcript)
                 },
             )
         }
@@ -688,14 +688,14 @@ private fun FileRow(attachment: MatrixAttachment, isFromMe: Boolean, shape: Shap
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
-                    if (contact) Icon(Icons.Outlined.Person, contentDescription = "Contact")
-                    else Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = "File")
+                    if (contact) Icon(Icons.Outlined.Person, contentDescription = str(R.string.contact))
+                    else Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = str(R.string.file))
                 }
             }
             Spacer(Modifier.width(12.dp))
             Column(verticalArrangement = Arrangement.Center) {
                 Text(if (contact) attachment.filename.removeSuffix(".vcf") else attachment.filename, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                (if (contact) "Contact" else attachment.sizeBytes?.let { android.text.format.Formatter.formatShortFileSize(context, it) })?.let { detail ->
+                (if (contact) str(R.string.contact) else attachment.sizeBytes?.let { android.text.format.Formatter.formatShortFileSize(context, it) })?.let { detail ->
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodySmall,
@@ -767,12 +767,12 @@ internal fun VoiceRecordButton(
                 // Messages: tonal pink at rest, solid red while recording.
                 .background(container, CircleShape)
                 .semantics {
-                    contentDescription = "Voice message"
+                    contentDescription = str(R.string.voice_message)
                     role = Role.Button
-                    onClick(label = "Record a voice message") { tap(); true }
+                    onClick(label = str(R.string.record_a_voice_message)) { tap(); true }
                     // TalkBack can't hold and slide: this starts the recording already locked, so the recorder
                     // panel's stop/attach and the composer's send button finish it.
-                    customActions = listOf(CustomAccessibilityAction("Record hands-free") { if (start()) lock(); true })
+                    customActions = listOf(CustomAccessibilityAction(str(R.string.record_hands_free)) { if (start()) lock(); true })
                 }
                 .pointerInput(Unit) {
                     val slop = 48.dp.toPx()
@@ -835,7 +835,7 @@ private fun LockPill(progress: () -> Float) {
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainerLowest,
         shadowElevation = 3.dp,
-        modifier = Modifier.padding(8.dp).size(width = 44.dp, height = 68.dp).semantics { contentDescription = "Slide up to lock" },
+        modifier = Modifier.padding(8.dp).size(width = 44.dp, height = 68.dp).semantics { contentDescription = str(R.string.slide_up_to_lock) },
     ) {
         Column(Modifier.padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
@@ -892,7 +892,7 @@ internal fun RecordingIndicator(elapsedMillis: Long, cancelling: Boolean, modifi
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Spacer(Modifier.weight(1f))
         Text(
-            if (cancelling) "Release to cancel" else "Slide to cancel",
+            if (cancelling) str(R.string.release_to_cancel) else str(R.string.slide_to_cancel),
             style = MaterialTheme.typography.bodyLarge,
             color = bin,
             maxLines = 1,

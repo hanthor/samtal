@@ -230,7 +230,7 @@ internal fun ThreadOverlay(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    error = failure.message ?: "This thread could not be opened."
+                    error = failure.message ?: str(R.string.this_thread_could_not_be_opened)
                     return@LaunchedEffect
                 }
                 try {
@@ -241,7 +241,7 @@ internal fun ThreadOverlay(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    error = failure.message ?: "This thread could not be loaded."
+                    error = failure.message ?: str(R.string.this_thread_could_not_be_loaded)
                     awaitCancellation()
                 } finally {
                     opened.close()
@@ -296,7 +296,7 @@ internal fun ThreadOverlay(
                 onSend = {},
                 onSendMentioning = { replyTo, mentions ->
                     val text = draft
-                    if (text.isNotBlank()) act("Message could not be sent.") {
+                    if (text.isNotBlank()) act(str(R.string.message_could_not_be_sent)) {
                         repository.sendText(it.timeline, openRoom, text, replyTo?.id, mentions)
                         if (draft == text) draft = ""
                         // Also when the thread was left meanwhile.
@@ -307,7 +307,7 @@ internal fun ThreadOverlay(
                     val caption = draft
                     draft = ""
                     keep("")
-                    act("Attachment could not be sent.", upload = true, failed = {
+                    act(str(R.string.attachment_could_not_be_sent), upload = true, failed = {
                         // What was written isn't lost with the photo.
                         if (repository.drafts.value[draftKey].isNullOrBlank()) {
                             draft = caption
@@ -315,17 +315,17 @@ internal fun ThreadOverlay(
                         }
                     }) { repository.sendStaged(it.timeline, openRoom, staged, caption, mentions, replyTo?.id) }
                 },
-                onSendAttachment = { staged -> act("Attachment could not be sent.", upload = true) { repository.sendStaged(it.timeline, openRoom, staged) } },
+                onSendAttachment = { staged -> act(str(R.string.attachment_could_not_be_sent), upload = true) { repository.sendStaged(it.timeline, openRoom, staged) } },
                 onSendVoice = { recording ->
                     if (side == null) recording.file.delete()
-                    else act("Voice message could not be sent.", upload = true) { repository.sendVoiceMessage(it.timeline, openRoom, recording) }
+                    else act(str(R.string.voice_message_could_not_be_sent), upload = true) { repository.sendVoiceMessage(it.timeline, openRoom, recording) }
                 },
                 polls = PollActions(
                     create = null,
-                    vote = { pollId, answers -> act("Your vote could not be sent.") { it.timeline.vote(openRoom, pollId, answers) } },
-                    end = { pollId -> act("The poll could not be ended.") { it.timeline.finishPoll(openRoom, pollId) } },
+                    vote = { pollId, answers -> act(str(R.string.your_vote_could_not_be_sent)) { it.timeline.vote(openRoom, pollId, answers) } },
+                    end = { pollId -> act(str(R.string.the_poll_could_not_be_ended)) { it.timeline.finishPoll(openRoom, pollId) } },
                 ),
-                onSendLocation = { place -> act("Your location could not be sent.") { repository.sendLocation(it.timeline, openRoom, place) } },
+                onSendLocation = { place -> act(str(R.string.your_location_could_not_be_sent)) { repository.sendLocation(it.timeline, openRoom, place) } },
                 stickers = remember(repository, roomId) {
                     StickerActions(
                         loadPacks = { repository.imagePacks(roomId) },
@@ -337,10 +337,10 @@ internal fun ThreadOverlay(
                         remove = { shortcode -> repository.removeFromUserPack(shortcode) },
                     )
                 },
-                onEdit = { message, text -> act("Message could not be edited.") { repository.editText(it.timeline, openRoom, message.id, text) } },
-                onDelete = { message -> act("Message could not be deleted.") { repository.redact(it.timeline, openRoom, message.id) } },
-                onResend = { message -> act("Message could not be sent.") { repository.resend(openRoom, it, message.id) } },
-                onReact = { eventId, emoji -> act("Reaction could not be sent.") { repository.react(it.timeline, openRoom, eventId, emoji) } },
+                onEdit = { message, text -> act(str(R.string.message_could_not_be_edited)) { repository.editText(it.timeline, openRoom, message.id, text) } },
+                onDelete = { message -> act(str(R.string.message_could_not_be_deleted)) { repository.redact(it.timeline, openRoom, message.id) } },
+                onResend = { message -> act(str(R.string.message_could_not_be_sent)) { repository.resend(openRoom, it, message.id) } },
+                onReact = { eventId, emoji -> act(str(R.string.reaction_could_not_be_sent)) { repository.react(it.timeline, openRoom, eventId, emoji) } },
                 onForward = { picked -> side?.let { onForward(it.timeline, picked) } },
                 onOlder = {
                     val current = side
@@ -357,7 +357,7 @@ internal fun ThreadOverlay(
                 hasOlder = hasOlder,
                 jumpToEventId = jumpToEventId.takeIf { messages.isNotEmpty() },
                 onJumped = onJumped,
-                onLoadUntil = { eventId -> act("The original message isn't available.") { if (!it.loadUntil(eventId)) error = "The original message isn't available." } },
+                onLoadUntil = { eventId -> act(str(R.string.the_original_message_isnt_available)) { if (!it.loadUntil(eventId)) error = str(R.string.the_original_message_isnt_available) } },
                 onCall = {},
                 loadMedia = repository::mediaFile,
                 loadLinkPreview = if (linkPreviews) repository::linkPreview else null,
@@ -369,7 +369,7 @@ internal fun ThreadOverlay(
                 details = details,
                 pins = pins,
                 starredIds = starredIds,
-                onToggleStar = { eventId, star -> act(if (star) "Message could not be starred." else "Message could not be unstarred.") { repository.setStarred(roomId, eventId, star) } },
+                onToggleStar = { eventId, star -> act(if (star) str(R.string.message_could_not_be_starred) else str(R.string.message_could_not_be_unstarred)) { repository.setStarred(roomId, eventId, star) } },
                 remindedIds = remindedIds,
                 onRemind = { message, at ->
                     val store = MessageReminders.get(context)
@@ -402,7 +402,7 @@ internal fun threadUndoSend(store: ScheduledMessages, scheduled: List<ScheduledM
 @Composable
 internal fun ThreadTitle(conversation: String) {
     Column {
-        Text("Thread", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(str(R.string.thread), style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text(listOfNotNull(conversation, writtenFrom()).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -418,7 +418,7 @@ internal fun ThreadPill(thread: MessageThread, unread: Boolean, onOpen: () -> Un
         shape = RoundedCornerShape(16.dp),
         color = if (unread) colors.primaryContainer else colors.surfaceContainer,
         contentColor = if (unread) colors.onPrimaryContainer else colors.primary,
-        modifier = modifier.semantics { contentDescription = "Thread, ${repliesLabel(thread.replies)}${if (unread) ", unread" else ""}" },
+        modifier = modifier.semantics { contentDescription = listOfNotNull(str(R.string.thread), repliesLabel(thread.replies), if (unread) str(R.string.unread_3) else null).joinToString() },
     ) {
         Row(Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -455,14 +455,14 @@ internal fun UnreadThreadsBar(actions: ThreadActions?, onList: () -> Unit, modif
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
         ) {
             Row(
-                Modifier.clickable(role = Role.Button, onClickLabel = "Open") { if (last.size == 1) actions?.open?.invoke(newest.rootId) else onList() }
+                Modifier.clickable(role = Role.Button, onClickLabel = str(R.string.open)) { if (last.size == 1) actions?.open?.invoke(newest.rootId) else onList() }
                     .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.Forum, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (last.size == 1) "New replies in a thread" else "New replies in ${last.size} threads", style = MaterialTheme.typography.titleSmall)
+                    Text(if (last.size == 1) str(R.string.new_replies_in_a_thread) else plural(R.plurals.new_replies_in_threads, last.size), style = MaterialTheme.typography.titleSmall)
                     newest.thread.latest?.let {
                         Text("${it.sender}: ${it.text}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -483,11 +483,11 @@ internal fun ThreadsScreen(actions: ThreadActions, onOpen: (rootId: String) -> U
         containerColor = colors.surfaceContainer,
         topBar = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ListScreenTopBar("Threads", onBack) }
+                Box(Modifier.weight(1f)) { ListScreenTopBar(str(R.string.threads), onBack) }
                 if (actions.unread.isNotEmpty()) TextButton(
                     onClick = actions.markAllRead,
                     modifier = Modifier.padding(end = 8.dp).statusBarsPadding(),
-                ) { Text("Mark all as read") }
+                ) { Text(str(R.string.mark_all_as_read)) }
             }
         },
     ) { padding ->
@@ -496,14 +496,14 @@ internal fun ThreadsScreen(actions: ThreadActions, onOpen: (rootId: String) -> U
             contentPadding = sheetContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (actions.threads.isEmpty()) item(key = "empty") { EmptyListText("There are no threads here.") }
+            if (actions.threads.isEmpty()) item(key = "empty") { EmptyListText(str(R.string.there_are_no_threads_here)) }
             itemsIndexed(actions.threads, key = { _, thread -> thread.rootId }) { index, thread ->
                 if (index == actions.threads.lastIndex) LaunchedEffect(actions.threads.size) { actions.more() }
                 val unread = thread.rootId in actions.unread
-                val sender = if (thread.root.own) "You" else thread.root.sender
+                val sender = if (thread.root.own) str(R.string.you) else thread.root.sender
                 Row(
                     sendItemPlacement().fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surface)
-                        .clickable(onClickLabel = "Open thread") { onOpen(thread.rootId) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        .clickable(onClickLabel = str(R.string.open_thread)) { onOpen(thread.rootId) }.padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Avatar(name = sender, size = 40.dp)
                     Spacer(Modifier.width(16.dp))
@@ -520,11 +520,11 @@ internal fun ThreadsScreen(actions: ThreadActions, onOpen: (rootId: String) -> U
                             val weight = if (unread) FontWeight.Bold else null
                             Text(repliesLabel(thread.thread.replies), style = MaterialTheme.typography.bodySmall, color = colors.primary, fontWeight = weight)
                             Text(
-                                thread.thread.latest?.let { " · ${if (it.own) "You" else it.sender}: ${it.text}" }.orEmpty(),
+                                thread.thread.latest?.let { " · ${if (it.own) str(R.string.you) else it.sender}: ${it.text}" }.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall, color = if (unread) colors.onSurface else colors.onSurfaceVariant, fontWeight = weight,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                             )
-                            if (unread) Box(Modifier.padding(start = 8.dp).size(10.dp).background(colors.primary, CircleShape).semantics { contentDescription = "Unread" })
+                            if (unread) Box(Modifier.padding(start = 8.dp).size(10.dp).background(colors.primary, CircleShape).semantics { contentDescription = str(R.string.unread_2) })
                         }
                     }
                 }

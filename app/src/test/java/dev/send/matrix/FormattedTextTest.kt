@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Formatted messages, and Markdown sent without a formatted version, in bubbles and in the list's previews. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class FormattedTextTest {
     @get:Rule val compose = createComposeRule()
 

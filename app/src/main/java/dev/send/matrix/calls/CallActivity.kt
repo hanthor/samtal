@@ -40,6 +40,7 @@ import dev.send.matrix.R
 import dev.send.matrix.SendTheme
 import dev.send.matrix.accountId
 import dev.send.matrix.callEndNotice
+import dev.send.matrix.str
 import dev.send.matrix.video
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
@@ -143,7 +144,7 @@ class CallActivity : ComponentActivity(), AccountWindow {
         LaunchedEffect(session) {
             session?.controller?.reactions?.collect { reaction ->
                 val from = session.controller.state.value
-                val name = if (reaction.memberId == from?.ownTile?.id?.memberId) "You"
+                val name = if (reaction.memberId == from?.ownTile?.id?.memberId) str(R.string.you)
                 else from?.roomMembers?.get(reaction.userId)?.displayName ?: reaction.userId.value.removePrefix("@").substringBefore(':')
                 flying += FlyingReaction(reaction.id, reaction.emoji, name)
             }
@@ -327,9 +328,9 @@ class CallActivity : ComponentActivity(), AccountWindow {
             .setSeamlessResizeEnabled(false)
             .setActions(
                 listOf(
-                    if (state.muted) action(R.drawable.ic_call_mic_off, "Unmute", CallActionReceiver.UNMUTE, 1)
-                    else action(R.drawable.ic_call_mic, "Mute", CallActionReceiver.MUTE, 2),
-                    action(R.drawable.ic_call_end, "End call", CallActionReceiver.HANG_UP, 3),
+                    if (state.muted) action(R.drawable.ic_call_mic_off, str(R.string.unmute_microphone), CallActionReceiver.UNMUTE, 1)
+                    else action(R.drawable.ic_call_mic, str(R.string.mute_microphone), CallActionReceiver.MUTE, 2),
+                    action(R.drawable.ic_call_end, str(R.string.end_call), CallActionReceiver.HANG_UP, 3),
                 ),
             )
             .build()

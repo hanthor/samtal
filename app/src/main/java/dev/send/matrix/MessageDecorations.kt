@@ -136,16 +136,16 @@ internal fun ReplyQuoteBlock(quote: ReplyQuote, isFromMe: Boolean, onClick: () -
     val colors = MaterialTheme.colorScheme
     val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
     val sender = when {
-        quote.own -> "You"
+        quote.own -> str(R.string.you)
         quote.sender != null -> quote.sender
-        else -> "Original message"
+        else -> str(R.string.original_message)
     }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(content.copy(alpha = 0.08f))
-            .combinedClickable(onClickLabel = "Go to original message", onClick = onClick, onLongClickLabel = "Select message", onLongClick = onLongClick)
-            .semantics { contentDescription = "Reply to $sender" }
+            .combinedClickable(onClickLabel = str(R.string.go_to_original_message), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongClick)
+            .semantics { contentDescription = str(R.string.reply_to, sender) }
             .heightIn(min = 48.dp)
             .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
@@ -155,7 +155,7 @@ internal fun ReplyQuoteBlock(quote: ReplyQuote, isFromMe: Boolean, onClick: () -
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(sender, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                quote.text ?: if (quote.sender == null) "Loading…" else "Message unavailable",
+                quote.text ?: if (quote.sender == null) str(R.string.loading) else str(R.string.message_unavailable),
                 style = MaterialTheme.typography.bodyMedium,
                 // 85% keeps the snippet ≥4.5:1 on the dark own bubble (80% measured 4.48:1).
                 color = content.copy(alpha = 0.85f),
@@ -183,7 +183,7 @@ internal fun DeletedBubble(isFromMe: Boolean, shape: Shape, isLastInGroup: Boole
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Message deleted", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
+                Text(str(R.string.message_deleted), style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
             }
         }
     }
@@ -201,10 +201,10 @@ internal fun TypingBubble(names: List<String>, modifier: Modifier = Modifier) {
         label = "typingPhase",
     )
     val description = when (names.size) {
-        0 -> "Typing"
-        1 -> "${names[0]} is typing"
-        2 -> "${names[0]} and ${names[1]} are typing"
-        else -> "${names.size} people are typing"
+        0 -> str(R.string.typing)
+        1 -> str(R.string.is_typing, names[0])
+        2 -> str(R.string.and_are_typing, names[0], names[1])
+        else -> plural(R.plurals.people_are_typing, names.size)
     }
     Box(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
         Surface(
@@ -251,8 +251,8 @@ internal fun LinkPreviewCard(preview: LinkPreview, isFromMe: Boolean, modifier: 
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surfaceContainerLowest.copy(alpha = if (isFromMe) 0.55f else 0.8f))
-            .clickable(onClickLabel = "Open link") { runCatching { uriHandler.openUri(preview.url) } }
-            .semantics { contentDescription = "Link preview: ${preview.title ?: preview.url}" },
+            .clickable(onClickLabel = str(R.string.open_link)) { runCatching { uriHandler.openUri(preview.url) } }
+            .semantics { contentDescription = str(R.string.link_preview, preview.title ?: preview.url) },
     ) {
         image?.let { bitmap ->
             Image(
@@ -355,9 +355,9 @@ internal fun readersFrom(messages: List<MatrixMessage>, index: Int): Map<String,
 
 /** Delivery label for an own message: Sending…/Not sent/Read/Seen by N/Sent, Messages' wording. */
 internal fun deliveryLabel(message: MatrixMessage, readers: Int, isDirect: Boolean): String = when {
-    message.status == DeliveryStatus.Sending -> "Sending…"
-    message.status == DeliveryStatus.Failed -> "Not sent"
-    readers > 0 && isDirect -> "Read"
-    readers > 0 -> "Seen by $readers"
-    else -> "Sent"
+    message.status == DeliveryStatus.Sending -> str(R.string.sending)
+    message.status == DeliveryStatus.Failed -> str(R.string.not_sent)
+    readers > 0 && isDirect -> str(R.string.read)
+    readers > 0 -> str(R.string.seen_by, readers)
+    else -> str(R.string.sent)
 }

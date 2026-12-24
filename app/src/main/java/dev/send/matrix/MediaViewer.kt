@@ -208,14 +208,14 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, colors = buttonColors) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
         }
         Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onShowInConversation != null) IconButton(onClick = onShowInConversation, colors = buttonColors) {
-            Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Show in conversation")
+            Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = str(R.string.show_in_conversation))
         }
         IconButton(
             onClick = {
@@ -225,7 +225,7 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
             enabled = file != null,
             colors = buttonColors,
         ) {
-            Icon(Icons.Outlined.Share, contentDescription = "Share")
+            Icon(Icons.Outlined.Share, contentDescription = str(R.string.share))
         }
         IconButton(
             onClick = {
@@ -234,11 +234,11 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
                 scope.launch {
                     val message = try {
                         withContext(Dispatchers.IO) { saveToGallery(context, media, attachment) }
-                        if (attachment.kind == AttachmentKind.Video) "Saved to Movies" else "Saved to Pictures"
+                        if (attachment.kind == AttachmentKind.Video) str(R.string.saved_to_movies) else str(R.string.saved_to_pictures)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        "Couldn't save ${attachment.filename}"
+                        str(R.string.couldnt_save, attachment.filename)
                     } finally {
                         saving = false
                     }
@@ -248,7 +248,7 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
             enabled = file != null && !saving,
             colors = buttonColors,
         ) {
-            Icon(Icons.Outlined.Download, contentDescription = "Save")
+            Icon(Icons.Outlined.Download, contentDescription = str(R.string.save))
         }
     }
 }
@@ -267,7 +267,7 @@ private fun PhotoContent(file: File?, loadFailed: Boolean, onToggleBars: () -> U
         val image = bitmap
         when {
             image != null -> ZoomableImage(image, onToggleBars)
-            loadFailed || decodeFailed -> ViewerError("Couldn't load this photo")
+            loadFailed || decodeFailed -> ViewerError(str(R.string.couldnt_load_this_photo))
             else -> LoadingShapes(color = Color.White)
         }
     }
@@ -299,7 +299,7 @@ private fun ZoomableImage(bitmap: ImageBitmap, onTap: () -> Unit) {
     }
     Image(
         bitmap = bitmap,
-        contentDescription = "Photo",
+        contentDescription = str(R.string.photo),
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .fillMaxSize()
@@ -381,7 +381,7 @@ private fun VideoContent(
     val failed = loadFailed || playbackFailed
 
     Box(
-        modifier = Modifier.fillMaxSize().semantics { contentDescription = "Video" },
+        modifier = Modifier.fillMaxSize().semantics { contentDescription = str(R.string.video) },
         contentAlignment = Alignment.Center,
     ) {
         var player: VideoView? = null
@@ -447,7 +447,7 @@ private fun VideoContent(
             }
             LoadingShapes(color = Color.White)
         }
-        if (failed) ViewerError("Couldn't play this video")
+        if (failed) ViewerError(str(R.string.couldnt_play_this_video))
         // Tap anywhere on the video toggles the bars, as in Messages.
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onTap = { currentOnToggle() }) })
 
@@ -483,7 +483,7 @@ private fun VideoContent(
                 ) {
                     Icon(
                         imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (playing) "Pause" else "Play",
+                        contentDescription = if (playing) str(R.string.pause) else str(R.string.play),
                     )
                 }
                 val fraction = scrub ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -587,9 +587,9 @@ private fun saveToGallery(context: Context, file: File, attachment: MatrixAttach
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val resolver = context.contentResolver
-    val uri = resolver.insert(collection, values) ?: throw IOException("MediaStore refused $name")
+    val uri = resolver.insert(collection, values) ?: throw IOException(str(R.string.mediastore_refused, name))
     try {
-        val output = resolver.openOutputStream(uri) ?: throw IOException("Can't write $uri")
+        val output = resolver.openOutputStream(uri) ?: throw IOException(str(R.string.cant_write, uri))
         output.use { sink -> file.inputStream().use { it.copyTo(sink) } }
         resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
     } catch (failure: Exception) {

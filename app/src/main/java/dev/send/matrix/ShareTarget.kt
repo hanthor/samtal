@@ -85,7 +85,7 @@ internal fun copyToCache(context: Context, uri: Uri, dir: File, fallbackMimeType
     val name = safeFileName(displayName ?: uri.lastPathSegment ?: "attachment")
     dir.mkdirs()
     val file = File(dir, name)
-    val input = resolver.openInputStream(uri) ?: error("The selected file could not be read.")
+    val input = resolver.openInputStream(uri) ?: error(str(R.string.the_selected_file_could_not_be_read))
     input.use { source -> file.outputStream().use { source.copyTo(it) } }
     return SharedFile(file, name, mimeType)
 }
@@ -222,14 +222,12 @@ class ShareActivity : ComponentActivity() {
             if (payload != null) {
                 startActivity(ShareTarget.openIntent(this@ShareActivity, payload.id))
             } else {
-                Toast.makeText(this@ShareActivity, "Nothing to share", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ShareActivity, str(R.string.nothing_to_share), Toast.LENGTH_SHORT).show()
             }
             finish()
         }
     }
 }
-
-private fun plural(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"
 
 /** "2 photos, 1 file" (plus "and a message" with text), or the text itself for a text-only share. */
 internal fun shareSummary(share: SharePayload): String {
@@ -237,14 +235,14 @@ internal fun shareSummary(share: SharePayload): String {
     val videos = share.files.count { it.mimeType.startsWith("video/") }
     val others = share.files.size - photos - videos
     val parts = buildList {
-        if (photos > 0) add(plural(photos, "photo"))
-        if (videos > 0) add(plural(videos, "video"))
-        if (others > 0) add(plural(others, "file"))
+        if (photos > 0) add(plural(R.plurals.photos, photos))
+        if (videos > 0) add(plural(R.plurals.videos, videos))
+        if (others > 0) add(plural(R.plurals.files_2, others))
     }
     return when {
         parts.isEmpty() -> share.text?.lineSequence()?.firstOrNull { it.isNotBlank() }.orEmpty()
         share.text == null -> parts.joinToString(", ")
-        else -> parts.joinToString(", ") + " and a message"
+        else -> str(R.string.and_a_message, parts.joinToString(", "))
     }
 }
 
@@ -275,8 +273,8 @@ internal fun ShareFlow(
                 preview = shareSummary(share),
                 onPick = { picked = it },
                 onBack = onDiscard,
-                title = "Share to",
-                emptyText = "No conversations yet.",
+                title = str(R.string.share_to),
+                emptyText = str(R.string.no_conversations_yet),
                 header = LocalAccountChoice.current?.takeIf { it.several }?.let { choice -> { AccountPicker(choice.onPick, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) } },
             )
         }
@@ -296,7 +294,7 @@ internal fun ShareConfirmDialog(share: SharePayload, recipient: String, onSend: 
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Send to $recipient?") },
+        title = { Text(str(R.string.send_to, recipient)) },
         text = {
             Column(
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
@@ -319,15 +317,15 @@ internal fun ShareConfirmDialog(share: SharePayload, recipient: String, onSend: 
                 }
                 if (share.unreadable > 0) {
                     Text(
-                        "${plural(share.unreadable, "item")} couldn't be read and won't be sent.",
+                        plural(R.plurals.items_couldnt_be_read_and_wont_be, share.unreadable),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.error,
                     )
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onSend) { Text("Send") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onSend) { Text(str(R.string.send)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(str(R.string.cancel)) } },
     )
 }
 
@@ -356,7 +354,7 @@ internal fun StagedFileTile(file: SharedFile, modifier: Modifier = Modifier) {
     Box(modifier.clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         val shown = thumbnail
         if (shown != null) {
-            Image(shown, contentDescription = "Preview of ${file.name}", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            Image(shown, contentDescription = str(R.string.preview_of, file.name), contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         } else {
             Surface(color = colors.surfaceContainerHighest, modifier = Modifier.matchParentSize()) {
                 Box(contentAlignment = Alignment.Center) {

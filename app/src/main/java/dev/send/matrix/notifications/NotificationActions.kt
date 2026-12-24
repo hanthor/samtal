@@ -19,10 +19,12 @@ import dev.send.matrix.AccountContext
 import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.AppLock
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.R
 import dev.send.matrix.SnoozeFor
 import dev.send.matrix.WORK_ACCOUNT
 import dev.send.matrix.accountId
 import dev.send.matrix.forWork
+import dev.send.matrix.str
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -37,8 +39,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val threadRoot = intent.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT)
         // Notifications have these buttons only without the app lock; this stops one that is still in the shade.
         if (intent.action != ACTION_DECLINE_CALL && !AppLock.rules(account).allowsActions) {
-            MessageNotifier.showActionFailed(account, roomId, "Open Samtal to do this", threadRoot)
-            MessageNotifier.showRequestFailed(account, roomId, "Open Samtal to do this")
+            MessageNotifier.showActionFailed(account, roomId, str(R.string.open_samtal_to_do_this), threadRoot)
+            MessageNotifier.showRequestFailed(account, roomId, str(R.string.open_samtal_to_do_this))
             return
         }
         val input = when (intent.action) {
@@ -54,7 +56,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 KEY_THREAD_ROOT to threadRoot,
             )
             ACTION_COPY_CODE -> {
-                val clip = ClipData.newPlainText("Code", intent.getStringExtra(MessageNotifier.EXTRA_CODE) ?: return)
+                val clip = ClipData.newPlainText(str(R.string.code), intent.getStringExtra(MessageNotifier.EXTRA_CODE) ?: return)
                 // Android's preview of what was copied leaves it out.
                 clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
@@ -157,12 +159,12 @@ class NotificationActionWorker(context: Context, params: WorkerParameters) : Cor
                 NotificationActionReceiver.ACTION_REPLY, NotificationActionReceiver.ACTION_MARK_READ -> MessageNotifier.showActionFailed(
                     account,
                     roomId,
-                    if (action == NotificationActionReceiver.ACTION_REPLY) "Reply not sent" else "Couldn't mark as read",
+                    if (action == NotificationActionReceiver.ACTION_REPLY) str(R.string.reply_not_sent) else str(R.string.couldnt_mark_as_read),
                     threadRoot,
                 )
-                NotificationActionReceiver.ACTION_SNOOZE -> MessageNotifier.showActionFailed(account, roomId, "Couldn't snooze")
-                NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(account, roomId, "Couldn't accept")
-                NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(account, roomId, "Couldn't decline")
+                NotificationActionReceiver.ACTION_SNOOZE -> MessageNotifier.showActionFailed(account, roomId, str(R.string.couldnt_snooze))
+                NotificationActionReceiver.ACTION_ACCEPT_REQUEST -> MessageNotifier.showRequestFailed(account, roomId, str(R.string.couldnt_accept))
+                NotificationActionReceiver.ACTION_DECLINE_REQUEST -> MessageNotifier.showRequestFailed(account, roomId, str(R.string.couldnt_decline))
             }
             Result.failure()
         }

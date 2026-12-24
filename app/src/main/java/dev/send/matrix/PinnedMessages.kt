@@ -141,13 +141,13 @@ internal fun rememberPinActions(repository: MatrixRepository, room: Room?, timel
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                onError(failure.message ?: if (pin) "Message could not be pinned." else "Message could not be unpinned.")
+                onError(failure.message ?: if (pin) str(R.string.message_could_not_be_pinned) else str(R.string.message_could_not_be_unpinned))
             }
         }
     }
 }
 
-private fun pinPreview(message: MatrixMessage) = if (message.decryptionFailure != null) "Encrypted message" else messagePreviewText(message)
+private fun pinPreview(message: MatrixMessage) = if (message.decryptionFailure != null) str(R.string.encrypted_message) else messagePreviewText(message)
 
 /** Under the conversation's title: one pinned message, the last one pinned to begin with. Tapping goes to it and moves on to the next. */
 @Composable
@@ -170,7 +170,7 @@ internal fun PinnedMessageBar(messages: List<MatrixMessage>, onOpen: (eventId: S
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
         ) {
             Row(
-                Modifier.clickable(onClickLabel = "Go to message", role = Role.Button) {
+                Modifier.clickable(onClickLabel = str(R.string.go_to_message), role = Role.Button) {
                     position = (position + 1) % last.size
                     onOpen(message.id)
                 }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -180,7 +180,7 @@ internal fun PinnedMessageBar(messages: List<MatrixMessage>, onOpen: (eventId: S
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (last.size > 1) "Pinned message ${last.indexOf(message) + 1} of ${last.size}" else "Pinned message",
+                        if (last.size > 1) str(R.string.pinned_message_of, last.indexOf(message) + 1, last.size) else str(R.string.pinned_message),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.primary,
                     )
@@ -200,7 +200,7 @@ internal fun PinnedMessagesScreen(title: String, isDirect: Boolean, pins: PinAct
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = colors.surfaceContainer,
-        topBar = { ListScreenTopBar("Pinned messages", onBack) },
+        topBar = { ListScreenTopBar(str(R.string.pinned_messages), onBack) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).padding(horizontal = 16.dp),
@@ -208,17 +208,17 @@ internal fun PinnedMessagesScreen(title: String, isDirect: Boolean, pins: PinAct
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (pins.pinned.messages.isEmpty()) item(key = "empty") {
-                EmptyListText(if (pins.pinned.canPin) "Nothing is pinned. Touch and hold a message, then tap Pin." else "Nothing is pinned.")
+                EmptyListText(if (pins.pinned.canPin) str(R.string.nothing_is_pinned_touch_and_hold_a) else str(R.string.nothing_is_pinned))
             }
             items(pins.pinned.messages, key = { it.id }) { message ->
                 val sender = when {
-                    message.own -> "You"
+                    message.own -> str(R.string.you)
                     isDirect -> title
                     else -> message.senderName ?: message.sender
                 }
                 Row(
                     sendItemPlacement().fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surface)
-                        .clickable(onClickLabel = "Go to message") { onOpen(message.id) }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        .clickable(onClickLabel = str(R.string.go_to_message)) { onOpen(message.id) }.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar(name = sender, size = 40.dp, url = message.senderAvatarUrl)
@@ -230,7 +230,7 @@ internal fun PinnedMessagesScreen(title: String, isDirect: Boolean, pins: PinAct
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = if (pins.pinned.canPin) 0.dp else 12.dp)) {
                         Text(conversationTimestamp(context, message.timestampMillis), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
                         if (pins.pinned.canPin) IconButton(onClick = { pins.set(message.id, false) }) {
-                            Icon(Icons.Filled.PushPin, contentDescription = "Unpin", tint = colors.primary)
+                            Icon(Icons.Filled.PushPin, contentDescription = str(R.string.unpin), tint = colors.primary)
                         }
                     }
                 }

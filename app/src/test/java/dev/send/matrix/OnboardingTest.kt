@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 /** First run, page by page. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class OnboardingTest {
     @get:Rule val compose = createComposeRule()
 

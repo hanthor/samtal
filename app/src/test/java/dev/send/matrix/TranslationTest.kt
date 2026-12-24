@@ -28,7 +28,7 @@ import org.robolectric.shadows.ShadowTranslationManager
 /** Translations of messages, with a stand-in for the phone's translation. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class TranslationTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val locale = Locale.getDefault()

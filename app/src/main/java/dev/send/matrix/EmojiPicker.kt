@@ -3,6 +3,7 @@ package dev.send.matrix
 import android.content.Context
 import android.graphics.Paint
 import android.icu.lang.UCharacter
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -107,23 +108,23 @@ private const val PAIR_SEPARATOR = '\u001E'
 private val EmojiCellSize = 40.dp
 private val EmojiGlyphSize = 28.dp
 
-private class EmojiSection(val title: String, val icon: ImageVector, val rawRes: Int?)
+private class EmojiSection(@StringRes val title: Int, val icon: ImageVector, val rawRes: Int?)
 
 /**
  * Tabs in Messages' order. Category contents come from the emoji2-emojipicker
  * bundled, Unicode-ordered category lists (the same data EmojiPickerView uses).
  */
 private val EmojiSections = listOf(
-    EmojiSection("Recently used", Icons.Outlined.Schedule, null),
-    EmojiSection("Smileys & emotions", Icons.Outlined.EmojiEmotions, EmojiPickerR.raw.emoji_category_emotions),
-    EmojiSection("People", Icons.Outlined.EmojiPeople, EmojiPickerR.raw.emoji_category_people_gender_inclusive),
-    EmojiSection("Animals & nature", Icons.Outlined.EmojiNature, EmojiPickerR.raw.emoji_category_animals_nature),
-    EmojiSection("Food & drink", Icons.Outlined.EmojiFoodBeverage, EmojiPickerR.raw.emoji_category_food_drink),
-    EmojiSection("Travel & places", Icons.Outlined.EmojiTransportation, EmojiPickerR.raw.emoji_category_travel_places),
-    EmojiSection("Activities", Icons.Outlined.EmojiEvents, EmojiPickerR.raw.emoji_category_activity),
-    EmojiSection("Objects", Icons.Outlined.EmojiObjects, EmojiPickerR.raw.emoji_category_objects),
-    EmojiSection("Symbols", Icons.Outlined.EmojiSymbols, EmojiPickerR.raw.emoji_category_symbols),
-    EmojiSection("Flags", Icons.Outlined.EmojiFlags, EmojiPickerR.raw.emoji_category_flags),
+    EmojiSection(R.string.recently_used, Icons.Outlined.Schedule, null),
+    EmojiSection(R.string.smileys_emotions, Icons.Outlined.EmojiEmotions, EmojiPickerR.raw.emoji_category_emotions),
+    EmojiSection(R.string.people_emoji, Icons.Outlined.EmojiPeople, EmojiPickerR.raw.emoji_category_people_gender_inclusive),
+    EmojiSection(R.string.animals_nature, Icons.Outlined.EmojiNature, EmojiPickerR.raw.emoji_category_animals_nature),
+    EmojiSection(R.string.food_drink, Icons.Outlined.EmojiFoodBeverage, EmojiPickerR.raw.emoji_category_food_drink),
+    EmojiSection(R.string.travel_places, Icons.Outlined.EmojiTransportation, EmojiPickerR.raw.emoji_category_travel_places),
+    EmojiSection(R.string.activities, Icons.Outlined.EmojiEvents, EmojiPickerR.raw.emoji_category_activity),
+    EmojiSection(R.string.objects, Icons.Outlined.EmojiObjects, EmojiPickerR.raw.emoji_category_objects),
+    EmojiSection(R.string.symbols, Icons.Outlined.EmojiSymbols, EmojiPickerR.raw.emoji_category_symbols),
+    EmojiSection(R.string.flags, Icons.Outlined.EmojiFlags, EmojiPickerR.raw.emoji_category_flags),
 )
 
 /**
@@ -233,7 +234,7 @@ private fun EmojiPickerContent(
                     modifier = Modifier.weight(1f),
                 )
                 if (onBackspace != null) IconButton(onClick = onBackspace) {
-                    Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = "Delete last character", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = str(R.string.delete_last_character), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         } else {
@@ -285,7 +286,7 @@ private fun EmojiSearchField(query: String, onQueryChange: (String) -> Unit, mod
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "Search emoji",
+                            text = str(R.string.search_emoji),
                             style = textStyle,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -303,7 +304,7 @@ private fun EmojiSearchField(query: String, onQueryChange: (String) -> Unit, mod
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "Clear search",
+                            contentDescription = str(R.string.clear_search),
                             tint = colors.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -346,7 +347,7 @@ private fun EmojiCategoryTabs(selected: Int, onSelect: (Int) -> Unit, modifier: 
             ) {
                 Icon(
                     imageVector = section.icon,
-                    contentDescription = section.title,
+                    contentDescription = str(section.title),
                     tint = tint,
                     modifier = Modifier.size(20.dp),
                 )
@@ -377,7 +378,7 @@ private fun EmojiCategoryGrid(
                 contentType = "header",
             ) {
                 Text(
-                    text = EmojiSections[sectionIndex].title,
+                    text = str(EmojiSections[sectionIndex].title),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
@@ -390,7 +391,7 @@ private fun EmojiCategoryGrid(
                     contentType = "empty",
                 ) {
                     Text(
-                        text = if (sectionIndex == 0) "No recently used emoji" else "No emoji available",
+                        text = if (sectionIndex == 0) str(R.string.no_recently_used_emoji) else str(R.string.no_emoji_available),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -430,7 +431,7 @@ private fun EmojiSearchResults(
     if (results.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
             Text(
-                text = "No emoji found",
+                text = str(R.string.no_emoji_found),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -476,7 +477,7 @@ private fun EmojiCell(
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
-                onLongClickLabel = if (hasVariants) "Show variants" else null,
+                onLongClickLabel = if (hasVariants) str(R.string.show_variants) else null,
                 onLongClick = openVariants,
                 onClick = { onPick(emoji) },
             ),

@@ -83,7 +83,7 @@ internal class VoiceRecorder(private val context: Context) : VoiceCapture {
         } catch (failure: Exception) {
             mediaRecorder.release()
             file.delete()
-            throw IllegalStateException("The microphone could not be started.", failure)
+            throw IllegalStateException(str(R.string.the_microphone_could_not_be_started), failure)
         }
         recorder = mediaRecorder
         suppressNoiseOf(mediaRecorder)

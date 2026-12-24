@@ -152,7 +152,7 @@ internal fun IncomingCallScreen(
         ) {
             Spacer(Modifier.height(72.dp))
             Text(
-                text = if (video) "Incoming video call" else "Incoming voice call",
+                text = if (video) str(R.string.incoming_video_call) else str(R.string.incoming_voice_call),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -171,14 +171,14 @@ internal fun IncomingCallScreen(
             }
             if (account != null) {
                 Spacer(Modifier.height(4.dp))
-                Text("To $account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(str(R.string.to, account), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.weight(1f))
             if (video) {
                 FilledTonalButton(onClick = onAnswerWithoutVideo, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Filled.VideocamOff, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Answer without video")
+                    Text(str(R.string.answer_without_video))
                 }
                 Spacer(Modifier.height(40.dp))
             }
@@ -186,8 +186,8 @@ internal fun IncomingCallScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 64.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                CallActionCircle(icon = Icons.Filled.CallEnd, label = "Decline", color = DeclineRed, onClick = onDecline)
-                CallActionCircle(icon = if (video) Icons.Filled.Videocam else Icons.Filled.Call, label = "Answer", color = AnswerGreen, onClick = onAnswer)
+                CallActionCircle(icon = Icons.Filled.CallEnd, label = str(R.string.decline), color = DeclineRed, onClick = onDecline)
+                CallActionCircle(icon = if (video) Icons.Filled.Videocam else Icons.Filled.Call, label = str(R.string.answer), color = AnswerGreen, onClick = onAnswer)
             }
         }
     }
@@ -244,8 +244,8 @@ internal fun CallEventRow(
             color = colors.onSurfaceVariant,
         )
         val action = when {
-            call.ongoing && !call.joined && onJoin != null -> "Join" to onJoin
-            call.missed && onCallBack != null -> "Call back" to onCallBack
+            call.ongoing && !call.joined && onJoin != null -> str(R.string.join) to onJoin
+            call.missed && onCallBack != null -> str(R.string.call_back) to onCallBack
             else -> null
         }
         if (action != null) TextButton(onClick = action.second) { Text(action.first) }
@@ -269,11 +269,11 @@ internal fun RoomCallBannerRow(banner: RoomCallBanner, onJoin: () -> Unit) {
             Icon(if (banner.video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (banner.video) "Video call in progress" else "Voice call in progress", style = MaterialTheme.typography.titleSmall)
+                Text(if (banner.video) str(R.string.video_call_in_progress) else str(R.string.voice_call_in_progress), style = MaterialTheme.typography.titleSmall)
                 val people = banner.participantCount
-                Text(if (people == 1) "1 person" else "$people people", style = MaterialTheme.typography.bodySmall)
+                Text(plural(R.plurals.people, people), style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onJoin) { Text("Join", fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = onJoin) { Text(str(R.string.join), fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -289,7 +289,7 @@ internal fun ReturnToCallHost(call: ElementCallSnapshot?, onReturn: () -> Unit, 
         LaunchedEffect(call) { if (call != null) last = call }
         val shown = call ?: last
         AnimatedVisibility(visible = call != null, enter = expandVertically(SendMotion.spatialDefault()), exit = shrinkVertically(SendMotion.spatialDefault())) {
-            if (shown != null) ReturnToCallBar(shown.roomName.orEmpty().ifBlank { "Call" }, !shown.video, shown.connectedAtElapsedMs, onReturn)
+            if (shown != null) ReturnToCallBar(shown.roomName.orEmpty().ifBlank { str(R.string.call) }, !shown.video, shown.connectedAtElapsedMs, onReturn)
         }
         // The bar has taken the status bar's place.
         content(Modifier.weight(1f).then(if (call != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier))
@@ -308,7 +308,7 @@ internal fun ReturnToCallBar(name: String, voice: Boolean, connectedAt: Long?, o
     Row(
         modifier = Modifier.fillMaxWidth()
             .background(ReturnGreen)
-            .clickable(onClickLabel = "Return to call", role = Role.Button, onClick = onReturn)
+            .clickable(onClickLabel = str(R.string.return_to_call), role = Role.Button, onClick = onReturn)
             .statusBarsPadding()
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp),
@@ -318,7 +318,7 @@ internal fun ReturnToCallBar(name: String, voice: Boolean, connectedAt: Long?, o
         Spacer(Modifier.width(12.dp))
         Text(name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
-            if (connectedAt != null) callTimer(now - connectedAt) else "Connecting…",
+            if (connectedAt != null) callTimer(now - connectedAt) else str(R.string.connecting),
             style = MaterialTheme.typography.labelLarge,
             color = Color.White,
         )

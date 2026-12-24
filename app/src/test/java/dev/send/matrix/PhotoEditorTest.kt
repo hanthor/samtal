@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color as Rgb
 import android.media.ExifInterface
@@ -36,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Captions, editing a photo before it is sent, and the photo quality. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class PhotoEditorTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val folder = TemporaryFolder()

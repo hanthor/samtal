@@ -37,13 +37,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.send.matrix.R
+import dev.send.matrix.str
 
 internal fun notificationsAllowed(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 internal fun distributorLabel(context: Context, packageName: String): String = try {
     val packageManager = context.packageManager
-    if (GooglePush.isOwn(context, packageName)) "Google Play services"
+    if (GooglePush.isOwn(context, packageName)) str(R.string.google_play_services)
     else packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
 } catch (_: PackageManager.NameNotFoundException) {
     packageName
@@ -51,10 +53,10 @@ internal fun distributorLabel(context: Context, packageName: String): String = t
 
 /** One line for the account card's Notifications row. */
 internal fun notificationSummary(context: Context, allowed: Boolean, status: PushStatus): String = when {
-    !allowed -> "Off"
-    status.pushActive && status.distributor != null -> "Push via ${distributorLabel(context, status.distributor)}"
-    status.distributor != null && status.error == null -> "Connecting to ${distributorLabel(context, status.distributor)}…"
-    else -> "Background sync every 15 minutes"
+    !allowed -> str(R.string.off)
+    status.pushActive && status.distributor != null -> str(R.string.push_via, distributorLabel(context, status.distributor))
+    status.distributor != null && status.error == null -> str(R.string.connecting_to, distributorLabel(context, status.distributor))
+    else -> str(R.string.background_sync_every_15_minutes)
 }
 
 private const val PERMISSION_PROMPTED = "permission_prompted"
@@ -86,20 +88,20 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
     }
     val delivery = when {
         status.pushActive && status.distributor != null ->
-            "New messages arrive instantly through ${distributorLabel(context, status.distributor!!)}."
+            str(R.string.new_messages_arrive_instantly_through, distributorLabel(context, status.distributor!!))
         status.distributor != null && status.error == null ->
-            "Connecting to ${distributorLabel(context, status.distributor!!)}… Until push is set up, Samtal checks for new messages about every 15 minutes."
-        status.error != null -> "Push isn't working: ${status.error} Samtal checks for new messages about every 15 minutes instead."
-        else -> "Samtal checks for new messages about every 15 minutes while it isn't open, and right away while it runs."
+            str(R.string.connecting_to_until_push_is_set_up, distributorLabel(context, status.distributor!!))
+        status.error != null -> str(R.string.push_isnt_working_samtal_checks_for_new, status.error.orEmpty())
+        else -> str(R.string.samtal_checks_for_new_messages_about_every)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
-        title = { Text("Notifications") },
+        title = { Text(str(R.string.notifications)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!allowed) {
-                    Text("Notifications are off for Samtal.", color = MaterialTheme.colorScheme.error)
+                    Text(str(R.string.notifications_are_off_for_samtal), color = MaterialTheme.colorScheme.error)
                     TextButton(
                         onClick = {
                             val activity = context as? android.app.Activity
@@ -112,7 +114,7 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                                 )
                             }
                         },
-                    ) { Text("Turn on notifications") }
+                    ) { Text(str(R.string.turn_on_notifications)) }
                 }
                 Text(delivery, style = MaterialTheme.typography.bodyMedium)
                 if (allowed) {
@@ -123,12 +125,12 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                             )
                         },
-                    ) { Text("Sounds, pop-ups and lock screen") }
+                    ) { Text(str(R.string.sounds_pop_ups_and_lock_screen)) }
                 }
                 if (allowed && !fullScreenCalls) {
                     // Android 14+ special access: without it a ring is only a heads-up notification.
                     Text(
-                        "Incoming calls can't take over the screen, so they ring as a notification only.",
+                        str(R.string.incoming_calls_cant_take_over_the_screen),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(
@@ -137,10 +139,10 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                                 Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
                             )
                         },
-                    ) { Text("Allow full-screen calls") }
+                    ) { Text(str(R.string.allow_full_screen_calls)) }
                 }
                 AccountNotificationSwitches()
-                Text("Deliver new messages with", style = MaterialTheme.typography.titleSmall)
+                Text(str(R.string.deliver_new_messages_with), style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {
                     distributors.forEach { packageName ->
                         DeliveryOption(
@@ -150,7 +152,7 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                         )
                     }
                     DeliveryOption(
-                        label = "Background sync only",
+                        label = str(R.string.background_sync_only),
                         selected = status.distributor == null || status.distributor !in distributors,
                         onSelect = { PushRegistration.useBackgroundSync(context) },
                     )
@@ -158,15 +160,15 @@ internal fun NotificationsDialog(onDismiss: () -> Unit) {
                 val google = distributors.any { GooglePush.isOwn(context, it) }
                 if (google || distributors.isEmpty()) {
                     Text(
-                        if (google) "Google learns when this phone gets a message, but not what it says or whom it is from. To leave Google out, install a UnifiedPush distributor such as ntfy and choose it here."
-                        else "For instant notifications, install a UnifiedPush distributor such as ntfy, then choose it here.",
+                        if (google) str(R.string.google_learns_when_this_phone_gets_a)
+                        else str(R.string.for_instant_notifications_install_a_unifiedpush_distributor),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(str(R.string.done)) } },
     )
 }
 

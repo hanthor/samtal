@@ -143,7 +143,7 @@ internal fun saveEdited(original: SharedFile, edits: List<PhotoEdit>, dir: File)
     dir.mkdirs()
     val name = original.name.substringBeforeLast('.') + ".jpg"
     val file = File(dir, name)
-    file.outputStream().use { check(edited.compress(Bitmap.CompressFormat.JPEG, 95, it)) { "The photo could not be saved." } }
+    file.outputStream().use { check(edited.compress(Bitmap.CompressFormat.JPEG, 95, it)) { str(R.string.the_photo_could_not_be_saved) } }
     return SharedFile(file, name, "image/jpeg")
 }
 
@@ -185,7 +185,7 @@ internal fun dragCrop(area: Rect, grab: Offset, by: Offset, reach: Offset): Rect
     }
 }
 
-private val PEN_COLORS = listOf("White" to Color.White, "Black" to Color.Black, "Red" to Color(0xFFEA4335), "Yellow" to Color(0xFFFBBC04), "Green" to Color(0xFF34A853), "Blue" to Color(0xFF4285F4))
+private val PEN_COLORS = listOf(R.string.white to Color.White, R.string.black to Color.Black, R.string.red to Color(0xFFEA4335), R.string.yellow to Color(0xFFFBBC04), R.string.green to Color(0xFF34A853), R.string.blue to Color(0xFF4285F4))
 internal const val PHOTO_CANVAS_TAG = "photo-canvas"
 
 private enum class PhotoTool { Draw, Crop }
@@ -219,7 +219,7 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
             throw cancelled
         } catch (failure: Exception) {
             android.util.Log.w("Send", "The photo can't be opened for editing", failure)
-            problem = "This photo can't be edited."
+            problem = str(R.string.this_photo_cant_be_edited)
         }
     }
     fun withCrop(): List<PhotoEdit> = if (tool == PhotoTool.Crop && crop != Rect(0f, 0f, 1f, 1f)) edits + PhotoEdit.Crop(crop) else edits
@@ -238,7 +238,7 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                problem = failure.message ?: "The photo could not be saved."
+                problem = failure.message ?: str(R.string.the_photo_could_not_be_saved)
                 saving = false
             }
         }
@@ -248,16 +248,16 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
         val toggles = IconButtonDefaults.iconToggleButtonColors(contentColor = Color.White, checkedContainerColor = Color.White, checkedContentColor = Color.Black)
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onDismiss, enabled = !saving, colors = buttons) { Icon(Icons.Filled.Close, contentDescription = "Discard changes") }
-                Text(problem.ifEmpty { "Edit photo" }, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                IconButton(onDismiss, enabled = !saving, colors = buttons) { Icon(Icons.Filled.Close, contentDescription = str(R.string.discard_changes)) }
+                Text(problem.ifEmpty { str(R.string.edit_photo) }, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 IconButton(
                     onClick = {
                         if (withCrop() != edits) crop = Rect(0f, 0f, 1f, 1f) else edits = edits.dropLast(1)
                     },
                     enabled = !saving && withCrop().isNotEmpty(),
                     colors = buttons,
-                ) { Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo") }
-                TextButton(::save, enabled = !saving && preview != null, colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))) { Text("Done") }
+                ) { Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = str(R.string.undo)) }
+                TextButton(::save, enabled = !saving && preview != null, colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.38f))) { Text(str(R.string.done)) }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 val shown = preview
@@ -268,7 +268,7 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
                     var box by remember { mutableStateOf(IntSize.Zero) }
                     Canvas(
                         Modifier.fillMaxSize().onSizeChanged { box = it }.testTag(PHOTO_CANVAS_TAG)
-                            .semantics { contentDescription = "Photo being edited" }
+                            .semantics { contentDescription = str(R.string.photo_being_edited) }
                             .pointerInput(tool, pen, shown, saving) {
                                 if (tool == null || saving) return@pointerInput
                                 val place = photoPlace(Size(size.width.toFloat(), size.height.toFloat()), shown.photo)
@@ -314,10 +314,11 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
             }
             if (tool == PhotoTool.Draw) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    PEN_COLORS.forEach { (name, color) ->
+                    PEN_COLORS.forEach { (nameRes, color) ->
+                        val name = str(nameRes)
                         Box(
                             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.RadioButton) { pen = color }
-                                .semantics { contentDescription = "$name pen"; selected = pen == color },
+                                .semantics { contentDescription = str(R.string.pen, name); selected = pen == color },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(Modifier.size(if (pen == color) 32.dp else 24.dp).background(color, CircleShape).border(2.dp, Color.White, CircleShape))
@@ -326,9 +327,9 @@ internal fun PhotoEditor(photo: SharedFile, newDir: () -> File, onDone: (SharedF
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
-                IconToggleButton(tool == PhotoTool.Draw, { choose(if (it) PhotoTool.Draw else null) }, enabled = !saving, colors = toggles) { Icon(Icons.Outlined.Draw, contentDescription = "Draw") }
-                IconToggleButton(tool == PhotoTool.Crop, { choose(if (it) PhotoTool.Crop else null) }, enabled = !saving, colors = toggles) { Icon(Icons.Outlined.Crop, contentDescription = "Crop") }
-                IconButton({ choose(tool); edits = edits + PhotoEdit.Rotate }, enabled = !saving, colors = buttons) { Icon(Icons.Outlined.RotateRight, contentDescription = "Rotate") }
+                IconToggleButton(tool == PhotoTool.Draw, { choose(if (it) PhotoTool.Draw else null) }, enabled = !saving, colors = toggles) { Icon(Icons.Outlined.Draw, contentDescription = str(R.string.draw)) }
+                IconToggleButton(tool == PhotoTool.Crop, { choose(if (it) PhotoTool.Crop else null) }, enabled = !saving, colors = toggles) { Icon(Icons.Outlined.Crop, contentDescription = str(R.string.crop)) }
+                IconButton({ choose(tool); edits = edits + PhotoEdit.Rotate }, enabled = !saving, colors = buttons) { Icon(Icons.Outlined.RotateRight, contentDescription = str(R.string.rotate)) }
             }
         }
     }

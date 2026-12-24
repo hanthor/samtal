@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 /** "Received 3 days ago. Reply?" and "Sent 3 days ago. Follow up?" in the conversation list. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class NudgesTest {
     @get:Rule val compose = createComposeRule()
     private val context: Application = ApplicationProvider.getApplicationContext()

@@ -100,7 +100,7 @@ internal class SdkMessageSearch private constructor(client: Client, private val 
         return MessageHit(
             roomId = message.roomId,
             eventId = found.eventId,
-            sender = if (found.sender == ownUserId) "You" else {
+            sender = if (found.sender == ownUserId) str(R.string.you) else {
                 (found.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() } ?: found.sender.removePrefix("@").substringBefore(':')
             },
             text = kind.content.body.ifBlank { messageSummary(kind.content.msgType) },

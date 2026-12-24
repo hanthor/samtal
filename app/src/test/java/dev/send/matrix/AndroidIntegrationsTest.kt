@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 
 /** Send's places in Android outside its own screens: shortcuts, the widget, channels, bubbles, shared files, and what a restart must not lose. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class AndroidIntegrationsTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)

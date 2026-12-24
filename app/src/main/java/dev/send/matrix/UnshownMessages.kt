@@ -34,7 +34,7 @@ import org.matrix.rustcomponents.sdk.TimelineItemContent
 import uniffi.ruma_events.MessageLikeEventType
 
 /** A call of the kind before MatrixRTC (`m.call.invite`), which some apps still place. */
-internal const val OLD_CALL_LINE = "Call that Samtal can't answer"
+internal val OLD_CALL_LINE: String get() = str(R.string.call_that_samtal_cant_answer)
 
 /**
  * The line that stands for something a person sent and Send can't show, so that it doesn't go missing unnoticed.
@@ -44,9 +44,9 @@ internal const val OLD_CALL_LINE = "Call that Samtal can't answer"
 internal fun unshownLine(content: TimelineItemContent): String? = when (content) {
     is TimelineItemContent.CallInvite -> OLD_CALL_LINE
     is TimelineItemContent.FailedToParseMessageLike -> when (content.eventType) {
-        "m.room.message", "m.room.encrypted" -> "Message that Samtal can't read"
-        "m.sticker" -> "Sticker that Samtal can't show"
-        "m.poll.start", "org.matrix.msc3381.poll.start" -> "Poll that Samtal can't show"
+        "m.room.message", "m.room.encrypted" -> str(R.string.message_that_samtal_cant_read)
+        "m.sticker" -> str(R.string.sticker_that_samtal_cant_show)
+        "m.poll.start", "org.matrix.msc3381.poll.start" -> str(R.string.poll_that_samtal_cant_show)
         else -> null
     }
     is TimelineItemContent.MsgLike -> (content.content.kind as? MsgLikeKind.Other)?.let { unshownLine(it.eventType) }
@@ -55,27 +55,26 @@ internal fun unshownLine(content: TimelineItemContent): String? = when (content)
 
 private fun unshownLine(type: MessageLikeEventType): String? = when (type) {
     is MessageLikeEventType.CallInvite -> OLD_CALL_LINE
-    is MessageLikeEventType.PollStart, is MessageLikeEventType.UnstablePollStart -> "Poll"
+    is MessageLikeEventType.PollStart, is MessageLikeEventType.UnstablePollStart -> str(R.string.poll_that_samtal_cant_show)
     is MessageLikeEventType.Message, is MessageLikeEventType.Emote, is MessageLikeEventType.Encrypted,
-    is MessageLikeEventType.RoomMessage, is MessageLikeEventType.RoomEncrypted -> "Message"
-    is MessageLikeEventType.Image -> "Photo"
-    is MessageLikeEventType.Video -> "Video"
-    is MessageLikeEventType.Voice -> "Voice message"
-    is MessageLikeEventType.Audio -> "Audio"
-    is MessageLikeEventType.File -> "File"
-    is MessageLikeEventType.Location -> "Location"
-    is MessageLikeEventType.Sticker -> "Sticker"
+    is MessageLikeEventType.RoomMessage, is MessageLikeEventType.RoomEncrypted -> str(R.string.message_that_samtal_cant_show)
+    is MessageLikeEventType.Image -> str(R.string.photo_that_samtal_cant_show)
+    is MessageLikeEventType.Video -> str(R.string.video_that_samtal_cant_show)
+    is MessageLikeEventType.Voice -> str(R.string.voice_message_that_samtal_cant_show)
+    is MessageLikeEventType.Audio -> str(R.string.audio_that_samtal_cant_show)
+    is MessageLikeEventType.File -> str(R.string.file_that_samtal_cant_show)
+    is MessageLikeEventType.Location -> str(R.string.location_that_samtal_cant_show)
+    is MessageLikeEventType.Sticker -> str(R.string.sticker_that_samtal_cant_show)
     else -> null
-}?.let { if (it == OLD_CALL_LINE) it else "$it that Samtal can't show" }
+}
 
 /** An album (`m.gallery`, MSC4274) shows its caption only: this says what else is in it. */
 internal fun unshownAlbumLine(type: MessageType): String? =
     (type as? MessageType.Gallery)?.content?.itemtypes?.size?.let { albumLine(it) }
 
 internal fun albumLine(count: Int): String = when (count) {
-    0 -> "Album that Samtal can't show"
-    1 -> "Album with 1 item that Samtal can't show"
-    else -> "Album with $count items that Samtal can't show"
+    0 -> str(R.string.album_that_samtal_cant_show)
+    else -> plural(R.plurals.album_with_items_that_samtal_cant_show, count)
 }
 
 /** The parts of a message that don't depend on what it says. */
@@ -115,7 +114,7 @@ internal fun UnshownBubble(line: String, text: String, shape: Shape, onTap: () -
         contentColor = colors.onSurfaceVariant,
         border = BorderStroke(1.dp, colors.outlineVariant),
         modifier = modifier.widthIn(max = 280.dp).clip(shape)
-            .combinedClickable(onClickLabel = "Show time", onClick = onTap, onLongClickLabel = "Select message", onLongClick = onLongPress),
+            .combinedClickable(onClickLabel = str(R.string.show_time), onClick = onTap, onLongClickLabel = str(R.string.select_message), onLongClick = onLongPress),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)

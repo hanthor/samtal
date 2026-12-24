@@ -212,7 +212,7 @@ internal class RoomMarkStore(
             val (code, text) = api("POST", SYNC_PATH + query, request(window).toString())
             val answer = runCatching { JSONObject(text) }.getOrNull()
             if (from != null && code == 400 && answer?.optString("errcode") == "M_UNKNOWN_POS") return null
-            if (code !in 200..299 || answer == null) throw IOException("The homeserver answered HTTP $code")
+            if (code !in 200..299 || answer == null) throw IOException(str(R.string.the_homeserver_answered_http, code))
             marks = marks.updatedBy(answer)
             position = answer.getString("pos")
             val count = answer.optJSONObject("lists")?.optJSONObject("all")?.optInt("count") ?: 0
@@ -259,7 +259,7 @@ internal class RoomMarkStore(
     private fun tagApi(method: String, user: String, roomId: String, tag: String) {
         check(isLabelTag(tag)) { "$tag is no label" }
         val (code, _) = api(method, "/_matrix/client/v3/user/${segment(user)}/rooms/${segment(roomId)}/tags/${segment(tag)}", if (method == "PUT") "{}" else null)
-        if (code !in 200..299) throw IOException("The homeserver answered HTTP $code")
+        if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
     }
 
     suspend fun setLabelSettings(tag: String, settings: LabelSettings) = request { user ->
@@ -297,11 +297,11 @@ internal class RoomMarkStore(
         val stored = when (found) {
             in 200..299 -> parseLabelSettings(JSONObject(text))
             404 -> emptyMap()
-            else -> throw IOException("The homeserver answered HTTP $found")
+            else -> throw IOException(str(R.string.the_homeserver_answered_http, found))
         }
         val next = change(stored).filterValues { it != LabelSettings() }
         val (code, _) = api("PUT", path, labelSettingsJson(next).toString())
-        if (code !in 200..299) throw IOException("The homeserver answered HTTP $code")
+        if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
         show(user) { it.copy(labelSettings = next) }
     }
 
@@ -310,7 +310,7 @@ internal class RoomMarkStore(
     }
 
     private suspend fun request(block: suspend (user: String) -> Unit) = withContext(Dispatchers.IO) {
-        lock.withLock { block(userId() ?: error("Sign in to a Matrix account first.")) }
+        lock.withLock { block(userId() ?: error(str(R.string.sign_in_to_a_matrix_account_first))) }
     }
 
     private fun segment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")

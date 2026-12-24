@@ -47,7 +47,7 @@ import uniffi.matrix_sdk_crypto.IdentityState as SdkIdentityState
 /** Changing the recovery key and starting over, on the Security page, and what contacts are told. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class RecoveryTest {
     @get:Rule val compose = createComposeRule()
 

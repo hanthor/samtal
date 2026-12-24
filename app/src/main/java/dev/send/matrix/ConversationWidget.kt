@@ -229,7 +229,7 @@ internal fun widgetRow(context: Context, conversation: WidgetConversation): Remo
         setTextViewText(R.id.widget_time, conversation.timestampMillis?.let { widgetTime(context, it) }.orEmpty())
         setViewVisibility(R.id.widget_badge, if (unread) View.VISIBLE else View.GONE)
         setTextViewText(R.id.widget_badge, if (conversation.unread > 99) "99+" else conversation.unread.toString())
-        setContentDescription(R.id.widget_badge, "${conversation.unread} unread")
+        setContentDescription(R.id.widget_badge, str(R.string.unread, conversation.unread))
         setOnClickFillInIntent(R.id.widget_row, Intent().putExtra(MessageNotifier.EXTRA_ROOM_ID, conversation.roomId).putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, conversation.accountId ?: context.accountId()))
     }
 }

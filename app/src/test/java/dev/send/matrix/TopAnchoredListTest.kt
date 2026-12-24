@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 /** [rememberTopAnchoredListState]: a list left at its start shows what arrives there; one scrolled away stays put. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class TopAnchoredListTest {
     @get:Rule val composeRule = createComposeRule()
 

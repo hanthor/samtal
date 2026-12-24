@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.graphics.Bitmap
 import android.os.ParcelUuid
 import android.telecom.DisconnectCause
@@ -81,7 +80,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Native calls on the JVM: how Send's calls and Android's Telecom service drive each other, and the call screen. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class CallsTest {
     @get:Rule val compose = createComposeRule()
 

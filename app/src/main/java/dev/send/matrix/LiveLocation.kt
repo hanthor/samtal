@@ -15,6 +15,7 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -76,11 +77,12 @@ class LiveLocationActions(
 )
 
 /** How long a live location can be shared for. */
-internal enum class LiveDuration(val label: String) {
-    Hour("For 1 hour"),
-    Today("Today only"),
-    UntilOff("Until you turn this off"),
-    Custom("Custom");
+internal enum class LiveDuration(@StringRes private val labelRes: Int) {
+    Hour(R.string.for_1_hour),
+    Today(R.string.today_only),
+    UntilOff(R.string.until_you_turn_this_off),
+    Custom(R.string.custom);
+    val label: String get() = str(labelRes)
 
     /** The share's length when it starts at [now]. Matrix wants an end to every share: a year stands in for none. */
     fun from(now: ZonedDateTime, customMinutes: Int): Duration = when (this) {
@@ -334,14 +336,14 @@ class LiveLocationService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Live location", NotificationManager.IMPORTANCE_LOW).apply { description = "While you share where you are" },
+                NotificationChannel(CHANNEL, str(R.string.live_location), NotificationManager.IMPORTANCE_LOW).apply { description = str(R.string.while_you_share_where_you_are) },
             )
         }
         val open = byAccount.entries.singleOrNull { it.value.isNotEmpty() }?.let { (account, own) -> own.singleOrNull()?.let { MessageNotifier.conversationIntent(account, it.roomId) } } ?: Intent(this, MainActivity::class.java)
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_location)
-            .setContentTitle("Sharing your live location")
+            .setContentTitle(str(R.string.sharing_your_live_location))
             .setContentText(liveNotificationText(shares, named = byAccount.none { (account, own) -> own.any { AppLock.rules(account).contentFor(it.roomId) == NotificationContent.Hidden } }) { clockTime(this, it) })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -349,7 +351,7 @@ class LiveLocationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_LOCATION_SHARING)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(PendingIntent.getActivity(this, 0, open, immutable))
-            .addAction(0, "Stop sharing", PendingIntent.getService(this, 1, Intent(this, LiveLocationService::class.java).setAction(ACTION_STOP), immutable))
+            .addAction(0, str(R.string.stop_sharing), PendingIntent.getService(this, 1, Intent(this, LiveLocationService::class.java).setAction(ACTION_STOP), immutable))
             .build()
     }
 
@@ -370,6 +372,6 @@ class LiveLocationService : Service() {
 
 internal fun liveNotificationText(shares: List<OwnLiveShare>, named: Boolean = true, time: (Long) -> String): String {
     val last = shares.maxByOrNull { it.endsMillis } ?: return ""
-    val where = if (shares.size == 1) (if (named) "With ${last.title}" else "In a conversation") else "In ${shares.size} conversations"
-    return if (last.endsMillis - System.currentTimeMillis() > 7.days.inWholeMilliseconds) "$where until you turn it off" else "$where until ${time(last.endsMillis)}"
+    val where = if (shares.size == 1) (if (named) str(R.string.with, last.title) else str(R.string.in_a_conversation)) else plural(R.plurals.in_conversations, shares.size)
+    return if (last.endsMillis - System.currentTimeMillis() > 7.days.inWholeMilliseconds) str(R.string.until_you_turn_it_off_2, where) else str(R.string.until_2, where, time(last.endsMillis))
 }

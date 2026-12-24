@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -71,7 +70,7 @@ private class FakeHomeserver {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class RoomMarksTest {
     private val server = FakeHomeserver().apply {
         tags["!a"] = mutableSetOf("u.Family", "m.favourite")

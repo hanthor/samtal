@@ -44,7 +44,7 @@ import java.io.File
 /** Contacts with a Matrix address, pictures from the keyboard, searching packs and wallpaper photos. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class ContactsAndKeyboardTest {
     @get:Rule val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Application>()

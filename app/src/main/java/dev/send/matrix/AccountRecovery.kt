@@ -91,7 +91,7 @@ internal interface PendingReset {
  * before calling it. Returns null when the homeserver wanted no confirmation and it is done.
  */
 internal suspend fun MatrixRepository.startIdentityReset(): PendingReset? = withContext(Dispatchers.IO) {
-    val userId = account.value?.userId ?: error("Sign in to a Matrix account first.")
+    val userId = account.value?.userId ?: error(str(R.string.sign_in_to_a_matrix_account_first))
     val handle = requireEncryption().resetIdentity()
     if (handle == null) {
         onIdentityReset()
@@ -131,7 +131,7 @@ private class SdkPendingReset(private val repository: MatrixRepository, private 
         } catch (stopped: CancellationException) {
             throw stopped
         } catch (error: Exception) {
-            if (password != null && refusesPassword(error)) error("That password isn't right.") else throw error
+            if (password != null && refusesPassword(error)) error(str(R.string.that_password_isnt_right)) else throw error
         }
         // The SDK also returns normally after cancel().
         if (cancelled) return@withContext false
@@ -177,7 +177,7 @@ internal fun MatrixRepository.identityNotices(room: Room): Flow<List<IdentityNot
 
 /** Goes on with the new identity of [notice]'s person, unverified. */
 internal suspend fun MatrixRepository.acceptIdentity(notice: IdentityNotice) = withContext(Dispatchers.IO) {
-    val identity = requireEncryption().userIdentity(notice.userId, false) ?: error("${notice.name}'s identity isn't known.")
+    val identity = requireEncryption().userIdentity(notice.userId, false) ?: error(str(R.string.s_identity_isnt_known, notice.name))
     identity.use { if (notice.wasVerified) it.withdrawVerification() else it.pin() }
 }
 
@@ -197,19 +197,19 @@ internal fun IdentityNoticeRow(notice: IdentityNotice, onAccept: () -> Unit, onV
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (notice.wasVerified) "${notice.name}'s identity changed since you verified it" else "${notice.name}'s identity changed",
+                        if (notice.wasVerified) str(R.string.s_identity_changed_since_you_verified_it, notice.name) else str(R.string.s_identity_changed, notice.name),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        "They may have lost their devices and started over. It could also be someone else using their account. " +
-                            (if (onVerify != null) "To be sure, compare emoji with them." else "To be sure, ask them in person or on a call."),
+                        str(R.string.they_may_have_lost_their_devices_and) + " " +
+                            (if (onVerify != null) str(R.string.to_be_sure_compare_emoji_with_them) else str(R.string.to_be_sure_ask_them_in_person)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             Row(Modifier.align(Alignment.End)) {
                 TextButton(onClick = onAccept) { Text("OK") }
-                if (onVerify != null) TextButton(onClick = onVerify) { Text("Verify") }
+                if (onVerify != null) TextButton(onClick = onVerify) { Text(str(R.string.verify)) }
             }
         }
     }
@@ -266,14 +266,14 @@ internal class SecurityState : ViewModel() {
         }
     }
 
-    fun startReset(start: suspend () -> PendingReset?) = run({ it.message ?: "The reset couldn't be started." }) {
+    fun startReset(start: suspend () -> PendingReset?) = run({ it.message ?: str(R.string.the_reset_couldnt_be_started) }) {
         val waiting = start()
         if (waiting == null) resetDone() else pending = waiting
     }
 
     fun finishReset(password: String?) {
         val reset = pending ?: return
-        run({ it.message ?: "The reset couldn't be finished." }) {
+        run({ it.message ?: str(R.string.the_reset_couldnt_be_finished) }) {
             if (reset.finish(password) && pending === reset) resetDone()
         }
     }
@@ -281,7 +281,7 @@ internal class SecurityState : ViewModel() {
     private fun resetDone() {
         pending = null
         open(SecurityPage.Overview)
-        notice = "You have a new identity. Set up recovery now, so that you don't have to start over again."
+        notice = str(R.string.you_have_a_new_identity_set_up)
     }
 
     /** Leaves a started reset. Its backup is gone all the same, which has to be said. */
@@ -289,7 +289,7 @@ internal class SecurityState : ViewModel() {
         val reset = pending ?: return
         pending = null
         open(SecurityPage.Overview)
-        notice = "The reset isn't finished. Your old backup and recovery key are already deleted; your identity is still the old one. Reset it again to finish."
+        notice = str(R.string.the_reset_isnt_finished_your_old_backup)
         viewModelScope.launch { runCatching { reset.cancel() } }
     }
 }
@@ -297,11 +297,11 @@ internal class SecurityState : ViewModel() {
 @Composable
 internal fun ColumnScope.ChangeRecoveryKey(working: Boolean, failure: String, onChange: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Text("Change your recovery key", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-    Text("Do this if you lost your recovery key, or someone else may have seen it. You get a new one to save.", color = muted)
-    Text("Your old recovery key stops working at once. You don't lose any messages, and your devices stay verified.", color = muted)
+    Text(str(R.string.change_your_recovery_key), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+    Text(str(R.string.do_this_if_you_lost_your_recovery), color = muted)
+    Text(str(R.string.your_old_recovery_key_stops_working_at), color = muted)
     if (failure.isNotBlank()) Failure(failure)
-    WorkButton("Make a new key", working, onClick = onChange)
+    WorkButton(str(R.string.make_a_new_key), working, onClick = onChange)
 }
 
 /** What is lost and what isn't, before anything happens; then the password or the browser. */
@@ -319,22 +319,22 @@ internal fun ColumnScope.ResetIdentity(state: SecurityState, onStart: () -> Unit
 private fun ResetWarning(working: Boolean, failure: String, onStart: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var understood by remember { mutableStateOf(false) }
-    Text("Reset your identity", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+    Text(str(R.string.reset_your_identity), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
     Text(
-        "Only do this if you have lost your recovery key and every device that is verified. If you still have one of them, go back and use it.",
+        str(R.string.only_do_this_if_you_have_lost),
         color = colors.onSurfaceVariant,
     )
     Points(
-        "What you lose, for good",
-        "Encrypted messages that this device can't read now. Their keys were only in your backup or on your other devices.",
-        "Your key backup and your old recovery key. They are deleted as soon as you start, even if you don't finish.",
+        str(R.string.what_you_lose_for_good),
+        str(R.string.encrypted_messages_that_this_device_cant_read),
+        str(R.string.your_key_backup_and_your_old_recovery),
     )
     Points(
-        "What changes",
-        "Your other devices count as not verified until you verify them again.",
-        "People you write with are told that your identity changed. Those who verified you have to do it again, and you them.",
+        str(R.string.what_changes),
+        str(R.string.your_other_devices_count_as_not_verified),
+        str(R.string.people_you_write_with_are_told_that),
     )
-    Points("What stays", "Your account, your conversations and groups, and the messages this device can read.")
+    Points(str(R.string.what_stays), str(R.string.your_account_your_conversations_and_groups_and))
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .toggleable(value = understood, role = Role.Checkbox, enabled = !working, onValueChange = { understood = it })
@@ -343,10 +343,10 @@ private fun ResetWarning(working: Boolean, failure: String, onStart: () -> Unit)
     ) {
         Checkbox(checked = understood, onCheckedChange = null)
         Spacer(Modifier.width(8.dp))
-        Text("I understand that I can't get those messages back")
+        Text(str(R.string.i_understand_that_i_cant_get_those))
     }
     if (failure.isNotBlank()) Failure(failure)
-    WorkButton("Delete backup and reset", working, enabled = understood, destructive = true, onClick = onStart)
+    WorkButton(str(R.string.delete_backup_and_reset), working, enabled = understood, destructive = true, onClick = onStart)
 }
 
 @Composable
@@ -367,15 +367,15 @@ private fun ResetWithPassword(state: SecurityState) {
     var password by remember { mutableStateOf("") }
     val canSubmit = password.isNotEmpty() && !state.working
     fun submit() = state.finishReset(password)
-    Text("Confirm it's you", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+    Text(str(R.string.confirm_its_you), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
     Text(
-        "Your old backup is deleted. Enter your account's password to finish with a new identity. This is the password you sign in with, not your recovery key.",
+        str(R.string.your_old_backup_is_deleted_enter_your),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(
         value = password,
         onValueChange = { password = it },
-        label = { Text("Password") },
+        label = { Text(str(R.string.password)) },
         singleLine = true,
         enabled = !state.working,
         visualTransformation = PasswordVisualTransformation(),
@@ -384,21 +384,21 @@ private fun ResetWithPassword(state: SecurityState) {
         modifier = Modifier.fillMaxWidth().testTag(RESET_PASSWORD_TAG),
     )
     if (state.failure.isNotBlank()) Failure(state.failure)
-    WorkButton("Reset identity", state.working, enabled = canSubmit, destructive = true, onClick = ::submit)
+    WorkButton(str(R.string.reset_identity), state.working, enabled = canSubmit, destructive = true, onClick = ::submit)
 }
 
 @Composable
 private fun ResetInBrowser(state: SecurityState, url: String) {
     val context = LocalContext.current
-    Text("Confirm in your browser", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+    Text(str(R.string.confirm_in_your_browser), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
     Text(
-        "Your old backup is deleted. Allow the reset on your account's page, then come back here to finish with a new identity.",
+        str(R.string.your_old_backup_is_deleted_allow_the),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (state.working) Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(12.dp))
-        Text("Waiting for your account's page…")
+        Text(str(R.string.waiting_for_your_accounts_page))
     }
     if (state.failure.isNotBlank()) Failure(state.failure)
     Button(
@@ -407,11 +407,11 @@ private fun ResetInBrowser(state: SecurityState, url: String) {
                 CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
                 state.finishReset(password = null)
             } catch (_: android.content.ActivityNotFoundException) {
-                state.failure = "No browser is installed to open your account's page."
+                state.failure = str(R.string.no_browser_is_installed_to_open_your)
             }
         },
         modifier = Modifier.fillMaxWidth(),
-    ) { Text(if (state.working) "Open the page again" else "Open the page") }
+    ) { Text(if (state.working) str(R.string.open_the_page_again) else str(R.string.open_the_page)) }
 }
 
 @Composable

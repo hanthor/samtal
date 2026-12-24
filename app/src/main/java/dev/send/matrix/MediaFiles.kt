@@ -57,7 +57,7 @@ internal class MediaFiles(
             // Not after [clear], which would leave a signed-out account's attachment behind.
             synchronized(this) {
                 context.ensureActive()
-                check(partial.renameTo(file)) { "Media could not be cached." }
+                check(partial.renameTo(file)) { str(R.string.media_could_not_be_cached) }
             }
         } finally {
             partial.delete()

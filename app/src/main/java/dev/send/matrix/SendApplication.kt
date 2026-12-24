@@ -10,6 +10,7 @@ import org.matrix.rustsdk.Android
 class SendApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppText.context = this
 
         // The SDK's JNI bootstrap registers Android's platform certificate verifier.
         // It must run before initPlatform() and before any ClientBuilder is used.

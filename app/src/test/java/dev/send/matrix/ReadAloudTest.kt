@@ -31,7 +31,7 @@ import org.robolectric.shadows.ShadowTextToSpeech
 /** Reading messages aloud, with a voice that says what it is told and stops when the test lets it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class ReadAloudTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val audio = context.getSystemService(AudioManager::class.java)

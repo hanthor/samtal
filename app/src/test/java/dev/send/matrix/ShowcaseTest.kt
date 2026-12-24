@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -56,7 +55,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h866dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h866dp-420dpi")
 class ShowcaseTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val folder = TemporaryFolder()

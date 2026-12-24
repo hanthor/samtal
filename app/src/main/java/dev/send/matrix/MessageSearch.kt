@@ -109,7 +109,7 @@ internal fun LazyListScope.messageHitRows(
 ) {
     // Two accounts in one room find the same message.
     val hits = state.hits.filter { it.roomId in rooms }.distinctBy { splitAccountKey(it.roomId).second to it.eventId }
-    if (hits.isNotEmpty()) item(key = "message-hits-title") { SearchSectionTitle("Messages") }
+    if (hits.isNotEmpty()) item(key = "message-hits-title") { SearchSectionTitle(str(R.string.messages)) }
     items(hits, key = { "hit-${it.roomId}-${it.eventId}" }) { hit ->
         val room = rooms.getValue(hit.roomId)
         MessageHitRow(room, hit, query) { onOpen(room, hit) }
@@ -121,7 +121,7 @@ internal fun LazyListScope.messageHitRows(
     }
     if (state.loading) item(key = "message-hits-loading") {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "Searching messages" }, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = str(R.string.searching_messages) }, strokeWidth = 2.dp)
         }
     }
 }
@@ -141,7 +141,7 @@ private fun MessageHitRow(room: MatrixRoom, hit: MessageHit, query: String, onCl
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(28.dp)).background(colors.surface)
-            .clickable(onClickLabel = "Open message", onClick = onClick)
+            .clickable(onClickLabel = str(R.string.open_message), onClick = onClick)
             .padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -160,7 +160,7 @@ private fun MessageHitRow(room: MatrixRoom, hit: MessageHit, query: String, onCl
             Text(
                 buildAnnotatedString {
                     // In a direct chat only your own messages need saying whose they are.
-                    if (!room.direct || hit.sender == "You") append("${hit.sender}: ")
+                    if (!room.direct || hit.sender == str(R.string.you)) append("${hit.sender}: ")
                     append(matchSnippet(hit.text, query))
                 },
                 style = MaterialTheme.typography.bodyMedium,

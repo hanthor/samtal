@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import dev.send.matrix.AccountContext
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.R
 import dev.send.matrix.notifications.IncomingCalls
+import dev.send.matrix.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +26,7 @@ internal class SystemCallHandler(private val context: Context) : SystemCallReque
         scope.launch {
             try {
                 val repository = MatrixRepository.get(context)
-                check(repository.restore()) { "Signed out" }
+                check(repository.restore()) { str(R.string.signed_out) }
                 repository.callSession().answer(call.roomId, call.video)
                 // The call runs without its screen where Android won't open it from here (answered on a watch, say).
                 context.startActivity(CallActivity.intent(context).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

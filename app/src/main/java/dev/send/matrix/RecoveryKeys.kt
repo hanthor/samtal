@@ -40,14 +40,13 @@ internal fun recoveryFailure(key: String, failure: Throwable): String {
         is RecoveryException.Import -> failure.errorMessage
         else -> failure.message.orEmpty()
     }
-    if (failure !is RecoveryException.SecretStorage) return if (reason.isBlank()) "That didn't work. Try again." else "That didn't work: $reason"
+    if (failure !is RecoveryException.SecretStorage) return if (reason.isBlank()) str(R.string.that_didnt_work_try_again) else str(R.string.that_didnt_work, reason)
     val shape = recoveryKeyShape(key)
     return when {
-        shape == RecoveryKeyShape.Mistyped -> "A character of that recovery key is wrong or missing. Compare it with the one you saved, or paste it."
-        "MAC check" !in reason -> "That didn't work: $reason"
+        shape == RecoveryKeyShape.Mistyped -> str(R.string.a_character_of_that_recovery_key_is)
+        "MAC check" !in reason -> str(R.string.that_didnt_work, reason)
         shape == RecoveryKeyShape.Whole ->
-            "That's a recovery key, but not the one this account uses now. It may be from before the key was changed, or from another account. " +
-                "Look for a newer one, or verify with another device and make a new key there."
-        else -> "That isn't this account's recovery key or security phrase."
+            str(R.string.thats_a_recovery_key_but_not_the)
+        else -> str(R.string.that_isnt_this_accounts_recovery_key_or)
     }
 }

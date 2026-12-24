@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.app.Application
 import android.widget.FrameLayout
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface
@@ -55,7 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Every account in one list: what is merged, whose it stays, and how it shows. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class UnifiedInboxTest {
     @get:Rule val compose = createComposeRule()
 

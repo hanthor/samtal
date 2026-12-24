@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Undo send and the queue under it, with a stand-in for the SDK's send queue. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class UndoSendTest {
     @get:Rule val compose = createComposeRule()
 

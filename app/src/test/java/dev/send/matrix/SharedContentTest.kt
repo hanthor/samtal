@@ -46,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Photos, files and links of a conversation: what counts, looking further back, and the screens for it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class SharedContentTest {
     @get:Rule val compose = createComposeRule()
 

@@ -54,7 +54,7 @@ import org.robolectric.shadows.ShadowDialog
 /** Snooze: a conversation leaves the list until later. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class SnoozeTest {
     @get:Rule val compose = createComposeRule()
     private val context: Application = ApplicationProvider.getApplicationContext()

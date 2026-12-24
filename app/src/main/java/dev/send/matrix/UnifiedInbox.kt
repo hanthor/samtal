@@ -184,27 +184,27 @@ internal fun <R> unifiedListActions(
         }
     }
     return ConversationListActions(
-        setArchived = { rooms, on -> split(rooms, { own.setArchived(it, on) }, "Conversation could not be ${if (on) "archived" else "unarchived"}.") { perform.archive(this, it, on) } },
-        setPinned = { rooms, on -> split(rooms, { own.setPinned(it, on) }, "Conversation could not be ${if (on) "pinned" else "unpinned"}.") { perform.pin(this, it, on) } },
-        setUnread = { rooms, on -> split(rooms, { own.setUnread(it, on) }, "Conversation could not be marked ${if (on) "unread" else "read"}.") { perform.unread(this, it, on) } },
-        setMuted = { rooms, on -> split(rooms, { own.setMuted(it, on) }, "Conversation could not be ${if (on) "muted" else "unmuted"}.") { perform.mute(this, it, on) } },
-        setMutedUntil = { rooms, until -> split(rooms, { own.setMutedUntil(it, until) }, "Conversation could not be ${if (until != null) "muted" else "unmuted"}.") { perform.muteUntil(this, it, until) } },
-        snooze = { rooms, choice -> split(rooms, { own.snooze(it, choice) }, "Conversation could not be ${if (choice != null) "snoozed" else "unsnoozed"}.") { perform.snooze(this, it, choice) } },
+        setArchived = { rooms, on -> split(rooms, { own.setArchived(it, on) }, if (on) str(R.string.conversation_could_not_be_archived) else str(R.string.conversation_could_not_be_unarchived)) { perform.archive(this, it, on) } },
+        setPinned = { rooms, on -> split(rooms, { own.setPinned(it, on) }, if (on) str(R.string.conversation_could_not_be_pinned) else str(R.string.conversation_could_not_be_unpinned)) { perform.pin(this, it, on) } },
+        setUnread = { rooms, on -> split(rooms, { own.setUnread(it, on) }, if (on) str(R.string.conversation_could_not_be_marked_unread) else str(R.string.conversation_could_not_be_marked_read)) { perform.unread(this, it, on) } },
+        setMuted = { rooms, on -> split(rooms, { own.setMuted(it, on) }, if (on) str(R.string.conversation_could_not_be_muted) else str(R.string.conversation_could_not_be_unmuted)) { perform.mute(this, it, on) } },
+        setMutedUntil = { rooms, until -> split(rooms, { own.setMutedUntil(it, until) }, if (until != null) str(R.string.conversation_could_not_be_muted) else str(R.string.conversation_could_not_be_unmuted)) { perform.muteUntil(this, it, until) } },
+        snooze = { rooms, choice -> split(rooms, { own.snooze(it, choice) }, if (choice != null) str(R.string.conversation_could_not_be_snoozed) else str(R.string.conversation_could_not_be_unsnoozed)) { perform.snooze(this, it, choice) } },
         // Putting labels on conversations; what a label does is changed in the list of its account.
         labels = own.labels?.let { labels ->
             LabelActions(
-                set = { rooms, add, remove -> split(rooms, { labels.set(it, add, remove) }, "The labels could not be changed.") { perform.label(this, it, add, remove) } },
+                set = { rooms, add, remove -> split(rooms, { labels.set(it, add, remove) }, str(R.string.the_labels_could_not_be_changed)) { perform.label(this, it, add, remove) } },
                 change = labels.change, rename = labels.rename, delete = labels.delete,
             )
         },
-        dismissNudge = { room -> split(listOf(room), { own.dismissNudge(it.single()) }, "The suggestion could not be dismissed.") { perform.dismissNudge(this, room.copy(id = it.single())) } },
-        delete = { rooms -> split(rooms, own.delete, "Conversation could not be deleted.") { perform.trash(this, it) } },
+        dismissNudge = { room -> split(listOf(room), { own.dismissNudge(it.single()) }, str(R.string.the_suggestion_could_not_be_dismissed)) { perform.dismissNudge(this, room.copy(id = it.single())) } },
+        delete = { rooms -> split(rooms, own.delete, str(R.string.conversation_could_not_be_deleted)) { perform.trash(this, it) } },
         block = own.block,
         // Whom to block is said by the account that is asked: another one in the room may be that person.
-        blockIn = { room, userId -> split(listOf(room.copy(alsoIn = emptyList())), { own.block(userId) }, "$userId could not be blocked.") { perform.block(this, userId) } },
+        blockIn = { room, userId -> split(listOf(room.copy(alsoIn = emptyList())), { own.block(userId) }, str(R.string.could_not_be_blocked, userId)) { perform.block(this, userId) } },
         reportSpam = { room ->
             val userId = room.dmUserId
-            if (userId != null) split(listOf(room.copy(alsoIn = emptyList())), { own.reportSpam(it.single()) }, "The conversation could not be reported.") { perform.report(this, it.single(), userId) }
+            if (userId != null) split(listOf(room.copy(alsoIn = emptyList())), { own.reportSpam(it.single()) }, str(R.string.the_conversation_could_not_be_reported)) { perform.report(this, it.single(), userId) }
         },
     )
 }
@@ -300,7 +300,7 @@ internal class UnifiedMessageSearch(private val searches: Map<String, MessageSea
                 opened.values.forEach { it.close() }
                 throw cancelled
             }
-            if (opened.isEmpty()) throw problem ?: IllegalStateException("Sign in to a Matrix account first.")
+            if (opened.isEmpty()) throw problem ?: IllegalStateException(str(R.string.sign_in_to_a_matrix_account_first))
             return UnifiedMessageSearch(opened)
         }
     }
@@ -333,7 +333,7 @@ internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
         // The network's mark makes room for the accounts'.
         OfAccount(accountId) { BridgedAvatar(room.bridge, mark = 18.dp, at = if (room.alsoIn.isEmpty()) Alignment.BottomEnd else Alignment.TopEnd) { Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } } }
         val others = room.alsoIn.mapNotNull { other -> accounts.entries.firstOrNull { it.id == splitAccountKey(other.id).first } }
-        if (others.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clearAndSetSemantics { contentDescription = "In " + (listOf(entry) + others).joinToString(" and ") { accounts.labelOf(it.id) } }) {
+        if (others.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clearAndSetSemantics { contentDescription = str(R.string.in_accounts, (listOf(entry) + others).joinToString(" ${str(R.string.and_2)} ") { accounts.labelOf(it.id) }) }) {
             // The account it opens in is in front; more than two wouldn't leave anything of the picture.
             for ((place, shown) in (listOf(entry) + others.take(1)).withIndex().reversed()) {
                 Box(Modifier.align(Alignment.BottomEnd).offset(x = (-14).dp * place).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) { AccountAvatar(shown, 20.dp) }
@@ -354,5 +354,5 @@ internal fun OfAccount(accountId: String, content: @Composable () -> Unit) {
 @Composable
 internal fun RowAccountLine(key: String, modifier: Modifier = Modifier) {
     val accounts = LocalRowAccounts.current ?: return
-    Text("To ${accounts.labelOf(splitAccountKey(key).first)}", modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(str(R.string.to, accounts.labelOf(splitAccountKey(key).first)), modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

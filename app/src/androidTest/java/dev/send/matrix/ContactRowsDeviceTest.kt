@@ -76,7 +76,7 @@ class ContactRowsDeviceTest {
         assertEquals(contactOf(noor), first.single { it[2] == NOOR }[1])
         assertNotEquals("two people stay two contacts", contactOf(maya), contactOf(noor))
         val row = rows(Data.CONTENT_URI, listOf(Data._ID, Data.DATA1, Data.DATA3), "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", contactOf(maya)!!, ContactRows.ROW_TYPE).single()
-        assertEquals(listOf(MAYA, ContactRows.ROW_TEXT), row.drop(1))
+        assertEquals(listOf(MAYA, str(R.string.message_on_samtal)), row.drop(1))
         assertEquals("a tap on it is understood", MAYA, ContactRows.personIn(context, ContentUris.withAppendedId(Data.CONTENT_URI, row[0]!!.toLong())))
 
         ContactRows.reconcile(context)

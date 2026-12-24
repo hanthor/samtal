@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
 /** Settings → Undo send: for how many seconds a message can be taken back; 0 sends at once. */
 internal val UNDO_SEND_CHOICES = listOf(0, 5, 10, 30)
 
-internal fun undoSendLabel(seconds: Int): String = if (seconds == 0) "Off" else "$seconds seconds"
+internal fun undoSendLabel(seconds: Int): String = if (seconds == 0) str(R.string.off) else plural(R.plurals.seconds, seconds)
 
 /** Undo send in one conversation. */
 internal class UndoSendActions(
@@ -80,16 +80,16 @@ internal fun HeldBubble(message: ScheduledMessage, onUndo: () -> Unit, modifier:
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (left > 0) "Sending in $left s" else "Sending…",
+                if (left > 0) str(R.string.sending_in_s, left) else str(R.string.sending),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 // Said once, not every second.
                 modifier = Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = if (message.undoable) "Not sent yet, can be undone" else "Sending"
+                    contentDescription = if (message.undoable) str(R.string.not_sent_yet_can_be_undone) else str(R.string.sending_2)
                 },
             )
-            if (message.undoable) TextButton(onClick = onUndo) { Text("Undo") } else androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp, 48.dp))
+            if (message.undoable) TextButton(onClick = onUndo) { Text(str(R.string.undo)) } else androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp, 48.dp))
         }
     }
 }

@@ -200,7 +200,7 @@ class NativeMatrixCallSession(
     /** No microphone, no call. */
     fun microphoneRefused() {
         controller.hangUp()
-        _notices.tryEmit("Calls need the microphone. Allow it for Samtal in Android's settings.")
+        _notices.tryEmit(str(R.string.calls_need_the_microphone_allow_it_for))
     }
 
     private fun start(roomId: String, video: Boolean, answering: Boolean) {
@@ -266,10 +266,10 @@ class NativeMatrixCallSession(
     private suspend fun systemCall(roomId: String, video: Boolean): SystemCall = withContext(Dispatchers.IO) {
         val room = runCatching { client.getRoom(roomId) }.getOrNull()
         room.use {
-            val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Samtal call"
+            val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: str(R.string.samtal_call)
             val peer = runCatching { room?.takeIf { it.isDirect() }?.heroes()?.firstOrNull()?.userId }.getOrNull()
             // Watches and cars show it, so it says no more than a notification may.
-            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, "Samtal call", null, video, incoming = false, accountId = accountId)
+            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, str(R.string.samtal_call), null, video, incoming = false, accountId = accountId)
             else SystemCall(roomId, name, peer, video, incoming = false, accountId = accountId)
         }
     }
@@ -317,10 +317,10 @@ internal val ElementCallSnapshot.video: Boolean get() = (settledIntent ?: callDa
 
 /** How a call that wasn't hung up here ended, where there is something to say about it. */
 internal fun callEndNotice(reason: ElementCallEndReason): String? = when (reason) {
-    ElementCallEndReason.DECLINED -> "Call declined"
-    ElementCallEndReason.UNANSWERED -> "No answer"
-    ElementCallEndReason.RING_NOT_SENT -> "The call couldn't be placed"
-    ElementCallEndReason.CONNECTION_CLOSED -> "The connection was lost"
+    ElementCallEndReason.DECLINED -> str(R.string.call_declined)
+    ElementCallEndReason.UNANSWERED -> str(R.string.no_answer)
+    ElementCallEndReason.RING_NOT_SENT -> str(R.string.the_call_couldnt_be_placed)
+    ElementCallEndReason.CONNECTION_CLOSED -> str(R.string.the_connection_was_lost)
     ElementCallEndReason.LEFT, ElementCallEndReason.OTHERS_LEFT, ElementCallEndReason.EMPTY, ElementCallEndReason.SLOT_CLOSED -> null
 }
 

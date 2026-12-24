@@ -1,0 +1,1699 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything Samtal says. Used through str() and plural() in AppText.kt; see docs/languages.md. -->
+<resources>
+
+    <!-- The home screen widget and shortcuts -->
+    <string name="new_chat">Новый чат</string>
+    <string name="new_call">Новый звонок</string>
+    <string name="start_chat">Начать чат</string>
+    <string name="search">Поиск</string>
+    <string name="send_selection">Отправить сообщение</string>
+    <string name="widget_empty">Здесь появятся ваши чаты, когда Samtal их загрузит.</string>
+    <string name="widget_locked">Samtal заблокирован. Откройте приложение, чтобы увидеть чаты.</string>
+    <string name="widget_description">Ваши последние чаты</string>
+    <string name="conversations">Чаты</string>
+
+    <!-- AccountRecovery -->
+    <string name="sign_in_to_a_matrix_account_first">Сначала войдите в аккаунт Matrix.</string>
+    <string name="that_password_isnt_right">Неверный пароль.</string>
+    <string name="s_identity_isnt_known">%1$s: личность неизвестна.</string>
+    <string name="s_identity_changed_since_you_verified_it">%1$s: личность изменилась после того, как вы её подтвердили</string>
+    <string name="s_identity_changed">%1$s: личность изменилась</string>
+    <string name="they_may_have_lost_their_devices_and">Возможно, этот человек потерял свои устройства и начал заново. Но может быть и так, что его аккаунтом пользуется кто-то другой.</string>
+    <string name="to_be_sure_compare_emoji_with_them">Чтобы убедиться, сравните с этим человеком эмодзи.</string>
+    <string name="to_be_sure_ask_them_in_person">Чтобы убедиться, спросите этого человека при встрече или по телефону.</string>
+    <string name="verify">Подтвердить</string>
+    <string name="the_reset_couldnt_be_started">Не удалось начать сброс.</string>
+    <string name="the_reset_couldnt_be_finished">Не удалось завершить сброс.</string>
+    <string name="you_have_a_new_identity_set_up">У вас новая личность. Настройте восстановление сейчас, чтобы не пришлось начинать заново ещё раз.</string>
+    <string name="the_reset_isnt_finished_your_old_backup">Сброс не завершён. Старая резервная копия и старый ключ восстановления уже удалены, но личность пока прежняя. Чтобы закончить, выполните сброс ещё раз.</string>
+    <string name="change_your_recovery_key">Смена ключа восстановления</string>
+    <string name="do_this_if_you_lost_your_recovery">Сделайте это, если вы потеряли ключ восстановления или его мог увидеть кто-то другой. Вы получите новый ключ, который нужно сохранить.</string>
+    <string name="your_old_recovery_key_stops_working_at">Старый ключ восстановления сразу перестанет работать. Сообщения не потеряются, а ваши устройства останутся подтверждёнными.</string>
+    <string name="make_a_new_key">Создать новый ключ</string>
+    <string name="reset_your_identity">Сброс личности</string>
+    <string name="only_do_this_if_you_have_lost">Делайте это, только если вы потеряли и ключ восстановления, и все подтверждённые устройства. Если у вас осталось хоть что-то из этого, вернитесь назад и воспользуйтесь им.</string>
+    <string name="what_you_lose_for_good">Что вы потеряете навсегда</string>
+    <string name="encrypted_messages_that_this_device_cant_read">Зашифрованные сообщения, которые это устройство сейчас не может прочитать. Их ключи были только в резервной копии или на других ваших устройствах.</string>
+    <string name="your_key_backup_and_your_old_recovery">Резервную копию ключей и старый ключ восстановления. Они удаляются, как только вы начнёте, даже если вы не закончите.</string>
+    <string name="what_changes">Что изменится</string>
+    <string name="your_other_devices_count_as_not_verified">Другие ваши устройства будут считаться неподтверждёнными, пока вы не подтвердите их снова.</string>
+    <string name="people_you_write_with_are_told_that">Ваши собеседники узнают, что ваша личность изменилась. Тем, кто вас подтвердил, придётся сделать это снова, а вам — снова подтвердить их.</string>
+    <string name="what_stays">Что останется</string>
+    <string name="your_account_your_conversations_and_groups_and">Ваш аккаунт, ваши чаты и группы, а также сообщения, которые это устройство может прочитать.</string>
+    <string name="i_understand_that_i_cant_get_those">Я понимаю, что эти сообщения нельзя будет вернуть</string>
+    <string name="delete_backup_and_reset">Удалить копию и сбросить</string>
+    <string name="confirm_its_you">Подтвердите, что это вы</string>
+    <string name="your_old_backup_is_deleted_enter_your">Старая резервная копия удалена. Введите пароль аккаунта, чтобы закончить и получить новую личность. Это пароль, с которым вы входите, а не ключ восстановления.</string>
+    <string name="password">Пароль</string>
+    <string name="reset_identity">Сбросить личность</string>
+    <string name="confirm_in_your_browser">Подтвердите в браузере</string>
+    <string name="your_old_backup_is_deleted_allow_the">Старая резервная копия удалена. Разрешите сброс на странице своего аккаунта, а затем вернитесь сюда, чтобы закончить и получить новую личность.</string>
+    <string name="waiting_for_your_accounts_page">Ожидание страницы аккаунта…</string>
+    <string name="no_browser_is_installed_to_open_your">Нет браузера, чтобы открыть страницу аккаунта.</string>
+    <string name="open_the_page_again">Открыть страницу ещё раз</string>
+    <string name="open_the_page">Открыть страницу</string>
+
+    <!-- Accounts -->
+    <plurals name="samtal_holds_up_to_accounts">
+        <item quantity="one">В Samtal можно добавить не более %1$d аккаунта.</item>
+        <item quantity="few">В Samtal можно добавить не более %1$d аккаунтов.</item>
+        <item quantity="many">В Samtal можно добавить не более %1$d аккаунтов.</item>
+        <item quantity="other">В Samtal можно добавить не более %1$d аккаунта.</item>
+    </plurals>
+    <string name="the_accounts_could_not_be_saved">Не удалось сохранить аккаунты.</string>
+
+    <!-- AccountsUi -->
+    <string name="account">Аккаунт</string>
+    <string name="all_accounts">Все аккаунты</string>
+    <string name="switch_to">Перейти в аккаунт %1$s</string>
+    <string name="show_all_accounts">Показать все аккаунты</string>
+    <plurals name="unread_conversations">
+        <item quantity="one">%1$d непрочитанный чат</item>
+        <item quantity="few">%1$d непрочитанных чата</item>
+        <item quantity="many">%1$d непрочитанных чатов</item>
+        <item quantity="other">%1$d непрочитанного чата</item>
+    </plurals>
+    <string name="every_conversation_in_one_list">Все чаты в одном списке</string>
+    <string name="add_another_account">Добавить другой аккаунт</string>
+    <string name="add_account">Добавить аккаунт</string>
+    <string name="options_for">Параметры: %1$s</string>
+    <string name="profile">Профиль</string>
+    <string name="security">Безопасность</string>
+    <string name="sign_out">Выйти</string>
+    <string name="from">С аккаунта: %1$s</string>
+    <string name="from_2">От кого:</string>
+
+    <!-- AdaptiveLayout -->
+    <string name="pick_a_conversation_to_read_it_here">Выберите чат, чтобы открыть его здесь</string>
+
+    <!-- AppLock -->
+    <string name="off">Выкл.</string>
+    <string name="at_once">Сразу</string>
+    <string name="after_1_minute">Через 1 минуту</string>
+    <string name="after_1_hour">Через 1 час</string>
+    <string name="cancel">Отмена</string>
+    <string name="that_didnt_work_try_again">Не получилось. Повторите попытку.</string>
+    <string name="samtal_is_locked">Samtal заблокирован</string>
+    <string name="this_conversation_is_locked">Этот чат заблокирован</string>
+    <string name="these_conversations_are_locked">Эти чаты заблокированы</string>
+    <string name="unlock_samtal">Разблокировать Samtal</string>
+    <string name="unlock_conversations">Разблокировать чаты</string>
+    <string name="this_conversation_is_locked_2">Этот чат заблокирован.</string>
+    <string name="lock_this_conversation">Заблокировать этот чат</string>
+    <string name="stop_locking_this_conversation">Больше не блокировать этот чат</string>
+
+    <!-- AttachmentPanel -->
+    <string name="gallery">Галерея</string>
+    <string name="camera">Камера</string>
+    <string name="gifs">GIF</string>
+    <string name="stickers">Стикеры</string>
+    <string name="files">Файлы</string>
+    <string name="real_time_location">Геоданные в реальном времени</string>
+    <string name="one_time_location">Текущее местоположение</string>
+    <string name="contacts">Контакты</string>
+    <string name="poll">Опрос</string>
+    <string name="schedule_send">Отправить позже</string>
+
+    <!-- Bridges -->
+    <plurals name="and_others">
+        <item quantity="one">%2$s и ещё %1$d</item>
+        <item quantity="few">%2$s и ещё %1$d</item>
+        <item quantity="many">%2$s и ещё %1$d</item>
+        <item quantity="other">%2$s и ещё %1$d</item>
+    </plurals>
+    <string name="and">%1$s и %2$s</string>
+    <string name="messages_are_encrypted_to_the_bridge_not">Сообщения зашифрованы до моста, а не на всём пути до вашего собеседника. Мост передаёт их дальше (%1$s), поэтому тот, кто им управляет, может их прочитать.</string>
+
+    <!-- BrowserSignIn -->
+    <string name="this_server_doesnt_sign_in_through_the">На этом сервере нельзя войти через браузер. Используйте имя пользователя и пароль.</string>
+
+    <!-- CallEvents -->
+    <string name="video_call">Видеозвонок</string>
+    <string name="voice_call">Аудиозвонок</string>
+    <string name="video_call_in_progress">Идёт видеозвонок</string>
+    <string name="voice_call_in_progress">Идёт аудиозвонок</string>
+    <string name="call_declined">Звонок отклонён</string>
+    <string name="no_answer">Нет ответа</string>
+    <string name="missed_video_call">Пропущенный видеозвонок</string>
+    <string name="missed_voice_call">Пропущенный аудиозвонок</string>
+
+    <!-- CallUi -->
+    <string name="incoming_video_call">Входящий видеозвонок</string>
+    <string name="incoming_voice_call">Входящий аудиозвонок</string>
+    <string name="to">На аккаунт: %1$s</string>
+    <string name="answer_without_video">Ответить без видео</string>
+    <string name="decline">Отклонить</string>
+    <string name="answer">Ответить</string>
+    <string name="join">Присоединиться</string>
+    <string name="call_back">Перезвонить</string>
+    <plurals name="people">
+        <item quantity="one">%1$d человек</item>
+        <item quantity="few">%1$d человека</item>
+        <item quantity="many">%1$d человек</item>
+        <item quantity="other">%1$d человека</item>
+    </plurals>
+    <string name="call">Позвонить</string>
+    <string name="return_to_call">Вернуться к звонку</string>
+    <string name="connecting">Подключение…</string>
+
+    <!-- ChatSettings -->
+    <string name="n_1_hour">1 час</string>
+    <string name="n_8_hours">8 часов</string>
+    <string name="n_24_hours">24 часа</string>
+    <string name="always">Всегда</string>
+    <string name="until_you_turn_it_off">Пока не выключите</string>
+    <string name="until">До: %1$s</string>
+    <string name="mute_for">Отключить уведомления на…</string>
+    <plurals name="mute_chats_for">
+        <item quantity="one">Отключить уведомления %1$d чата на…</item>
+        <item quantity="few">Отключить уведомления %1$d чатов на…</item>
+        <item quantity="many">Отключить уведомления %1$d чатов на…</item>
+        <item quantity="other">Отключить уведомления %1$d чата на…</item>
+    </plurals>
+    <string name="you_wont_get_message_notifications_for_this">Всё это время вы не будете получать уведомления о сообщениях. Чат останется в списке, а о звонках вы по-прежнему узнаете по сигналу.</string>
+    <string name="default_text">По умолчанию</string>
+    <string name="rose">Розовый</string>
+    <string name="coral">Коралловый</string>
+    <string name="amber">Янтарный</string>
+    <string name="green">Зелёный</string>
+    <string name="teal">Бирюзовый</string>
+    <string name="violet">Фиолетовый</string>
+    <string name="graphite">Графитовый</string>
+
+    <!-- ChatThemeScreen -->
+    <string name="dawn">Рассвет</string>
+    <string name="sunset">Закат</string>
+    <string name="mountains">Горы</string>
+    <string name="ocean">Океан</string>
+    <string name="forest">Лес</string>
+    <string name="night">Ночь</string>
+    <string name="confetti">Конфетти</string>
+    <string name="lilac">Сирень</string>
+    <string name="slate">Сланец</string>
+    <string name="this_photo_could_not_be_used">Не удалось использовать это фото.</string>
+    <string name="back">Назад</string>
+    <string name="chat_theme">Тема чата</string>
+    <string name="only_you_will_see_these_changes">Эти изменения увидите только вы</string>
+    <string name="apply">Применить</string>
+    <string name="reset_to_default">Вернуть по умолчанию</string>
+    <string name="colors">Цвета</string>
+    <string name="wallpapers">Обои</string>
+    <string name="no_photo_picker_is_available">Нет приложения для выбора фото.</string>
+    <string name="choose_a_photo">Выбрать фото</string>
+    <string name="a_photo_you_choose_stays_on_this">Выбранное фото останется на этом телефоне.</string>
+    <string name="preview">Предпросмотр: %1$s</string>
+    <string name="picnic_on_sunday">Пикник в воскресенье?</string>
+    <string name="ill_bring_the_cake">С меня торт</string>
+
+    <!-- ContactRows -->
+    <string name="message_on_samtal">Написать в Samtal</string>
+    <string name="show_samtal_in_your_contacts">Показывать Samtal в контактах</string>
+    <string name="adds_a_row_to_contacts_with_a">Добавляет «%1$s» к контактам с Matrix ID. Нужен доступ к контактам.</string>
+    <string name="samtal_is_no_longer_in_your_contacts">Samtal больше нет в ваших контактах</string>
+    <string name="samtal_cant_show_in_your_contacts">Samtal не может появиться в ваших контактах</string>
+    <string name="it_may_not_use_your_contacts_any">У Samtal больше нет доступа к контактам, поэтому приложение убрало из них свои записи. Сами контакты остались прежними. Снова включить эту функцию можно в настройках.</string>
+    <string name="it_needs_access_to_your_contacts_for">Для этого Samtal нужен доступ к контактам. Если Android не спросит об этом, разрешите доступ в настройках телефона, в разделе разрешений приложения.</string>
+
+    <!-- ContactSharing -->
+    <string name="this_contact_couldnt_be_read">Не удалось прочитать этот контакт.</string>
+    <string name="this_contact_has_no_phone_number">У этого контакта нет номера телефона.</string>
+
+    <!-- ConversationDetails -->
+    <string name="details_couldnt_be_loaded">Не удалось загрузить сведения.</string>
+    <string name="only_this_groups_admins_can_add_people">Добавлять людей могут только администраторы этой группы.</string>
+    <string name="the_group_photo_couldnt_be_changed">Не удалось изменить фото группы.</string>
+    <string name="group_photo_updated">Фото группы обновлено</string>
+    <string name="change_group_photo">Изменить фото группы</string>
+    <string name="starred">Помеченные</string>
+    <string name="pinned_messages">Закреплённые сообщения</string>
+    <string name="view_contact">Открыть контакт</string>
+    <string name="add_to_contacts">Добавить в контакты</string>
+    <string name="no_contacts_app_is_available">Нет приложения для контактов.</string>
+    <string name="photo">Фото</string>
+    <string name="snooze">Отложить</string>
+    <string name="out_of_the_list_until_later">Убрать из списка на время</string>
+    <string name="snoozed">Отложено</string>
+    <string name="unsnooze">Вернуть</string>
+    <string name="muted_for_now">Временно без уведомлений</string>
+    <string name="turn_off">Отключить</string>
+    <string name="notifications">Уведомления</string>
+    <string name="translate_messages">Перевод сообщений</string>
+    <string name="group_name">Название группы</string>
+    <string name="description">Описание</string>
+    <string name="add_a_description">Добавить описание</string>
+    <string name="archive">Архивировать</string>
+    <string name="trash">Корзина</string>
+    <string name="leave_group">Покинуть группу</string>
+    <string name="block_report_spam">Заблокировать и сообщить о спаме</string>
+    <string name="people_2">Люди</string>
+    <plurals name="other_people">
+        <item quantity="one">Ещё %1$d человек</item>
+        <item quantity="few">Ещё %1$d человека</item>
+        <item quantity="many">Ещё %1$d человек</item>
+        <item quantity="other">Ещё %1$d человека</item>
+    </plurals>
+    <string name="create_group">Создать группу</string>
+    <string name="add_people">Добавить людей</string>
+    <string name="network">Сеть</string>
+    <string name="encrypted_to_the_bridge">Зашифровано до моста</string>
+    <string name="end_to_end_encrypted">Сквозное шифрование</string>
+    <string name="every_new_message">О каждом новом сообщении</string>
+    <string name="only_when_someone_mentions_you">Только когда вас упоминают</string>
+    <string name="no_notifications_from_this_conversation">Без уведомлений из этого чата</string>
+    <string name="notifications_couldnt_be_changed">Не удалось изменить уведомления.</string>
+    <string name="your_phone_translates_them_itself_the_text">Телефон переводит их сам. Текст никуда не отправляется.</string>
+    <string name="name">Имя</string>
+    <string name="save">Сохранить</string>
+    <string name="the_group_couldnt_be_renamed">Не удалось переименовать группу.</string>
+    <string name="group_renamed">Группа переименована</string>
+    <string name="the_description_couldnt_be_changed">Не удалось изменить описание.</string>
+    <string name="description_updated">Описание обновлено</string>
+    <string name="matrix_id">Matrix ID</string>
+    <string name="invite">Пригласить</string>
+    <string name="theyll_get_an_invitation_to_join_this">Этот человек получит приглашение в группу. Сообщения, отправленные до его вступления, он прочитать не сможет.</string>
+    <string name="enter_a_matrix_id_such_as_alice">Введите Matrix ID, например @alice:example.org.</string>
+    <string name="they_couldnt_be_invited">Не удалось отправить приглашение.</string>
+    <string name="invited">Приглашение отправлено: %1$s</string>
+    <string name="create">Создать</string>
+    <string name="starts_a_new_encrypted_group_with_and">Будет создана новая зашифрованная группа, в которую войдут %1$s и все, кого вы добавите. Этот чат останется без изменений.</string>
+    <string name="add_someone_other_than">Добавьте кого-нибудь ещё, кроме этого человека: %1$s.</string>
+    <string name="the_group_couldnt_be_created">Не удалось создать группу.</string>
+    <string name="block">Заблокировать пользователя %1$s?</string>
+    <string name="you_wont_receive_calls_or_messages_from">Вы не будете получать звонки и сообщения от пользователя %1$s ни на одном из своих устройств, а ваши чаты с ним исчезнут из списка. Разблокировать его можно в любое время в разделе «Спам и заблокированные».</string>
+    <string name="report_as_spam">Сообщить о спаме</string>
+    <string name="your_homeserver_is_told_that_this_conversation">Ваш домашний сервер узнает, что этот чат — спам. Сообщения не передаются.</string>
+    <string name="yes">Да</string>
+    <string name="move_chat_to_trash">Переместить чат в корзину?</string>
+    <plurals name="move_chats_to_trash">
+        <item quantity="one">Переместить в корзину %1$d чат?</item>
+        <item quantity="few">Переместить в корзину %1$d чата?</item>
+        <item quantity="many">Переместить в корзину %1$d чатов?</item>
+        <item quantity="other">Переместить в корзину %1$d чата?</item>
+    </plurals>
+    <string name="you_can_restore_it_from_the_trash">Его можно восстановить из корзины в течение 30 дней. После этого он будет навсегда удалён на всех ваших устройствах.</string>
+    <string name="you_can_restore_them_from_the_trash">Их можно восстановить из корзины в течение 30 дней. После этого они будут навсегда удалены на всех ваших устройствах.</string>
+    <string name="move_to_trash">В корзину</string>
+    <string name="leave_this_group">Покинуть эту группу?</string>
+    <string name="youll_stop_getting_its_messages_and_it">Вы перестанете получать сообщения группы, и она исчезнет из списка на всех ваших устройствах. Чтобы вернуться, понадобится новое приглашение.</string>
+    <string name="leave">Покинуть</string>
+    <string name="not_encrypted">Не зашифровано</string>
+    <string name="the_servers_this_conversation_passes_through_can">Серверы, через которые проходит этот чат, могут его прочитать</string>
+    <string name="messages_and_calls_are_encrypted_for_the">Сообщения и звонки зашифрованы для участников этой группы</string>
+    <string name="you_verified_s_identity">%1$s: вы подтвердили личность</string>
+    <string name="s_identity_changed_since_you_verified_it_tap">%1$s: личность изменилась после того, как вы её подтвердили. Нажмите, чтобы подтвердить снова.</string>
+    <string name="s_identity_isnt_verified_tap_to_compare">%1$s: личность не подтверждена. Нажмите, чтобы сравнить эмодзи.</string>
+    <string name="messages_and_calls_are_encrypted">Сообщения и звонки зашифрованы</string>
+    <string name="invited_2">Приглашение отправлено</string>
+    <string name="admin">Администратор</string>
+    <string name="moderator">Модератор</string>
+    <string name="you">Вы</string>
+    <string name="in_your_contacts_as">В ваших контактах: %1$s</string>
+    <string name="message_verb">Написать</string>
+    <string name="contact">Контакт</string>
+    <string name="add_contact">Добавить контакт</string>
+    <string name="block_2">Заблокировать</string>
+
+    <!-- ConversationListManagement -->
+    <plurals name="conversations_archived">
+        <item quantity="one">%1$d чат в архиве</item>
+        <item quantity="few">%1$d чата в архиве</item>
+        <item quantity="many">%1$d чатов в архиве</item>
+        <item quantity="other">%1$d чата в архиве</item>
+    </plurals>
+    <plurals name="conversations_unarchived">
+        <item quantity="one">%1$d чат возвращён из архива</item>
+        <item quantity="few">%1$d чата возвращены из архива</item>
+        <item quantity="many">%1$d чатов возвращено из архива</item>
+        <item quantity="other">%1$d чата возвращены из архива</item>
+    </plurals>
+    <string name="undo">Отменить</string>
+    <string name="snoozed_until">Отложено до: %1$s</string>
+    <plurals name="conversations_snoozed_until">
+        <item quantity="one">%1$d чат отложен до: %2$s</item>
+        <item quantity="few">%1$d чата отложены до: %2$s</item>
+        <item quantity="many">%1$d чатов отложено до: %2$s</item>
+        <item quantity="other">%1$d чата отложены до: %2$s</item>
+    </plurals>
+    <string name="unarchive">Вернуть из архива</string>
+    <string name="delete">Удалить</string>
+    <string name="mark_as_read">Отметить как прочитанное</string>
+    <string name="mark_as_unread">Отметить как непрочитанное</string>
+    <string name="none">Нет</string>
+    <string name="close">Закрыть</string>
+    <string name="unpin_conversation">Открепить</string>
+    <string name="pin_conversation">Закрепить</string>
+    <string name="unpin">Открепить</string>
+    <string name="pin">Закрепить</string>
+    <string name="more_options">Ещё</string>
+    <string name="unmute">Включить уведомления</string>
+    <string name="mute">Отключить уведомления</string>
+    <string name="labels">Ярлыки</string>
+    <string name="turn_notifications_back_on">Снова включить уведомления</string>
+    <plurals name="delete_conversations">
+        <item quantity="one">Удалить %1$d чат?</item>
+        <item quantity="few">Удалить %1$d чата?</item>
+        <item quantity="many">Удалить %1$d чатов?</item>
+        <item quantity="other">Удалить %1$d чата?</item>
+    </plurals>
+    <string name="youll_leave_this_conversation_for_good_and">Вы навсегда покинете этот чат, и он исчезнет из списка на всех ваших устройствах.</string>
+    <string name="youll_leave_these_conversations_for_good_and">Вы навсегда покинете эти чаты, и они исчезнут из списка на всех ваших устройствах.</string>
+    <string name="archived">Архив</string>
+    <string name="archived_conversations_appear_here">Здесь появятся чаты из архива</string>
+    <string name="empty_trash">Очистить корзину</string>
+    <string name="conversations_in_the_trash_are_deleted_for">Чаты в корзине навсегда удаляются через 30 дней.</string>
+    <string name="the_trash_is_empty">Корзина пуста</string>
+    <string name="restore">Восстановить</string>
+    <string name="deleted">Удалено: %1$s</string>
+    <string name="empty_trash_2">Очистить корзину?</string>
+    <plurals name="the_conversations_in_the_trash_will_be">
+        <item quantity="one">%1$d чат из корзины будет навсегда удалён на всех ваших устройствах.</item>
+        <item quantity="few">%1$d чата из корзины будут навсегда удалены на всех ваших устройствах.</item>
+        <item quantity="many">%1$d чатов из корзины будет навсегда удалено на всех ваших устройствах.</item>
+        <item quantity="other">%1$d чата из корзины будут навсегда удалены на всех ваших устройствах.</item>
+    </plurals>
+    <string name="delete_forever">Удалить навсегда</string>
+    <string name="spam_blocked">Спам и заблокированные</string>
+    <string name="you_wont_receive_calls_or_messages_from_blocked">Вы не будете получать звонки и сообщения от заблокированных контактов и тех, на кого вы пожаловались, ни на одном из своих устройств.</string>
+    <string name="no_blocked_contacts_block_or_report_someone">Нет заблокированных контактов. Заблокировать контакт или пожаловаться на него можно в сведениях о чате или в меню при выборе чата.</string>
+    <string name="unblock">Разблокировать</string>
+    <string name="loading_starred_messages">Загрузка помеченных сообщений…</string>
+    <string name="starred_messages_could_not_be_loaded">Не удалось загрузить помеченные сообщения.</string>
+    <string name="no_starred_messages_touch_and_hold_a">Нет помеченных сообщений. Нажмите на сообщение и удерживайте его, затем выберите «Пометить».</string>
+    <string name="message_unavailable">Сообщение недоступно</string>
+    <string name="unstar">Снять пометку</string>
+
+    <!-- ConversationScreen -->
+    <string name="the_selected_file_could_not_be_read">Не удалось прочитать выбранный файл.</string>
+    <string name="no_camera_app_is_available">Нет приложения камеры.</string>
+    <string name="camera_access_is_needed_to_record_a">Чтобы записать видео, нужен доступ к камере.</string>
+    <string name="camera_access_is_needed_to_take_photos">Чтобы сделать фото, нужен доступ к камере.</string>
+    <string name="location_access_is_needed_to_send_where">Чтобы отправить своё местоположение, нужен доступ к геоданным.</string>
+    <string name="write_a_message_first_then_schedule_it">Сначала напишите сообщение, а потом запланируйте отправку.</string>
+    <string name="microphone_access_is_needed_to_record_voice">Чтобы записывать голосовые сообщения, нужен доступ к микрофону.</string>
+    <string name="message_could_not_be_sent">Не удалось отправить сообщение.</string>
+    <string name="too_late_to_undo_it_was_already">Отменить уже нельзя: сообщение отправлено.</string>
+    <string name="the_microphone_could_not_be_started">Не удалось включить микрофон.</string>
+    <string name="voice_message_discarded">Голосовое сообщение удалено</string>
+    <string name="this_recording_could_not_be_played">Не удалось воспроизвести эту запись.</string>
+    <string name="voice_message_too_short">Голосовое сообщение слишком короткое</string>
+    <string name="reminder_removed">Напоминание удалено</string>
+    <string name="message">Сообщение</string>
+    <string name="some_of_this_cant_be_added_here">Часть этого содержимого нельзя добавить сюда.</string>
+    <string name="messages">Сообщения</string>
+    <string name="details">Сведения</string>
+    <string name="show">Показать: %1$s</string>
+    <string name="threads">Ветки</string>
+    <string name="read_unread_aloud">Прочитать новые вслух</string>
+    <string name="sending_attachment">Отправка вложения…</string>
+    <string name="adding_attachment">Добавление вложения…</string>
+    <string name="editing_message">Изменение сообщения</string>
+    <string name="cancel_edit">Отменить изменение</string>
+    <string name="updating_scheduled_message">Изменение запланированного сообщения</string>
+    <string name="scheduled_for_hold_send_to_change">Отправка: %1$s · чтобы изменить, удерживайте кнопку отправки</string>
+    <string name="cancel_update">Отменить изменение</string>
+    <string name="replying_to">Ответ: %1$s</string>
+    <string name="cancel_reply">Отменить ответ</string>
+    <string name="close_attachments">Закрыть вложения</string>
+    <string name="attach_file">Прикрепить файл</string>
+    <string name="send_this_first_or_remove_the_reply">Чтобы сменить аккаунт, сначала отправьте это сообщение или уберите ответ.</string>
+    <string name="send_this_first_or_remove_the_attachments">Чтобы сменить аккаунт, сначала отправьте это сообщение или уберите вложения.</string>
+    <string name="message_as">Написать как %1$s</string>
+    <string name="keyboard">Клавиатура</string>
+    <string name="emoji">Эмодзи</string>
+    <string name="send_voice_message">Отправить голосовое сообщение</string>
+    <string name="hide_voice_recorder">Скрыть диктофон</string>
+    <string name="send">Отправить</string>
+    <string name="schedule">Запланировать</string>
+    <string name="loading_messages">Загрузка сообщений</string>
+    <string name="loading_older_messages">Загрузка более старых сообщений</string>
+    <string name="sending">Отправка…</string>
+    <string name="edited">Изменено</string>
+    <string name="this_file_couldnt_be_opened">Не удалось открыть этот файл.</string>
+    <string name="remind_me">Напомнить</string>
+    <string name="set">Готово</string>
+    <string name="reminder_set_for">Напоминание: %1$s</string>
+    <string name="select_message">Выбрать сообщение</string>
+    <string name="reply">Ответить</string>
+    <string name="show_time">Показать время</string>
+    <string name="jump_to_newest_message">К последнему сообщению</string>
+    <plurals name="new_messages_jump_to_newest">
+        <item quantity="one">%1$d новое сообщение, перейти к последнему</item>
+        <item quantity="few">%1$d новых сообщения, перейти к последнему</item>
+        <item quantity="many">%1$d новых сообщений, перейти к последнему</item>
+        <item quantity="other">%1$d нового сообщения, перейти к последнему</item>
+    </plurals>
+    <string name="edit_photo">Изменить фото</string>
+    <string name="remove">Убрать: %1$s</string>
+    <string name="not_encrypted_servers_can_read_what_you">Не зашифровано: серверы могут прочитать то, что вы здесь пишете</string>
+
+    <!-- ConversationWidget -->
+    <string name="unread">Непрочитанных: %1$s</string>
+
+    <!-- DeviceLinking -->
+    <string name="that_code_didnt_match_so_nothing_was">Код не совпал, поэтому ничего не передано. Убедитесь, что QR-код отсканировало именно ваше устройство, и начните заново.</string>
+    <string name="the_qr_code_ran_out_show_a">Срок действия QR-кода истёк. Покажите новый.</string>
+    <string name="it_was_cancelled_on_the_other_device">Действие отменено на другом устройстве.</string>
+    <string name="verify_this_device_first_only_then_does">Сначала подтвердите это устройство: только тогда у него будут ключи, которые можно передать.</string>
+    <string name="the_other_device_is_signed_in_already">На другом устройстве вход уже выполнен.</string>
+    <string name="the_other_app_or_your_server_cant">Другое приложение или ваш сервер пока этого не умеет. Войдите там другим способом.</string>
+    <string name="the_other_device_didnt_finish_signing_in">Вход на другом устройстве не завершён. Повторите попытку.</string>
+    <string name="the_other_device_couldnt_be_signed_in">Не удалось выполнить вход на другом устройстве. Проверьте подключение обоих устройств и повторите попытку.</string>
+    <string name="that_device_isnt_signed_in_show_the">На том устройстве вход не выполнен. Покажите код на устройстве, где вы уже вошли.</string>
+    <string name="that_code_ran_out_show_a_new">Срок действия кода истёк. Покажите новый на другом устройстве.</string>
+    <string name="the_codes_didnt_match_start_again_on">Коды не совпали. Начните заново на другом устройстве.</string>
+    <string name="the_other_app_or_your_server_cant_do">Другое приложение или ваш сервер пока этого не умеет. Войдите другим способом.</string>
+    <string name="qr_sign_in_failed_check_both_connections">Не удалось войти по QR-коду. Проверьте подключение обоих устройств и повторите попытку.</string>
+    <string name="qr_sign_in_failed">Не удалось войти по QR-коду.</string>
+    <string name="qr_code_for_your_other_device">QR-код для другого вашего устройства</string>
+    <string name="set_up_a_screen_lock_or_fingerprint">Сначала настройте на этом телефоне блокировку экрана или отпечаток пальца. Без этого любой, у кого он окажется в руках, сможет завладеть вашим аккаунтом.</string>
+    <string name="link_a_device">Подключить устройство</string>
+    <string name="show_a_qr_code_and_scan_it">Покажите QR-код и отсканируйте его на другом устройстве в Samtal или другом приложении Matrix. Это сразу и выполнит там вход, и подтвердит устройство, и оно сможет читать ваши сообщения.</string>
+    <string name="your_server_cant_sign_devices_in_with">Ваш сервер не поддерживает вход на устройствах по QR-коду. Войдите на другом устройстве иным способом, а затем используйте ключ восстановления.</string>
+    <string name="show_qr_code">Показать QR-код</string>
+    <string name="only_for_a_device_you_have_in">Только для устройства, которое у вас в руках. Тот, кто отсканирует код, получит полный доступ к вашему аккаунту, поэтому никогда не показывайте его по чьей-либо просьбе в чате или по телефону.</string>
+    <string name="making_a_code">Создание кода</string>
+    <string name="one_moment">Секунду…</string>
+    <string name="scan_this_code">Отсканируйте этот код</string>
+    <string name="on_the_other_device_choose_to_sign">На другом устройстве выберите вход по QR-коду и наведите его камеру сюда.</string>
+    <string name="the_code_couldnt_be_checked_start_again">Не удалось проверить код. Начните заново.</string>
+    <string name="enter_the_code">Введите код</string>
+    <string name="type_the_two_digits_that_your_other">Введите две цифры, которые показывает другое ваше устройство. Они доказывают, что QR-код отсканировало оно, а не кто-то другой.</string>
+    <string name="continue_text">Продолжить</string>
+    <string name="two_digits">Две цифры</string>
+    <string name="approve_the_sign_in">Разрешите вход</string>
+    <string name="the_other_device_sent_an_address_that">Другое устройство прислало адрес, который небезопасно открывать. Отмените и начните заново.</string>
+    <string name="your_server_asks_whether_to_let_the">Ваш сервер спрашивает на странице %1$s, разрешить ли вход новому устройству. Убедитесь, что код там совпадает с кодом на другом устройстве.</string>
+    <string name="open_again">Открыть ещё раз</string>
+    <string name="open_page">Открыть страницу</string>
+    <string name="almost_there">Почти готово</string>
+    <string name="sharing_the_keys_to_your_messages_with">Ключи к вашим сообщениям передаются новому устройству. Не закрывайте приложение ни на одном из устройств.</string>
+    <string name="device_linked">Устройство подключено</string>
+    <string name="it_is_signed_in_and_verified_you">Вход на нём выполнен, устройство подтверждено. Выйти на нём можно в разделе «Устройства».</string>
+    <string name="done">Готово</string>
+    <string name="enter_this_code_on_the_other_device">Введите этот код на другом устройстве</string>
+    <string name="approve_on_the_other_device">Разрешите на другом устройстве</string>
+    <string name="it_proves_that_you_scanned_the_right">Он доказывает, что вы отсканировали нужный QR-код.</string>
+    <string name="check_that_the_page_there_shows_this">Убедитесь, что на странице там показан этот код, и разрешите вход.</string>
+    <string name="getting_the_keys_to_your_messages_keep">Получение ключей к вашим сообщениям. Не закрывайте приложение ни на одном из устройств.</string>
+    <string name="cancel_sign_in">Отменить вход</string>
+
+    <!-- EmojiPicker -->
+    <string name="recently_used">Недавние</string>
+    <string name="people_emoji">Люди</string>
+    <string name="smileys_emotions">Смайлики и эмоции</string>
+    <string name="animals_nature">Животные и природа</string>
+    <string name="food_drink">Еда и напитки</string>
+    <string name="travel_places">Путешествия и места</string>
+    <string name="activities">Занятия</string>
+    <string name="objects">Предметы</string>
+    <string name="symbols">Символы</string>
+    <string name="flags">Флаги</string>
+    <string name="delete_last_character">Удалить последний символ</string>
+    <string name="search_emoji">Поиск эмодзи</string>
+    <string name="clear_search">Очистить поиск</string>
+    <string name="no_recently_used_emoji">Нет недавних эмодзи</string>
+    <string name="no_emoji_available">Нет доступных эмодзи</string>
+    <string name="no_emoji_found">Эмодзи не найдены</string>
+    <string name="show_variants">Показать варианты</string>
+
+    <!-- Expressive -->
+    <string name="see_who_reacted">Посмотреть, кто поставил реакции</string>
+    <string name="reactions">Реакции</string>
+    <string name="remove_2">Убрать</string>
+    <string name="tap_to_remove">Нажмите, чтобы убрать</string>
+
+    <!-- FormattedText -->
+    <string name="spoiler">Спойлер</string>
+
+    <!-- Labels -->
+    <string name="this_name_is_too_long">Слишком длинное название.</string>
+    <string name="you_already_have_a_label_with_this">Ярлык с таким названием уже есть.</string>
+    <plurals name="labels_for_conversations">
+        <item quantity="one">Ярлыки для %1$d чата</item>
+        <item quantity="few">Ярлыки для %1$d чатов</item>
+        <item quantity="many">Ярлыки для %1$d чатов</item>
+        <item quantity="other">Ярлыки для %1$d чата</item>
+    </plurals>
+    <string name="new_label">Новый ярлык</string>
+    <string name="hold_a_conversation_in_the_list_then">Чтобы создать ярлык, удерживайте чат в списке, затем выберите в меню «Ярлыки».</string>
+    <string name="labels_are_kept_on_your_homeserver_so">Ярлыки хранятся на вашем домашнем сервере, поэтому они есть и на других ваших устройствах.</string>
+    <plurals name="conversations_2">
+        <item quantity="one">%1$d чат</item>
+        <item quantity="few">%1$d чата</item>
+        <item quantity="many">%1$d чатов</item>
+        <item quantity="other">%1$d чата</item>
+    </plurals>
+    <string name="hide_from_the_main_list">Скрыть из основного списка</string>
+    <string name="the_labels_chip_and_search_still_show">Эти чаты по-прежнему видны по ярлыку и в поиске</string>
+    <string name="delete_label">Удалить ярлык</string>
+    <string name="rename_label">Переименовать ярлык</string>
+    <string name="notifications_for">Уведомления: %1$s</string>
+    <string name="no_notifications_from_these_conversations">Без уведомлений из этих чатов</string>
+    <string name="calls_still_ring_a_conversation_you_turned">Сигнал звонков остаётся. Если для какого-то чата вы ограничили уведомления сильнее, это сохранится.</string>
+    <string name="delete_2">Удалить «%1$s»?</string>
+    <string name="the_conversations_under_it_stay_without_this">Чаты с этим ярлыком останутся на всех ваших устройствах, но уже без него.</string>
+
+    <!-- LegalDialog -->
+    <string name="about_licenses">О приложении и лицензии</string>
+    <string name="privacy_policy">Политика конфиденциальности</string>
+
+    <!-- ListFilters -->
+    <string name="unread_2">Непрочитанные</string>
+    <string name="groups">Группы</string>
+
+    <!-- LiveLocation -->
+    <string name="for_1_hour">На 1 час</string>
+    <string name="today_only">Только сегодня</string>
+    <string name="until_you_turn_this_off">Пока не выключите</string>
+    <string name="custom">Другое время</string>
+    <string name="live_location">Геоданные в реальном времени</string>
+    <string name="while_you_share_where_you_are">Пока вы показываете, где находитесь</string>
+    <string name="sharing_your_live_location">Вы показываете, где находитесь</string>
+    <string name="stop_sharing">Прекратить</string>
+    <string name="with">Чат: %1$s</string>
+    <string name="in_a_conversation">В чате</string>
+    <plurals name="in_conversations">
+        <item quantity="one">В %1$d чате</item>
+        <item quantity="few">В %1$d чатах</item>
+        <item quantity="many">В %1$d чатах</item>
+        <item quantity="other">В %1$d чата</item>
+    </plurals>
+    <string name="until_you_turn_it_off_2">%1$s, пока не выключите</string>
+    <string name="until_2">%1$s, до: %2$s</string>
+
+    <!-- LocationSharing -->
+    <string name="this_device_has_no_location_service">На этом устройстве нет службы геолокации.</string>
+    <string name="turn_on_location_in_your_devices_settings">Включите геолокацию в настройках устройства и повторите попытку.</string>
+    <string name="your_location_couldnt_be_found_try_again">Не удалось определить местоположение. Повторите попытку на улице или у окна.</string>
+    <string name="no_maps_app_is_available">Нет приложения с картами.</string>
+    <string name="about_the_map_data">О картографических данных</string>
+    <string name="no_browser_is_available">Нет браузера.</string>
+    <string name="your_location">Ваше местоположение</string>
+    <string name="s_location">%1$s: местоположение</string>
+    <string name="show_the_live_map">Показать карту в реальном времени</string>
+    <string name="open_in_maps">Открыть в картах</string>
+    <string name="location_share_ended">Показ местоположения завершён</string>
+    <string name="location">Местоположение</string>
+    <string name="waiting_for_the_first_place">Ожидание первых геоданных…</string>
+    <string name="sharing_until_turned_off">Показывается до выключения</string>
+    <string name="sharing_until">Показывается до: %1$s</string>
+    <plurals name="people_are_sharing_their_location">
+        <item quantity="one">%1$d человек показывает своё местоположение</item>
+        <item quantity="few">%1$d человека показывают своё местоположение</item>
+        <item quantity="many">%1$d человек показывают своё местоположение</item>
+        <item quantity="other">%1$d человека показывают своё местоположение</item>
+    </plurals>
+    <string name="updated_just_now">Обновлено только что</string>
+    <string name="updated_min_ago">Обновлено %1$s мин назад</string>
+    <string name="updated_h_ago">Обновлено %1$s ч назад</string>
+    <string name="stop">Остановить</string>
+    <string name="not_sharing_your_location">Вы не показываете своё местоположение</string>
+    <string name="share">Поделиться</string>
+    <string name="stop_sharing_your_location">Перестать показывать местоположение?</string>
+    <string name="people_in_this_conversation_will_no_longer">Участники этого чата больше не будут видеть, где вы.</string>
+    <string name="your_location_couldnt_be_found">Не удалось определить ваше местоположение.</string>
+    <string name="finding_your_location">Определение местоположения…</string>
+    <string name="accurate_to_about_m">Точность около %1$s м</string>
+    <string name="people_in_this_conversation_can_see_where">Участники этого чата смогут видеть, где вы, даже когда Samtal закрыт, пока не выйдет время или вы не остановите показ.</string>
+    <string name="sends_where_you_are_now_once">Один раз отправляет место, где вы сейчас.</string>
+    <string name="for_text">На %1$s</string>
+    <string name="change_how_long">Изменить время</string>
+    <string name="is_selected">Выбрано</string>
+    <string name="min">%1$s мин</string>
+    <string name="set_custom_duration">Укажите длительность</string>
+    <string name="use_the_clock">Выбрать на циферблате</string>
+    <string name="type_the_time">Ввести время</string>
+
+    <!-- LockUi -->
+    <string name="this_phone_no_longer_has_a_screen">На этом телефоне больше нет блокировки экрана, поэтому Samtal не может проверить, что это вы. Настройте её, чтобы продолжить.</string>
+    <string name="unlock">Разблокировать</string>
+    <string name="back_to_your_conversations">Назад к чатам</string>
+    <string name="open_settings">Открыть настройки</string>
+    <string name="app_lock_notifications">Блокировка: %1$s · Уведомления: %2$s</string>
+    <string name="privacy">Конфиденциальность</string>
+    <string name="app_lock">Блокировка приложения</string>
+    <string name="block_screenshots">Запретить скриншоты</string>
+    <string name="also_keeps_samtal_out_of_screen_recordings">Samtal также не будет виден на записях экрана и в списке недавних приложений</string>
+    <string name="with_the_app_lock_on_samtal_asks">Когда блокировка приложения включена, Samtal запрашивает отпечаток пальца, распознавание лица или блокировку экрана, прежде чем что-либо показать. Сообщения по-прежнему приходят, а на звонки можно отвечать: при вызове и во время звонка видно, кто это, но не сам чат. Виджет остаётся пустым, а в уведомлениях нет кнопок «Ответить» и «Отметить как прочитанное», всплывающих чатов и ярлыков быстрого доступа, поэтому Android Auto тоже не читает их вслух.</string>
+    <string name="it_keeps_out_someone_who_holds_your">Она защищает от того, у кого в руках окажется ваш разблокированный телефон. Она не шифрует ничего сверх того, что Samtal шифрует всегда: тот, кто знает, как разблокировать экран вашего телефона, сможет открыть и Samtal, а другие ваши устройства не блокируются.</string>
+    <string name="notifications_show">Что видно в уведомлениях</string>
+    <string name="with_neither_calls_ring_without_saying_who">Если выбрано «Ничего», при звонке не видно, кто звонит.</string>
+    <string name="locked_conversations">Заблокированные чаты</string>
+    <string name="none_lock_one_in_its_details">Нет. Заблокировать чат можно в его сведениях</string>
+    <string name="counted_from_when_you_leave_samtal_it">Отсчёт идёт с момента, когда вы вышли из Samtal. Запрос появится и после перезапуска. Выбор фото или съёмка не считаются выходом, если длятся не больше 2 минут.</string>
+    <string name="turn_off_the_app_lock">Отключить блокировку приложения</string>
+    <string name="lock_samtal_with_this">Блокировать Samtal этим способом</string>
+    <string name="set_a_screen_lock_first">Сначала настройте блокировку экрана</string>
+    <string name="samtal_uses_your_phones_pin_pattern_or">Samtal использует PIN-код, графический ключ или пароль телефона либо связанные с ними отпечаток пальца или распознавание лица. На этом телефоне пока ничего из этого нет.</string>
+    <string name="not_now">Не сейчас</string>
+    <string name="lock_conversation">Заблокировать чат</string>
+    <string name="in_locked_conversations_from_your_account_picture">В разделе «Заблокированные чаты», который открывается по фото аккаунта. В уведомлениях не видно, кто пишет или звонит.</string>
+    <string name="keep_it_in_a_list_of_its">Держать чат в отдельном списке на этом телефоне, который открывается по отпечатку пальца или блокировке экрана</string>
+    <string name="conversations_you_lock_appear_here">Здесь появятся чаты, которые вы заблокируете</string>
+    <string name="in_the_trash_gone_30_days_after">В корзине, исчезнут через 30 дней после удаления</string>
+
+    <!-- MainActivity -->
+    <string name="new_line">Новая строка</string>
+    <string name="settings">Настройки</string>
+    <string name="draft">Черновик: %1$s</string>
+    <string name="verify_this_device">Подтвердить это устройство</string>
+    <string name="enter_recovery_key">Ввести ключ восстановления</string>
+    <string name="conversation_could_not_be_opened">Не удалось открыть чат.</string>
+    <string name="the_invitation_could_not_be_accepted">Не удалось принять приглашение.</string>
+    <string name="the_invitation_could_not_be_declined">Не удалось отклонить приглашение.</string>
+    <string name="could_not_be_blocked">%1$s: не удалось заблокировать.</string>
+    <string name="conversation_could_not_be_archived">Не удалось архивировать чат.</string>
+    <string name="conversation_could_not_be_unarchived">Не удалось вернуть чат из архива.</string>
+    <string name="conversation_could_not_be_pinned">Не удалось закрепить чат.</string>
+    <string name="conversation_could_not_be_unpinned">Не удалось открепить чат.</string>
+    <string name="conversation_could_not_be_marked_unread">Не удалось отметить чат как непрочитанный.</string>
+    <string name="conversation_could_not_be_marked_read">Не удалось отметить чат как прочитанный.</string>
+    <string name="conversation_could_not_be_muted">Не удалось отключить уведомления чата.</string>
+    <string name="conversation_could_not_be_unmuted">Не удалось включить уведомления чата.</string>
+    <string name="the_labels_could_not_be_changed">Не удалось изменить ярлыки.</string>
+    <string name="the_label_could_not_be_changed">Не удалось изменить ярлык.</string>
+    <string name="the_label_could_not_be_renamed">Не удалось переименовать ярлык.</string>
+    <string name="the_label_could_not_be_deleted">Не удалось удалить ярлык.</string>
+    <string name="conversation_could_not_be_snoozed">Не удалось отложить чат.</string>
+    <string name="conversation_could_not_be_unsnoozed">Не удалось вернуть отложенный чат.</string>
+    <string name="conversation_could_not_be_deleted">Не удалось удалить чат.</string>
+    <string name="the_conversation_could_not_be_reported">Не удалось пожаловаться на чат.</string>
+    <string name="the_group_could_not_be_left">Не удалось покинуть группу.</string>
+    <string name="the_chat_theme_could_not_be_saved">Не удалось сохранить тему чата.</string>
+    <string name="the_translation_setting_could_not_be_saved">Не удалось сохранить настройку перевода.</string>
+    <string name="your_homeserver_couldnt_be_reached">Не удалось связаться с вашим домашним сервером.</string>
+    <string name="unlocking_your_earlier_messages">Открываем доступ к вашим прежним сообщениям…</string>
+    <string name="youre_signed_in_but_your_earlier_messages">Вы вошли, но ваши прежние сообщения всё ещё недоступны. %1$s Ввести ключ ещё раз можно в разделе «Безопасность».</string>
+    <string name="qr_scanning_was_cancelled">Сканирование QR-кода отменено.</string>
+    <string name="scan_the_matrix_login_qr_code">Отсканируйте QR-код для входа в Matrix</string>
+    <string name="camera_permission_is_required_to_scan_a">Чтобы отсканировать QR-код для входа в Matrix, нужен доступ к камере.</string>
+    <string name="sso_sign_in_was_cancelled_or_could">Вход через SSO отменён или не удался.</string>
+    <string name="could_not_restore_the_matrix_session">Не удалось восстановить сеанс Matrix.</string>
+    <string name="the_new_conversation_could_not_be_opened">Не удалось открыть новый чат.</string>
+    <string name="creating_encrypted_conversation">Создание зашифрованного чата…</string>
+    <string name="encrypted_conversation_created">Зашифрованный чат создан.</string>
+    <string name="conversation_could_not_be_created">Не удалось создать чат.</string>
+    <string name="creating_encrypted_group">Создание зашифрованной группы…</string>
+    <string name="encrypted_group_created">Зашифрованная группа создана.</string>
+    <string name="group_could_not_be_created">Не удалось создать группу.</string>
+    <string name="connecting_to_matrix">Подключение к Matrix…</string>
+    <string name="sso_sign_in_was_cancelled">Вход через SSO отменён.</string>
+    <string name="could_not_start_sso_sign_in">Не удалось начать вход через SSO.</string>
+    <string name="matrix_sign_in_failed">Не удалось войти в Matrix.</string>
+    <string name="message_could_not_be_edited">Не удалось изменить сообщение.</string>
+    <string name="message_could_not_be_deleted">Не удалось удалить сообщение.</string>
+    <string name="the_original_message_isnt_available">Исходное сообщение недоступно.</string>
+    <string name="older_messages_could_not_be_loaded">Не удалось загрузить более старые сообщения.</string>
+    <string name="reaction_could_not_be_sent">Не удалось отправить реакцию.</string>
+    <string name="open_a_conversation_first">Сначала откройте чат.</string>
+    <string name="s_identity_could_not_be_accepted">%1$s: не удалось принять личность.</string>
+    <string name="attachment_could_not_be_sent">Не удалось отправить вложение.</string>
+    <string name="voice_message_could_not_be_sent">Не удалось отправить голосовое сообщение.</string>
+    <string name="message_could_not_be_starred">Не удалось пометить сообщение.</string>
+    <string name="message_could_not_be_unstarred">Не удалось снять пометку с сообщения.</string>
+    <string name="your_live_location_could_not_be_shared">Не удалось начать показ геоданных в реальном времени.</string>
+    <string name="your_location_could_not_be_sent">Не удалось отправить местоположение.</string>
+    <string name="your_vote_could_not_be_sent">Не удалось отправить ваш голос.</string>
+    <string name="the_poll_could_not_be_ended">Не удалось завершить опрос.</string>
+    <plurals name="messages_2">
+        <item quantity="one">%1$d сообщение</item>
+        <item quantity="few">%1$d сообщения</item>
+        <item quantity="many">%1$d сообщений</item>
+        <item quantity="other">%1$d сообщения</item>
+    </plurals>
+    <string name="message_could_not_be_forwarded">Не удалось переслать сообщение.</string>
+    <string name="couldnt_share_to">Не удалось отправить в чат «%1$s».</string>
+    <string name="conversation_could_not_be_restored">Не удалось восстановить чат.</string>
+    <string name="link_a_device_to_your_account">Подключить устройство к аккаунту</string>
+    <string name="could_not_be_unblocked">%1$s: не удалось разблокировать.</string>
+    <string name="conversations_could_not_be_marked_as_read">Не удалось отметить чаты как прочитанные.</string>
+    <string name="chats">Чаты</string>
+    <string name="edit_labels">Изменить ярлыки</string>
+    <string name="no_conversations_here">Здесь нет чатов.</string>
+    <string name="no_results_for">По запросу «%1$s» ничего не найдено.</string>
+    <string name="no_conversations_match">Нет чатов по запросу «%1$s».</string>
+    <string name="your_labels_keep_the_conversations_out_of">Чаты с вашими ярлыками скрыты из этого списка. Чтобы увидеть их, выберите ярлык выше.</string>
+    <string name="no_conversations_here_archived_conversations_are_under">Здесь нет чатов. Архивированные чаты находятся в меню аккаунта, в разделе «Архив».</string>
+    <string name="no_conversations_here_snoozed_conversations_are_under">Здесь нет чатов. Отложенные чаты находятся в меню аккаунта, в разделе «Отложено».</string>
+    <string name="no_conversations_are_available_yet">Пока нет доступных чатов.</string>
+    <string name="tap_start_chat_to_write_to_someone">Чтобы написать кому-нибудь, нажмите «Начать чат». Чаты с других ваших устройств появятся здесь после загрузки.</string>
+    <string name="close_search">Закрыть поиск</string>
+    <string name="search_messages">Поиск в сообщениях</string>
+    <string name="clear">Очистить</string>
+    <string name="opening_conversation">Открытие чата…</string>
+    <string name="new_group_chat">Новый групповой чат</string>
+    <string name="creating">Создание…</string>
+    <string name="to_2">Кому:</string>
+    <string name="name_or_matrix_id">Имя или Matrix ID</string>
+    <string name="group_name_optional">Название группы (необязательно)</string>
+    <string name="add_everyone_who_should_be_in_it">Добавьте всех, кто должен в ней быть. Группа закрытая и защищена сквозным шифрованием.</string>
+    <string name="enter_a_full_matrix_id_like_bob">Чтобы начать зашифрованный чат, введите полный Matrix ID, например @bob:example.org.</string>
+    <string name="add">Добавить: %1$s</string>
+    <string name="create_chat_with">Создать чат: %1$s</string>
+    <string name="open_chat_with">Открыть чат: %1$s</string>
+    <string name="searching">Поиск…</string>
+    <string name="nobody_found_by_that_name_a_full">Никто с таким именем не найден. Полный Matrix ID, например @bob:example.org, подходит всегда.</string>
+    <string name="people_you_know">Знакомые вам люди</string>
+    <string name="from_the_directory">Из каталога</string>
+    <string name="deselect">Отменить выбор</string>
+    <string name="select">Выбрать</string>
+    <string name="pinned">Закреплено</string>
+    <string name="muted">Уведомления отключены</string>
+    <string name="call_in_progress">Идёт звонок</string>
+    <string name="not_sent">Не отправлено</string>
+    <string name="marked_unread">Отмечено как непрочитанное</string>
+    <string name="dismiss_suggestion">Скрыть подсказку</string>
+    <string name="now">Сейчас</string>
+
+    <!-- MatrixRepository -->
+    <string name="all_messages">Все сообщения</string>
+    <string name="mentions_only">Только упоминания</string>
+    <string name="no_saved_session_for">%1$s: нет сохранённого сеанса</string>
+    <string name="that_isnt_a_code_for_signing_in">Это не код для входа в Matrix.</string>
+    <string name="that_code_doesnt_say_which_server_it">В этом коде не указано, для какого он сервера.</string>
+    <string name="this_homeserver_does_not_support_matrix_qr">Этот домашний сервер не поддерживает вход в Matrix по QR-коду.</string>
+    <string name="doesnt_answer_like_a_matrix_server_check">%1$s отвечает не так, как сервер Matrix. Проверьте адрес.</string>
+    <string name="doesnt_offer_a_way_to_sign_in">%1$s не предлагает способа входа, известного Samtal: в браузере, по QR-коду или с паролем.</string>
+    <string name="this_sso_sign_in_has_expired_start">Время входа через SSO истекло. Начните заново.</string>
+    <string name="is_signed_in_to_samtal_already">%1$s: этот аккаунт уже добавлен в Samtal.</string>
+    <string name="this_message_is_no_longer_waiting_to">Это сообщение больше не ожидает отправки.</string>
+    <string name="conversation_is_unavailable">Чат недоступен.</string>
+    <string name="the_message_could_not_be_sent">Не удалось отправить это сообщение.</string>
+    <string name="starting">Запуск…</string>
+    <string name="creating_key_backup">Создание резервной копии ключей…</string>
+    <string name="creating_recovery_key">Создание ключа восстановления…</string>
+    <string name="backing_up_keys_of">Резервное копирование ключей (%1$s из %2$s)…</string>
+    <string name="some_keys_will_finish_backing_up_in">Копирование некоторых ключей завершится в фоновом режиме.</string>
+    <string name="enter_your_recovery_key">Введите ключ восстановления.</string>
+    <string name="your_devices_couldnt_be_loaded">Не удалось загрузить список ваших устройств.</string>
+    <string name="the_signed_out_session_could_not_be">Не удалось удалить данные завершённого сеанса.</string>
+    <string name="the_session_could_not_be_saved">Не удалось сохранить сеанс.</string>
+    <string name="someone">Кто-то</string>
+    <string name="a_group">группа</string>
+    <string name="this_invitation_is_no_longer_there">Этого приглашения больше нет.</string>
+    <string name="you_already_accepted_this_invitation">Вы уже приняли это приглашение.</string>
+    <string name="invitation">Приглашение</string>
+    <string name="you_2">Вы: %1$s</string>
+    <string name="sticker">Стикер</string>
+    <string name="encrypted_message">Зашифрованное сообщение</string>
+    <string name="message_deleted">Сообщение удалено</string>
+    <string name="add_at_least_one_person_to_the">Добавьте в группу хотя бы одного человека.</string>
+    <string name="enter_a_matrix_user_id_such_as">Введите Matrix ID пользователя, например @alice:example.org.</string>
+    <string name="this_conversation_doesnt_say_where_it_went">В этом чате не указано, куда он переехал.</string>
+    <string name="you_need_an_invitation_to_the_new">Для нового чата нужно приглашение. Попросите кого-нибудь из его участников.</string>
+    <string name="the_new_conversation_isnt_here_yet_try">Новый чат ещё не появился. Повторите попытку чуть позже.</string>
+    <string name="the_new_conversation_isnt_encrypted_so_it">Новый чат не зашифрован, поэтому он не был открыт. Вы найдёте его в своём списке.</string>
+    <string name="the_matrix_sdk_could_not_create_a">Matrix SDK не удалось создать текстовое сообщение.</string>
+    <string name="this_message_cant_be_forwarded">Это сообщение нельзя переслать.</string>
+    <string name="your_stickers">Ваши стикеры</string>
+    <string name="room_pack">Набор чата</string>
+    <string name="only_pictures_can_be_added_as_stickers">Добавить как стикер можно только изображение.</string>
+    <string name="stickers_can_be_up_to_mb">Размер стикера — не более %1$s МБ.</string>
+    <string name="your_live_location_is_only_shared_where">Геоданные в реальном времени передаются только в чатах, где сообщения зашифрованы.</string>
+    <string name="enter_your_homeserver_address">Введите адрес домашнего сервера.</string>
+    <string name="enter_a_valid_https_homeserver_url">Введите правильный HTTPS-адрес домашнего сервера.</string>
+    <string name="android_doesnt_trust_s_certificate_browsers_often">Android не доверяет сертификату сервера %1$s. Браузеры часто это скрывают: возможно, сервер не отправляет промежуточный сертификат либо сертификат выдан на другое имя или частным центром сертификации (Android не загружает сертификаты по AIA, поэтому сервер должен отдавать всю цепочку).</string>
+    <string name="the_name_couldnt_be_looked_up_on">Не удалось найти адрес для имени %1$s на этом устройстве.</string>
+    <string name="this_device_couldnt_connect_to_a_firewall">Этому устройству не удалось подключиться к серверу %1$s (возможная причина — брандмауэр или адрес IPv6, недоступный из этой сети).</string>
+    <string name="android_reaches_but_the_matrix_engines_tls">Android подключается к серверу %1$s, а TLS-клиент движка Matrix (rustls) не смог: возможно, сервер поддерживает только TLS 1.0/1.1 или только обмен ключами RSA либо отклоняет клиенты, которые не являются браузерами.</string>
+    <string name="answers_matrix_client_versions_with_http_so">%1$s отвечает на /_matrix/client/versions кодом HTTP %2$s, поэтому по этому адресу, возможно, нет домашнего сервера Matrix.</string>
+    <string name="couldnt_be_reached_from_this_device">Не удалось связаться с сервером %1$s с этого устройства.</string>
+    <string name="details_matrix_engine">%1$s\n\nПодробности: %2$s\nДвижок Matrix: %3$s</string>
+    <string name="enter_a_name">Введите имя.</string>
+    <string name="the_photo_could_not_be_read">Не удалось прочитать фото.</string>
+    <string name="that_file_isnt_a_photo">Этот файл не является фотографией.</string>
+    <string name="the_photo_could_not_be_prepared">Не удалось подготовить фото.</string>
+    <string name="your_sessions_couldnt_be_loaded">Не удалось загрузить список ваших сеансов.</string>
+    <string name="use_sign_out_to_sign_this_device">Чтобы выйти на этом устройстве, нажмите «Выйти».</string>
+    <string name="your_account_page_isnt_available">Страница вашего аккаунта недоступна.</string>
+    <string name="this_session_couldnt_be_signed_out">Не удалось завершить этот сеанс.</string>
+    <string name="your_homeserver_didnt_say_how_to_confirm">Ваш домашний сервер не сообщил, как подтвердить, что это вы.</string>
+    <string name="video">Видео</string>
+    <string name="voice_message">Голосовое сообщение</string>
+    <string name="audio">Аудио</string>
+    <string name="album">Альбом</string>
+
+    <!-- MediaFiles -->
+    <string name="media_could_not_be_cached">Не удалось сохранить медиафайл в кеше.</string>
+
+    <!-- MediaViewer -->
+    <string name="show_in_conversation">Показать в чате</string>
+    <string name="saved_to_movies">Сохранено в папку Movies</string>
+    <string name="saved_to_pictures">Сохранено в папку Pictures</string>
+    <string name="couldnt_save">Не удалось сохранить: %1$s</string>
+    <string name="couldnt_load_this_photo">Не удалось загрузить это фото</string>
+    <string name="couldnt_play_this_video">Не удалось воспроизвести это видео</string>
+    <string name="pause">Пауза</string>
+    <string name="play">Воспроизвести</string>
+    <string name="mediastore_refused">MediaStore отклонил файл: %1$s</string>
+    <string name="cant_write">Не удаётся записать: %1$s</string>
+
+    <!-- Mentions -->
+    <string name="mention">Упомянуть</string>
+
+    <!-- MessageActions -->
+    <string name="react">Реакция</string>
+    <string name="more_reactions">Другие реакции</string>
+    <string name="forward">Переслать</string>
+    <string name="copy">Копировать</string>
+    <string name="star">Пометить</string>
+    <string name="remove_reminder">Удалить напоминание</string>
+    <string name="translate">Перевести</string>
+    <string name="read_aloud">Прочитать вслух</string>
+    <string name="edit">Изменить</string>
+    <string name="select_more">Выбрать ещё</string>
+    <string name="info">Сведения</string>
+    <string name="delete_message">Удалить сообщение?</string>
+    <plurals name="delete_messages">
+        <item quantity="one">Удалить %1$d сообщение?</item>
+        <item quantity="few">Удалить %1$d сообщения?</item>
+        <item quantity="many">Удалить %1$d сообщений?</item>
+        <item quantity="other">Удалить %1$d сообщения?</item>
+    </plurals>
+    <string name="this_message_will_be_deleted_for_everyone">Это сообщение будет удалено у всех участников чата.</string>
+    <string name="these_messages_will_be_deleted_for_everyone">Эти сообщения будут удалены у всех участников чата.</string>
+    <string name="deleted_message">Удалённое сообщение</string>
+    <string name="encrypted_message_not_decrypted_yet">Зашифрованное сообщение (ещё не расшифровано)</string>
+    <string name="file">Файл</string>
+    <string name="text_message">Текстовое сообщение</string>
+    <string name="type">Тип</string>
+    <string name="from_sender">От кого</string>
+    <string name="sent">Отправлено</string>
+    <string name="received">Получено</string>
+    <string name="status">Статус</string>
+    <string name="encryption">Шифрование</string>
+    <string name="message_details">Сведения о сообщении</string>
+    <string name="read_by">Прочитали</string>
+    <string name="no_results">Ничего не найдено</string>
+    <plurals name="results_found">
+        <item quantity="one">%2$s из %1$d результата</item>
+        <item quantity="few">%2$s из %1$d результатов</item>
+        <item quantity="many">%2$s из %1$d результатов</item>
+        <item quantity="other">%2$s из %1$d результата</item>
+    </plurals>
+    <string name="older_match">Более старое совпадение</string>
+    <string name="newer_match">Более новое совпадение</string>
+    <string name="forward_to">Кому переслать</string>
+    <string name="no_other_conversations">Других чатов нет.</string>
+    <string name="tap_to_record_your_voice">Нажмите, чтобы записать голос</string>
+    <string name="audio_recording_waveform">Звуковая волна записи</string>
+    <string name="restart">Заново</string>
+    <string name="start_recording">Начать запись</string>
+    <string name="stop_recording">Остановить запись</string>
+    <string name="attach">Прикрепить</string>
+    <string name="pause_recording">Приостановить запись</string>
+    <string name="play_recording">Прослушать запись</string>
+    <string name="noise_cancellation">Шумоподавление</string>
+    <string name="on">ВКЛ</string>
+    <string name="off_2">ВЫКЛ</string>
+    <string name="delete_recording">Удалить запись</string>
+
+    <!-- MessageAttachments -->
+    <string name="no_app_on_this_device_can_open">На этом устройстве нет приложения, чтобы открыть файл «%1$s».</string>
+    <string name="this_audio_clip_could_not_be_played">Не удалось воспроизвести этот аудиофайл.</string>
+    <string name="this_attachment_could_not_be_downloaded">Не удалось скачать это вложение.</string>
+    <string name="pause_voice_message">Приостановить голосовое сообщение</string>
+    <string name="play_voice_message">Прослушать голосовое сообщение</string>
+    <string name="transcribing">Расшифровка…</string>
+    <string name="try_again">Повторить</string>
+    <string name="hide_transcript">Скрыть расшифровку</string>
+    <string name="view_transcript">Показать расшифровку</string>
+    <string name="record_a_voice_message">Записать голосовое сообщение</string>
+    <string name="record_hands_free">Запись без удержания</string>
+    <string name="slide_up_to_lock">Проведите вверх, чтобы закрепить</string>
+    <string name="release_to_cancel">Отпустите, чтобы отменить</string>
+    <string name="slide_to_cancel">Проведите для отмены</string>
+
+    <!-- MessageDecorations -->
+    <string name="original_message">Исходное сообщение</string>
+    <string name="go_to_original_message">К исходному сообщению</string>
+    <string name="reply_to">Ответ на сообщение (%1$s)</string>
+    <string name="loading">Загрузка…</string>
+    <string name="typing">Печатает</string>
+    <string name="is_typing">%1$s печатает</string>
+    <string name="and_are_typing">%1$s и %2$s печатают</string>
+    <plurals name="people_are_typing">
+        <item quantity="one">%1$d человек печатает</item>
+        <item quantity="few">%1$d человека печатают</item>
+        <item quantity="many">%1$d человек печатают</item>
+        <item quantity="other">%1$d человека печатают</item>
+    </plurals>
+    <string name="open_link">Открыть ссылку</string>
+    <string name="link_preview">Предпросмотр ссылки: %1$s</string>
+    <string name="read">Прочитано</string>
+    <string name="seen_by">Просмотрели: %1$s</string>
+
+    <!-- MessageRequests -->
+    <string name="wants_to_chat_with_you">Хочет начать с вами чат</string>
+    <string name="invites_you_to">Приглашает вас в чат «%1$s»</string>
+    <string name="message_request">Запрос на переписку</string>
+    <string name="message_requests">Запросы на переписку</string>
+    <string name="invitations_from_others_appear_here">Здесь появятся приглашения от других людей</string>
+    <string name="they_cant_tell_that_youve_seen_this">Отправитель не узнает, что вы это видели, пока вы не примете или не отклоните запрос.</string>
+    <string name="you_already_have_a_conversation_with_them">У вас уже есть чат с этим человеком</string>
+    <string name="you_have_no_conversation_with_them_yet">У вас ещё нет чата с этим человеком</string>
+    <string name="this_conversation_isnt_end_to_end_encrypted">Этот чат не защищён сквозным шифрованием. Серверы, через которые он проходит, могут его прочитать.</string>
+    <string name="accept">Принять</string>
+
+    <!-- MessageSearch -->
+    <string name="searching_messages">Поиск в сообщениях</string>
+    <string name="open_message">Открыть сообщение</string>
+
+    <!-- MovedRooms -->
+    <string name="this_conversation_has_moved">Этот чат переехал</string>
+    <string name="nobody_writes_here_any_more_it_goes">Здесь больше никто не пишет. Общение продолжается в новом чате.</string>
+    <string name="joining">Присоединение</string>
+    <string name="go_to_the_new_one">Перейти в новый</string>
+    <string name="open_the_old_conversation">Открыть старый чат</string>
+    <string name="earlier_messages_are_in_the_old_conversation">Прежние сообщения — в старом чате</string>
+
+    <!-- NativeMatrixCallSession -->
+    <string name="calls_need_the_microphone_allow_it_for">Для звонков нужен микрофон. Разрешите Samtal доступ к нему в настройках Android.</string>
+    <string name="samtal_call">Звонок Samtal</string>
+    <string name="the_call_couldnt_be_placed">Не удалось позвонить</string>
+    <string name="the_connection_was_lost">Соединение потеряно</string>
+
+    <!-- NewCall -->
+    <string name="search_people">Поиск людей</string>
+    <string name="people_you_have_an_encrypted_chat_with">Здесь появятся люди, с которыми у вас есть зашифрованный чат: им можно сразу позвонить.</string>
+    <string name="nobody_matches">Никто не найден по запросу «%1$s».</string>
+    <string name="video_call_2">Видеозвонок: %1$s</string>
+    <string name="voice_call_2">Аудиозвонок: %1$s</string>
+
+    <!-- Nudges -->
+    <plurals name="received_days_ago_reply">
+        <item quantity="one">Получено %1$d день назад. Ответить?</item>
+        <item quantity="few">Получено %1$d дня назад. Ответить?</item>
+        <item quantity="many">Получено %1$d дней назад. Ответить?</item>
+        <item quantity="other">Получено %1$d дня назад. Ответить?</item>
+    </plurals>
+    <plurals name="sent_days_ago_follow_up">
+        <item quantity="one">Отправлено %1$d день назад. Напомнить о себе?</item>
+        <item quantity="few">Отправлено %1$d дня назад. Напомнить о себе?</item>
+        <item quantity="many">Отправлено %1$d дней назад. Напомнить о себе?</item>
+        <item quantity="other">Отправлено %1$d дня назад. Напомнить о себе?</item>
+    </plurals>
+    <string name="replies_and_follow_ups">Ответы и повторные сообщения</string>
+    <string name="replies">Ответы</string>
+    <string name="follow_ups">Повторные сообщения</string>
+    <string name="nudges">Напоминания-подсказки</string>
+    <string name="suggest_messages_to_reply_to">Подсказывать, на что ответить</string>
+    <string name="questions_you_havent_answered">Вопросы, на которые вы не ответили</string>
+    <string name="suggest_messages_to_follow_up_on">Подсказывать, о чём спросить ещё раз</string>
+    <string name="questions_you_havent_had_an_answer_to">Вопросы, на которые вам не ответили</string>
+    <string name="after_three_days_a_question_in_a">Через три дня вопрос из чата на двоих снова поднимется в начало списка чатов. Samtal находит такие вопросы на этом телефоне.</string>
+
+    <!-- Onboarding -->
+    <string name="couldnt_be_reached">Не удалось связаться с сервером %1$s.</string>
+    <string name="cancel_sso_sign_in">Отменить вход через SSO</string>
+    <string name="sign_in">Войти</string>
+    <string name="its_conversations_stay_apart_from_those_of">Его чаты будут отделены от чатов других ваших аккаунтов.</string>
+    <string name="with_your_matrix_account_on_any_server">С вашим аккаунтом Matrix, на любом сервере.</string>
+    <string name="next">Далее</string>
+    <string name="matrix_id_or_server">Matrix ID или сервер</string>
+    <string name="add_your_server_as_in_example_org">Добавьте свой сервер, например @%1$s:example.org</string>
+    <string name="or_just_your_server_such_as_example">Или только сервер, например example.org.</string>
+    <string name="scan_qr_code">Сканировать QR-код</string>
+    <string name="from_a_device_thats_already_signed_in">С устройства, где вы уже вошли</string>
+    <string name="use">Использовать %1$s</string>
+    <string name="the_largest_public_server">Самый большой публичный сервер</string>
+    <string name="signing_in_to">Вход на сервер %1$s</string>
+    <string name="continue_with_sso">Продолжить через SSO</string>
+    <string name="sign_in_or_make_an_account_in">Войдите или создайте аккаунт в браузере</string>
+    <string name="use_username_and_password">Войти по имени и паролю</string>
+    <string name="enter_your_password">Введите пароль</string>
+    <string name="username">Имя пользователя</string>
+    <string name="you_or_you_example_org">you или @you:example.org</string>
+    <string name="hide_password">Скрыть пароль</string>
+    <string name="show_password">Показать пароль</string>
+    <string name="recovery_key_optional">Ключ восстановления (необязательно)</string>
+    <string name="a_character_is_wrong_or_missing_compare">Один из символов неверный или пропущен. Сравните с ключом, который вы сохранили.</string>
+    <string name="unlocks_your_earlier_encrypted_messages_you_can">Открывает доступ к вашим прежним зашифрованным сообщениям. Это можно сделать и позже.</string>
+    <string name="your_server">ваш сервер</string>
+    <string name="get_notified_about_new_messages">Узнавайте о новых сообщениях</string>
+    <string name="see_whos_writing_or_calling_and_reply">Вы увидите, кто пишет или звонит, и сможете ответить, не открывая Samtal. Сообщения расшифровываются на этом устройстве, а их текст скрыт на заблокированном экране.</string>
+    <string name="turn_on">Включить</string>
+    <string name="welcome_to_samtal">Добро пожаловать в Samtal</string>
+    <string name="fast_end_to_end_encrypted_messages_and">Быстрые сообщения и звонки со сквозным шифрованием на том сервере Matrix, который выберете вы.</string>
+    <string name="get_started">Начать</string>
+    <string name="connecting_2">Подключение</string>
+
+    <!-- People -->
+    <string name="which_account">Какой аккаунт?</string>
+
+    <!-- PhoneContacts -->
+    <string name="find_people_in_your_contacts">Найти людей в ваших контактах</string>
+    <string name="shows_contacts_with_a_matrix_address_your">Показывает контакты с адресом Matrix. Ваши контакты остаются на этом телефоне.</string>
+    <string name="none_of_your_contacts_has_a_matrix">Ни у одного из ваших контактов пока нет адреса Matrix. Чтобы добавить человека, нажмите на его фото в чате.</string>
+
+    <!-- PhotoEditor -->
+    <string name="the_photo_could_not_be_saved">Не удалось сохранить фото.</string>
+    <string name="white">Белый</string>
+    <string name="black">Чёрный</string>
+    <string name="red">Красный</string>
+    <string name="yellow">Жёлтый</string>
+    <string name="blue">Синий</string>
+    <string name="this_photo_cant_be_edited">Это фото нельзя изменить.</string>
+    <string name="discard_changes">Отменить изменения</string>
+    <string name="photo_being_edited">Редактируемое фото</string>
+    <string name="pen">Цвет пера: %1$s</string>
+    <string name="draw">Рисовать</string>
+    <string name="crop">Обрезать</string>
+    <string name="rotate">Повернуть</string>
+
+    <!-- PinnedMessages -->
+    <string name="message_could_not_be_pinned">Не удалось закрепить сообщение.</string>
+    <string name="message_could_not_be_unpinned">Не удалось открепить сообщение.</string>
+    <string name="go_to_message">Перейти к сообщению</string>
+    <string name="pinned_message_of">Закреплённое сообщение %1$s из %2$s</string>
+    <string name="pinned_message">Закреплённое сообщение</string>
+    <string name="nothing_is_pinned_touch_and_hold_a">Нет закреплённых сообщений. Нажмите на сообщение и удерживайте его, затем выберите «Закрепить».</string>
+    <string name="nothing_is_pinned">Нет закреплённых сообщений.</string>
+
+    <!-- Polls -->
+    <string name="poll_2">Опрос: %1$s</string>
+    <string name="the_poll_has_ended">Опрос завершён.</string>
+    <string name="no_votes_yet">Голосов пока нет</string>
+    <plurals name="people_voted">
+        <item quantity="one">Проголосовал %1$d человек</item>
+        <item quantity="few">Проголосовали %1$d человека</item>
+        <item quantity="many">Проголосовало %1$d человек</item>
+        <item quantity="other">Проголосовало %1$d человека</item>
+    </plurals>
+    <string name="poll_ended">Опрос завершён</string>
+    <string name="poll_choose_one">Опрос · Выберите один вариант</string>
+    <string name="poll_choose_one_or_more">Опрос · Выберите один или несколько вариантов</string>
+    <string name="poll_choose_up_to">Опрос · Максимум вариантов: %1$s</string>
+    <string name="results_show_when_the_poll_ends">%1$s · Результаты появятся после завершения опроса</string>
+    <string name="end_poll">Завершить опрос</string>
+    <string name="take_back_vote">Отозвать голос</string>
+    <string name="vote">Голосовать</string>
+    <string name="most_votes">Больше всего голосов</string>
+    <plurals name="votes">
+        <item quantity="one">%1$d голос</item>
+        <item quantity="few">%1$d голоса</item>
+        <item quantity="many">%1$d голосов</item>
+        <item quantity="other">%1$d голоса</item>
+    </plurals>
+    <string name="end_poll_2">Завершить опрос?</string>
+    <string name="nobody_can_vote_after_that_and_everyone">После этого никто не сможет голосовать, а результаты увидят все.</string>
+    <string name="new_poll">Новый опрос</string>
+    <string name="question">Вопрос</string>
+    <string name="answer_2">Ответ %1$s</string>
+    <string name="remove_answer">Убрать ответ %1$s</string>
+    <string name="add_answer">Добавить ответ</string>
+    <string name="allow_several_answers">Разрешить несколько ответов</string>
+    <string name="show_votes_as_they_come_in">Показывать голоса сразу</string>
+    <string name="everyone_here_sees_who_voted_for_what">Все здесь видят, кто за что голосует</string>
+    <string name="the_totals_show_when_you_end_the">Итоги появятся, когда вы завершите опрос</string>
+    <string name="the_poll_could_not_be_sent">Не удалось отправить опрос.</string>
+    <string name="send_poll">Отправить опрос</string>
+    <string name="discard_poll">Удалить опрос?</string>
+    <string name="what_you_wrote_wont_be_kept">То, что вы написали, не сохранится.</string>
+    <string name="discard">Удалить</string>
+    <string name="keep_writing">Продолжить писать</string>
+
+    <!-- PrivacyPolicyDialog -->
+    <string name="open_on_github">Открыть на GitHub</string>
+
+    <!-- QuietHoursUi -->
+    <string name="no_days_chosen">Дни не выбраны</string>
+    <string name="quiet_hours">Тихие часы</string>
+    <string name="use_quiet_hours">Включить тихие часы</string>
+    <string name="messages_still_arrive_and_show_without_a">Сообщения по-прежнему приходят и видны, но без звука, вибрации и всплывающих окон. Напоминания и отложенные чаты появятся в то время, которое вы для них выбрали.</string>
+    <string name="from_3">Начало</string>
+    <string name="to_3">Конец</string>
+    <string name="the_next_day">%1$s, на следующий день</string>
+    <string name="still_alert">Кому можно беспокоить</string>
+    <string name="calls_still_ring">Звонки со звуком</string>
+    <string name="only_for_those_who_still_alert">Только от тех, кому можно беспокоить</string>
+    <string name="starts_on">Дни начала</string>
+    <string name="choose_at_least_one_day">Выберите хотя бы один день</string>
+    <string name="nobody">Никому</string>
+    <plurals name="chosen">
+        <item quantity="one">Выбран %1$d</item>
+        <item quantity="few">Выбрано %1$d</item>
+        <item quantity="many">Выбрано %1$d</item>
+        <item quantity="other">Выбрано %1$d</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">%2$s и ещё %1$d</item>
+        <item quantity="few">%2$s и ещё %1$d</item>
+        <item quantity="many">%2$s и ещё %1$d</item>
+        <item quantity="other">%2$s и ещё %1$d</item>
+    </plurals>
+    <string name="you_have_no_conversations_yet">У вас пока нет чатов</string>
+    <string name="people_alert_you_in_every_conversation_groups">О сообщениях выбранных людей вы узнаете в любом чате, а в выбранных группах — о каждом сообщении.</string>
+
+    <!-- ReadAloud -->
+    <string name="the_speech_engine">Синтезатор речи</string>
+    <string name="this_phones_text_to_speech_isnt_working">Синтез речи на этом телефоне не работает.</string>
+    <string name="this_message_couldnt_be_read_aloud">Не удалось прочитать это сообщение вслух.</string>
+    <string name="there_is_nothing_to_read_here">Здесь нечего читать.</string>
+    <string name="or">или</string>
+    <string name="this_phone_has_no_voice_for_androids">На этом телефоне нет голоса для нужного языка: %1$s. Его можно добавить в настройках синтеза речи Android.</string>
+    <string name="something_else_is_using_the_phones_sound">Звук телефона сейчас занят другим приложением. Повторите попытку позже.</string>
+    <string name="reading_aloud">Чтение вслух</string>
+    <string name="reading_paused">Чтение приостановлено</string>
+    <string name="pause_reading">Приостановить чтение</string>
+    <string name="go_on_reading">Продолжить чтение</string>
+    <string name="stop_reading">Остановить чтение</string>
+    <string name="read_with_an_online_voice">Читать онлайн-голосом?</string>
+    <string name="there_is_no_voice_on_this_phone">На этом телефоне нет голоса для этого языка, который точно работает без интернета. %1$s может отправлять текст этих сообщений на свои серверы, где их шифрование уже не действует.\n\nВместо этого можно скачать голос в настройках синтеза речи Android.</string>
+
+    <!-- RecoveryKeys -->
+    <string name="that_didnt_work">Не получилось: %1$s</string>
+    <string name="a_character_of_that_recovery_key_is">Один из символов ключа восстановления неверный или пропущен. Сравните с ключом, который вы сохранили, или вставьте его.</string>
+    <string name="thats_a_recovery_key_but_not_the">Это ключ восстановления, но не тот, который сейчас использует этот аккаунт. Возможно, он был создан до смены ключа или относится к другому аккаунту. Поищите более новый ключ или подтвердите это устройство с помощью другого и создайте новый ключ там.</string>
+    <string name="that_isnt_this_accounts_recovery_key_or">Это не ключ восстановления и не секретная фраза этого аккаунта.</string>
+
+    <!-- RoomMarks -->
+    <string name="the_homeserver_answered_http">Ответ домашнего сервера: HTTP %1$s</string>
+
+    <!-- ScheduledMessages -->
+    <string name="message_not_sent">Сообщение не отправлено</string>
+    <string name="scheduled_message_not_sent">Запланированное сообщение не отправлено</string>
+
+    <!-- ScheduledSendUi -->
+    <string name="later_today">Сегодня, позже</string>
+    <string name="later_tonight">Сегодня вечером</string>
+    <string name="tomorrow">Завтра</string>
+    <string name="today">Сегодня</string>
+    <string name="pick_date_and_time">Выбрать дату и время</string>
+    <string name="choose_a_time_at_least_a_minute">Выберите время не раньше чем через минуту.</string>
+    <string name="pick_a_time">Выберите время</string>
+    <string name="scheduled_for">Отправка: %1$s</string>
+    <string name="send_now">Отправить сейчас</string>
+    <string name="update_message">Изменить сообщение</string>
+    <plurals name="attachments">
+        <item quantity="one">%1$d вложение</item>
+        <item quantity="few">%1$d вложения</item>
+        <item quantity="many">%1$d вложений</item>
+        <item quantity="other">%1$d вложения</item>
+    </plurals>
+    <string name="scheduled_message_options">Действия с запланированным сообщением</string>
+    <string name="scheduled_message">Запланированное сообщение: %1$s. %2$s</string>
+
+    <!-- SecurityScreens -->
+    <string name="device_verified">Устройство подтверждено</string>
+    <string name="device_not_verified">Устройство не подтверждено</string>
+    <string name="checking_device">Проверка устройства</string>
+    <string name="recovery_on">восстановление включено</string>
+    <string name="recovery_off">восстановление выключено</string>
+    <string name="recovery_key_needed">нужен ключ восстановления</string>
+    <string name="checking_recovery">проверка восстановления</string>
+    <string name="matrix_account">Аккаунт Matrix</string>
+    <string name="mark_all_as_read">Отметить всё как прочитанное</string>
+    <string name="sign_out_2">Выйти?</string>
+    <string name="sign_out_without_recovery">Выйти без восстановления?</string>
+    <string name="your_message_keys_are_backed_up_to">Для ключей ваших сообщений есть резервная копия. Чтобы прочитать историю после следующего входа, введите ключ восстановления.</string>
+    <string name="recovery_isnt_set_up_on_this_device">На этом устройстве не настроено восстановление. Если вы выйдете, то потеряете доступ к зашифрованным сообщениям, которые может прочитать только это устройство.</string>
+    <string name="signing_out">Выход…</string>
+    <string name="your_homeserver_couldnt_sign_this_session_out">Домашнему серверу не удалось завершить этот сеанс: %1$s</string>
+    <string name="sign_out_on_this_device_only">Выйти только на этом устройстве</string>
+    <string name="sign_out_anyway">Всё равно выйти</string>
+    <string name="set_up_recovery">Настроить восстановление</string>
+    <string name="confirm_its_you_from_another_session_or">Чтобы читать свои зашифрованные сообщения, подтвердите, что это вы, из другого сеанса или с помощью ключа восстановления.</string>
+    <string name="waiting_for_this_message">Ожидание этого сообщения…</string>
+    <string name="the_key_for_this_encrypted_message_hasnt">Ключ к этому зашифрованному сообщению ещё не поступил на это устройство.</string>
+    <string name="this_message_was_sent_before_you_joined">Это сообщение отправлено до того, как вы присоединились к чату.</string>
+    <string name="verify_this_device_to_read_messages_sent">Подтвердите это устройство, чтобы читать сообщения, отправленные до вашего входа.</string>
+    <string name="messages_sent_before_you_signed_in_here">Сообщения, отправленные до того, как вы вошли здесь, восстанавливаются с помощью ключа восстановления.</string>
+    <string name="the_sender_only_shares_messages_with_verified">Отправитель передаёт сообщения только подтверждённым устройствам.</string>
+    <string name="the_sender_didnt_share_this_message_with">Отправитель не поделился с вами этим сообщением.</string>
+    <string name="the_senders_verified_identity_changed_so_this">Подтверждённая личность отправителя изменилась, поэтому сообщение заблокировано.</string>
+    <string name="this_was_sent_from_a_device_its">Это отправлено с устройства, которое его владелец не подтвердил, поэтому сообщение заблокировано.</string>
+    <string name="recovery_couldnt_be_set_up">Не удалось настроить восстановление.</string>
+    <string name="recovery_key_accepted_your_message_history_is">Ключ восстановления принят. История сообщений восстанавливается.</string>
+    <string name="recovery">Восстановление</string>
+    <string name="the_recovery_key_couldnt_be_changed">Не удалось сменить ключ восстановления.</string>
+    <string name="this_device">Это устройство</string>
+    <string name="verified">Подтверждено</string>
+    <string name="not_verified">Не подтверждено</string>
+    <string name="checking">Проверка…</string>
+    <string name="session">Сеанс %1$s</string>
+    <string name="this_device_can_read_your_encrypted_messages">Это устройство может читать ваши зашифрованные сообщения, и ваши контакты могут ему доверять.</string>
+    <string name="verify_this_device_to_read_your_encrypted">Подтвердите это устройство, чтобы читать историю зашифрованных сообщений и чтобы ваши контакты могли ему доверять.</string>
+    <string name="verify_with_recovery_key">Подтвердить ключом восстановления</string>
+    <string name="no_other_verified_session_or_recovery_key">Нет ни другого подтверждённого сеанса, ни ключа восстановления. Если у вас ещё есть подтверждённое устройство, откройте на нём Samtal или другое приложение Matrix.</string>
+    <string name="checking_this_devices_encryption_status">Проверка состояния шифрования на этом устройстве…</string>
+    <string name="on_2">Вкл.</string>
+    <string name="needs_your_recovery_key">Нужен ваш ключ восстановления</string>
+    <string name="your_message_keys_are_backed_up_to_your">Резервная копия ключей ваших сообщений хранится на вашем домашнем сервере и заперта ключом восстановления. С его помощью можно восстановить историю на новом устройстве.</string>
+    <string name="set_up_recovery_so_you_dont_lose">Настройте восстановление, чтобы не лишиться зашифрованных сообщений, если вы потеряете свои устройства или выйдете на них из аккаунта.</string>
+    <string name="recovery_is_set_up_for_your_account">Для вашего аккаунта настроено восстановление, но это устройство ещё не разблокировано ключом восстановления.</string>
+    <string name="checking_recovery_2">Проверка восстановления…</string>
+    <string name="key_backup">Резервная копия ключей: %1$s</string>
+    <string name="verify_this_device_first_to_set_up">Чтобы настроить восстановление, сначала подтвердите это устройство.</string>
+    <string name="change_recovery_key">Сменить ключ восстановления</string>
+    <string name="lost_everything">Потеряли всё?</string>
+    <string name="no_verified_device_and_no_recovery_key">Нет ни подтверждённого устройства, ни ключа восстановления</string>
+    <string name="you_can_start_over_with_a_new">Можно начать заново с новой личностью. Сообщения, которые это устройство сейчас не может прочитать, будут потеряны навсегда.</string>
+    <string name="turning_on">Включение…</string>
+    <string name="restoring_keys">Восстановление ключей…</string>
+    <string name="turning_off">Выключение…</string>
+    <string name="off_on_this_device">Выкл. на этом устройстве</string>
+    <string name="setting_up_recovery">Настройка восстановления</string>
+    <string name="recovery_couldnt_be_set_up_2">Не удалось настроить восстановление</string>
+    <string name="save_your_recovery_key">Сохраните ключ восстановления</string>
+    <string name="youll_need_it_to_read_your_encrypted">Он понадобится, чтобы читать ваши зашифрованные сообщения на новом устройстве. Храните его в надёжном месте, например в менеджере паролей. Samtal больше его не покажет.</string>
+    <string name="copied">Скопировано</string>
+    <string name="ive_saved_my_recovery_key">Ключ восстановления сохранён</string>
+    <string name="recovery_key">Ключ восстановления</string>
+    <string name="enter_your_recovery_key_2">Введите ключ восстановления</string>
+    <string name="use_the_recovery_key_you_saved_when">Используйте ключ восстановления, который вы сохранили при настройке восстановления. Он подтвердит это устройство и восстановит историю ваших зашифрованных сообщений.</string>
+    <string name="verification_request">Запрос на подтверждение</string>
+    <string name="wants_to_verify_that_you_are_really">%1$s хочет убедиться, что вы действительно общаетесь друг с другом. Примите запрос, когда будете рядом или на связи по телефону, чтобы сравнить эмодзи.</string>
+    <string name="another_session">Другой сеанс</string>
+    <string name="wants_to_verify_with_this_device_accept">%1$s (%2$s) запрашивает подтверждение с этим устройством. Принимайте, только если вы сами только что начали там подтверждение.</string>
+    <string name="not_known">Неизвестно.</string>
+    <string name="cancel_verification">Отменить подтверждение</string>
+    <string name="verify_device">Подтверждение устройства</string>
+    <string name="verify_2">Подтверждение: %1$s</string>
+    <string name="accept_on_your_other_device">Примите на другом своём устройстве</string>
+    <string name="waiting_for_to_accept">%1$s: ожидание согласия…</string>
+    <string name="open_samtal_or_another_matrix_app_where">Откройте Samtal или другое приложение Matrix там, где вы уже вошли, и примите запрос на подтверждение этого устройства.</string>
+    <string name="do_this_together_or_on_a_call">Делайте это вместе при встрече или по телефону: дальше вы оба сравните эмодзи, которые видите.</string>
+    <string name="waiting_for_your_other_device">Ожидание другого вашего устройства…</string>
+    <string name="waiting_for_s_device">%1$s: ожидание устройства…</string>
+    <string name="keep_both_devices_nearby_the_emoji_will">Держите оба устройства рядом. Эмодзи скоро появятся здесь.</string>
+    <string name="the_emoji_will_appear_here_in_a">Эмодзи скоро появятся здесь.</string>
+    <string name="compare_emoji">Сравните эмодзи</string>
+    <string name="make_sure_the_emoji_below_appear_in">Убедитесь, что эмодзи ниже показаны в том же порядке на другом вашем устройстве.</string>
+    <string name="make_sure_the_emoji_below_appear_in_the">Убедитесь, что эмодзи ниже показаны в том же порядке на устройстве собеседника (%1$s).</string>
+    <string name="compare_numbers">Сравните числа</string>
+    <string name="make_sure_these_numbers_appear_in_the">Убедитесь, что эти числа показаны в том же порядке на другом вашем устройстве.</string>
+    <string name="make_sure_these_numbers_appear_in_the_same">Убедитесь, что эти числа показаны в том же порядке на устройстве собеседника (%1$s).</string>
+    <string name="waiting_for_your_other_device_to_confirm">Ожидание подтверждения на другом вашем устройстве…</string>
+    <string name="waiting_for_s_device_to_confirm">%1$s: ожидание подтверждения на устройстве…</string>
+    <string name="the_emoji_must_be_confirmed_on_your">Эмодзи нужно подтвердить и на другом вашем устройстве.</string>
+    <string name="the_emoji_must_be_confirmed_on_s">Эмодзи нужно подтвердить и на устройстве собеседника (%1$s).</string>
+    <string name="verified_2">%1$s: личность подтверждена</string>
+    <string name="youll_be_told_if_s_identity_ever">Вы узнаете, если личность собеседника (%1$s) когда-нибудь изменится.</string>
+    <string name="your_devices_now_trust_each_other_and">Теперь ваши устройства доверяют друг другу и могут обмениваться ключами к вашим зашифрованным сообщениям.</string>
+    <string name="verification_cancelled">Подтверждение отменено</string>
+    <string name="verification_was_cancelled_on_one_of_the">Подтверждение отменено на одном из устройств.</string>
+    <string name="verification_failed">Не удалось подтвердить</string>
+    <string name="something_went_wrong_try_again">Что-то пошло не так. Повторите попытку.</string>
+    <string name="asked">Запрос отправлен: %1$s.</string>
+    <string name="cant_help_because_this_account_hasnt_verified">Не могут помочь, так как не подтверждены этим аккаунтом: %1$s.</string>
+    <string name="none_of_your_other_devices_can_verify">Ни одно из других ваших устройств не может подтвердить это. Используйте ключ восстановления.</string>
+    <string name="nothing_there_check_that_the_other_app">Там ничего нет? Убедитесь, что другое приложение открыто и вход в нём выполнен под аккаунтом %1$s. Можно также закрыть это окно и использовать ключ восстановления.</string>
+    <string name="nothing_there_check_that_the_other_app_is">Там ничего нет? Убедитесь, что другое приложение открыто и в нём выполнен вход в этот аккаунт. Можно также закрыть это окно и использовать ключ восстановления.</string>
+    <string name="ask_again">Запросить снова</string>
+    <string name="they_dont_match">Не совпадают</string>
+    <string name="they_match">Совпадают</string>
+
+    <!-- SendSettings -->
+    <string name="light">Светлая</string>
+    <string name="dark">Тёмная</string>
+    <string name="system_default">Как в системе</string>
+    <string name="mark_as_read_or_unread">Отметить как прочитанное или непрочитанное</string>
+    <string name="optimized_for_chat">Оптимально для чата</string>
+    <string name="smaller_and_faster_to_send_without_the">Файл меньше и отправляется быстрее, без сведений о месте съёмки</string>
+    <string name="original_quality">Исходное качество</string>
+    <string name="the_file_as_it_is_with_everything">Файл как есть, со всем, что в нём сохранила камера</string>
+
+    <!-- SettingsScreens -->
+    <string name="language">Язык</string>
+    <string name="the_phones_language">Язык телефона</string>
+    <string name="right_left">Вправо: %1$s · Влево: %2$s</string>
+    <string name="swipe_actions">Действия при смахивании</string>
+    <string name="swipe_right">Смахивание вправо</string>
+    <string name="swipe_left">Смахивание влево</string>
+    <string name="automatic_previews">Автоматический предпросмотр</string>
+    <string name="show_web_link_previews">Предпросмотр веб-ссылок</string>
+    <string name="previews_are_fetched_by_your_homeserver_which">Предпросмотр загружает ваш домашний сервер, поэтому ему становятся известны ссылки в ваших сообщениях.</string>
+    <string name="show_street_maps">Показывать карты улиц</string>
+    <string name="maps_of_shared_places_come_from_openfreemap">Карты отправленных мест загружаются из OpenFreeMap, и этот сервис узнаёт, какую область вы смотрите. Без них Samtal рисует схему.</string>
+    <string name="bubbles">Всплывающие чаты</string>
+    <string name="hear_outgoing_and_incoming_message_sounds">Звуки отправки и получения сообщений</string>
+    <string name="pinch_to_zoom_conversation_text">Менять размер текста в чате двумя пальцами</string>
+    <string name="show_expressive_animations">Показывать выразительную анимацию</string>
+    <string name="suggest_replies">Предлагать ответы</string>
+    <string name="choose_theme">Выберите тему</string>
+    <string name="wallpaper_colors">Цвета обоев</string>
+    <string name="use_the_colors_of_your_phones_wallpaper">Использовать цвета обоев телефона</string>
+    <string name="photo_quality">Качество фото</string>
+    <string name="undo_send">Отмена отправки</string>
+    <string name="messages_wait">Задержка отправки: %1$s</string>
+    <string name="send_read_receipts">Отправлять отчёты о прочтении</string>
+    <string name="show_typing_indicators">Показывать, что вы печатаете</string>
+    <string name="devices">Устройства</string>
+    <string name="sessions_signed_in_to_your_account">Сеансы, в которых выполнен вход в ваш аккаунт</string>
+    <string name="deleted_conversations_kept_for_30_days">Удалённые чаты хранятся 30 дней</string>
+    <string name="samtal_agpl_3_0">Samtal %1$s · AGPL-3.0</string>
+    <string name="developer_options">Для разработчиков</string>
+    <string name="sync_status_and_debug_log">Состояние синхронизации и журнал отладки</string>
+    <string name="this_device_doesnt_support_bubbles">Это устройство не поддерживает всплывающие чаты.</string>
+    <string name="dont_show_previews">Не показывать предпросмотр</string>
+    <string name="your_photo_couldnt_be_changed">Не удалось изменить ваше фото.</string>
+    <string name="profile_photo_updated">Фото профиля обновлено</string>
+    <string name="change_profile_photo">Изменить фото профиля</string>
+    <string name="your_photo_couldnt_be_removed">Не удалось удалить ваше фото.</string>
+    <string name="profile_photo_removed">Фото профиля удалено</string>
+    <string name="remove_photo">Удалить фото</string>
+    <string name="people_you_chat_with_see_this_name">Это имя и фото видят ваши собеседники.</string>
+    <string name="your_name_couldnt_be_changed">Не удалось изменить ваше имя.</string>
+    <string name="name_updated">Имя обновлено</string>
+    <string name="matrix_id_copied">Matrix ID скопирован</string>
+    <string name="copy_matrix_id">Копировать Matrix ID</string>
+    <string name="saving">Сохранение…</string>
+    <string name="signed_out_of">Сеанс завершён: %1$s</string>
+    <string name="sessions_signed_in_to_your_matrix_account">Сеансы, в которых выполнен вход в ваш аккаунт Matrix. Завершите те, которые вы не узнаёте: они потеряют доступ к вашим сообщениям.</string>
+    <string name="sign_in_elsewhere_with_a_qr_code">Войти на другом устройстве по QR-коду</string>
+    <string name="other_devices">Другие устройства</string>
+    <string name="youre_not_signed_in_anywhere_else">Больше вы нигде не вошли в аккаунт.</string>
+    <string name="your_server_doesnt_tell_apps_when_these">Ваш сервер не сообщает приложениям, когда эти устройства были активны в последний раз. Возможно, это указано на странице аккаунта.</string>
+    <string name="your_server_doesnt_tell_apps_when_these_were">Ваш сервер не сообщает приложениям, когда эти устройства были активны в последний раз.</string>
+    <string name="open_account_page">Открыть страницу аккаунта</string>
+    <string name="sign_out_of">Выйти на устройстве «%1$s»?</string>
+    <string name="that_session_will_be_signed_out_and">Этот сеанс будет завершён и потеряет доступ к вашим зашифрованным сообщениям.</string>
+    <string name="enter_your_account_password_to_sign_out">Чтобы выйти на устройстве «%1$s», введите пароль аккаунта.</string>
+    <string name="finish_in_your_browser">Завершите в браузере</string>
+    <string name="confirm_its_you_on_the_page_that">Подтвердите, что это вы, на открывшейся странице, а затем вернитесь, чтобы закончить выход на устройстве «%1$s».</string>
+    <string name="active_now">Сейчас активно</string>
+    <string name="last_active">Последняя активность: %1$s</string>
+
+    <!-- ShareTarget -->
+    <string name="nothing_to_share">Нечего отправлять</string>
+    <plurals name="photos">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
+    <plurals name="videos">
+        <item quantity="one">%1$d видео</item>
+        <item quantity="few">%1$d видео</item>
+        <item quantity="many">%1$d видео</item>
+        <item quantity="other">%1$d видео</item>
+    </plurals>
+    <plurals name="files_2">
+        <item quantity="one">%1$d файл</item>
+        <item quantity="few">%1$d файла</item>
+        <item quantity="many">%1$d файлов</item>
+        <item quantity="other">%1$d файла</item>
+    </plurals>
+    <string name="and_a_message">%1$s и сообщение</string>
+    <string name="share_to">Куда отправить</string>
+    <string name="no_conversations_yet">Чатов пока нет.</string>
+    <string name="send_to">Отправить в чат «%1$s»?</string>
+    <plurals name="items_couldnt_be_read_and_wont_be">
+        <item quantity="one">%1$d объект не удалось прочитать, и он не будет отправлен.</item>
+        <item quantity="few">%1$d объекта не удалось прочитать, и они не будут отправлены.</item>
+        <item quantity="many">%1$d объектов не удалось прочитать, и они не будут отправлены.</item>
+        <item quantity="other">%1$d объекта не удалось прочитать, и они не будут отправлены.</item>
+    </plurals>
+    <string name="preview_of">Предпросмотр: %1$s</string>
+
+    <!-- SharedContent -->
+    <string name="photos_2">Фото</string>
+    <string name="links">Ссылки</string>
+
+    <!-- SharedContentUi -->
+    <string name="older_messages_couldnt_be_looked_through">Не удалось просмотреть более старые сообщения.</string>
+    <string name="photos_files_and_links">Фото, файлы и ссылки</string>
+    <string name="looking_through_older_messages">Просмотр более старых сообщений…</string>
+    <string name="no_recent_photos">Нет недавних фото</string>
+    <string name="see_all">Показать все</string>
+    <string name="photos_and_videos_in_this_conversation_appear">Здесь появятся фото и видео из этого чата.</string>
+    <string name="files_in_this_conversation_appear_here">Здесь появятся файлы из этого чата.</string>
+    <string name="links_in_this_conversation_appear_here">Здесь появятся ссылки из этого чата.</string>
+    <string name="nothing_in_the_newer_messages">В более новых сообщениях ничего нет.</string>
+    <string name="nothing_more_in_a_long_stretch_of">В большом числе просмотренных сообщений больше ничего нет.</string>
+    <string name="look_further_back">Искать дальше в прошлом</string>
+
+    <!-- SharedRooms -->
+    <string name="send_as_change_account">Отправить как %1$s. Сменить аккаунт</string>
+
+    <!-- Snooze -->
+    <string name="this_morning">Сегодня утром</string>
+    <string name="this_weekend">В эти выходные</string>
+    <string name="next_week">На следующей неделе</string>
+    <string name="snooze_until">Когда вернуть чат?</string>
+    <plurals name="snooze_conversations_until">
+        <item quantity="one">Когда вернуть %1$d чат?</item>
+        <item quantity="few">Когда вернуть %1$d чата?</item>
+        <item quantity="many">Когда вернуть %1$d чатов?</item>
+        <item quantity="other">Когда вернуть %1$d чата?</item>
+    </plurals>
+    <string name="bring_it_back_early_for_a_new">Вернуть раньше, если придёт новое сообщение</string>
+    <string name="new_messages_wont_notify_you_until_then">До этого времени уведомлений о новых сообщениях не будет</string>
+    <string name="conversations_you_snooze_wait_here_until_their">Отложенные чаты ждут здесь своего времени</string>
+    <string name="change">Изменить</string>
+
+    <!-- SnoozeReturns -->
+    <string name="back_in_your_conversations">Снова в списке чатов</string>
+    <string name="a_snoozed_conversation_is_back">Отложенный чат вернулся</string>
+    <string name="snoozed_until_now">Чат был отложен до этого момента</string>
+    <string name="open_samtal_to_do_this">Для этого откройте Samtal</string>
+
+    <!-- StickerPicker -->
+    <string name="stickers_could_not_be_loaded">Не удалось загрузить стикеры.</string>
+    <string name="the_picture_could_not_be_added">Не удалось добавить изображение.</string>
+    <string name="the_gif_could_not_be_sent">Не удалось отправить GIF.</string>
+    <string name="the_sticker_could_not_be_sent">Не удалось отправить стикер.</string>
+    <string name="add_a_gif_from_your_photos">Добавить GIF из ваших фото</string>
+    <string name="add_a_sticker_from_your_photos">Добавить стикер из ваших фото</string>
+    <string name="no_gifs_yet">GIF пока нет</string>
+    <string name="no_stickers_yet">Стикеров пока нет</string>
+    <string name="add_gifs_from_your_photos_to_send">Добавьте GIF из своих фото, чтобы отправлять их в любом чате. Если в вашей клавиатуре есть поиск GIF, выбранное там тоже попадёт в сообщение.</string>
+    <string name="add_stickers_from_your_photos_or_join">Добавьте стикеры из своих фото или вступите в чат, где есть общий набор стикеров.</string>
+    <string name="add_gif">Добавить GIF</string>
+    <string name="add_sticker">Добавить стикер</string>
+    <string name="search_gifs">Поиск GIF</string>
+    <string name="search_stickers">Поиск стикеров</string>
+    <string name="no_gifs_found">GIF не найдены</string>
+    <string name="no_stickers_found">Стикеры не найдены</string>
+    <string name="send_gif">Отправить GIF: %1$s</string>
+    <string name="send_sticker">Отправить стикер: %1$s</string>
+    <string name="remove_from_your_stickers">Убрать из ваших стикеров</string>
+    <string name="remove_this_gif">Убрать этот GIF?</string>
+    <string name="remove_this_sticker">Убрать этот стикер?</string>
+    <string name="it_leaves_your_gifs_on_every_device">Он исчезнет из ваших GIF на всех устройствах. В отправленных сообщениях он останется.</string>
+    <string name="it_leaves_your_stickers_on_every_device">Он исчезнет из ваших стикеров на всех устройствах. В отправленных сообщениях он останется.</string>
+    <string name="it_could_not_be_removed">Не удалось убрать.</string>
+
+    <!-- ThreadScreens -->
+    <string name="this_thread_could_not_be_opened">Не удалось открыть эту ветку.</string>
+    <string name="this_thread_could_not_be_loaded">Не удалось загрузить эту ветку.</string>
+    <string name="thread">Ветка</string>
+    <string name="unread_3">есть непрочитанное</string>
+    <string name="open">Открыть</string>
+    <string name="new_replies_in_a_thread">Новые ответы в ветке</string>
+    <plurals name="new_replies_in_threads">
+        <item quantity="one">Новые ответы в %1$d ветке</item>
+        <item quantity="few">Новые ответы в %1$d ветках</item>
+        <item quantity="many">Новые ответы в %1$d ветках</item>
+        <item quantity="other">Новые ответы в %1$d ветки</item>
+    </plurals>
+    <string name="there_are_no_threads_here">Здесь нет веток.</string>
+    <string name="open_thread">Открыть ветку</string>
+
+    <!-- Threads -->
+    <plurals name="replies_2">
+        <item quantity="one">%1$d ответ</item>
+        <item quantity="few">%1$d ответа</item>
+        <item quantity="many">%1$d ответов</item>
+        <item quantity="other">%1$d ответа</item>
+    </plurals>
+
+    <!-- TimelineLayout -->
+    <string name="not_sent_2">Не отправлено.</string>
+    <string name="check_options">Что можно сделать</string>
+    <string name="check_your_connection_then_send_it_again">Проверьте подключение и отправьте сообщение ещё раз. Если удалить его, оно исчезнет с этого устройства; его никто не получил.</string>
+    <string name="send_again">Отправить ещё раз</string>
+
+    <!-- Transcription -->
+    <string name="this_voice_message_couldnt_be_transcribed">Не удалось расшифровать это голосовое сообщение.</string>
+    <string name="android_needs_the_microphone_permission_for_this">Для этого Android требует доступ к микрофону, хотя ничего не записывается.</string>
+    <string name="transcribing_took_too_long_try_again">Расшифровка заняла слишком много времени. Повторите попытку.</string>
+    <string name="this_phone_cant_transcribe">Этот телефон не умеет расшифровывать речь на этом языке: %1$s.</string>
+    <string name="your_phone_is_downloading_speech_recognition_for">Телефон скачивает распознавание речи для языка: %1$s. Повторите попытку немного позже.</string>
+    <string name="this_phone_cant_transcribe_yet">Этот телефон пока не умеет расшифровывать речь на этом языке: %1$s.</string>
+    <string name="speech_recognition_is_busy_try_again_in">Распознавание речи занято. Повторите попытку чуть позже.</string>
+    <string name="no_words_were_recognized">Слова не распознаны.</string>
+    <string name="there_is_no_sound_in_this_voice">В этом голосовом сообщении нет звука.</string>
+
+    <!-- Translation -->
+    <string name="when_i_ask">По запросу</string>
+    <string name="touch_and_hold_a_message">Нажмите на сообщение и удерживайте его</string>
+    <string name="always_offer">Всегда предлагать</string>
+    <string name="under_every_message_in_another_language">Под каждым сообщением на другом языке</string>
+    <string name="never">Никогда</string>
+    <string name="not_in_this_conversation">Не в этом чате</string>
+    <string name="your_phone_is_still_downloading_try_again">Телефон ещё скачивает язык: %1$s. Повторите попытку немного позже.</string>
+    <string name="isnt_on_this_phone_yet_download_it">На этом телефоне ещё нет языка: %1$s. Скачайте его в настройках перевода Android.</string>
+    <string name="this_phone_cant_translate">Этот телефон не умеет переводить этот язык: %1$s.</string>
+    <string name="this_message_couldnt_be_translated">Не удалось перевести это сообщение.</string>
+    <string name="your_phones_translation_is_busy_try_again">Переводчик телефона занят. Повторите попытку чуть позже.</string>
+    <string name="translating_took_too_long_try_again">Перевод занял слишком много времени. Повторите попытку.</string>
+    <string name="translate_from">Перевести (%1$s)</string>
+    <string name="translating">Перевод…</string>
+    <string name="translated_from_show_original">Переведено (%1$s) · Показать оригинал</string>
+    <string name="show_translation">Показать перевод</string>
+
+    <!-- UndoSend -->
+    <plurals name="seconds">
+        <item quantity="one">%1$d секунда</item>
+        <item quantity="few">%1$d секунды</item>
+        <item quantity="many">%1$d секунд</item>
+        <item quantity="other">%1$d секунды</item>
+    </plurals>
+    <string name="sending_in_s">Отправка через %1$s с</string>
+    <string name="not_sent_yet_can_be_undone">Ещё не отправлено, можно отменить</string>
+    <string name="sending_2">Отправка</string>
+
+    <!-- UnifiedInbox -->
+    <string name="the_suggestion_could_not_be_dismissed">Не удалось скрыть подсказку.</string>
+    <string name="and_2">и</string>
+    <string name="in_accounts">Аккаунты: %1$s</string>
+
+    <!-- UnshownMessages -->
+    <string name="call_that_samtal_cant_answer">Звонок, на который Samtal не может ответить</string>
+    <string name="message_that_samtal_cant_read">Сообщение, которое Samtal не может прочитать</string>
+    <string name="sticker_that_samtal_cant_show">Стикер, который Samtal не может показать</string>
+    <string name="poll_that_samtal_cant_show">Опрос, который Samtal не может показать</string>
+    <string name="message_that_samtal_cant_show">Сообщение, которое Samtal не может показать</string>
+    <string name="photo_that_samtal_cant_show">Фото, которое Samtal не может показать</string>
+    <string name="video_that_samtal_cant_show">Видео, которое Samtal не может показать</string>
+    <string name="voice_message_that_samtal_cant_show">Голосовое сообщение, которое Samtal не может показать</string>
+    <string name="audio_that_samtal_cant_show">Аудио, которое Samtal не может показать</string>
+    <string name="file_that_samtal_cant_show">Файл, который Samtal не может показать</string>
+    <string name="location_that_samtal_cant_show">Местоположение, которое Samtal не может показать</string>
+    <string name="album_that_samtal_cant_show">Альбом, который Samtal не может показать</string>
+    <plurals name="album_with_items_that_samtal_cant_show">
+        <item quantity="one">Альбом с %1$d объектом, который Samtal не может показать</item>
+        <item quantity="few">Альбом с %1$d объектами, который Samtal не может показать</item>
+        <item quantity="many">Альбом с %1$d объектами, который Samtal не может показать</item>
+        <item quantity="other">Альбом с %1$d объекта, который Samtal не может показать</item>
+    </plurals>
+
+    <!-- VerificationHelpers -->
+    <string name="unnamed_device">Устройство без названия</string>
+
+    <!-- WelcomeHero -->
+    <string name="fika_at_three">Фика в три?</string>
+    <string name="save_me_a_stool">Займи мне местечко!</string>
+
+    <!-- CallActivity -->
+    <string name="unmute_microphone">Включить микрофон</string>
+    <string name="mute_microphone">Выключить микрофон</string>
+    <string name="end_call">Завершить звонок</string>
+
+    <!-- CallScreen -->
+    <string name="hide_controls">Скрыть элементы управления</string>
+    <string name="show_controls">Показать элементы управления</string>
+    <string name="minimize_call">Свернуть звонок</string>
+    <string name="leave_a_video_message">Оставить видеосообщение</string>
+    <string name="leave_a_voice_message">Оставить голосовое сообщение</string>
+    <string name="calling">Вызов…</string>
+    <string name="calling_2">Вызов</string>
+    <string name="reconnecting">Повторное подключение…</string>
+    <string name="reconnecting_2">Повторное подключение</string>
+    <string name="call_ended">Звонок завершён</string>
+    <string name="the_call_couldnt_connect">Не удалось установить соединение</string>
+    <string name="waiting_for">Ожидание: %1$s</string>
+    <string name="nobody_else_is_here_yet">Здесь пока больше никого нет</string>
+    <string name="connected">Подключено</string>
+    <string name="more">И ещё %1$s</string>
+    <string name="muted_microphone">Микрофон выключен</string>
+    <string name="hand_raised">Рука поднята</string>
+    <string name="s_screen">%1$s: экран</string>
+    <string name="your_video">Ваше видео</string>
+    <string name="switch_camera">Сменить камеру</string>
+    <string name="shown">Показано</string>
+    <string name="hidden">Скрыто</string>
+    <string name="react_with">Реакция: %1$s</string>
+    <string name="reacted_with">%1$s: реакция %2$s</string>
+    <string name="lower_hand">Опустить руку</string>
+    <string name="raise_hand">Поднять руку</string>
+    <string name="in_call_messages">Сообщения во время звонка</string>
+    <string name="share_screen">Показать экран</string>
+    <string name="speaker">Громкая связь</string>
+    <string name="phone">Телефон</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="headset">Гарнитура</string>
+
+    <!-- CallScreenState -->
+    <string name="your_server_took_too_long_to_answer">Ваш сервер слишком долго не отвечал</string>
+    <string name="your_server_refused_the_call">Ваш сервер отклонил звонок</string>
+
+    <!-- SystemCallHandler -->
+    <string name="signed_out">Вы вышли из аккаунта</string>
+
+    <!-- AccountNotifications -->
+    <string name="notify_for">Уведомления для аккаунтов</string>
+
+    <!-- IncomingCalls -->
+    <string name="missed_calls">Пропущенные звонки</string>
+    <string name="calls_you_didnt_answer">Звонки, на которые вы не ответили</string>
+    <string name="group_calls">Групповые звонки</string>
+    <string name="calls_that_started_in_your_groups">Звонки, начатые в ваших группах</string>
+    <string name="calls">Звонки</string>
+    <string name="incoming_voice_and_video_calls">Входящие аудио- и видеозвонки</string>
+    <string name="without_video">Без видео</string>
+    <string name="started_a_video_call">%1$s начинает видеозвонок</string>
+    <string name="started_a_voice_call">%1$s начинает аудиозвонок</string>
+
+    <!-- MessageNotifier -->
+    <string name="new_messages_in_your_conversations">Новые сообщения в ваших чатах</string>
+    <string name="reminders">Напоминания</string>
+    <string name="messages_you_asked_to_be_reminded_of">Сообщения, о которых вы просили напомнить, и отложенные чаты, которые возвращаются</string>
+    <string name="reminder">Напоминание</string>
+    <string name="reminder_2">Напоминание: %1$s</string>
+    <string name="tap_to_see_the_message">Нажмите, чтобы увидеть сообщение</string>
+    <string name="new_message">Новое сообщение</string>
+    <plurals name="new_messages">
+        <item quantity="one">%1$d новое сообщение</item>
+        <item quantity="few">%1$d новых сообщения</item>
+        <item quantity="many">%1$d новых сообщений</item>
+        <item quantity="other">%1$d нового сообщения</item>
+    </plurals>
+    <string name="conversation">Чат</string>
+    <string name="copy_2">Копировать %1$s</string>
+
+    <!-- NotificationActions -->
+    <string name="code">Код</string>
+    <string name="reply_not_sent">Ответ не отправлен</string>
+    <string name="couldnt_mark_as_read">Не удалось отметить как прочитанное</string>
+    <string name="couldnt_snooze">Не удалось отложить</string>
+    <string name="couldnt_accept">Не удалось принять</string>
+    <string name="couldnt_decline">Не удалось отклонить</string>
+
+    <!-- NotificationRules -->
+    <string name="name_and_message">Имя и сообщение</string>
+    <string name="name_only">Только имя</string>
+    <string name="neither">Ничего</string>
+    <string name="reply_sent">Ответ отправлен</string>
+
+    <!-- NotificationsUi -->
+    <string name="google_play_services">Сервисы Google Play</string>
+    <string name="push_via">Push через %1$s</string>
+    <string name="connecting_to">Подключение: %1$s…</string>
+    <string name="background_sync_every_15_minutes">Фоновая синхронизация каждые 15 минут</string>
+    <string name="new_messages_arrive_instantly_through">Новые сообщения приходят мгновенно. Способ доставки: %1$s.</string>
+    <string name="connecting_to_until_push_is_set_up">Подключение: %1$s… Пока push не настроен, Samtal проверяет новые сообщения примерно каждые 15 минут.</string>
+    <string name="push_isnt_working_samtal_checks_for_new">Push не работает: %1$s Вместо этого Samtal проверяет новые сообщения примерно каждые 15 минут.</string>
+    <string name="samtal_checks_for_new_messages_about_every">Когда Samtal не открыт, он проверяет новые сообщения примерно каждые 15 минут, а когда работает — получает их сразу.</string>
+    <string name="notifications_are_off_for_samtal">Уведомления Samtal отключены.</string>
+    <string name="turn_on_notifications">Включить уведомления</string>
+    <string name="sounds_pop_ups_and_lock_screen">Звуки, всплывающие окна и заблокированный экран</string>
+    <string name="incoming_calls_cant_take_over_the_screen">Входящие звонки не могут открываться на весь экран, поэтому о них сообщает только уведомление со звуком.</string>
+    <string name="allow_full_screen_calls">Разрешить звонки на весь экран</string>
+    <string name="deliver_new_messages_with">Способ доставки новых сообщений</string>
+    <string name="background_sync_only">Только фоновая синхронизация</string>
+    <string name="google_learns_when_this_phone_gets_a">Google узнаёт, когда на этот телефон приходит сообщение, но не его содержание и не отправителя. Чтобы обойтись без Google, установите дистрибьютор UnifiedPush, например ntfy, и выберите его здесь.</string>
+    <string name="for_instant_notifications_install_a_unifiedpush_distributor">Чтобы получать уведомления мгновенно, установите дистрибьютор UnifiedPush, например ntfy, и выберите его здесь.</string>
+
+    <!-- PushRegistration -->
+    <string name="this_version_of_samtal_has_no_gateway">В этой версии Samtal нет шлюза для push-уведомлений Google.</string>
+    <string name="the_push_registration_came_without_keys">Регистрация push получена без ключей.</string>
+    <string name="the_homeserver_didnt_accept_the_push_endpoint">Домашний сервер не принял адрес для push-уведомлений.</string>
+    <string name="google_play_services_didnt_answer">Сервисы Google Play не ответили.</string>
+    <string name="the_push_distributor_couldnt_reach_its_server">Дистрибьютору push не удалось связаться со своим сервером.</string>
+    <string name="open_your_push_distributor_to_finish_setting">Чтобы завершить настройку, откройте дистрибьютор push.</string>
+    <string name="the_push_distributor_refused_the_registration">Дистрибьютор push отклонил регистрацию.</string>
+</resources>

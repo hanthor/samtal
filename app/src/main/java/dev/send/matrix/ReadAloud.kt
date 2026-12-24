@@ -149,7 +149,7 @@ internal class DeviceVoice(private val context: Context) : ReadingVoice {
 
     override val available: Boolean get() = context.packageManager.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0).isNotEmpty()
 
-    override val engine: String get() = speech?.let { ready -> ready.engines.firstOrNull { it.name == ready.defaultEngine }?.label } ?: "the speech engine"
+    override val engine: String get() = speech?.let { ready -> ready.engines.firstOrNull { it.name == ready.defaultEngine }?.label } ?: str(R.string.the_speech_engine)
 
     override suspend fun connect() {
         if (speech != null) return
@@ -157,7 +157,7 @@ internal class DeviceVoice(private val context: Context) : ReadingVoice {
         val connecting = TextToSpeech(context) { started.complete(it) }
         var ready = false
         try {
-            if (withTimeoutOrNull(10_000) { started.await() } != TextToSpeech.SUCCESS) error("This phone's text-to-speech isn't working.")
+            if (withTimeoutOrNull(10_000) { started.await() } != TextToSpeech.SUCCESS) error(str(R.string.this_phones_text_to_speech_isnt_working))
             connecting.setAudioAttributes(READING)
             // Engines without voices of their own answer null.
             voices = withContext(Dispatchers.IO) { connecting.voices }.orEmpty().map {
@@ -212,7 +212,7 @@ internal class DeviceVoice(private val context: Context) : ReadingVoice {
     }
 
     private companion object {
-        const val FAILED = "This message couldn't be read aloud."
+        val FAILED: String get() = str(R.string.this_message_couldnt_be_read_aloud)
     }
 }
 
@@ -321,7 +321,7 @@ internal class ReadAloud(
                 voice.connect()
                 prepare(messages)
                 when {
-                    passages.isEmpty() -> fail(noVoice().ifEmpty { "There is nothing to read here." })
+                    passages.isEmpty() -> fail(noVoice().ifEmpty { str(R.string.there_is_nothing_to_read_here) })
                     !onlineAllowed && passages.any { it.voice.online } -> {
                         stop()
                         question = OnlineVoiceQuestion(voice.engine, messages)
@@ -331,7 +331,7 @@ internal class ReadAloud(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                fail(failure.message ?: "This message couldn't be read aloud.")
+                fail(failure.message ?: str(R.string.this_message_couldnt_be_read_aloud))
             }
         }
     }
@@ -352,10 +352,10 @@ internal class ReadAloud(
     }
 
     private fun noVoice(): String =
-        if (missing.isEmpty()) "" else "This phone has no voice for ${missing.joinToString(" or ")}. Android's text-to-speech settings can add one."
+        if (missing.isEmpty()) "" else str(R.string.this_phone_has_no_voice_for_androids, missing.joinToString(" ${str(R.string.or)} "))
 
     private suspend fun read() {
-        if (!sound.take(::soundChanged)) return fail("Something else is using the phone's sound. Try again after it.")
+        if (!sound.take(::soundChanged)) return fail(str(R.string.something_else_is_using_the_phones_sound))
         while (position < passages.size) {
             val passage = passages[position]
             reading = Reading(passage.messageId, playing = true)
@@ -405,7 +405,7 @@ internal class ReadAloud(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                fail(failure.message ?: "This message couldn't be read aloud.")
+                fail(failure.message ?: str(R.string.this_message_couldnt_be_read_aloud))
             }
         }
     }
@@ -509,12 +509,12 @@ internal fun ReadAloudBar(readAloud: ReadAloud?, modifier: Modifier = Modifier, 
             Row(Modifier.heightIn(min = 56.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(if (shown.playing) "Reading aloud" else "Reading paused", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (shown.playing) str(R.string.reading_aloud) else str(R.string.reading_paused), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { if (shown.playing) readAloud?.pause() else readAloud?.resume() }) {
-                    Icon(if (shown.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (shown.playing) "Pause reading" else "Go on reading")
+                    Icon(if (shown.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (shown.playing) str(R.string.pause_reading) else str(R.string.go_on_reading))
                 }
-                IconButton(onClick = { readAloud?.stop() }) { Icon(Icons.Filled.Stop, contentDescription = "Stop reading") }
+                IconButton(onClick = { readAloud?.stop() }) { Icon(Icons.Filled.Stop, contentDescription = str(R.string.stop_reading)) }
             }
         }
     }
@@ -525,14 +525,13 @@ internal fun ReadAloudBar(readAloud: ReadAloud?, modifier: Modifier = Modifier, 
 internal fun OnlineVoiceDialog(engine: String, onAnswer: (Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        title = { Text("Read with an online voice?") },
+        title = { Text(str(R.string.read_with_an_online_voice)) },
         text = {
             Text(
-                "There is no voice on this phone for this language that is sure to work offline. $engine may send the text of these messages to its servers, " +
-                    "outside their encryption.\n\nYou can download a voice in Android's text-to-speech settings instead.",
+                str(R.string.there_is_no_voice_on_this_phone, engine),
             )
         },
-        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text("Read aloud") } },
-        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(str(R.string.read_aloud)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(str(R.string.cancel)) } },
     )
 }

@@ -104,7 +104,7 @@ internal fun rememberSharedContent(active: Boolean, loaded: List<MatrixMessage>,
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            holder.failure = failure.message ?: "Older messages couldn't be looked through."
+            holder.failure = failure.message ?: str(R.string.older_messages_couldnt_be_looked_through)
         } finally {
             holder.content = null
             opened?.close()
@@ -138,11 +138,11 @@ internal fun SharedContentCard(shared: SharedContentHolder, loadMedia: MediaLoad
         row {
             Column(Modifier.fillMaxWidth()) {
                 SettingsRow(
-                    "Photos, files and links",
-                    if (photos.isEmpty()) (if (looking) "Looking through older messages…" else "No recent photos") else null,
+                    str(R.string.photos_files_and_links),
+                    if (photos.isEmpty()) (if (looking) str(R.string.looking_through_older_messages) else str(R.string.no_recent_photos)) else null,
                     icon = Icons.Outlined.PermMedia,
                     onClick = onSeeAll,
-                    trailing = { Text("See all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) },
+                    trailing = { Text(str(R.string.see_all), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) },
                 )
                 if (photos.isNotEmpty()) Column(
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -182,7 +182,7 @@ internal fun SharedContentScreen(
         containerColor = colors.surfaceContainer,
         topBar = {
             Column {
-                ListScreenTopBar("Photos, files and links", onBack)
+                ListScreenTopBar(str(R.string.photos_files_and_links), onBack)
                 PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = colors.surfaceContainer) {
                     SharedKind.entries.forEach { kind ->
                         Tab(
@@ -236,7 +236,7 @@ private fun SharedPage(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message ?: "Older messages couldn't be looked through."
+                error = failure.message ?: str(R.string.older_messages_couldnt_be_looked_through)
                 return@LaunchedEffect
             }
             if (content.state.value.count(kind) <= before && !content.state.value.complete) {
@@ -285,21 +285,21 @@ private fun SharedPage(
                 when {
                     problem != null -> {
                         Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                        TextButton(onClick = { if (shared.failure != null) shared.retry() else error = null }) { Text("Try again") }
+                        TextButton(onClick = { if (shared.failure != null) shared.retry() else error = null }) { Text(str(R.string.try_again)) }
                     }
                     state.complete -> if (state.count(kind) == 0) EmptyListText(
                         when (kind) {
-                            SharedKind.Photos -> "Photos and videos in this conversation appear here."
-                            SharedKind.Files -> "Files in this conversation appear here."
-                            SharedKind.Links -> "Links in this conversation appear here."
+                            SharedKind.Photos -> str(R.string.photos_and_videos_in_this_conversation_appear)
+                            SharedKind.Files -> str(R.string.files_in_this_conversation_appear_here)
+                            SharedKind.Links -> str(R.string.links_in_this_conversation_appear_here)
                         },
                     )
                     paused -> {
                         Text(
-                            if (state.count(kind) == 0) "Nothing in the newer messages." else "Nothing more in a long stretch of messages.",
+                            if (state.count(kind) == 0) str(R.string.nothing_in_the_newer_messages) else str(R.string.nothing_more_in_a_long_stretch_of),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                         )
-                        TextButton(onClick = { paused = false }) { Text("Look further back") }
+                        TextButton(onClick = { paused = false }) { Text(str(R.string.look_further_back)) }
                     }
                     else -> CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
                 }
@@ -322,6 +322,6 @@ private fun SharedRow(icon: ImageVector, title: String, summary: String, onClick
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
-        IconButton(onClick = onShowInConversation) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Show in conversation", tint = colors.onSurfaceVariant) }
+        IconButton(onClick = onShowInConversation) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = str(R.string.show_in_conversation), tint = colors.onSurfaceVariant) }
     }
 }

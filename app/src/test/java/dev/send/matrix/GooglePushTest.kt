@@ -49,7 +49,7 @@ import org.unifiedpush.android.embedded_fcm_distributor.EmbeddedDistributorRecei
 /** Push through Google Play services: when it is offered and picked, and what it is registered with. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class GooglePushTest {
     @get:Rule val compose = createComposeRule()
 

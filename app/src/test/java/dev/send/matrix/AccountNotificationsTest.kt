@@ -54,7 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 /** What tells two accounts apart once a message or a call has left Send's own window. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class AccountNotificationsTest {
     @get:Rule val compose = createComposeRule()
 

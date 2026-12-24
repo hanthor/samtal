@@ -44,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.xmlpull.v1.XmlPullParser
@@ -54,7 +55,7 @@ import org.xmlpull.v1.XmlPullParser
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class ContactRowsTest {
     @get:Rule val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Application>()
@@ -192,6 +193,18 @@ class ContactRowsTest {
         assertEquals("their contacts are as they were", before, contacts.others())
         pass()
         assertEquals("nothing is written twice, nor joined again", emptyList<String>(), contacts.writes)
+    }
+
+    @Test
+    fun theRowsFollowTheLanguage() {
+        contacts.person("Maya", MAYA)
+        fun texts() = contacts.rows("SELECT data3 FROM fields WHERE mimetype = '${ContactRows.ROW_TYPE}'").map { it.single() }
+        turnOn()
+        RuntimeEnvironment.setQualifiers("+de")
+        pass()
+        assertEquals(listOf("Nachricht über Samtal"), texts())
+        pass()
+        assertEquals("written once", emptyList<String>(), contacts.writes)
     }
 
     @Test

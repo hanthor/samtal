@@ -111,7 +111,7 @@ internal fun MentionChoices(people: List<RoomPerson>, onPick: (RoomPerson) -> Un
             Column(Modifier.padding(vertical = 8.dp)) {
                 shown.forEach { person ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClickLabel = "Mention") { onPick(person) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClickLabel = str(R.string.mention)) { onPick(person) }.padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Avatar(name = person.name, size = 36.dp, url = person.avatarUrl)

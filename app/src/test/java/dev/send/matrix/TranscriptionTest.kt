@@ -37,7 +37,7 @@ import java.io.File
 /** Transcripts of voice messages, with a stand-in for the phone's recognizer. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = PlainApplication::class)
 class TranscriptionTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val locale = Locale.getDefault()

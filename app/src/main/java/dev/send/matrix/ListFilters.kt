@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -46,7 +47,11 @@ internal data class ListFilter(
 )
 
 /** What the search can be narrowed to in every account. */
-internal enum class StateFilter(val label: String) { Unread("Unread"), Starred("Starred"), Groups("Groups") }
+internal enum class StateFilter(@StringRes private val labelRes: Int) { Unread(R.string.unread_2), Starred(R.string.starred), Groups(R.string.groups),
+    ;
+
+    val label: String get() = str(labelRes)
+}
 
 /**
  * What the filters go by, besides the conversations themselves. Nothing in it belongs to one account, so the lists of

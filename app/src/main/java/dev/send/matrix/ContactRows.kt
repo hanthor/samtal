@@ -44,7 +44,6 @@ internal object ContactRows {
     /** Also in res/xml/contacts_structure and the manifest. */
     const val ROW_TYPE = "vnd.android.cursor.item/vnd.dev.send.matrix.message"
     const val ROW_TITLE = "Samtal"
-    const val ROW_TEXT = "Message on Samtal"
 
     val PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
 
@@ -154,6 +153,7 @@ internal object ContactRows {
                 changes += Change { renamed(own, names[own.source], account) }
             }
         }
+        for (row in inAnotherLanguage(context, account)) changes += Change { listOf(ContentProviderOperation.newUpdate(mine(Data.CONTENT_URI, account)).withSelection("${Data._ID} = ?", arrayOf("$row")).withValue(Data.DATA3, str(R.string.message_on_samtal)).build()) }
         for (person in wanted.values) if (person.userId !in kept) changes += Change { first -> added(person, names[person.rawContactId], account, first) }
         for (batch in changes.chunked(BATCH)) {
             val operations = ArrayList<ContentProviderOperation>()
@@ -169,6 +169,16 @@ internal object ContactRows {
             "${RawContacts.ACCOUNT_TYPE} = ? AND ${RawContacts.ACCOUNT_NAME} = ?", arrayOf(account.type, account.name), RawContacts._ID,
         ) ?: error("Contacts gave no answer")
         rows.use { while (it.moveToNext()) add(Own(it.getLong(0), it.getString(1), it.getString(2)?.toLongOrNull(), it.getString(3), it.getInt(4) != 0)) }
+    }
+
+    /** Rows written before Samtal's language was changed. */
+    private fun inAnotherLanguage(context: Context, account: Account): List<Long> = buildList {
+        val rows = context.contentResolver.query(
+            Data.CONTENT_URI, arrayOf(Data._ID),
+            "${RawContacts.ACCOUNT_TYPE} = ? AND ${RawContacts.ACCOUNT_NAME} = ? AND ${Data.MIMETYPE} = ? AND ${Data.DATA3} != ?",
+            arrayOf(account.type, account.name, ROW_TYPE, str(R.string.message_on_samtal)), Data._ID,
+        ) ?: error("Contacts gave no answer")
+        rows.use { while (it.moveToNext()) add(it.getLong(0)) }
     }
 
     /** What each raw contact itself is called, whatever it is joined to. */
@@ -191,7 +201,7 @@ internal object ContactRows {
         )
         // Android warns that joining may go wrong without a name.
         if (name != null) add(row(StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, name).build())
-        add(row(ROW_TYPE).withValue(Data.DATA1, person.userId).withValue(Data.DATA2, ROW_TITLE).withValue(Data.DATA3, ROW_TEXT).build())
+        add(row(ROW_TYPE).withValue(Data.DATA1, person.userId).withValue(Data.DATA2, ROW_TITLE).withValue(Data.DATA3, str(R.string.message_on_samtal)).build())
         // Only here: someone who separates the two by hand means it.
         add(
             ContentProviderOperation.newUpdate(syncing(AggregationExceptions.CONTENT_URI))
@@ -263,11 +273,11 @@ internal suspend fun chatOfContact(userId: String, shown: String, accounts: List
 internal fun ContactRowsDialog(takenBack: Boolean, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (takenBack) "Samtal is no longer in your contacts" else "Samtal can't show in your contacts") },
+        title = { Text(if (takenBack) str(R.string.samtal_is_no_longer_in_your_contacts) else str(R.string.samtal_cant_show_in_your_contacts)) },
         text = {
             Text(
-                if (takenBack) "It may not use your contacts any more, so it took its rows out of them. Your contacts are as they were. You can turn this on again in Settings."
-                else "It needs access to your contacts for that. If Android doesn't ask, you can allow it under the app's permissions in your phone's settings.",
+                if (takenBack) str(R.string.it_may_not_use_your_contacts_any)
+                else str(R.string.it_needs_access_to_your_contacts_for),
             )
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },

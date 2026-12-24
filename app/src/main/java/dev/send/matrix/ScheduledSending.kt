@@ -86,7 +86,7 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
                     val settled = withTimeoutOrNull(QUEUE_RETRY_MS) { events.first { all -> all.none(::waiting) } } ?: continue
                     // The conversation shows it as not sent, but nobody may be looking at it.
                     if (settled.any { it.localSendState is EventSendState.SendingFailed && it.localCreatedAt != null && startedSince(it, message.sendAtMillis) }) {
-                        MessageNotifier.showActionFailed(context, message.roomId, "Message not sent")
+                        MessageNotifier.showActionFailed(context, message.roomId, str(R.string.message_not_sent))
                     }
                     break
                 }
@@ -96,7 +96,7 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
     }
 
     private suspend fun <T> inRoom(message: ScheduledMessage, block: suspend (Room, Timeline) -> T): T = withContext(Dispatchers.IO) {
-        check(repository.restore()) { "Sign in to a Matrix account first." }
+        check(repository.restore()) { str(R.string.sign_in_to_a_matrix_account_first) }
         repository.openRoom(message.roomId).use { room ->
             (if (message.threadRoot == null) repository.timeline(room) else repository.threadTimeline(room, message.threadRoot)).use { timeline -> block(room, timeline) }
         }

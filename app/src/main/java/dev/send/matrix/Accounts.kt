@@ -171,7 +171,7 @@ internal class AccountRegistry(
     @Synchronized
     fun prepare(): String {
         val current = _state.value
-        check(current.accounts.size < MAX_ACCOUNTS) { "Samtal holds up to $MAX_ACCOUNTS accounts." }
+        check(current.accounts.size < MAX_ACCOUNTS) { plural(R.plurals.samtal_holds_up_to_accounts, MAX_ACCOUNTS) }
         val id = UUID.randomUUID().toString().replace("-", "").take(ID_LENGTH)
         save(current.copy(joining = current.joining + id))
         return id
@@ -254,7 +254,7 @@ internal class AccountRegistry(
     }
 
     private fun save(next: AccountsState) {
-        check(prefs.edit().putString(KEY, accountsJson(next)).commit()) { "The accounts could not be saved." }
+        check(prefs.edit().putString(KEY, accountsJson(next)).commit()) { str(R.string.the_accounts_could_not_be_saved) }
         _state.value = next
         step("saved")
     }

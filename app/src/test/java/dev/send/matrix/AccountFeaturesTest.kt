@@ -53,7 +53,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Snooze, quiet hours, labels, nudges, Undo send and threads with two accounts that are in the same conversation. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
+@Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class AccountFeaturesTest {
     @get:Rule val compose = createComposeRule()
 

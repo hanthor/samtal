@@ -121,15 +121,15 @@ internal const val DECRYPTION_ACTION_TAG = "decryptionAction"
 /** One-line state for the account menu's Security row. */
 internal fun securitySummary(verification: VerificationState, recovery: RecoveryState): String {
     val device = when (verification) {
-        VerificationState.VERIFIED -> "Device verified"
-        VerificationState.UNVERIFIED -> "Device not verified"
-        VerificationState.UNKNOWN -> "Checking device"
+        VerificationState.VERIFIED -> str(R.string.device_verified)
+        VerificationState.UNVERIFIED -> str(R.string.device_not_verified)
+        VerificationState.UNKNOWN -> str(R.string.checking_device)
     }
     val backup = when (recovery) {
-        RecoveryState.ENABLED -> "recovery on"
-        RecoveryState.DISABLED -> "recovery off"
-        RecoveryState.INCOMPLETE -> "recovery key needed"
-        RecoveryState.UNKNOWN -> "checking recovery"
+        RecoveryState.ENABLED -> str(R.string.recovery_on)
+        RecoveryState.DISABLED -> str(R.string.recovery_off)
+        RecoveryState.INCOMPLETE -> str(R.string.recovery_key_needed)
+        RecoveryState.UNKNOWN -> str(R.string.checking_recovery)
     }
     return "$device · $backup"
 }
@@ -174,7 +174,7 @@ internal fun AccountSheet(
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp)) {
                 Text("Samtal", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center))
                 IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                    Icon(Icons.Filled.Close, contentDescription = str(R.string.close))
                 }
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -185,7 +185,7 @@ internal fun AccountSheet(
                     Row(
                         Modifier.fillMaxWidth()
                             .background(colors.surfaceContainerLowest)
-                            .then(if (onProfile != null) Modifier.clickable(onClickLabel = "Profile", onClick = onProfile) else Modifier)
+                            .then(if (onProfile != null) Modifier.clickable(onClickLabel = str(R.string.profile), onClick = onProfile) else Modifier)
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -194,7 +194,7 @@ internal fun AccountSheet(
                         Column(Modifier.weight(1f)) {
                             Text(name ?: userId, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                if (name != null) userId else "Matrix account",
+                                if (name != null) userId else str(R.string.matrix_account),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,
@@ -205,18 +205,18 @@ internal fun AccountSheet(
                 }
                 AccountList(onLeave = onDismiss, onPlace = onAccountPlace)
                 if (onArchived != null || onTrash != null || onBlocked != null || onMarkAllRead != null) AccountCard {
-                    if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, "Archived", null, onArchived)
-                    if (onSnoozed != null) AccountMenuRow(Icons.Outlined.Snooze, "Snoozed", null, onSnoozed)
-                    if (onLocked != null) AccountMenuRow(Icons.Outlined.Lock, "Locked conversations", null, onLocked)
-                    if (onTrash != null) AccountMenuRow(Icons.Outlined.Delete, "Trash", null, onTrash)
-                    if (onBlocked != null) AccountMenuRow(Icons.Outlined.Block, "Spam & blocked", null, onBlocked)
-                    if (onMarkAllRead != null) AccountMenuRow(Icons.Outlined.MarkChatRead, "Mark all as read", null, onMarkAllRead)
+                    if (onArchived != null) AccountMenuRow(Icons.Outlined.Archive, str(R.string.archived), null, onArchived)
+                    if (onSnoozed != null) AccountMenuRow(Icons.Outlined.Snooze, str(R.string.snoozed), null, onSnoozed)
+                    if (onLocked != null) AccountMenuRow(Icons.Outlined.Lock, str(R.string.locked_conversations), null, onLocked)
+                    if (onTrash != null) AccountMenuRow(Icons.Outlined.Delete, str(R.string.trash), null, onTrash)
+                    if (onBlocked != null) AccountMenuRow(Icons.Outlined.Block, str(R.string.spam_blocked), null, onBlocked)
+                    if (onMarkAllRead != null) AccountMenuRow(Icons.Outlined.MarkChatRead, str(R.string.mark_all_as_read), null, onMarkAllRead)
                 }
                 AccountCard {
-                    if (!several) AccountMenuRow(Icons.Outlined.Security, "Security", securitySummary, onSecurity)
-                    AccountMenuRow(Icons.Outlined.Settings, "Settings", null, onSettings)
+                    if (!several) AccountMenuRow(Icons.Outlined.Security, str(R.string.security), securitySummary, onSecurity)
+                    AccountMenuRow(Icons.Outlined.Settings, str(R.string.settings), null, onSettings)
                 }
-                if (!several) AccountCard { AccountMenuRow(Icons.AutoMirrored.Outlined.Logout, "Sign out", null, onSignOut) }
+                if (!several) AccountCard { AccountMenuRow(Icons.AutoMirrored.Outlined.Logout, str(R.string.sign_out), null, onSignOut) }
             }
         }
     }
@@ -260,27 +260,27 @@ internal fun SignOutDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         icon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
-        title = { Text(if (recoveryEnabled) "Sign out?" else "Sign out without recovery?") },
+        title = { Text(if (recoveryEnabled) str(R.string.sign_out_2) else str(R.string.sign_out_without_recovery)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LocalAccountChoice.current?.takeIf { it.several }?.current?.let { Text(it.userId, style = MaterialTheme.typography.titleSmall) }
                 Text(
                     if (recoveryEnabled) {
-                        "Your message keys are backed up. To read your history after signing in again, enter your recovery key."
+                        str(R.string.your_message_keys_are_backed_up_to)
                     } else {
-                        "Recovery isn't set up on this device. If you sign out, you'll lose access to encrypted messages only this device can read."
+                        str(R.string.recovery_isnt_set_up_on_this_device)
                     },
                 )
                 if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("Signing out…")
+                        Text(str(R.string.signing_out))
                     }
                 }
                 if (error.isNotBlank()) {
                     Text(
-                        "Your homeserver couldn't sign this session out: $error",
+                        str(R.string.your_homeserver_couldnt_sign_this_session_out, error),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -288,17 +288,17 @@ internal fun SignOutDialog(
         },
         confirmButton = {
             if (error.isNotBlank()) {
-                TextButton(onClick = onSignOutLocally, enabled = !busy) { Text("Sign out on this device only") }
+                TextButton(onClick = onSignOutLocally, enabled = !busy) { Text(str(R.string.sign_out_on_this_device_only)) }
             } else {
-                TextButton(onClick = onSignOut, enabled = !busy) { Text(if (recoveryEnabled) "Sign out" else "Sign out anyway") }
+                TextButton(onClick = onSignOut, enabled = !busy) { Text(if (recoveryEnabled) str(R.string.sign_out) else str(R.string.sign_out_anyway)) }
             }
         },
         dismissButton = {
             Row {
                 if (!recoveryEnabled) {
-                    TextButton(onClick = onSetUpRecovery, enabled = !busy) { Text("Set up recovery") }
+                    TextButton(onClick = onSetUpRecovery, enabled = !busy) { Text(str(R.string.set_up_recovery)) }
                 }
-                TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                TextButton(onClick = onDismiss, enabled = !busy) { Text(str(R.string.cancel)) }
             }
         },
     )
@@ -319,16 +319,16 @@ internal fun VerifyDeviceBanner(onVerify: () -> Unit, onDismiss: () -> Unit) {
                 Icon(Icons.Outlined.GppMaybe, contentDescription = null)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Verify this device", style = MaterialTheme.typography.titleMedium)
+                    Text(str(R.string.verify_this_device), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Confirm it's you from another session or with your recovery key to read your encrypted messages.",
+                        str(R.string.confirm_its_you_from_another_session_or),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             Row(Modifier.align(Alignment.End)) {
-                TextButton(onClick = onDismiss) { Text("Not now") }
-                TextButton(onClick = onVerify) { Text("Verify") }
+                TextButton(onClick = onDismiss) { Text(str(R.string.not_now)) }
+                TextButton(onClick = onVerify) { Text(str(R.string.verify)) }
             }
         }
     }
@@ -360,7 +360,7 @@ internal fun UndecryptableBubble(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Waiting for this message…", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
+                    Text(str(R.string.waiting_for_this_message), style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
                 }
                 Text(failure.explanation, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                 if (actionLabel != null) {
@@ -379,14 +379,14 @@ internal fun UndecryptableBubble(
 
 internal val DecryptionFailure.explanation: String
     get() = when (this) {
-        DecryptionFailure.MissingKey -> "The key for this encrypted message hasn't reached this device yet."
-        DecryptionFailure.SentBeforeJoined -> "This message was sent before you joined the conversation."
-        DecryptionFailure.UnverifiedDevice -> "Verify this device to read messages sent before you signed in."
-        DecryptionFailure.BackupDisabled -> "Messages sent before you signed in here are restored with your recovery key."
-        DecryptionFailure.WithheldForUnverified -> "The sender only shares messages with verified devices."
-        DecryptionFailure.WithheldBySender -> "The sender didn't share this message with you."
-        DecryptionFailure.SenderIdentityChanged -> "The sender's verified identity changed, so this message was blocked."
-        DecryptionFailure.InsecureSenderDevice -> "This was sent from a device its owner hasn't verified, so it was blocked."
+        DecryptionFailure.MissingKey -> str(R.string.the_key_for_this_encrypted_message_hasnt)
+        DecryptionFailure.SentBeforeJoined -> str(R.string.this_message_was_sent_before_you_joined)
+        DecryptionFailure.UnverifiedDevice -> str(R.string.verify_this_device_to_read_messages_sent)
+        DecryptionFailure.BackupDisabled -> str(R.string.messages_sent_before_you_signed_in_here)
+        DecryptionFailure.WithheldForUnverified -> str(R.string.the_sender_only_shares_messages_with_verified)
+        DecryptionFailure.WithheldBySender -> str(R.string.the_sender_didnt_share_this_message_with)
+        DecryptionFailure.SenderIdentityChanged -> str(R.string.the_senders_verified_identity_changed_so_this)
+        DecryptionFailure.InsecureSenderDevice -> str(R.string.this_was_sent_from_a_device_its)
     }
 
 /** Whether verifying this device or entering the recovery key can make the message readable. */
@@ -436,13 +436,13 @@ internal fun SecurityScreen(
     }
     fun setUpRecovery() {
         state.open(SecurityPage.SetUp)
-        state.progress = "Starting…"
-        state.run({ it.message ?: "Recovery couldn't be set up." }) { state.recoveryKey = enableRecovery { state.progress = it } }
+        state.progress = str(R.string.starting)
+        state.run({ it.message ?: str(R.string.recovery_couldnt_be_set_up) }) { state.recoveryKey = enableRecovery { state.progress = it } }
     }
     fun submitRecoveryKey(key: String) = state.run({ recoveryFailure(key, it) }) {
         recover(key)
         state.open(SecurityPage.Overview)
-        state.notice = "Recovery key accepted. Your message history is being restored."
+        state.notice = str(R.string.recovery_key_accepted_your_message_history_is)
     }
     fun onKeySaved() {
         state.recoveryKey = null
@@ -458,10 +458,10 @@ internal fun SecurityScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = ::back, enabled = !locked) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
                     }
                     Text(
-                        if (state.page == SecurityPage.Overview) "Security" else "Recovery",
+                        if (state.page == SecurityPage.Overview) str(R.string.security) else str(R.string.recovery),
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
@@ -510,7 +510,7 @@ internal fun SecurityScreen(
                             val newKey = state.recoveryKey
                             if (newKey != null) RecoveryKeyReveal(newKey, ::onKeySaved)
                             else ChangeRecoveryKey(state.working, state.failure) {
-                                if (changeKey != null) state.run({ it.message ?: "The recovery key couldn't be changed." }) { state.recoveryKey = changeKey() }
+                                if (changeKey != null) state.run({ it.message ?: str(R.string.the_recovery_key_couldnt_be_changed) }) { state.recoveryKey = changeKey() }
                             }
                         }
                         SecurityPage.Reset -> ResetIdentity(state, onStart = { if (startReset != null) state.startReset(startReset) })
@@ -545,85 +545,85 @@ private fun SecurityOverview(
             VerificationState.UNKNOWN -> Icons.Outlined.Devices
         },
         iconTint = if (verification == VerificationState.UNVERIFIED) colors.error else colors.primary,
-        title = "This device",
+        title = str(R.string.this_device),
         status = when (verification) {
-            VerificationState.VERIFIED -> "Verified"
-            VerificationState.UNVERIFIED -> "Not verified"
-            VerificationState.UNKNOWN -> "Checking…"
+            VerificationState.VERIFIED -> str(R.string.verified)
+            VerificationState.UNVERIFIED -> str(R.string.not_verified)
+            VerificationState.UNKNOWN -> str(R.string.checking)
         },
     ) {
         if (account != null) {
-            Text("Session ${account.deviceId}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(str(R.string.session, account.deviceId), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         when (verification) {
-            VerificationState.VERIFIED -> Text("This device can read your encrypted messages, and your contacts can trust it.")
+            VerificationState.VERIFIED -> Text(str(R.string.this_device_can_read_your_encrypted_messages))
             VerificationState.UNVERIFIED -> {
-                Text("Verify this device to read your encrypted history and so your contacts can trust it.")
-                if (hasOtherDevices) Button(onClick = onVerifyWithDevice) { Text("Verify this device") }
-                if (recoveryExists) OutlinedButton(onClick = onEnterKey) { Text("Verify with recovery key") }
+                Text(str(R.string.verify_this_device_to_read_your_encrypted))
+                if (hasOtherDevices) Button(onClick = onVerifyWithDevice) { Text(str(R.string.verify_this_device)) }
+                if (recoveryExists) OutlinedButton(onClick = onEnterKey) { Text(str(R.string.verify_with_recovery_key)) }
                 if (!hasOtherDevices && !recoveryExists) {
                     Text(
-                        "No other verified session or recovery key is available. If you still have a verified device, open Samtal or another Matrix app there.",
+                        str(R.string.no_other_verified_session_or_recovery_key),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
                 }
             }
-            VerificationState.UNKNOWN -> Text("Checking this device's encryption status…")
+            VerificationState.UNKNOWN -> Text(str(R.string.checking_this_devices_encryption_status))
         }
     }
     SecurityCard(
         icon = Icons.Outlined.Key,
         iconTint = colors.primary,
-        title = "Recovery",
+        title = str(R.string.recovery),
         status = when (recovery) {
-            RecoveryState.ENABLED -> "On"
-            RecoveryState.DISABLED -> "Off"
-            RecoveryState.INCOMPLETE -> "Needs your recovery key"
-            RecoveryState.UNKNOWN -> "Checking…"
+            RecoveryState.ENABLED -> str(R.string.on_2)
+            RecoveryState.DISABLED -> str(R.string.off)
+            RecoveryState.INCOMPLETE -> str(R.string.needs_your_recovery_key)
+            RecoveryState.UNKNOWN -> str(R.string.checking)
         },
     ) {
         Text(
             when (recovery) {
-                RecoveryState.ENABLED -> "Your message keys are backed up to your homeserver, locked with your recovery key. Use it to restore your history on a new device."
-                RecoveryState.DISABLED -> "Set up recovery so you don't lose your encrypted messages if you lose or sign out of your devices."
-                RecoveryState.INCOMPLETE -> "Recovery is set up for your account, but this device hasn't been unlocked with your recovery key yet."
-                RecoveryState.UNKNOWN -> "Checking recovery…"
+                RecoveryState.ENABLED -> str(R.string.your_message_keys_are_backed_up_to_your)
+                RecoveryState.DISABLED -> str(R.string.set_up_recovery_so_you_dont_lose)
+                RecoveryState.INCOMPLETE -> str(R.string.recovery_is_set_up_for_your_account)
+                RecoveryState.UNKNOWN -> str(R.string.checking_recovery_2)
             },
         )
-        Text("Key backup: ${backupLabel(backup)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Text(str(R.string.key_backup, backupLabel(backup)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         when (recovery) {
             RecoveryState.DISABLED ->
                 // Secret storage must hold this account's cross-signing keys, which only a verified device has.
                 if (verification == VerificationState.VERIFIED) {
-                    Button(onClick = onSetUp) { Text("Set up recovery") }
+                    Button(onClick = onSetUp) { Text(str(R.string.set_up_recovery)) }
                 } else {
-                    Text("Verify this device first to set up recovery.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(str(R.string.verify_this_device_first_to_set_up), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             RecoveryState.INCOMPLETE ->
                 // An unverified device has this button above, with the other way to verify it.
-                if (verification != VerificationState.UNVERIFIED) Button(onClick = onEnterKey) { Text("Enter recovery key") }
+                if (verification != VerificationState.UNVERIFIED) Button(onClick = onEnterKey) { Text(str(R.string.enter_recovery_key)) }
             RecoveryState.ENABLED ->
                 // Only a verified device has the secrets that the new key has to lock.
-                if (onChangeKey != null && verification == VerificationState.VERIFIED) OutlinedButton(onClick = onChangeKey) { Text("Change recovery key") }
+                if (onChangeKey != null && verification == VerificationState.VERIFIED) OutlinedButton(onClick = onChangeKey) { Text(str(R.string.change_recovery_key)) }
             RecoveryState.UNKNOWN -> Unit
         }
     }
     // With a verified device or the recovery key there is a better way than starting over.
     if (onReset != null && (verification == VerificationState.UNVERIFIED || recovery == RecoveryState.INCOMPLETE)) {
-        SecurityCard(icon = Icons.Outlined.GppMaybe, iconTint = colors.error, title = "Lost everything?", status = "No verified device and no recovery key") {
-            Text("You can start over with a new identity. Messages this device can't read now are lost for good.")
-            OutlinedButton(onClick = onReset) { Text("Reset identity") }
+        SecurityCard(icon = Icons.Outlined.GppMaybe, iconTint = colors.error, title = str(R.string.lost_everything), status = str(R.string.no_verified_device_and_no_recovery_key)) {
+            Text(str(R.string.you_can_start_over_with_a_new))
+            OutlinedButton(onClick = onReset) { Text(str(R.string.reset_identity)) }
         }
     }
 }
 
 private fun backupLabel(state: BackupState): String = when (state) {
-    BackupState.ENABLED -> "On"
-    BackupState.CREATING, BackupState.ENABLING, BackupState.RESUMING -> "Turning on…"
-    BackupState.DOWNLOADING -> "Restoring keys…"
-    BackupState.DISABLING -> "Turning off…"
-    BackupState.UNKNOWN -> "Off on this device"
+    BackupState.ENABLED -> str(R.string.on_2)
+    BackupState.CREATING, BackupState.ENABLING, BackupState.RESUMING -> str(R.string.turning_on)
+    BackupState.DOWNLOADING -> str(R.string.restoring_keys)
+    BackupState.DISABLING -> str(R.string.turning_off)
+    BackupState.UNKNOWN -> str(R.string.off_on_this_device)
 }
 
 @Composable
@@ -665,13 +665,13 @@ private fun ColumnScope.RecoverySetUp(
         recoveryKey != null -> RecoveryKeyReveal(recoveryKey, onDone)
         working -> {
             LoadingShapes(Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp))
-            Text("Setting up recovery", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(str(R.string.setting_up_recovery), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
             Text(progress, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
         else -> {
-            Text("Recovery couldn't be set up", style = MaterialTheme.typography.headlineSmall)
+            Text(str(R.string.recovery_couldnt_be_set_up_2), style = MaterialTheme.typography.headlineSmall)
             Text(failure, color = MaterialTheme.colorScheme.error)
-            Button(onClick = onRetry) { Text("Try again") }
+            Button(onClick = onRetry) { Text(str(R.string.try_again)) }
         }
     }
 }
@@ -681,9 +681,9 @@ private fun ColumnScope.RecoveryKeyReveal(recoveryKey: String, onDone: () -> Uni
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
-    Text("Save your recovery key", style = MaterialTheme.typography.headlineSmall)
+    Text(str(R.string.save_your_recovery_key), style = MaterialTheme.typography.headlineSmall)
     Text(
-        "You'll need it to read your encrypted messages on a new device. Keep it somewhere safe, like a password manager. Samtal won't show it again.",
+        str(R.string.youll_need_it_to_read_your_encrypted),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -699,7 +699,7 @@ private fun ColumnScope.RecoveryKeyReveal(recoveryKey: String, onDone: () -> Uni
     OutlinedButton(onClick = { copyRecoveryKey(context, recoveryKey); copied = true }) {
         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(if (copied) "Copied" else "Copy")
+        Text(if (copied) str(R.string.copied) else str(R.string.copy))
     }
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -709,13 +709,13 @@ private fun ColumnScope.RecoveryKeyReveal(recoveryKey: String, onDone: () -> Uni
     ) {
         Checkbox(checked = saved, onCheckedChange = null)
         Spacer(Modifier.width(8.dp))
-        Text("I've saved my recovery key")
+        Text(str(R.string.ive_saved_my_recovery_key))
     }
-    Button(onClick = onDone, enabled = saved, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+    Button(onClick = onDone, enabled = saved, modifier = Modifier.fillMaxWidth()) { Text(str(R.string.done)) }
 }
 
 private fun copyRecoveryKey(context: Context, recoveryKey: String) {
-    val clip = ClipData.newPlainText("Recovery key", recoveryKey)
+    val clip = ClipData.newPlainText(str(R.string.recovery_key), recoveryKey)
     // Marks the clip sensitive so Android hides it from the clipboard preview.
     clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
@@ -725,15 +725,15 @@ private fun copyRecoveryKey(context: Context, recoveryKey: String) {
 private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (String) -> Unit) {
     var key by remember { mutableStateOf("") }
     val canSubmit = key.isNotBlank() && !working
-    Text("Enter your recovery key", style = MaterialTheme.typography.headlineSmall)
+    Text(str(R.string.enter_your_recovery_key_2), style = MaterialTheme.typography.headlineSmall)
     Text(
-        "Use the recovery key you saved when you set up recovery. It verifies this device and restores your encrypted message history.",
+        str(R.string.use_the_recovery_key_you_saved_when),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(
         value = key,
         onValueChange = { key = it },
-        label = { Text("Recovery key") },
+        label = { Text(str(R.string.recovery_key)) },
         enabled = !working,
         minLines = 2,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
@@ -747,7 +747,7 @@ private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (Strin
         if (working) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         } else {
-            Text("Continue")
+            Text(str(R.string.continue_text))
         }
     }
 }
@@ -759,16 +759,15 @@ internal fun VerificationRequestDialog(request: VerificationFlow.Incoming, onAcc
         onDismissRequest = onDecline,
         properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
         icon = { Icon(Icons.Outlined.Devices, contentDescription = null) },
-        title = { Text("Verification request") },
+        title = { Text(str(R.string.verification_request)) },
         text = {
             Text(
-                if (peer != null) "$peer wants to verify that you are really talking to each other. Accept when you are together or on a call, so that you can compare emoji."
-                else "${request.deviceName ?: "Another session"} (${request.deviceId}) wants to verify with this device. " +
-                    "Accept only if you just started verification there.",
+                if (peer != null) str(R.string.wants_to_verify_that_you_are_really, peer)
+                else str(R.string.wants_to_verify_with_this_device_accept, request.deviceName ?: str(R.string.another_session), request.deviceId),
             )
         },
-        confirmButton = { TextButton(onClick = onAccept) { Text("Accept") } },
-        dismissButton = { TextButton(onClick = onDecline) { Text("Decline") } },
+        confirmButton = { TextButton(onClick = onAccept) { Text(str(R.string.accept)) } },
+        dismissButton = { TextButton(onClick = onDecline) { Text(str(R.string.decline)) } },
     )
 }
 
@@ -784,12 +783,11 @@ internal fun VerificationScreen(
     /** Whom this verifies: someone's name, or null for another device of this account. */
     peer: String? = null,
     /** Which other devices were asked. */
-    loadHelpers: suspend () -> VerificationHelpers = { error("Not known.") },
+    loadHelpers: suspend () -> VerificationHelpers = { error(str(R.string.not_known)) },
     /** Sends the request once more, for a device that wasn't open the first time. */
     onAskAgain: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    val there = if (peer == null) "your other device" else "$peer's device"
     val finished = flow is VerificationFlow.Verified || flow is VerificationFlow.Cancelled || flow is VerificationFlow.Failed
     BackHandler { if (finished) onDone() else onCancel() }
     Scaffold(
@@ -801,9 +799,9 @@ internal fun VerificationScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = if (finished) onDone else onCancel) {
-                        Icon(Icons.Filled.Close, contentDescription = if (finished) "Close" else "Cancel verification")
+                        Icon(Icons.Filled.Close, contentDescription = if (finished) str(R.string.close) else str(R.string.cancel_verification))
                     }
-                    Text(if (peer == null) "Verify device" else "Verify $peer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(if (peer == null) str(R.string.verify_device) else str(R.string.verify_2, peer), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 }
             }
         },
@@ -818,23 +816,24 @@ internal fun VerificationScreen(
                     VerificationFlow.Requesting -> {
                         VerificationStatus(
                             icon = Icons.Outlined.Devices,
-                            title = if (peer == null) "Accept on your other device" else "Waiting for $peer to accept…",
-                            body = if (peer == null) "Open Samtal or another Matrix app where you're signed in, and accept the request to verify this device."
-                            else "Do this together or on a call: next, you both compare the emoji you see.",
+                            title = if (peer == null) str(R.string.accept_on_your_other_device) else str(R.string.waiting_for_to_accept, peer),
+                            body = if (peer == null) str(R.string.open_samtal_or_another_matrix_app_where)
+                            else str(R.string.do_this_together_or_on_a_call),
                             waiting = true,
                         )
                         if (peer == null) WhoWasAsked(loadHelpers, onAskAgain)
                     }
                     VerificationFlow.Accepted, VerificationFlow.Starting -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Waiting for $there…",
-                        body = (if (peer == null) "Keep both devices nearby. " else "") + "The emoji will appear here in a moment.",
+                        title = if (peer == null) str(R.string.waiting_for_your_other_device) else str(R.string.waiting_for_s_device, peer),
+                        body = if (peer == null) str(R.string.keep_both_devices_nearby_the_emoji_will) else str(R.string.the_emoji_will_appear_here_in_a),
                         waiting = true,
                     )
                     is VerificationFlow.Emojis -> {
-                        Text("Compare emoji", style = MaterialTheme.typography.headlineSmall)
+                        Text(str(R.string.compare_emoji), style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Make sure the emoji below appear in the same order on $there.",
+                            if (peer == null) str(R.string.make_sure_the_emoji_below_appear_in)
+                            else str(R.string.make_sure_the_emoji_below_appear_in_the, peer),
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
@@ -859,9 +858,10 @@ internal fun VerificationScreen(
                         MatchButtons(onMatch, onMismatch)
                     }
                     is VerificationFlow.Decimals -> {
-                        Text("Compare numbers", style = MaterialTheme.typography.headlineSmall)
+                        Text(str(R.string.compare_numbers), style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Make sure these numbers appear in the same order on $there.",
+                            if (peer == null) str(R.string.make_sure_these_numbers_appear_in_the)
+                            else str(R.string.make_sure_these_numbers_appear_in_the_same, peer),
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
@@ -870,36 +870,36 @@ internal fun VerificationScreen(
                     }
                     VerificationFlow.Confirming -> VerificationStatus(
                         icon = Icons.Outlined.Devices,
-                        title = "Waiting for $there to confirm…",
-                        body = "The emoji must be confirmed on $there too.",
+                        title = if (peer == null) str(R.string.waiting_for_your_other_device_to_confirm) else str(R.string.waiting_for_s_device_to_confirm, peer),
+                        body = if (peer == null) str(R.string.the_emoji_must_be_confirmed_on_your) else str(R.string.the_emoji_must_be_confirmed_on_s, peer),
                         waiting = true,
                     )
                     VerificationFlow.Verified -> {
                         VerificationStatus(
                             icon = Icons.Outlined.CheckCircle,
-                            title = if (peer == null) "Device verified" else "$peer verified",
-                            body = if (peer != null) "You'll be told if $peer's identity ever changes." else "Your devices now trust each other and can share the keys to your encrypted messages.",
+                            title = if (peer == null) str(R.string.device_verified) else str(R.string.verified_2, peer),
+                            body = if (peer != null) str(R.string.youll_be_told_if_s_identity_ever, peer) else str(R.string.your_devices_now_trust_each_other_and),
                             waiting = false,
                         )
-                        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(str(R.string.done)) }
                     }
                     is VerificationFlow.Cancelled -> {
                         VerificationStatus(
                             icon = Icons.Outlined.ErrorOutline,
-                            title = "Verification cancelled",
-                            body = flow.reason ?: "Verification was cancelled on one of the devices.",
+                            title = str(R.string.verification_cancelled),
+                            body = flow.reason ?: str(R.string.verification_was_cancelled_on_one_of_the),
                             waiting = false,
                         )
-                        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Close") }
+                        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(str(R.string.close)) }
                     }
                     is VerificationFlow.Failed -> {
                         VerificationStatus(
                             icon = Icons.Outlined.ErrorOutline,
-                            title = "Verification failed",
-                            body = flow.reason ?: "Something went wrong. Try again.",
+                            title = str(R.string.verification_failed),
+                            body = flow.reason ?: str(R.string.something_went_wrong_try_again),
                             waiting = false,
                         )
-                        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Close") }
+                        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(str(R.string.close)) }
                     }
                     // Shown only while the screen animates out (or before an incoming request is accepted).
                     VerificationFlow.Idle, is VerificationFlow.Incoming -> Unit
@@ -930,21 +930,24 @@ private fun WhoWasAsked(load: suspend () -> VerificationHelpers, onAskAgain: () 
     }
     val lines = buildList {
         helpers?.let { found ->
-            if (found.asked.isNotEmpty()) add("Asked: ${found.asked.joinToString()}.")
+            if (found.asked.isNotEmpty()) add(str(R.string.asked, found.asked.joinToString()))
             if (found.notAsked.isNotEmpty()) {
-                add("Can't help, because this account hasn't verified them: ${found.notAsked.joinToString()}.")
+                add(str(R.string.cant_help_because_this_account_hasnt_verified, found.notAsked.joinToString()))
             }
-            if (found.asked.isEmpty()) add("None of your other devices can verify this one. Use your recovery key instead.")
+            if (found.asked.isEmpty()) add(str(R.string.none_of_your_other_devices_can_verify))
         }
         if (waitedLong && helpers?.asked?.isEmpty() != true) {
-            val account = helpers?.userId?.let { "as $it" } ?: "to this account"
-            add("Nothing there? Check that the other app is open and signed in $account. You can also close this and use your recovery key.")
+            val account = helpers?.userId
+            add(
+                if (account != null) str(R.string.nothing_there_check_that_the_other_app, account)
+                else str(R.string.nothing_there_check_that_the_other_app_is),
+            )
         }
     }
     for (line in lines) {
         Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
-    if (waitedLong && helpers?.asked?.isEmpty() != true) OutlinedButton(onClick = { waitedLong = false; asks++; onAskAgain() }) { Text("Ask again") }
+    if (waitedLong && helpers?.asked?.isEmpty() != true) OutlinedButton(onClick = { waitedLong = false; asks++; onAskAgain() }) { Text(str(R.string.ask_again)) }
 }
 
 @Composable
@@ -963,7 +966,7 @@ private fun VerificationStatus(icon: ImageVector, title: String, body: String, w
 @Composable
 private fun MatchButtons(onMatch: () -> Unit, onMismatch: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = onMismatch, modifier = Modifier.weight(1f)) { Text("They don't match") }
-        Button(onClick = onMatch, modifier = Modifier.weight(1f)) { Text("They match") }
+        OutlinedButton(onClick = onMismatch, modifier = Modifier.weight(1f)) { Text(str(R.string.they_dont_match)) }
+        Button(onClick = onMatch, modifier = Modifier.weight(1f)) { Text(str(R.string.they_match)) }
     }
 }

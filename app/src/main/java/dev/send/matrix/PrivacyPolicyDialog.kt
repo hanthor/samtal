@@ -31,17 +31,17 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Privacy policy") },
+        title = { Text(str(R.string.privacy_policy)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(policy, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(str(R.string.close)) }
         },
         dismissButton = {
-            TextButton(onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } }) { Text("Open on GitHub") }
+            TextButton(onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } }) { Text(str(R.string.open_on_github)) }
         },
     )
 }

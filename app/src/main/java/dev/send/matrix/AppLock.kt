@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,11 +31,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** When Send asks again after it was left. */
-enum class LockAfter(val label: String, internal val millis: Long?) {
-    Off("Off", null),
-    AtOnce("At once", 0),
-    Minute("After 1 minute", DateUtils.MINUTE_IN_MILLIS),
-    Hour("After 1 hour", DateUtils.HOUR_IN_MILLIS),
+enum class LockAfter(@StringRes private val labelRes: Int, internal val millis: Long?) {
+    Off(R.string.off, null),
+    AtOnce(R.string.at_once, 0),
+    Minute(R.string.after_1_minute, DateUtils.MINUTE_IN_MILLIS),
+    Hour(R.string.after_1_hour, DateUtils.HOUR_IN_MILLIS),
+    ;
+
+    val label: String get() = str(labelRes)
 }
 
 /** How asking for the fingerprint, face or screen lock ended. */
@@ -80,7 +84,7 @@ internal object SystemAuthenticator : Authenticator {
                 .setAllowedAuthenticators(with)
                 .apply {
                     // Android wants a way out where the screen lock isn't one.
-                    if (with and BiometricManager.Authenticators.DEVICE_CREDENTIAL == 0) setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> end(Unlock.Cancelled) }
+                    if (with and BiometricManager.Authenticators.DEVICE_CREDENTIAL == 0) setNegativeButton(str(R.string.cancel), activity.mainExecutor) { _, _ -> end(Unlock.Cancelled) }
                 }
                 .setConfirmationRequired(false)
                 .build()
@@ -90,7 +94,7 @@ internal object SystemAuthenticator : Authenticator {
                         when (errorCode) {
                             BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> Unlock.Cancelled
                             BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL -> Unlock.NoScreenLock
-                            else -> Unlock.Failed(errString?.toString().orEmpty().ifBlank { "That didn't work. Try again." })
+                            else -> Unlock.Failed(errString?.toString().orEmpty().ifBlank { str(R.string.that_didnt_work_try_again) })
                         },
                     )
                 })
@@ -312,10 +316,13 @@ internal class AppLock(
 
 /** What one window ([MainActivity] or a bubble) has to hold back, and unlocking it. */
 internal class LockGate(private val activity: MainActivity) {
-    enum class Reason(val title: String) {
-        App("Samtal is locked"),
-        Conversation("This conversation is locked"),
-        List("These conversations are locked"),
+    enum class Reason(@StringRes private val titleRes: Int) {
+        App(R.string.samtal_is_locked),
+        Conversation(R.string.this_conversation_is_locked),
+        List(R.string.these_conversations_are_locked),
+        ;
+
+        val title: String get() = str(titleRes)
     }
 
     val lock = AppLock.get(activity)
@@ -376,7 +383,7 @@ internal class LockGate(private val activity: MainActivity) {
     /** Asks for the fingerprint or screen lock to open what [reason] holds back. */
     suspend fun unlock(): Unlock {
         val why = reason ?: return Unlock.Done
-        val result = lock.authenticator.ask(activity, if (why == Reason.App) "Unlock Samtal" else "Unlock conversations")
+        val result = lock.authenticator.ask(activity, if (why == Reason.App) str(R.string.unlock_samtal) else str(R.string.unlock_conversations))
         if (result == Unlock.Done) {
             // Asked once, also when a locked conversation was open.
             if (showsLocked) lock.conversationsOpen = true
@@ -388,14 +395,14 @@ internal class LockGate(private val activity: MainActivity) {
     /** Asks before the locked conversations open; true at once while they are. */
     suspend fun openConversations(): Boolean {
         if (lock.conversationsOpen) return true
-        val open = lock.authenticator.ask(activity, "Unlock conversations") == Unlock.Done
+        val open = lock.authenticator.ask(activity, str(R.string.unlock_conversations)) == Unlock.Done
         if (open) lock.conversationsOpen = true
         return open
     }
 
     /** Fails unless [roomId] may show, asking first where it is locked. */
     suspend fun requireOpen(roomId: String) {
-        if (!lock.mayShow(roomId) && !openConversations()) error("This conversation is locked.")
+        if (!lock.mayShow(roomId) && !openConversations()) error(str(R.string.this_conversation_is_locked_2))
     }
 
     /** Leaves the locked conversation this window is held back for, for the rest of Send. */
@@ -407,7 +414,7 @@ internal class LockGate(private val activity: MainActivity) {
 
     /** Locks or unlocks the open conversation for good, after asking who it is; it stays open meanwhile. */
     suspend fun changeConversation(roomId: String, locked: Boolean): Unlock {
-        val result = lock.authenticator.ask(activity, if (locked) "Lock this conversation" else "Stop locking this conversation")
+        val result = lock.authenticator.ask(activity, if (locked) str(R.string.lock_this_conversation) else str(R.string.stop_locking_this_conversation))
         if (result == Unlock.Done) {
             if (locked) lock.conversationsOpen = true
             lock.setConversationLocked(roomId, locked)
