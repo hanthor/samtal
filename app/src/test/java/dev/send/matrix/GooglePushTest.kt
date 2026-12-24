@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.send.matrix.notifications.GooglePush
+import dev.send.matrix.notifications.GoogleUnregistrations
 import dev.send.matrix.notifications.NotificationsDialog
 import dev.send.matrix.notifications.PushGateway
 import dev.send.matrix.notifications.PushRegistration
@@ -57,12 +58,17 @@ class GooglePushTest {
     private val own = app.packageName
     private val before = GooglePush.gateway
     private val keysBefore = PushRegistration.keys
+    private val listedBefore = PushRegistration.pusherListed
 
     @Before
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         PushRegistration.keys = { Keys }
         GooglePush.gateway = PushGateway("https://push.example.org/_matrix/push/v1/notify", VAPID)
+        PushRegistration.pusherListed = { _, _ -> null }
+        PushRegistration.checked.clear()
+        GoogleUnregistrations.timeoutMs = 60_000L
+        GoogleUnregistrations.settleMs = 0L
         silenceEmbeddedDistributor()
     }
 
@@ -85,7 +91,37 @@ class GooglePushTest {
     @After
     fun tearDown() {
         GooglePush.gateway = before
+        // Whatever an unregistration still has to do is done with this test's app, not a later one's.
+        answerUnregistrations()
+        await("nothing left to register") { !GoogleUnregistrations.busy }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
         PushRegistration.keys = keysBefore
+        PushRegistration.pusherListed = listedBefore
+    }
+
+    private fun prefs() = app.getSharedPreferences("send_push", android.content.Context.MODE_PRIVATE)
+
+    /** The distributor's word that Google has dropped a subscription. */
+    private fun answerUnregistrations() {
+        repeat(4) { app.sendBroadcast(Intent("org.unifiedpush.android.connector.UNREGISTERED").setPackage(own)) }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun await(what: String, done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!done()) {
+            assertTrue(what, System.currentTimeMillis() < until)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
+    /** Push is set up and working, as after a first start. */
+    private fun subscribed(): String {
+        installPlayServices()
+        PushRegistration.start(app)
+        prefs().edit().putString("endpoint", ENDPOINT).commit()
+        return registrations().last().getStringExtra("token")!!
     }
 
     private fun installPlayServices() = shadowOf(app.packageManager).installPackage(
@@ -173,24 +209,68 @@ class GooglePushTest {
 
     @Test
     fun anotherGatewayKeyMeansAnotherEndpoint() {
-        installPlayServices()
-        PushRegistration.start(app)
-        val first = registrations().last().getStringExtra("token")
-        val prefs = app.getSharedPreferences("send_push", android.content.Context.MODE_PRIVATE)
-        prefs.edit().putString("endpoint", "https://fcm.googleapis.com/fcm/send/token").commit()
-        PushRegistration.start(app)
-        assertEquals("the same key keeps the registration", first, registrations().last().getStringExtra("token"))
-        assertEquals("https://fcm.googleapis.com/fcm/send/token", prefs.getString("endpoint", null))
+        val first = subscribed()
         val other = VAPID.dropLast(1) + if (VAPID.last() == 'A') 'B' else 'A'
         GooglePush.gateway = PushGateway("https://push.example.org/_matrix/push/v1/notify", other)
+        val asked = registrations().size
         PushRegistration.start(app)
-        val asked = registrations().last()
-        assertEquals(own to other, asked.`package` to asked.getStringExtra("vapid"))
-        assertTrue("registered anew", asked.getStringExtra("token") != first)
+        // Not before Google has dropped the old one: it would drop the new one with it.
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(200)
+        assertEquals(asked, registrations().size)
+        answerUnregistrations()
+        await("registered once Google answered") { registrations().size > asked }
+        val registration = registrations().last()
+        assertEquals(own to other, registration.`package` to registration.getStringExtra("vapid"))
+        assertTrue("registered anew", registration.getStringExtra("token") != first)
         assertEquals(own, PushRegistration.status.value.distributor)
         // No push until Google answers; the old pusher is remembered, to be removed then.
-        assertNull(prefs.getString("endpoint", null))
-        assertEquals("https://fcm.googleapis.com/fcm/send/token", prefs.getString("stale_endpoint", null))
+        assertNull(prefs().getString("endpoint", null))
+        assertEquals(ENDPOINT, prefs().getString("stale_endpoint", null))
+    }
+
+    @Test
+    fun whatAnEarlierVersionSubscribedIsAskedForAgain() {
+        val first = subscribed()
+        prefs().edit().remove("subscription").commit()
+        val asked = registrations().size
+        PushRegistration.start(app)
+        answerUnregistrations()
+        await("registered anew") { registrations().size > asked }
+        assertTrue(registrations().last().getStringExtra("token") != first)
+        // Once: from here on the registration is kept.
+        prefs().edit().putString("endpoint", ENDPOINT).commit()
+        PushRegistration.checked.clear()
+        val kept = registrations().last().getStringExtra("token")
+        val again = registrations().size
+        PushRegistration.start(app)
+        await("registered") { registrations().size > again }
+        assertEquals(kept, registrations().last().getStringExtra("token"))
+    }
+
+    @Test
+    fun anEndpointWhosePusherTheHomeserverDroppedIsGivenUp() {
+        val first = subscribed()
+        PushRegistration.pusherListed = { _, endpoint -> endpoint != ENDPOINT }
+        PushRegistration.checked.clear()
+        val asked = registrations().size
+        PushRegistration.start(app)
+        await("given up") { prefs().getString("endpoint", null) == null }
+        answerUnregistrations()
+        await("registered anew") { registrations().size > asked }
+        assertTrue(registrations().last().getStringExtra("token") != first)
+    }
+
+    @Test
+    fun switchingBackToGoogleAtOnceWaitsForTheUnregistration() {
+        subscribed()
+        PushRegistration.useBackgroundSync(app)
+        val asked = registrations().size
+        PushRegistration.useDistributor(app, own)
+        Thread.sleep(200)
+        assertEquals(asked, registrations().size)
+        answerUnregistrations()
+        await("registered once Google answered") { registrations().size > asked }
     }
 
     @Test
@@ -225,6 +305,7 @@ class GooglePushTest {
         const val NTFY = "io.heckel.ntfy"
         const val REGISTER = "org.unifiedpush.android.distributor.REGISTER"
         const val UNREGISTER = "org.unifiedpush.android.distributor.UNREGISTER"
+        const val ENDPOINT = "https://fcm.googleapis.com/fcm/send/token"
         const val VAPID = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
     }
 }

@@ -88,7 +88,11 @@ internal object PushRegistration {
     private const val KEY_ERROR = "error"
     /** The gateway's key the last registration with Google named. */
     private const val KEY_VAPID = "vapid"
-    /** An endpoint registered with another key: kept until its pusher is gone, but no push any more. */
+    /** [SUBSCRIPTION] of the last registration with Google. */
+    private const val KEY_SUBSCRIPTION = "subscription"
+    /** Raised when what earlier versions subscribed can't be trusted: 2, as they could lose an endpoint right after getting it. */
+    private const val SUBSCRIPTION = 2
+    /** An endpoint that was given up: kept until its pusher is gone, but no push any more. */
     private const val KEY_STALE = "stale_endpoint"
     /** Kept with the first account's, for all of them: background sync was chosen over push. */
     private const val KEY_BACKGROUND = "background_chosen"
@@ -101,6 +105,15 @@ internal object PushRegistration {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val registering = Any()
+    /** Accounts whose pusher has been looked for. */
+    internal val checked: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /** Whether the homeserver has the pusher of an endpoint; null when that can't be told. Tests have no homeserver. */
+    internal var pusherListed: suspend (Context, String) -> Boolean? = { context, endpoint ->
+        val repository = MatrixRepository.get(context)
+        if (repository.restore()) repository.hasPusher(endpoint) else null
+    }
     private val _status = MutableStateFlow(PushStatus(null, null, null, null))
     /** How messages of the account on screen arrive. */
     val status: StateFlow<PushStatus> = _status.asStateFlow()
@@ -119,7 +132,10 @@ internal object PushRegistration {
             ?: UnifiedPush.getSavedDistributor(context)
             ?: automaticDistributor(distributors(context), context.packageName, devicePrefs(context).getBoolean(KEY_BACKGROUND, false))
                 ?.also { UnifiedPush.saveDistributor(context, it) }
-        if (distributor != null) register(context)
+        if (distributor != null) {
+            val endpoint = prefs(context).getString(KEY_ENDPOINT, null)
+            if (endpoint != null && GooglePush.isOwn(context, distributor) && checked.add(context.accountId())) checkThenRegister(context, endpoint) else register(context)
+        }
         updateBackgroundSync(context)
         refreshStatus(context)
     }
@@ -132,6 +148,8 @@ internal object PushRegistration {
     /** The user picked [packageName] in the Notifications dialog, for every account. */
     fun useDistributor(context: Context, packageName: String) {
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, false).apply()
+        // Choosing another one unregisters from Google.
+        if (!GooglePush.isOwn(context, packageName)) accounts(context).forEach { leaveGoogle(context, it) }
         UnifiedPush.saveDistributor(context, packageName)
         accounts(context).forEach(::register)
         refreshStatus(context)
@@ -141,6 +159,7 @@ internal object PushRegistration {
     fun useBackgroundSync(context: Context) {
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, true).apply()
         val accounts = accounts(context)
+        accounts.forEach { leaveGoogle(context, it) }
         accounts.forEach { UnifiedPush.unregister(it.applicationContext, instanceOf(it.accountId), keys(context)) }
         UnifiedPush.removeDistributor(context.applicationContext)
         refreshStatus(context)
@@ -222,7 +241,8 @@ internal object PushRegistration {
 
     /** After sign-out: the distributor registration ends with the session, and background sync with the last one. */
     fun onSignedOut(context: Context) {
-        if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
+        leaveGoogle(context, context)
+        if (UnifiedPush.getAckDistributor(context) != null || UnifiedPush.getSavedDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
         val background = devicePrefs(context).getBoolean(KEY_BACKGROUND, false)
         prefs(context).edit().clear().commit()
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, background).commit()
@@ -246,26 +266,78 @@ internal object PushRegistration {
         scope.launch { block() }
     }
 
+    /**
+     * A gateway that Google tells an endpoint is gone has the homeserver delete the pusher, and nothing tells the phone;
+     * registering again would only bring the dead endpoint back. So, once per process, before registering: has the
+     * homeserver still got the pusher? If not, the endpoint is given up for a new one.
+     */
+    private fun checkThenRegister(context: Context, endpoint: String) {
+        scope.launch {
+            val listed = try {
+                pusherListed(context, endpoint)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "The pushers could not be read", error)
+                null
+            }
+            synchronized(registering) {
+                // Signed out, or push was changed, while asking.
+                if (prefs(context).getString(KEY_ENDPOINT, null) != endpoint) return@synchronized
+                if (listed == false) giveUp(context)
+                register(context)
+            }
+            updateBackgroundSync(context)
+            refreshStatus(context)
+        }
+    }
+
     /** Asks the saved distributor for an endpoint; it answers through [SendPushService.onNewEndpoint]. */
-    private fun register(context: Context) {
+    private fun register(context: Context): Unit = synchronized(registering) {
         // Only Google's push takes signed pushes; other distributors would then refuse the unsigned ones they get.
-        val distributor = UnifiedPush.getSavedDistributor(context)
+        val distributor = UnifiedPush.getSavedDistributor(context) ?: return
         val vapid = GooglePush.gateway?.vapid?.takeIf { GooglePush.isOwn(context, distributor) }
-        val instance = instanceOf(context.accountId())
         if (vapid != null) {
             val prefs = prefs(context)
-            val endpoint = prefs.getString(KEY_ENDPOINT, null)
-            // Google ties an endpoint to the key it was asked for with: after another key (a new version, a gateway that
-            // changed its own) that one takes no pushes, so it is given up and a new one asked for.
-            if (prefs.getString(KEY_VAPID, null) != vapid && (endpoint != null || prefs.getString(KEY_ERROR, null) != null)) {
-                UnifiedPush.unregister(context.applicationContext, instance, keys(context))
-                // Unregistering the last account forgets the distributor too.
-                UnifiedPush.saveDistributor(context, checkNotNull(distributor))
-                if (endpoint != null) prefs.edit().putString(KEY_STALE, endpoint).remove(KEY_ENDPOINT).commit()
-            }
-            prefs.edit().putString(KEY_VAPID, vapid).commit()
+            val had = prefs.getString(KEY_ENDPOINT, null) != null || prefs.getString(KEY_ERROR, null) != null
+            // Google ties an endpoint to the key it was asked for with, and earlier versions could lose one as they got it.
+            if (had && (prefs.getString(KEY_VAPID, null) != vapid || prefs.getInt(KEY_SUBSCRIPTION, 0) != SUBSCRIPTION)) giveUp(context)
+            prefs.edit().putString(KEY_VAPID, vapid).putInt(KEY_SUBSCRIPTION, SUBSCRIPTION).commit()
+            // Not while Google is still being told to drop one: it then drops the new one too.
+            if (GoogleUnregistrations.defer(context)) return
         }
-        UnifiedPush.register(context.applicationContext, instance, "Samtal", vapid, keys(context))
+        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Samtal", vapid, keys(context))
+    }
+
+    /** Drops the account's registration with Google, so that the next one gets an endpoint of its own. */
+    private fun giveUp(context: Context) {
+        val distributor = UnifiedPush.getSavedDistributor(context) ?: return
+        leaveGoogle(context, context)
+        UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
+        // Unregistering the last account forgets the distributor too.
+        UnifiedPush.saveDistributor(context, distributor)
+        val prefs = prefs(context)
+        prefs.getString(KEY_ENDPOINT, null)?.let { prefs.edit().putString(KEY_STALE, it).remove(KEY_ENDPOINT).commit() }
+    }
+
+    /** Before anything that unregisters [account] from Google: registering again has to wait for the answer. */
+    private fun leaveGoogle(context: Context, account: Context) = synchronized(registering) {
+        GoogleUnregistrations.forget(account)
+        val prefs = prefs(account)
+        val google = prefs.getString(KEY_VAPID, null) != null || prefs.getString(KEY_ENDPOINT, null)?.let(GooglePush::handles) == true
+        if (google && GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) {
+            prefs.edit().remove(KEY_VAPID).commit()
+            GoogleUnregistrations.expect(context)
+        }
+    }
+
+    /**
+     * Google has answered. [waiting] registrations are made now, and the other accounts' made again: Google may have
+     * dropped theirs along with the one unregistered, as they name the same key.
+     */
+    internal fun afterUnregistration(context: Context, waiting: List<Context>) {
+        val others = accounts(context).filter { account -> prefs(account).getString(KEY_VAPID, null) != null && waiting.none { it.accountId() == account.accountId() } }
+        (waiting + others).forEach(::register)
     }
 
     /** The endpoint a pusher of this device may be registered under. */
