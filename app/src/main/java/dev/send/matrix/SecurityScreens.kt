@@ -256,6 +256,8 @@ internal fun SignOutDialog(
     onSignOut: () -> Unit,
     onSignOutLocally: () -> Unit,
     onDismiss: () -> Unit,
+    /** Opens the place that tries the recovery key while this device can still be signed in; null when there is none. */
+    onCheckKey: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -271,6 +273,10 @@ internal fun SignOutDialog(
                         str(R.string.recovery_isnt_set_up_on_this_device)
                     },
                 )
+                if (onCheckKey != null) {
+                    Text(str(R.string.send_keeps_no_copy_of_your_recovery_key))
+                    OutlinedButton(onClick = onCheckKey, enabled = !busy) { Text(str(R.string.check_recovery_key)) }
+                }
                 if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -439,12 +445,14 @@ internal fun SecurityScreen(
         state.progress = str(R.string.starting)
         state.run({ it.message ?: str(R.string.recovery_couldnt_be_set_up) }) { state.recoveryKey = enableRecovery { state.progress = it } }
     }
-    fun submitRecoveryKey(key: String) = state.run({ recoveryFailure(key, it) }) {
+    fun submitRecoveryKey(key: String, saved: Boolean) = state.run({ recoveryFailure(key, it) }) {
         recover(key)
         state.open(SecurityPage.Overview)
+        state.keyToSave = key.takeUnless { saved }
         state.notice = str(R.string.recovery_key_accepted_your_message_history_is)
     }
     fun onKeySaved() {
+        state.keyToSave = null
         state.recoveryKey = null
         state.open(SecurityPage.Overview)
     }
@@ -480,7 +488,13 @@ internal fun SecurityScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
-                        SecurityPage.Overview -> SecurityOverview(
+                        SecurityPage.Overview -> {
+                        val typed = state.keyToSave
+                        if (typed != null && account != null) {
+                            Text(str(R.string.save_this_key_for_next_time), style = MaterialTheme.typography.bodyMedium)
+                            SaveRecoveryKeyButton(account.userId, typed, Modifier.fillMaxWidth())
+                        }
+                        SecurityOverview(
                             account = account,
                             verification = verification,
                             recovery = recovery,
@@ -493,10 +507,12 @@ internal fun SecurityScreen(
                             onChangeKey = if (changeKey == null) null else ({ state.open(SecurityPage.ChangeKey) }),
                             onReset = if (startReset == null) null else ({ state.open(SecurityPage.Reset) }),
                         )
+                        }
                         SecurityPage.SetUp -> RecoverySetUp(
                             working = state.working,
                             progress = state.progress,
                             failure = state.failure,
+                            userId = account?.userId,
                             recoveryKey = state.recoveryKey,
                             onRetry = ::setUpRecovery,
                             onDone = ::onKeySaved,
@@ -508,7 +524,7 @@ internal fun SecurityScreen(
                         )
                         SecurityPage.ChangeKey -> {
                             val newKey = state.recoveryKey
-                            if (newKey != null) RecoveryKeyReveal(newKey, ::onKeySaved)
+                            if (newKey != null) RecoveryKeyReveal(account?.userId, newKey, ::onKeySaved)
                             else ChangeRecoveryKey(state.working, state.failure) {
                                 if (changeKey != null) state.run({ it.message ?: str(R.string.the_recovery_key_couldnt_be_changed) }) { state.recoveryKey = changeKey() }
                             }
@@ -605,7 +621,10 @@ private fun SecurityOverview(
                 if (verification != VerificationState.UNVERIFIED) Button(onClick = onEnterKey) { Text(str(R.string.enter_recovery_key)) }
             RecoveryState.ENABLED ->
                 // Only a verified device has the secrets that the new key has to lock.
-                if (onChangeKey != null && verification == VerificationState.VERIFIED) OutlinedButton(onClick = onChangeKey) { Text(str(R.string.change_recovery_key)) }
+                {
+                    OutlinedButton(onClick = onEnterKey) { Text(str(R.string.check_recovery_key)) }
+                    if (onChangeKey != null && verification == VerificationState.VERIFIED) OutlinedButton(onClick = onChangeKey) { Text(str(R.string.change_recovery_key)) }
+                }
             RecoveryState.UNKNOWN -> Unit
         }
     }
@@ -657,12 +676,13 @@ private fun ColumnScope.RecoverySetUp(
     working: Boolean,
     progress: String,
     failure: String,
+    userId: String?,
     recoveryKey: String?,
     onRetry: () -> Unit,
     onDone: () -> Unit,
 ) {
     when {
-        recoveryKey != null -> RecoveryKeyReveal(recoveryKey, onDone)
+        recoveryKey != null -> RecoveryKeyReveal(userId, recoveryKey, onDone)
         working -> {
             LoadingShapes(Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp))
             Text(str(R.string.setting_up_recovery), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -677,7 +697,7 @@ private fun ColumnScope.RecoverySetUp(
 }
 
 @Composable
-private fun ColumnScope.RecoveryKeyReveal(recoveryKey: String, onDone: () -> Unit) {
+private fun ColumnScope.RecoveryKeyReveal(userId: String?, recoveryKey: String, onDone: () -> Unit) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
@@ -696,6 +716,7 @@ private fun ColumnScope.RecoveryKeyReveal(recoveryKey: String, onDone: () -> Uni
             )
         }
     }
+    if (userId != null) SaveRecoveryKeyButton(userId, recoveryKey, onSaved = { saved = true })
     OutlinedButton(onClick = { copyRecoveryKey(context, recoveryKey); copied = true }) {
         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
@@ -722,7 +743,7 @@ private fun copyRecoveryKey(context: Context, recoveryKey: String) {
 }
 
 @Composable
-private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (String) -> Unit) {
+private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (key: String, saved: Boolean) -> Unit) {
     var key by remember { mutableStateOf("") }
     val canSubmit = key.isNotBlank() && !working
     Text(str(R.string.enter_your_recovery_key_2), style = MaterialTheme.typography.headlineSmall)
@@ -735,15 +756,20 @@ private fun RecoveryKeyEntry(working: Boolean, failure: String, onSubmit: (Strin
         onValueChange = { key = it },
         label = { Text(str(R.string.recovery_key)) },
         enabled = !working,
+        trailingIcon = { PasteRecoveryKeyButton(!working) { key = it } },
         minLines = 2,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (canSubmit) onSubmit(key) }),
+        keyboardActions = KeyboardActions(onDone = { if (canSubmit) onSubmit(key, false) }),
         modifier = Modifier.fillMaxWidth().testTag(RECOVERY_KEY_INPUT_TAG)
             .semantics { contentType = RecoveryKeyContentType },
     )
     if (failure.isNotBlank()) Text(failure, color = MaterialTheme.colorScheme.error)
-    Button(onClick = { onSubmit(key) }, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
+    UseSavedRecoveryKeyButton(enabled = !working, modifier = Modifier.fillMaxWidth()) {
+        key = it
+        onSubmit(it, true)
+    }
+    Button(onClick = { onSubmit(key, false) }, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
         if (working) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         } else {

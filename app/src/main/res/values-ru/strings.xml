@@ -1700,4 +1700,14 @@
     <string name="others_cant_hear_or_see_you_until">Пока вы его не подтвердите, вас не услышат и не увидят в звонках.</string>
     <string name="cant_hear_or_see">Вы не слышите и не видите: %1$s</string>
     <string name="their_device_isnt_verified_ask_them">Samtal не может подтвердить, что устройство собеседника проверено, и не принимает его ключ звонка. Попросите открыть раздел «Безопасность»: если там уже всё подтверждено, значит, сервер это не передаёт.</string>
+    <string name="save_to_password_manager">Сохранить в менеджере паролей</string>
+    <string name="saved_to_password_manager">Сохранено в менеджере паролей</string>
+    <string name="no_password_manager_took_it">Менеджер паролей не сохранил ключ. Скопируйте его.</string>
+    <string name="use_saved_recovery_key">Использовать сохранённый ключ восстановления</string>
+    <string name="no_saved_recovery_key">Сохранённый ключ восстановления не найден. Скопируйте ключ из менеджера паролей и вставьте его сюда; затем будет предложено сохранить его на будущее.</string>
+    <string name="that_login_isnt_a_recovery_key">Эта запись не является вашим ключом восстановления. Скопируйте ключ из менеджера паролей и вставьте его сюда; затем будет предложено сохранить его на будущее.</string>
+    <string name="save_this_key_for_next_time">Сохраните ключ в менеджере паролей, чтобы в следующий раз хватило одного нажатия.</string>
+    <string name="send_keeps_no_copy_of_your_recovery_key">Samtal не хранит копию ключа восстановления. Перед выходом убедитесь, что он у вас есть.</string>
+    <string name="check_recovery_key">Проверить ключ восстановления</string>
+    <string name="paste_key">Вставить</string>
 </resources>
