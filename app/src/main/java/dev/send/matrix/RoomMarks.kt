@@ -398,7 +398,7 @@ internal class RoomMarkStore(
 
     private companion object {
         const val TAG = "RoomMarks"
-        const val MARKS_VERSION = 4
+        const val MARKS_VERSION = 5
         const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
         const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
         /** Marks a saved position as the classic sync's. */

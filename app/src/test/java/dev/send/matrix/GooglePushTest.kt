@@ -235,6 +235,7 @@ class GooglePushTest {
         prefs().edit().remove("subscription").commit()
         val asked = registrations().size
         PushRegistration.start(app)
+        await("given up") { prefs().getString("endpoint", null) == null }
         answerUnregistrations()
         await("registered anew") { registrations().size > asked }
         assertTrue(registrations().last().getStringExtra("token") != first)

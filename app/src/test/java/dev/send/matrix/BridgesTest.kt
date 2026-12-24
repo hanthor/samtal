@@ -52,7 +52,7 @@ class BridgesTest {
             Triple("instagram", "Instagram", "instagram"), Triple("gmessages", "Google Messages", "googlemessages"), Triple("googlechat", "Google Chat", "googlechat"),
         )
         for ((protocol, name, id) in bridges) {
-            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org", roomType = "dm", channel = "1234"), parseBridge(mautrix(protocol, name)))
+            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org", roomType = "dm", channel = "1234", title = "Maya"), parseBridge(mautrix(protocol, name)))
         }
         assertEquals("Acme", parseBridge(mautrix("slackgo", "Slack", "Acme"))?.part)
         assertEquals("WhatsApp", parseBridge(mautrix("whatsapp", null))?.name)
@@ -132,6 +132,23 @@ class BridgesTest {
         assertNull(bridgedContact(emptyList(), 2, bridge("dm")))
         val kept = bridge("dm", "group_dm")
         assertEquals(kept, bridgeFromJson(JSONObject(kept.toJson().toString())))
+    }
+
+    @Test
+    fun someoneTheSummaryDoesntNameIsNotShownByTheirId() {
+        val id = "@telegram_1000000001:beeper.local"
+        assertEquals("Alex", contactTitle(id, "Alex", "Other", "x", null))
+        assertEquals("Alex", contactTitle(id, null, "Alex", "x, and 2 others", null))
+        assertEquals("Alex", contactTitle(id, null, null, "Alex, and 2 others", null))
+        assertEquals("+1 555 0100", contactTitle(id, "", null, "+1 555 0100", null))
+        // Nothing the SDK says names a person: the bridge's word for the conversation.
+        for (sdk in listOf(", and 3 others", "Empty Room", "3 people", id, "telegram_1000000001, and 2 others", "!room:beeper.local")) {
+            assertEquals(sdk, "Alex", contactTitle(id, null, "telegram_1000000001", sdk, "Alex"))
+            assertNull(sdk, contactTitle(id, id, null, sdk, null))
+        }
+        // In a group too, rather the SDK's name than an ID.
+        val bot = NamedMember("@telegrambot:beeper.local", "Telegram bridge bot")
+        assertEquals("Alex and Sam", nameWithoutBot("Alex and Sam", false, listOf(bot, NamedMember(id, null)), 2, bot.userId))
     }
 
     @Test
