@@ -22,15 +22,15 @@ internal external interface CoreSession : JsAny {
     fun onRooms(changed: (String) -> Unit)
     fun openRoom(id: String, changed: (String) -> Unit): Promise<JsAny?>
     fun closeRoom()
-    fun older(): Promise<JsBoolean>
-    fun send(text: String, replyTo: String?): Promise<JsAny?>
-    fun sendFile(name: String, mime: String, bytes: JsAny, width: Int, height: Int, caption: String?, replyTo: String?): Promise<JsAny?>
-    fun react(id: String, emoji: String): Promise<JsAny?>
-    fun edit(id: String, text: String): Promise<JsAny?>
-    fun delete(id: String): Promise<JsAny?>
-    fun retry(id: String): Promise<JsAny?>
-    fun media(id: String, small: Boolean): Promise<JsAny>
-    fun markRead(): Promise<JsAny?>
+    fun older(room: String): Promise<JsBoolean>
+    fun send(room: String, text: String, replyTo: String?): Promise<JsAny?>
+    fun sendFile(room: String, name: String, mime: String, bytes: JsAny, width: Int, height: Int, caption: String?, replyTo: String?): Promise<JsAny?>
+    fun react(room: String, id: String, emoji: String): Promise<JsAny?>
+    fun edit(room: String, id: String, text: String): Promise<JsAny?>
+    fun delete(room: String, id: String): Promise<JsAny?>
+    fun retry(room: String, id: String): Promise<JsAny?>
+    fun media(room: String, id: String, small: Boolean): Promise<JsAny>
+    fun markRead(room: String): Promise<JsAny?>
     fun picture(url: String, size: Int): Promise<JsAny>
     fun recover(key: String): Promise<JsAny?>
     fun recoveryState(): String

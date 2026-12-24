@@ -368,6 +368,8 @@ pub struct Session {
     client: Client,
     sync: Arc<SyncService>,
     open: Rc<RefCell<Option<Open>>>,
+    /// The conversation asked for last, which may still be opening.
+    wanted: Rc<RefCell<Option<String>>>,
 }
 
 #[wasm_bindgen(start)]
@@ -441,7 +443,7 @@ impl Session {
     async fn begin(client: Client) -> Result<Session, JsError> {
         let sync = SyncService::builder(client.clone()).with_offline_mode().build().await.map_err(fail)?;
         sync.start().await;
-        Ok(Session { client, sync: Arc::new(sync), open: Rc::default() })
+        Ok(Session { client, sync: Arc::new(sync), open: Rc::default(), wanted: Rc::default() })
     }
 
     #[wasm_bindgen(js_name = userId)]
@@ -495,8 +497,14 @@ impl Session {
     pub async fn open_room(&self, id: String, changed: Function) -> Result<(), JsError> {
         let room_id = RoomId::parse(&id).map_err(fail)?;
         let room = self.client.get_room(&room_id).ok_or_else(|| JsError::new("no such conversation"))?;
+        // Opening takes a while during the first sync; the last one asked for is the one that opens.
+        self.open.borrow_mut().take();
+        *self.wanted.borrow_mut() = Some(id.clone());
         self.sync.room_list_service().set_room_subscriptions(&[&room_id]).await;
         let timeline = Arc::new(room.timeline().await.map_err(fail)?);
+        if self.wanted.borrow().as_deref() != Some(id.as_str()) {
+            return Ok(());
+        }
         *self.open.borrow_mut() = Some(Open { room: id, timeline: timeline.clone() });
         let (mut items, stream) = timeline.subscribe().await;
         let me = self.client.user_id().map(ToOwned::to_owned);
@@ -528,11 +536,21 @@ impl Session {
 
     #[wasm_bindgen(js_name = closeRoom)]
     pub fn close_room(&self) {
+        self.wanted.borrow_mut().take();
         self.open.borrow_mut().take();
     }
 
-    fn timeline(&self) -> Result<Arc<Timeline>, JsError> {
-        self.open.borrow().as_ref().map(|open| open.timeline.clone()).ok_or_else(|| JsError::new("no conversation is open"))
+    fn opened(&self, room: &str) -> Option<Arc<Timeline>> {
+        self.open.borrow().as_ref().filter(|open| open.room == room).map(|open| open.timeline.clone())
+    }
+
+    /// What happens to a message names its conversation: another may be open by now, or this one still opening.
+    async fn timeline(&self, room: &str) -> Result<Arc<Timeline>, JsError> {
+        if let Some(timeline) = self.opened(room) {
+            return Ok(timeline);
+        }
+        let room = self.client.get_room(&RoomId::parse(room).map_err(fail)?).ok_or_else(|| JsError::new("no such conversation"))?;
+        Ok(Arc::new(room.timeline().await.map_err(fail)?))
     }
 
     #[wasm_bindgen(js_name = openRoomId)]
@@ -541,14 +559,14 @@ impl Session {
     }
 
     /// Loads older messages; true once the beginning is reached.
-    pub async fn older(&self) -> Result<bool, JsError> {
-        let timeline = self.timeline()?;
+    pub async fn older(&self, room: String) -> Result<bool, JsError> {
+        let timeline = self.opened(&room).ok_or_else(|| JsError::new("this conversation isn't open"))?;
         timeline.paginate_backwards(PAGE).await.map_err(fail)
     }
 
     /// Sends words, as an answer to the message `reply_to` if there is one.
-    pub async fn send(&self, text: String, reply_to: Option<String>) -> Result<(), JsError> {
-        let timeline = self.timeline()?;
+    pub async fn send(&self, room: String, text: String, reply_to: Option<String>) -> Result<(), JsError> {
+        let timeline = self.timeline(&room).await?;
         match reply_to {
             Some(id) => timeline.send_reply(RoomMessageEventContentWithoutRelation::text_plain(text), EventId::parse(&id).map_err(fail)?).await,
             None => timeline.send(RoomMessageEventContent::text_plain(text).into()).await,
@@ -559,8 +577,8 @@ impl Session {
 
     /// Queues a file; it shows as being sent at once. `width` and `height` are a picture's or video's, else 0.
     #[wasm_bindgen(js_name = sendFile)]
-    pub async fn send_file(&self, name: String, mime: String, bytes: Vec<u8>, width: u32, height: u32, caption: Option<String>, reply_to: Option<String>) -> Result<(), JsError> {
-        let timeline = self.timeline()?;
+    pub async fn send_file(&self, room: String, name: String, mime: String, bytes: Vec<u8>, width: u32, height: u32, caption: Option<String>, reply_to: Option<String>) -> Result<(), JsError> {
+        let timeline = self.timeline(&room).await?;
         let mime: mime::Mime = mime.parse().unwrap_or(mime::APPLICATION_OCTET_STREAM);
         let size = u32::try_from(bytes.len()).ok().map(UInt::from);
         let (width, height) = ((width > 0).then(|| UInt::from(width)), (height > 0).then(|| UInt::from(height)));
@@ -580,30 +598,30 @@ impl Session {
     }
 
     /// Adds this reaction, or takes back one's own.
-    pub async fn react(&self, id: String, emoji: String) -> Result<(), JsError> {
-        self.timeline()?.toggle_reaction(&item_id(&id)?, &emoji).await.map_err(fail)?;
+    pub async fn react(&self, room: String, id: String, emoji: String) -> Result<(), JsError> {
+        self.timeline(&room).await?.toggle_reaction(&item_id(&id)?, &emoji).await.map_err(fail)?;
         Ok(())
     }
 
-    pub async fn edit(&self, id: String, text: String) -> Result<(), JsError> {
-        self.timeline()?.edit(&item_id(&id)?, EditedContent::RoomMessage(RoomMessageEventContentWithoutRelation::text_plain(text))).await.map_err(fail)
+    pub async fn edit(&self, room: String, id: String, text: String) -> Result<(), JsError> {
+        self.timeline(&room).await?.edit(&item_id(&id)?, EditedContent::RoomMessage(RoomMessageEventContentWithoutRelation::text_plain(text))).await.map_err(fail)
     }
 
     /// Deletes a message for everyone, or drops one that wasn't sent.
-    pub async fn delete(&self, id: String) -> Result<(), JsError> {
-        self.timeline()?.redact(&item_id(&id)?, None).await.map_err(fail)
+    pub async fn delete(&self, room: String, id: String) -> Result<(), JsError> {
+        self.timeline(&room).await?.redact(&item_id(&id)?, None).await.map_err(fail)
     }
 
     /// Tries a message again that couldn't be sent.
-    pub async fn retry(&self, id: String) -> Result<(), JsError> {
-        self.timeline()?.retry_send(&item_id(&id)?, SendTarget::Event).await.map_err(fail)?;
+    pub async fn retry(&self, room: String, id: String) -> Result<(), JsError> {
+        self.timeline(&room).await?.retry_send(&item_id(&id)?, SendTarget::Event).await.map_err(fail)?;
         Ok(())
     }
 
-    /// What the message `id` of the open conversation carries, decrypted; `small` for a picture to show in the timeline.
-    pub async fn media(&self, id: String, small: bool) -> Result<Vec<u8>, JsError> {
+    /// What the message `id` of a conversation carries, decrypted; `small` for a picture to show in the timeline.
+    pub async fn media(&self, room: String, id: String, small: bool) -> Result<Vec<u8>, JsError> {
         let wanted = item_id(&id)?;
-        let items = self.timeline()?.items().await;
+        let items = self.timeline(&room).await?.items().await;
         let found = items.iter().filter_map(|item| item.as_event()).find(|event| event.identifier() == wanted).and_then(|event| carried(event.content()));
         let (_, source, preview) = found.ok_or_else(|| JsError::new("this message carries nothing"))?;
         let (source, format) = match (small, preview, source) {
@@ -616,8 +634,8 @@ impl Session {
     }
 
     #[wasm_bindgen(js_name = markRead)]
-    pub async fn mark_read(&self) -> Result<(), JsError> {
-        let timeline = self.timeline()?;
+    pub async fn mark_read(&self, room: String) -> Result<(), JsError> {
+        let timeline = self.opened(&room).ok_or_else(|| JsError::new("this conversation isn't open"))?;
         timeline.mark_as_read(ReceiptType::Read).await.map_err(fail)?;
         Ok(())
     }

@@ -132,6 +132,14 @@ private class Writing {
         asks++
     }
 
+    /** What couldn't be sent comes back, unless something else is being written by now. */
+    fun takeBack(text: String, left: List<Picked>, answered: CoreMessage?) {
+        if (draft.text.isNotEmpty() || files.isNotEmpty() || editing != null) return
+        draft.setTextAndPlaceCursorAtEnd(text)
+        files = left
+        replyTo = answered
+    }
+
     fun clear() {
         draft.clearText()
         files = emptyList()
@@ -213,12 +221,12 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                                 header = older == null || !isSameDay(older.at, message.at),
                                 showTime = timeShown == message.key,
                                 onClick = {
-                                    if (message.state == "failed") scope.launch { account.retry(message.id) }
+                                    if (message.state == "failed") scope.launch { account.retry(room.id, message.id) }
                                     else timeShown = if (timeShown == message.key) null else message.key
                                 },
                                 onMenu = { menuFor = message.key }, onPlace = { places[message.key] = it },
-                                onQuote = { id -> scope.launch { goTo(id) } }, onReact = { emoji -> scope.launch { account.react(message.id, emoji) } },
-                                loadPreview = { account.preview(message) }, onOpen = { account.openAttachment(message) },
+                                onQuote = { id -> scope.launch { goTo(id) } }, onReact = { emoji -> scope.launch { account.react(room.id, message.id, emoji) } },
+                                loadPreview = { account.preview(message) }, onOpen = { account.openAttachment(room.id, message) },
                                 modifier = Modifier.animateItem(placementSpec = SendMotion.placement()),
                             )
                         }
@@ -228,14 +236,18 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                     writing,
                     onSend = {
                         val text = writing.draft.text.trim().toString()
-                        val (files, replyTo, editing) = Triple(writing.files, writing.replyTo?.id, writing.editing)
+                        val (files, replyTo, editing) = Triple(writing.files, writing.replyTo, writing.editing)
                         if (text.isEmpty() && files.isEmpty()) return@Composer
                         if (editing != null) {
                             writing.cancel()
-                            if (text != editing.words) scope.launch { account.edit(editing.id, text) }
+                            if (text != editing.words) account.sending.launch { account.edit(room.id, editing.id, text) }
                         } else {
                             writing.clear()
-                            scope.launch { if (files.isEmpty()) account.send(text, replyTo) else account.sendFiles(files, text, replyTo) }
+                            account.sending.launch {
+                                val left = if (files.isEmpty()) emptyList() else account.sendFiles(room.id, files, text, replyTo?.id)
+                                val lost = if (files.isEmpty()) !account.send(room.id, text, replyTo?.id) else left.isNotEmpty()
+                                if (lost) writing.takeBack(text, left, replyTo)
+                            }
                         }
                     },
                     onAttach = { scope.launch { writing.add(Files.pick().await<JsArray<JsFile>>().picked()) } },
@@ -249,7 +261,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
         fun then(act: () -> Unit): () -> Unit = { menuFor = null; act() }
         MessageActionsOverlay(
             bubbles = listOf(place), alignEnd = chosen.own, actions = actionsFor(chosen), onDismiss = { menuFor = null },
-            onReact = { emoji -> menuFor = null; scope.launch { account.react(chosen.id, emoji) } }, onMoreReactions = null,
+            onReact = { emoji -> menuFor = null; scope.launch { account.react(room.id, chosen.id, emoji) } }, onMoreReactions = null,
             onReply = then { writing.reply(chosen) }, onForward = {}, onCopy = then { copyText(chosen.words) },
             onEdit = then { writing.edit(chosen) }, onDelete = then { deleting = chosen }, onInfo = null,
         )
@@ -259,7 +271,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
             onDelete = {
                 deleting = null
                 if (writing.replyTo?.key == message.key || writing.editing?.key == message.key) writing.cancel()
-                scope.launch { account.delete(message.id) }
+                scope.launch { account.delete(room.id, message.id) }
             },
             onDismiss = { deleting = null },
         )

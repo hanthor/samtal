@@ -82,7 +82,7 @@ private fun ConversationList(account: Account, onOpen: (String) -> Unit, onSignO
     var unlocking by remember { mutableStateOf(false) }
     val rooms = account.rooms
     // The SDK can hand out a new message before it moves its conversation up.
-    val shown = remember(rooms) { rooms.orEmpty().filter { !it.archived }.sortedWith(compareByDescending(MatrixRoom::pinned).thenByDescending { it.lastTimestampMillis ?: 0L }) }
+    val shown = remember(rooms) { inOrder(rooms.orEmpty().filter { !it.archived }) }
     Scaffold(
         containerColor = colors.surfaceContainer,
         topBar = {
@@ -160,4 +160,14 @@ private fun RecoveryDialog(account: Account, onDone: () -> Unit) {
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDone) { Text(str(R.string.not_now)) } },
     )
+}
+
+/**
+ * Pinned conversations first, then the newest. One whose time isn't known yet, as while signing in, stays above the
+ * one the SDK put it above.
+ */
+internal fun inOrder(rooms: List<MatrixRoom>): List<MatrixRoom> {
+    var below = 0L
+    val times = rooms.asReversed().associate { room -> room.id to (room.lastTimestampMillis ?: below).also { below = it } }
+    return rooms.sortedWith(compareByDescending(MatrixRoom::pinned).thenByDescending { times.getValue(it.id) })
 }

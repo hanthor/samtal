@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.await
 
 private fun keep(key: String, value: String): Unit = js("localStorage.setItem(key, value)")
@@ -60,6 +61,7 @@ internal class Account {
     var reachedStart by mutableStateOf(false)
         private set
     private var loadingOlder = false
+    private var askedMeanwhile = false
 
     /** Signs in with what the server's page sent back, or continues where this browser was. */
     suspend fun start() {
@@ -165,37 +167,44 @@ internal class Account {
         }
     }
 
-    suspend fun send(text: String, replyTo: String?) = attempt { it.send(text, replyTo).await<JsAny?>() }
-    suspend fun react(id: String, emoji: String) = attempt { it.react(id, emoji).await<JsAny?>() }
-    suspend fun edit(id: String, text: String) = attempt { it.edit(id, text).await<JsAny?>() }
-    suspend fun delete(id: String) = attempt { it.delete(id).await<JsAny?>() }
-    suspend fun retry(id: String) = attempt { it.retry(id).await<JsAny?>() }
+    /** Outlives the conversation on screen: what was sent goes out although one moves on at once. */
+    val sending = MainScope()
 
-    /** Sends files one after another; [caption] goes under the only one, as on the phone, and else follows them. */
-    suspend fun sendFiles(files: List<Picked>, caption: String, replyTo: String?) {
-        val room = openId
+    suspend fun send(room: String, text: String, replyTo: String?) = attempt { it.send(room, text, replyTo).await<JsAny?>() }
+    suspend fun react(room: String, id: String, emoji: String) = attempt { it.react(room, id, emoji).await<JsAny?>() }
+    suspend fun edit(room: String, id: String, text: String) = attempt { it.edit(room, id, text).await<JsAny?>() }
+    suspend fun delete(room: String, id: String) = attempt { it.delete(room, id).await<JsAny?>() }
+    suspend fun retry(room: String, id: String) = attempt { it.retry(room, id).await<JsAny?>() }
+
+    /**
+     * Sends files one after another; [caption] goes under the only one, as on the phone, and else follows them.
+     * Returns what couldn't be sent.
+     */
+    suspend fun sendFiles(room: String, files: List<Picked>, caption: String, replyTo: String?): List<Picked> {
+        val left = mutableListOf<Picked>()
         val under = caption.takeIf { it.isNotBlank() && files.size == 1 }
         for ((at, file) in files.withIndex()) {
             val ready = try {
                 Files.prepare(file.file).await<PreparedFile>()
             } catch (failure: Throwable) {
                 error = failure.words()
+                left += file
                 continue
             }
-            // Whoever left meanwhile didn't mean it for the conversation that is open now.
-            if (openId != room) return
-            attempt { it.sendFile(ready.name, ready.mime, ready.bytes, ready.width, ready.height, under, replyTo.takeIf { at == 0 }).await<JsAny?>() }
+            val sent = attempt { it.sendFile(room, ready.name, ready.mime, ready.bytes, ready.width, ready.height, under, replyTo.takeIf { at == 0 }).await<JsAny?>() }
+            if (!sent) left += file
         }
-        if (under == null && caption.isNotBlank()) send(caption, null)
+        if (under == null && caption.isNotBlank() && left.isEmpty()) send(room, caption, null)
+        return left
     }
 
     /** The small picture of a message, or null when there is none to be had. */
     suspend fun preview(message: CoreMessage): ImageBitmap? {
         previews[message.key]?.let { return it }
         val session = session ?: return null
-        val room = openId
+        val room = openId ?: return null
         return try {
-            decoded(Files.small(session.media(message.id, small = true).await<JsAny>(), 720).await<JsAny>()).also { if (openId == room) previews[message.key] = it }
+            decoded(Files.small(session.media(room, message.id, small = true).await<JsAny>(), 720).await<JsAny>()).also { if (openId == room) previews[message.key] = it }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
@@ -205,9 +214,9 @@ internal class Account {
     }
 
     /** Opens a picture, video or recording over the page; saves anything else. */
-    suspend fun openAttachment(message: CoreMessage) = attempt { session ->
+    suspend fun openAttachment(room: String, message: CoreMessage) = attempt { session ->
         val attachment = message.attachment ?: return@attempt
-        val bytes = session.media(message.id, small = false).await<JsAny>()
+        val bytes = session.media(room, message.id, small = false).await<JsAny>()
         if (message.kind in setOf("image", "sticker", "video", "audio")) Files.show(message.kind, bytes, attachment.name, attachment.mime, str(R.string.save), str(R.string.close))
         else Files.save(bytes, attachment.name, attachment.mime)
     }
@@ -215,14 +224,26 @@ internal class Account {
     private fun decoded(bytes: JsAny): ImageBitmap =
         org.jetbrains.skia.Image.makeFromEncoded(ByteArray(byteCount(bytes)) { byteAt(bytes, it) }).toComposeImageBitmap()
 
+    /**
+     * Loads older messages. The beginning may be reached and yet something be missing: a sync that skipped messages
+     * leaves a gap, so this asks again each time; the core answers at once when there is nothing.
+     */
     suspend fun older() {
         val session = session ?: return
-        val id = openId
-        if (reachedStart || loadingOlder) return
+        if (loadingOlder) {
+            askedMeanwhile = true
+            return
+        }
         loadingOlder = true
         try {
-            val start = session.older().await<JsBoolean>().toBoolean()
-            if (openId == id) reachedStart = start
+            do {
+                askedMeanwhile = false
+                val id = openId ?: return
+                val start = session.older(id).await<JsBoolean>().toBoolean()
+                if (openId == id) reachedStart = start
+            } while (askedMeanwhile)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
             note("Account", "Older messages unavailable: ${failure.message}")
         } finally {
@@ -231,8 +252,9 @@ internal class Account {
     }
 
     suspend fun markRead() {
+        val room = openId ?: return
         try {
-            session?.markRead()?.await<JsAny?>()
+            session?.markRead(room)?.await<JsAny?>()
         } catch (failure: Throwable) {
             note("Account", "Read receipt failed: ${failure.message}")
         }
