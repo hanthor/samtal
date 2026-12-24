@@ -1597,4 +1597,9 @@
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal 不保留恢复密钥的副本。退出登录前请确认你持有它。</string>
     <string name="check_recovery_key">检查恢复密钥</string>
     <string name="paste_key">粘贴</string>
+    <string name="reaction_not_supported_here">此聊天所在的网络不支持该回应</string>
+    <string name="voice_messages_not_supported_here">此聊天所在的网络不支持语音消息</string>
+    <string name="message_too_long_here">超出此聊天所在网络的长度限制（最多 %1$s 个字符）</string>
+    <string name="file_type_not_supported_here">此聊天所在的网络不支持这种文件</string>
+    <string name="file_too_large_here">超出此聊天所在网络的大小限制（最多 %1$s）</string>
 </resources>

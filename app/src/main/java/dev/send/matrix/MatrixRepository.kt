@@ -1506,7 +1506,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 (if (threadRoot == null) timeline(room) else threadTimeline(room, threadRoot)).use { timeline ->
                     for (shared in files) {
                         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
-                        try { sendFileAttachment(timeline, shared.file, shared.mimeType, workDir) } finally { workDir.deleteRecursively() }
+                        try { sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, roomId = room.id()) } finally { workDir.deleteRecursively() }
                     }
                     if (text.isNotBlank()) sendText(timeline, room, text)
                     withTimeout(REPLY_SEND_TIMEOUT_MS + files.size * ATTACHMENT_SEND_TIMEOUT_MS) { allSent.await() }
@@ -3350,6 +3350,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         mentions: List<RoomPerson> = emptyList(),
     ) = withContext(Dispatchers.IO) {
         require(text.isNotBlank())
+        requireShortEnough(room.id(), text)
         val formatted = if (mentions.isEmpty()) null else FormattedBody(MessageFormat.Html, mentionHtml(text, mentions))
         val plain = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, formatted)))
             ?: error(str(R.string.the_matrix_sdk_could_not_create_a))
@@ -3357,9 +3358,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (replyToEventId != null) timeline.sendReply(content, replyToEventId) else timeline.send(content)
     }
 
+    private fun requireShortEnough(roomId: String, text: String) {
+        val max = roomMarks.current().features(roomId)?.maxTextLength ?: return
+        check(text.codePointCount(0, text.length) <= max) { str(R.string.message_too_long_here, max) }
+    }
+
+    private fun requireCarried(features: RoomFeatures, kind: String, mimeType: String, size: Long) {
+        when (val check = features.checkFile(kind, mimeType, size)) {
+            FileCheck.Ok -> Unit
+            FileCheck.Unsupported -> error(str(R.string.file_type_not_supported_here))
+            is FileCheck.TooLarge -> error(str(R.string.file_too_large_here, android.text.format.Formatter.formatShortFileSize(appContext, check.maxSize)))
+        }
+    }
+
     /** Replaces the text of own message [messageId] (`m.replace`); local echoes are edited in the send queue. */
     suspend fun editText(timeline: Timeline, room: Room, messageId: String, text: String) = withContext(Dispatchers.IO) {
         require(text.isNotBlank())
+        requireShortEnough(room.id(), text)
         val content = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, null)))
             ?: error(str(R.string.the_matrix_sdk_could_not_create_a))
         timeline.edit(eventOrTransactionId(messageId), EditedContent.RoomMessage(content))
@@ -3439,12 +3454,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Sends [image] as an `m.sticker` (its body is the description); the pack's image is referenced, not re-uploaded. */
     suspend fun sendSticker(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
+        roomMarks.current().features(room.id())?.let { requireCarried(it, FEATURE_STICKER, image.mimetype.orEmpty(), image.sizeBytes?.toLong() ?: 0) }
         room.sendRaw(STICKER_EVENT_TYPE, stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes).putOpt("m.relates_to", relation).toString())
         Unit
     }
 
     /** Sends an animated pack image as an `m.image` (Messages sends GIFs as pictures), referencing the pack's image. */
     suspend fun sendGif(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
+        roomMarks.current().features(room.id())?.let { requireCarried(it, it.attachmentKind(image.mimetype.orEmpty()), image.mimetype.orEmpty(), image.sizeBytes?.toLong() ?: 0) }
         val content = stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes)
             .put("msgtype", "m.image")
             .put("filename", image.body.ifBlank { image.shortcode } + if (image.mimetype == "image/gif") ".gif" else "")
@@ -3588,7 +3605,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val workDir = appContext.cacheDir.resolve("outgoing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val picked = copyToCache(appContext, uri, workDir)
-            sendFileAttachment(timeline, picked.file, picked.mimeType, workDir)
+            sendFileAttachment(timeline, picked.file, picked.mimeType, workDir, roomId = room.id())
         } finally {
             workDir.deleteRecursively()
         }
@@ -3608,7 +3625,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     ) = withContext(Dispatchers.IO) {
         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
         try {
-            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId)
+            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId, room.id())
         } finally {
             workDir.deleteRecursively()
             shared.file.delete()
@@ -3625,7 +3642,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         for (shared in files) {
             // Thumbnails go beside the copy, not over a shared file that happens to be called thumbnail.jpg.
             val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
-            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir)
+            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, roomId = room.id())
         }
     }
 
@@ -3638,11 +3655,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         caption: String? = null,
         mentions: List<RoomPerson> = emptyList(),
         replyToEventId: String? = null,
+        /** The room it goes to, to hold it to what its network takes. */
+        roomId: String? = null,
     ) {
         val optimized = if (SendSettings.get(appContext).photoQuality.value == PhotoQuality.Optimized) optimizedPhoto(original, originalType, workDir.resolve("photo")) else null
         val file = optimized ?: original
         val mimetype = if (optimized != null) "image/jpeg" else originalType
         val size = file.length().toULong()
+        if (roomId != null) roomMarks.current().features(roomId)?.let { requireCarried(it, it.attachmentKind(mimetype), mimetype, file.length()) }
         val params = UploadParameters(
             source = UploadSource.File(file.absolutePath),
             caption = caption,
@@ -3788,6 +3808,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Sends a recorded Ogg/Opus clip as an MSC3245 voice message and deletes the local recording. */
     suspend fun sendVoiceMessage(timeline: Timeline, room: Room, recording: VoiceRecording) = withContext(Dispatchers.IO) {
         try {
+            roomMarks.current().features(room.id())?.let { requireCarried(it, FEATURE_VOICE, VOICE_MIMETYPE, recording.file.length()) }
             val params = UploadParameters(UploadSource.File(recording.file.absolutePath), null, null, null, null, null)
             val info = AudioInfo(Duration.ofMillis(recording.durationMillis), recording.file.length().toULong(), VOICE_MIMETYPE)
             timeline.sendVoiceMessage(params, info, recording.waveform).use { it.join() }

@@ -1624,6 +1624,7 @@ private fun SendApp(
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
+                features = repository.roomMarks.marks.collectAsState().value.features(shownRoomId.orEmpty()),
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,

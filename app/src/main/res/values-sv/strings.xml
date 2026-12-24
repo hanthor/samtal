@@ -1635,4 +1635,9 @@
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal sparar ingen kopia av din återställningsnyckel. Se till att du har den innan du loggar ut.</string>
     <string name="check_recovery_key">Kontrollera återställningsnyckeln</string>
     <string name="paste_key">Klistra in</string>
+    <string name="reaction_not_supported_here">Chattens nätverk tar inte emot den reaktionen</string>
+    <string name="voice_messages_not_supported_here">Chattens nätverk tar inte emot röstmeddelanden</string>
+    <string name="message_too_long_here">För långt för chattens nätverk (högst %1$s tecken)</string>
+    <string name="file_type_not_supported_here">Chattens nätverk tar inte emot den här filtypen</string>
+    <string name="file_too_large_here">För stort för chattens nätverk (högst %1$s)</string>
 </resources>

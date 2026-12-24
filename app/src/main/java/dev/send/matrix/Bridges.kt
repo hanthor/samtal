@@ -47,6 +47,9 @@ data class BridgedNetwork(
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
 internal val BRIDGE_EVENT_TYPES = listOf("m.bridge", "uk.half-shot.bridge")
 
+/** The state [RoomMarkStore] asks for. */
+internal val ROOM_STATE_TYPES = BRIDGE_EVENT_TYPES + ROOM_FEATURES_TYPE
+
 /** Bridges name their protocol after their software in places. */
 private val PROTOCOL_IDS = mapOf("discordgo" to "discord", "slackgo" to "slack", "telegramgo" to "telegram", "gmessages" to "googlemessages")
 private val PROTOCOL_NAMES = mapOf(

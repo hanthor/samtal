@@ -57,7 +57,7 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
             try {
                 repository.sendFileAttachment(
                     timeline, file, part.file.mimeType, workDir, part.text,
-                    if (captioned) message.mentions else emptyList(), message.replyToEventId.takeIf { captioned },
+                    if (captioned) message.mentions else emptyList(), message.replyToEventId.takeIf { captioned }, room.id(),
                 )
             } finally {
                 workDir.deleteRecursively()

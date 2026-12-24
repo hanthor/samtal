@@ -282,6 +282,7 @@ internal fun ThreadOverlay(
             fun keep(text: String) = repository.setDraft(draftKey, text)
             ConversationScreen(
                 threadOf = title,
+                features = repository.roomMarks.marks.collectAsState().value.features(roomId),
                 moved = moved,
                 title = title,
                 encrypted = encrypted,

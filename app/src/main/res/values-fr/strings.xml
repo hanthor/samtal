@@ -1673,4 +1673,9 @@
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal ne garde aucune copie de votre clé de récupération. Vérifiez que vous l’avez avant de vous déconnecter.</string>
     <string name="check_recovery_key">Vérifier la clé de récupération</string>
     <string name="paste_key">Coller</string>
+    <string name="reaction_not_supported_here">Le réseau de cette discussion n’accepte pas cette réaction</string>
+    <string name="voice_messages_not_supported_here">Le réseau de cette discussion n’accepte pas les messages vocaux</string>
+    <string name="message_too_long_here">Trop long pour le réseau de cette discussion (%1$s caractères au maximum)</string>
+    <string name="file_type_not_supported_here">Le réseau de cette discussion n’accepte pas ce type de fichier</string>
+    <string name="file_too_large_here">Trop volumineux pour le réseau de cette discussion (%1$s au maximum)</string>
 </resources>

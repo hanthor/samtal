@@ -91,9 +91,9 @@ internal fun classicMarksFilter(): JSONObject {
         .put("account_data", only(listOf(LABELS_EVENT_TYPE)))
         .put(
             "room",
-            JSONObject().put("ephemeral", none()).put("account_data", only(listOf("m.tag", BEEPER_MUTE_EVENT_TYPE))).put("state", only(BRIDGE_EVENT_TYPES))
+            JSONObject().put("ephemeral", none()).put("account_data", only(listOf("m.tag", BEEPER_MUTE_EVENT_TYPE))).put("state", only(ROOM_STATE_TYPES))
                 // A change of state since the last time can come here instead.
-                .put("timeline", only(BRIDGE_EVENT_TYPES).put("limit", 10)),
+                .put("timeline", only(ROOM_STATE_TYPES).put("limit", 10)),
         )
 }
 
@@ -110,6 +110,7 @@ internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
     val tags = JSONObject()
     val global = JSONArray()
     var nextBatch: String? = null
+    val said = HashMap<String, JSONObject>()
     JsonReader(answer).use { json ->
         json.fields { part ->
             when (part) {
@@ -122,7 +123,12 @@ internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
                         json.fields { field ->
                             when (field) {
                                 // A change of state since the last time can come in the timeline instead.
-                                "state", "timeline" -> json.events { if (it.optString("type") in BRIDGE_EVENT_TYPES) state.put(it) }
+                                "state", "timeline" -> json.events {
+                                    if (it.optString("type") !in ROOM_STATE_TYPES) return@events
+                                    // Hundreds of rooms repeat the same long list of features; one copy is held.
+                                    if (it.optString("type") == ROOM_FEATURES_TYPE) it.optJSONObject("content")?.let { content -> it.put("content", said.getOrPut(content.toString()) { content }) }
+                                    state.put(it)
+                                }
                                 "account_data" -> json.events { if (it.optString("type") == "m.tag" || it.optString("type") == BEEPER_MUTE_EVENT_TYPE) tagged.put(it) }
                                 else -> json.skipValue()
                             }

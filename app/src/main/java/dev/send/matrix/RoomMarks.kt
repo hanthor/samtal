@@ -26,6 +26,8 @@ internal data class RoomMarks(
     val bridges: Map<String, Map<String, BridgedNetwork>> = emptyMap(),
     /** Conversations muted through [BEEPER_MUTE_EVENT_TYPE]: until when, in milliseconds; negative for good. */
     val mutes: Map<String, Long> = emptyMap(),
+    /** What bridged conversations can do, by room ID and then by the state key of the event that says so. */
+    val features: Map<String, Map<String, RoomFeatures>> = emptyMap(),
 ) {
     /** Whether [roomId] is muted that way at [now]. */
     fun mutedAt(roomId: String, now: Long): Boolean = mutes[roomId]?.let { it < 0 || it > now } == true
@@ -33,6 +35,9 @@ internal data class RoomMarks(
     fun mutedRooms(now: Long): Set<String> = mutes.keys.filterTo(HashSet()) { mutedAt(it, now) }
 
     fun withMute(roomId: String, until: Long): RoomMarks = copy(mutes = if (until == 0L) mutes - roomId else mutes + (roomId to until))
+
+    /** Null where no bridge has said, and everything is offered. */
+    fun features(roomId: String): RoomFeatures? = features[roomId]?.minByOrNull { it.key }?.value
 
     /** The network [roomId] is bridged to; the same one each time if there are several. */
     fun bridge(roomId: String): BridgedNetwork? = bridges[roomId]?.minByOrNull { it.key }?.value
@@ -59,7 +64,8 @@ internal data class RoomMarks(
 
     /** With what a sliding sync [response] says is new. */
     fun updatedBy(response: JSONObject): RoomMarks {
-        var next = withBridgesFrom(response.optJSONObject("rooms") ?: JSONObject())
+        val answered = response.optJSONObject("rooms") ?: JSONObject()
+        var next = withBridgesFrom(answered).withFeaturesFrom(answered)
         val accountData = response.optJSONObject("extensions")?.optJSONObject("account_data") ?: return next
         accountData.optJSONArray("global").objects().lastOrNull { it.optString("type") == LABELS_EVENT_TYPE }?.let {
             next = next.copy(labelSettings = parseLabelSettings(it.optJSONObject("content")))
@@ -92,7 +98,34 @@ internal data class RoomMarks(
         return copy(bridges = next)
     }
 
-    fun toJson(): JSONObject = JSONObject()
+    private fun withFeaturesFrom(rooms: JSONObject): RoomMarks {
+        val next = features.toMutableMap()
+        // Most rooms of one bridge say the same, so they share it.
+        val known = HashMap<RoomFeatures, RoomFeatures>()
+        for (roomId in rooms.keys()) {
+            val room = rooms.optJSONObject(roomId) ?: continue
+            val said = if (room.optBoolean("initial")) mutableMapOf() else next[roomId].orEmpty().toMutableMap()
+            for (event in room.optJSONArray("required_state").objects()) {
+                if (event.optString("type") != ROOM_FEATURES_TYPE) continue
+                val key = event.optString("state_key")
+                val parsed = parseRoomFeatures(event.optJSONObject("content"))
+                if (parsed == null) said -= key else said[key] = known.getOrPut(parsed) { parsed }
+            }
+            if (said.isEmpty()) next -= roomId else next[roomId] = said
+        }
+        return copy(features = next)
+    }
+
+    fun toJson(): JSONObject = toJsonWithoutFeatures().also { json ->
+        val sets = LinkedHashMap<RoomFeatures, Int>()
+        val rooms = JSONObject()
+        features.forEach { (room, said) ->
+            rooms.put(room, JSONObject().also { byKey -> said.forEach { (key, value) -> byKey.put(key, sets.getOrPut(value) { sets.size }) } })
+        }
+        json.put("feature_sets", JSONArray().also { all -> sets.keys.forEach { all.put(it.toJson()) } }).put("features", rooms)
+    }
+
+    private fun toJsonWithoutFeatures(): JSONObject = JSONObject()
         .put("bridges", JSONObject().also { all ->
             bridges.forEach { (room, networks) -> all.put(room, JSONObject().also { byEvent -> networks.forEach { (event, network) -> byEvent.put(event, network.toJson()) } }) }
         })
@@ -104,7 +137,12 @@ internal data class RoomMarks(
         fun fromJson(json: JSONObject): RoomMarks {
             val labels = json.optJSONObject("labels") ?: JSONObject()
             val bridges = json.optJSONObject("bridges") ?: JSONObject()
+            val sets = json.optJSONArray("feature_sets").objects().map { parseRoomFeatures(it) ?: RoomFeatures() }
+            val features = json.optJSONObject("features") ?: JSONObject()
             return RoomMarks(
+                features = features.keys().asSequence().associateWith { room ->
+                    features.getJSONObject(room).let { byKey -> byKey.keys().asSequence().associateWith { sets[byKey.getInt(it)] } }
+                },
                 labels = labels.keys().asSequence().associateWith { room -> labels.getJSONArray(room).let { tags -> List(tags.length()) { tags.getString(it) }.toSet() } },
                 labelSettings = parseLabelSettings(json.optJSONObject("settings")),
                 mutes = json.optJSONObject("mutes")?.let { mutes -> mutes.keys().asSequence().associateWith { mutes.getLong(it) } }.orEmpty(),
@@ -265,7 +303,7 @@ internal class RoomMarkStore(
                 JSONObject()
                     .put("ranges", JSONArray().put(JSONArray().put(0).put(window - 1)))
                     .put("timeline_limit", 0)
-                    .put("required_state", JSONArray().also { state -> BRIDGE_EVENT_TYPES.forEach { state.put(JSONArray().put(it).put("*")) } })
+                    .put("required_state", JSONArray().also { state -> ROOM_STATE_TYPES.forEach { state.put(JSONArray().put(it).put("*")) } })
                     .put("filters", JSONObject().put("is_invite", false)),
             ),
         )
@@ -360,7 +398,7 @@ internal class RoomMarkStore(
 
     private companion object {
         const val TAG = "RoomMarks"
-        const val MARKS_VERSION = 3
+        const val MARKS_VERSION = 4
         const val SYNC_PATH = "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"
         const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
         /** Marks a saved position as the classic sync's. */
