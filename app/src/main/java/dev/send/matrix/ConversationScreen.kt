@@ -265,6 +265,8 @@ internal fun ConversationScreen(
     expressive: Boolean = false,
     /** Suggested answers to the newest message (Settings). */
     suggestReplies: Boolean = false,
+    /** So many people are here ([isLargeRoom]) that only what is meant for this account gets suggested answers. */
+    largeRoom: Boolean = false,
     /** Sends this device's place; null leaves Location out of the attachments. */
     onSendLocation: ((SharedLocation) -> Unit)? = null,
     /** Live locations here; null leaves them out. */
@@ -1145,8 +1147,8 @@ internal fun ConversationScreen(
                             ComposerContextBar(str(R.string.replying_to, name), messagePreviewText(replyTarget), str(R.string.cancel_reply)) { replyingTo = null }
                         }
                         val newest = messages.lastOrNull()
-                        val suggested = remember(newest, suggestReplies) {
-                            if (suggestReplies) smartReplies(newest, System.currentTimeMillis()) else emptyList()
+                        val suggested = remember(newest, suggestReplies, largeRoom) {
+                            if (suggestReplies) smartReplies(newest, System.currentTimeMillis(), largeRoom) else emptyList()
                         }
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
