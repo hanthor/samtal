@@ -1188,7 +1188,7 @@
     <string name="sign_out_on_this_device_only">Se déconnecter sur cet appareil uniquement</string>
     <string name="sign_out_anyway">Se déconnecter quand même</string>
     <string name="set_up_recovery">Configurer la récupération</string>
-    <string name="confirm_its_you_from_another_session_or">Confirmez que c’est bien vous depuis une autre session ou avec votre clé de récupération pour lire vos messages chiffrés.</string>
+    <string name="confirm_its_you_from_another_session_or">D\'ici là, personne ne peut vous entendre ni vous voir en appel. Confirmez qu\'il s\'agit de vous depuis une autre session ou avec votre clé de récupération.</string>
     <string name="waiting_for_this_message">En attente de ce message…</string>
     <string name="the_key_for_this_encrypted_message_hasnt">La clé de ce message chiffré n’est pas encore parvenue à cet appareil.</string>
     <string name="this_message_was_sent_before_you_joined">Ce message a été envoyé avant que vous rejoigniez la conversation.</string>
@@ -1599,7 +1599,6 @@
     <string name="calls_that_started_in_your_groups">Appels lancés dans vos groupes</string>
     <string name="calls">Appels</string>
     <string name="incoming_voice_and_video_calls">Appels vocaux et vidéo entrants</string>
-    <string name="without_video">Sans vidéo</string>
     <string name="started_a_video_call">%1$s a lancé un appel vidéo</string>
     <string name="started_a_voice_call">%1$s a lancé un appel vocal</string>
 
@@ -1660,6 +1659,11 @@
     <string name="the_push_distributor_couldnt_reach_its_server">Le distributeur push n’a pas pu joindre son serveur.</string>
     <string name="open_your_push_distributor_to_finish_setting">Ouvrez votre distributeur push pour terminer sa configuration.</string>
     <string name="the_push_distributor_refused_the_registration">Le distributeur push a refusé l’inscription.</string>
+    <string name="verify_this_device_for">Vérifier cet appareil pour %1$s</string>
+    <string name="this_device_isnt_verified">Cet appareil n\'est pas vérifié</string>
+    <string name="others_cant_hear_or_see_you_until">Tant qu\'il n\'est pas vérifié, personne ne peut vous entendre ni vous voir en appel.</string>
+    <string name="cant_hear_or_see">Vous ne pouvez ni entendre ni voir %1$s</string>
+    <string name="their_device_isnt_verified_ask_them">Samtal ne peut pas confirmer que son appareil est vérifié et refuse donc sa clé d\'appel. Demandez-lui de regarder dans Sécurité ; s\'il y est déjà vérifié, son serveur ne le transmet pas.</string>
     <string name="save_to_password_manager">Enregistrer dans le gestionnaire de mots de passe</string>
     <string name="saved_to_password_manager">Enregistrée dans le gestionnaire de mots de passe</string>
     <string name="no_password_manager_took_it">Aucun gestionnaire de mots de passe ne l’a enregistrée. Copiez plutôt la clé.</string>

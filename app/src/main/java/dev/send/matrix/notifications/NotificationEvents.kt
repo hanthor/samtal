@@ -67,6 +67,8 @@ internal sealed interface ParsedNotification {
         val expiresAtMillis: Long,
         /** When the call was placed. */
         val sentAtMillis: Long = expiresAtMillis,
+        /** The caller's picture (`mxc://`), for the ring. */
+        val callerAvatarUrl: String? = null,
     ) : ParsedNotification
 }
 
@@ -122,6 +124,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
                 video = content.callIntent == RtcCallIntent.VIDEO,
                 expiresAtMillis = content.expirationTs.toLong(),
                 sentAtMillis = timestamp,
+                callerAvatarUrl = item.senderInfo.avatarUrl,
             )
             else -> content?.let(::notificationText)?.let(::message)
         }

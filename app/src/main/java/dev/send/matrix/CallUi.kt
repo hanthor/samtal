@@ -11,7 +11,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,15 +18,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
@@ -36,16 +32,13 @@ import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,11 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.send.matrix.calls.CallActivity
@@ -71,10 +62,8 @@ import dev.send.matrix.notifications.accountLabel
 import io.element.android.call.api.ElementCallSnapshot
 import kotlinx.coroutines.delay
 
-private val AnswerGreen = Color(0xFF1E8E3E)
 /** Dark enough for white text. */
 private val ReturnGreen = Color(0xFF146C2E)
-private val DeclineRed = Color(0xFFD93025)
 
 /**
  * The ringing screen the "Calls" notification opens full screen (over the lock screen too). It closes itself
@@ -106,8 +95,12 @@ class IncomingCallActivity : ComponentActivity() {
                     startActivity(if (locked) CallActivity.answerIntent(account, call.roomId, video) else IncomingCalls.answerIntent(account, call, video))
                     finish()
                 }
-                IncomingCallScreen(
+                // The ring may be all that runs in this process: the session is restored before the picture is asked for.
+                val repository = remember { MatrixRepository.get(account) }
+                val pictures: AvatarLoader = remember { { url, size -> if (repository.restore()) repository.avatarBitmap(url, size) else null } }
+                CompositionLocalProvider(LocalAvatarLoader provides pictures) { IncomingCallScreen(
                     callerName = call.callerName,
+                    callerAvatarUrl = call.callerAvatarUrl,
                     roomName = call.roomName.takeIf { it != call.callerName },
                     video = call.video,
                     account = account.accountLabel(),
@@ -117,7 +110,7 @@ class IncomingCallActivity : ComponentActivity() {
                         IncomingCalls.decline(account, call.roomId, call.eventId)
                         finish()
                     },
-                )
+                ) }
             }
         }
     }
@@ -129,82 +122,6 @@ class IncomingCallActivity : ComponentActivity() {
             setIntent(intent)
             recreate()
         }
-    }
-}
-
-/** Messages-style incoming call: caller's avatar and name, red Decline and green Answer circles. */
-@Composable
-internal fun IncomingCallScreen(
-    callerName: String,
-    roomName: String?,
-    video: Boolean,
-    onAnswer: () -> Unit,
-    onDecline: () -> Unit,
-    /** For a video call: to be seen or not is the answering one's choice. */
-    onAnswerWithoutVideo: () -> Unit = {},
-    /** Which account is called, where there are several. */
-    account: String? = null,
-) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(72.dp))
-            Text(
-                text = if (video) str(R.string.incoming_video_call) else str(R.string.incoming_voice_call),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(40.dp))
-            Avatar(name = callerName, size = 120.dp)
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = callerName,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            if (roomName != null && roomName.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(roomName, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (account != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(str(R.string.to, account), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
-            Spacer(Modifier.weight(1f))
-            if (video) {
-                FilledTonalButton(onClick = onAnswerWithoutVideo, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Filled.VideocamOff, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(str(R.string.answer_without_video))
-                }
-                Spacer(Modifier.height(40.dp))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 64.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                CallActionCircle(icon = Icons.Filled.CallEnd, label = str(R.string.decline), color = DeclineRed, onClick = onDecline)
-                CallActionCircle(icon = if (video) Icons.Filled.Videocam else Icons.Filled.Call, label = str(R.string.answer), color = AnswerGreen, onClick = onAnswer)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CallActionCircle(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(
-            onClick = onClick,
-            modifier = Modifier.size(72.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = color, contentColor = Color.White),
-        ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(32.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

@@ -513,7 +513,8 @@ class CallsTest {
             onAudioDevice = { done += "audio ${it.type}"; state = state.copy(audioDevice = it) },
             onMinimize = { done += "minimize" },
         ))
-        compose.onNodeWithContentDescription("You").assertIsDisplayed()
+        // A voice call shows no picture of yourself, muted or not.
+        compose.onNodeWithContentDescription("You").assertDoesNotExist()
         shot("call-voice-self")
         compose.onNodeWithContentDescription("More options").performClick()
         compose.waitForIdle()

@@ -34,6 +34,7 @@ import dev.send.matrix.AccountContext
 import dev.send.matrix.AccountWindow
 import dev.send.matrix.CallInProgress
 import dev.send.matrix.LocalAvatarLoader
+import dev.send.matrix.MainActivity
 import dev.send.matrix.MatrixRepository
 import dev.send.matrix.NativeMatrixCallSession
 import dev.send.matrix.R
@@ -150,6 +151,8 @@ class CallActivity : ComponentActivity(), AccountWindow {
             }
         }
         val rooms by repository.joinedRooms.collectAsState()
+        val verification by repository.verificationState.collectAsState()
+        val refused = session?.refusedKeys?.collectAsState()?.value.orEmpty()
         val roomId = call?.callData?.roomId?.value ?: starting?.roomId
         val room = rooms.firstOrNull { it.id == roomId }
         var last by remember { mutableStateOf<CallScreenState?>(null) }
@@ -157,7 +160,7 @@ class CallActivity : ComponentActivity(), AccountWindow {
         var calledRoomId by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(session) { session?.notices?.collect { outcome = it } }
         val current = when {
-            call != null -> callScreenState(call, room, reactions.map { it.emoji })
+            call != null -> callScreenState(call, room, reactions.map { it.emoji }, refused)
             starting != null -> startingCallState(starting, room)
             else -> null
         }
@@ -190,8 +193,8 @@ class CallActivity : ComponentActivity(), AccountWindow {
         }
 
         Permissions(session, call?.connection, video = call?.video == true, cameraAllowed = call?.isCameraPermissionGranted == true)
-        val state = current?.copy(offersMessage = ringingOut && rangLong)
-            ?: last?.copy(phase = CallPhase.Ended, failure = outcome, cameraOn = false, others = emptyList(), self = null, offersMessage = unanswered) ?: return
+        val state = current?.copy(offersMessage = ringingOut && rangLong, deviceUnverified = callsNeedVerification(verification))
+            ?: last?.copy(phase = CallPhase.Ended, failure = outcome, cameraOn = false, others = emptyList(), self = null, offersMessage = unanswered, deviceUnverified = false, unheard = emptyList()) ?: return
         LaunchedEffect(state.showsVideo, state.muted, state.ended) { updatePictureInPicture(state) }
         LaunchedEffect(state.video, state.showsVideo) {
             // Watching a call isn't touching the phone; a voice call may let the screen go dark.
@@ -242,6 +245,7 @@ class CallActivity : ComponentActivity(), AccountWindow {
                     onLeaveMessage = { calledRoomId?.let { leaveMessage(it, state.video) } },
                     onMinimize = ::minimize,
                     onMessages = { if (roomId != null) showConversation(roomId) },
+                    onVerify = ::showVerification,
                 ),
                 video = { tile, modifier, fill -> if (controller != null) CallVideo(controller, tile, state.frontCamera, modifier, fill) },
             )
@@ -279,6 +283,15 @@ class CallActivity : ComponentActivity(), AccountWindow {
     private fun showConversation(roomId: String) {
         whenUnlocked {
             startActivity(MessageNotifier.conversationIntent(this, roomId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            minimize()
+        }
+    }
+
+    /** Opens the call account's Security page, where the session is verified, with the call going on beside it. */
+    private fun showVerification() {
+        val account = AccountContext(this, shownAccountId)
+        whenUnlocked {
+            startActivity(MainActivity.verifyIntent(account).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             minimize()
         }
     }

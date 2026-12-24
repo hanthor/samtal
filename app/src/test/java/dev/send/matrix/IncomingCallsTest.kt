@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.graphics.Bitmap
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -15,7 +16,9 @@ import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallHandler
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationContent
 import dev.send.matrix.notifications.NotificationRouter
+import dev.send.matrix.notifications.NotificationRules
 import dev.send.matrix.notifications.ParsedNotification
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -82,15 +85,23 @@ class IncomingCallsTest {
         val intent = shadowOf(answer).savedIntent
         assertEquals(ROOM, intent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
         assertTrue("answered as a video call", intent.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, false))
-        val unseen = shadowOf(notification.actions.single { it.title.toString() == "Without video" }.actionIntent).savedIntent
+        val unseen = shadowOf(notification.actions.single { it.title.toString() == "Audio" }.actionIntent).savedIntent
         assertEquals(ROOM, unseen.getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
         assertFalse("answered without the camera", unseen.getBooleanExtra(IncomingCalls.EXTRA_VIDEO, true))
     }
 
     @Test
+    fun thePictureArrivingDoesNotRingAgain() {
+        IncomingCalls.show(context, call(), 30_000)
+        assertEquals(0, checkNotNull(ring()).flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        IncomingCalls.show(context, call(), 30_000, picture = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+        assertTrue(checkNotNull(ring()).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test
     fun aVoiceCallHasNoVideoToLeaveOut() {
         IncomingCalls.onIncomingCall(context, call(video = false))
-        assertTrue(checkNotNull(ring()).actions.orEmpty().none { it.title.toString() == "Without video" })
+        assertTrue(checkNotNull(ring()).actions.orEmpty().none { it.title.toString() == "Audio" })
     }
 
     @Test
@@ -189,5 +200,12 @@ class IncomingCallsTest {
     private companion object {
         const val ROOM = "!dm:example.org"
         const val OTHER = "!other:example.org"
+    }
+
+    @Test
+    fun theFullScreenRingIsToldWhosePictureToShowUnlessItIsHidden() {
+        val call = ParsedNotification.IncomingCall("!r:x", "\$e", "@maya:x", "Maya", "Maya", ring = true, video = false, expiresAtMillis = 1L, callerAvatarUrl = "mxc://x/maya")
+        assertEquals("mxc://x/maya", IncomingCalls.callFrom(IncomingCalls.putCall(android.content.Intent(), call))?.callerAvatarUrl)
+        assertNull(NotificationRules(NotificationContent.Hidden).apply(call).callerAvatarUrl)
     }
 }
