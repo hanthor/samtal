@@ -292,4 +292,54 @@ class RoomMarksTest {
         assertEquals("You already have a label with this name.", labelProblem(" family", listOf("u.Family")))
         assertEquals("This name is too long.", labelProblem("ü".repeat(130), emptyList()))
     }
+
+    /** A first classic sync of a large account from a server that ignores the filter, made as it is read. */
+    private class LargeSync(private val rooms: Int, private val members: Int) : java.io.Reader() {
+        var length = 0L
+            private set
+        private var next = -1
+        private var chunk = ""
+        private var at = 0
+
+        private fun chunk(i: Int): String? = when {
+            i == -1 -> """{"next_batch":"s1","rooms":{"invite":{},"join":{"""
+            i < rooms -> buildString {
+                if (i > 0) append(',')
+                append("\"!room$i:beeper.local\":{\"summary\":{\"m.joined_member_count\":2},\"state\":{\"events\":[")
+                repeat(members) { append("""{"type":"m.room.member","state_key":"@someone_$it:beeper.local","content":{"membership":"join","displayname":"Someone with a name $it","avatar_url":"mxc://beeper.local/abcdefghijklmnopqrstuvwxyz"},"origin_server_ts":1700000000000},""") }
+                append("""{"type":"m.bridge","state_key":"x","content":{"protocol":{"id":"whatsapp"}}}]},"timeline":{"limited":true,"events":[]},""")
+                append(""""account_data":{"events":[{"type":"m.tag","content":{"tags":{"u.Family":{"order":0.5}}}}]}}""")
+            }
+            i == rooms -> "}}}"
+            else -> null
+        }
+
+        override fun read(into: CharArray, off: Int, len: Int): Int {
+            while (at >= chunk.length) {
+                chunk = chunk(next) ?: return -1
+                next++
+                at = 0
+            }
+            val count = minOf(len, chunk.length - at)
+            chunk.toCharArray(into, off, at, at + count)
+            at += count
+            length += count
+            return count
+        }
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun aVeryLargeFirstClassicSyncIsReadPieceByPiece() = runBlocking {
+        val answer = LargeSync(rooms = 2_000, members = 500)
+        val store = RoomMarkStore({ user }, server::api, { saved }, { saved = it }, classic = { true }, stream = { 200 to answer })
+        store.refresh()
+        assertEquals(2_000, store.current().labels.size)
+        assertEquals("whatsapp", store.current().bridge("!room1999:beeper.local")?.id)
+        // Text of this length alone is more than the 256 MB an app gets.
+        assertTrue("${answer.length}", answer.length > 150_000_000)
+        assertTrue(saved!!.contains("classic s1"))
+    }
+
 }
