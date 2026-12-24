@@ -86,6 +86,10 @@ internal object PushRegistration {
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_GATEWAY = "gateway"
     private const val KEY_ERROR = "error"
+    /** The gateway's key the last registration with Google named. */
+    private const val KEY_VAPID = "vapid"
+    /** An endpoint registered with another key: kept until its pusher is gone, but no push any more. */
+    private const val KEY_STALE = "stale_endpoint"
     /** Kept with the first account's, for all of them: background sync was chosen over push. */
     private const val KEY_BACKGROUND = "background_chosen"
     private const val BACKGROUND_SYNC_WORK = "background-sync"
@@ -149,7 +153,7 @@ internal object PushRegistration {
      */
     suspend fun onNewEndpoint(context: Context, endpoint: String, keys: PublicKeySet? = null) = mutex.withLock {
         val prefs = prefs(context)
-        val previous = prefs.getString(KEY_ENDPOINT, null)
+        val previous = pusherOf(prefs)
         try {
             val repository = MatrixRepository.get(context)
             if (!repository.restore()) return@withLock
@@ -164,7 +168,7 @@ internal object PushRegistration {
                 }
             }
             repository.setHttpPusher(endpoint, gateway, payload)
-            prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).commit()
+            prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).remove(KEY_STALE).commit()
             updateBackgroundSync(context)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -180,14 +184,14 @@ internal object PushRegistration {
     /** The distributor dropped Send (or the user switched to background sync). */
     suspend fun onUnregistered(context: Context) = mutex.withLock {
         val repository = MatrixRepository.get(context)
-        prefs(context).getString(KEY_ENDPOINT, null)?.let { endpoint ->
+        pusherOf(prefs(context))?.let { endpoint ->
             try {
                 if (repository.restore()) repository.deletePusher(endpoint)
             } catch (error: Exception) {
                 Log.w(TAG, "Pusher could not be removed", error)
             }
         }
-        prefs(context).edit().remove(KEY_ENDPOINT).remove(KEY_GATEWAY).remove(KEY_ERROR).commit()
+        prefs(context).edit().remove(KEY_ENDPOINT).remove(KEY_STALE).remove(KEY_GATEWAY).remove(KEY_ERROR).commit()
         updateBackgroundSync(context)
         refreshStatus(context)
     }
@@ -206,7 +210,7 @@ internal object PushRegistration {
 
     /** Before a server-side sign-out: deletes this device's pusher while the session still works. */
     suspend fun removePusher(context: Context, repository: MatrixRepository) {
-        val endpoint = prefs(context).getString(KEY_ENDPOINT, null) ?: return
+        val endpoint = pusherOf(prefs(context)) ?: return
         try {
             repository.deletePusher(endpoint)
         } catch (cancelled: CancellationException) {
@@ -245,9 +249,27 @@ internal object PushRegistration {
     /** Asks the saved distributor for an endpoint; it answers through [SendPushService.onNewEndpoint]. */
     private fun register(context: Context) {
         // Only Google's push takes signed pushes; other distributors would then refuse the unsigned ones they get.
-        val vapid = GooglePush.gateway?.vapid?.takeIf { GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context)) }
-        UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Samtal", vapid, keys(context))
+        val distributor = UnifiedPush.getSavedDistributor(context)
+        val vapid = GooglePush.gateway?.vapid?.takeIf { GooglePush.isOwn(context, distributor) }
+        val instance = instanceOf(context.accountId())
+        if (vapid != null) {
+            val prefs = prefs(context)
+            val endpoint = prefs.getString(KEY_ENDPOINT, null)
+            // Google ties an endpoint to the key it was asked for with: after another key (a new version, a gateway that
+            // changed its own) that one takes no pushes, so it is given up and a new one asked for.
+            if (prefs.getString(KEY_VAPID, null) != vapid && (endpoint != null || prefs.getString(KEY_ERROR, null) != null)) {
+                UnifiedPush.unregister(context.applicationContext, instance, keys(context))
+                // Unregistering the last account forgets the distributor too.
+                UnifiedPush.saveDistributor(context, checkNotNull(distributor))
+                if (endpoint != null) prefs.edit().putString(KEY_STALE, endpoint).remove(KEY_ENDPOINT).commit()
+            }
+            prefs.edit().putString(KEY_VAPID, vapid).commit()
+        }
+        UnifiedPush.register(context.applicationContext, instance, "Samtal", vapid, keys(context))
     }
+
+    /** The endpoint a pusher of this device may be registered under. */
+    private fun pusherOf(prefs: android.content.SharedPreferences): String? = prefs.getString(KEY_ENDPOINT, null) ?: prefs.getString(KEY_STALE, null)
 
     private fun accounts(context: Context): List<AccountContext> = AccountRegistry.get(context).state.value.accounts.map { AccountContext(context, it.id) }
 
