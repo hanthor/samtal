@@ -11,9 +11,7 @@ import android.provider.ContactsContract.RawContacts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -87,8 +85,8 @@ class ContactRowsDeviceTest {
 
         ContactRows.turnOff(context)
         assertEquals(0, AccountManager.get(context).getAccountsByType(ContactRows.ACCOUNT_TYPE).size)
-        // Android's contacts storage hears of it a moment later.
-        withTimeout(30_000) { while (sends().isNotEmpty()) delay(200) }
+        // At once: Android's contacts storage may never have noticed an account that was there this briefly.
+        assertEquals(emptyList<List<String?>>(), sends())
         assertEquals("only Send's part is gone", before, listOf(maya, noor).map(::fields))
     }
 

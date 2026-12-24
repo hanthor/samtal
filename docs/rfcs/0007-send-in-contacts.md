@@ -91,16 +91,19 @@ without a rule, but it would put up to five equal rows on one contact, list your
 Matrix IDs in the phone's settings, and show other apps which of them belong
 together.
 
-**Cleaning up.** Send removes its account with `removeAccountExplicitly`, and
-Android's contacts storage then deletes what belonged to it, and only that.
+**Cleaning up.** Send deletes its raw contacts and then removes its account with
+`removeAccountExplicitly`. Android's contacts storage also deletes what belonged
+to a removed account, and only that, but it compares the accounts with those it
+saw last: one added and removed before it looked leaves its raw contacts behind.
 
 - That happens when the switch is turned off and when the last account is signed
   out. Signing out of one of several changes nothing.
 - If someone removes Send's account in the phone's settings, the switch is off
   the next time Send starts; it doesn't come back by itself.
 - If access to contacts is taken back, Send can't write rows any more, but it
-  needs no permission to remove its own account. It does so the next time it
-  runs, turns the switch off and says why. Until then the old rows stay.
+  needs no permission to remove its own account; Android then deletes the rows.
+  It does so the next time it runs, turns the switch off and says why. Until
+  then the old rows stay.
 - Uninstalling Send removes the account too, as its type is gone.
 
 **Android is moving away from this.** Google

@@ -83,15 +83,33 @@ internal object ContactRows {
     }
 
     /**
-     * Takes every row away: the switch was turned off, or the last account signed out. The account goes first, so that
-     * a process killed in between finds the switch on without it, and turns it off ([pass]).
+     * Takes every row away: the switch was turned off, or the last account signed out. The account goes before the
+     * switch, so that a process killed in between finds the switch on without it, and turns it off ([pass]).
      */
     fun turnOff(context: Context) = synchronized(lock) {
-        for (account in accounts(context)) {
+        val accounts = accounts(context)
+        if (accounts.isNotEmpty() || SendSettings.get(context).contactRows.value) deleteRows(context)
+        for (account in accounts) {
             if (!AccountManager.get(context).removeAccountExplicitly(account)) Log.w(TAG, "The account for contacts could not be removed")
         }
         SendSettings.get(context).setContactRowsLost(false)
         SendSettings.get(context).setContactRows(false)
+    }
+
+    /**
+     * Android deletes the rows of an account that is gone, but only if its contacts storage noticed the account while
+     * it was there: one added and soon removed leaves them behind. Without access to contacts it is left to Android.
+     */
+    private fun deleteRows(context: Context) {
+        if (!allowed(context)) return
+        try {
+            context.contentResolver.delete(
+                mine(RawContacts.CONTENT_URI, Account(ACCOUNT_NAME, ACCOUNT_TYPE)),
+                "${RawContacts.ACCOUNT_TYPE} = ? AND ${RawContacts.ACCOUNT_NAME} = ?", arrayOf(ACCOUNT_TYPE, ACCOUNT_NAME),
+            )
+        } catch (failure: Exception) {
+            Log.w(TAG, "The rows could not be deleted; they go with the account", failure)
+        }
     }
 
     /** Makes the rows match the contacts as they are now; does nothing while the switch is off. */
@@ -110,8 +128,8 @@ internal object ContactRows {
             PhoneContacts.readNow(context)
             return
         }
-        // Removed in Android's settings, and the rows with it.
-        val account = accounts(context).firstOrNull() ?: return settings.setContactRows(false)
+        // Removed in Android's settings.
+        val account = accounts(context).firstOrNull() ?: return turnOff(context)
         // Unread isn't empty: no row goes because the contacts couldn't be looked at.
         val people = PhoneContacts.readNow(context) ?: return
         try {

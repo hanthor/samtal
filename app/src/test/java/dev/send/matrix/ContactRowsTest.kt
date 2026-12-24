@@ -107,6 +107,7 @@ class ContactRowsTest {
         }
         override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int {
             check(uri, "delete")
+            check(!fails) { "storage is broken" }
             return touched(uri, selection, args).onEach { db.delete(table(uri), "_id = $it", null) }.size
         }
         override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int {
@@ -275,12 +276,36 @@ class ContactRowsTest {
     }
 
     @Test
-    fun turningItOffRemovesTheAccount() {
+    fun turningItOffRemovesTheRowsAndTheAccount() {
+        contacts.person("Maya", MAYA)
+        val before = contacts.others()
         turnOn()
+        assertEquals(listOf(MAYA), contacts.ids())
         ContactRows.turnOff(app)
+        // The stand-in doesn't look at accounts; Android's storage misses one that came and went quickly.
+        assertEquals("Send doesn't leave them to Android", emptyList<String>(), contacts.ids())
+        assertEquals("only Send's part is gone", before, contacts.others())
         assertEquals(emptyList<Account>(), accounts())
         assertFalse(settings.contactRows.value)
         assertFalse("nobody needs telling", settings.contactRowsLost.value)
+    }
+
+    @Test
+    fun theAccountGoesAlsoWhenTheRowsCannotBeDeleted() {
+        contacts.person("Maya", MAYA)
+        turnOn()
+        contacts.fails = true
+        ContactRows.turnOff(app)
+        contacts.fails = false
+        assertEquals("Android deletes them with it", emptyList<Account>(), accounts())
+        assertFalse(settings.contactRows.value)
+    }
+
+    @Test
+    fun turningOffWhatIsNotOnTouchesNoContacts() {
+        allow()
+        ContactRows.turnOff(app)
+        assertEquals(emptyList<String>(), contacts.writes)
     }
 
     @Test
@@ -304,6 +329,7 @@ class ContactRowsTest {
             controller.create().start().resume()
             awaitThat { !settings.contactRows.value }
         }
+        assertEquals("nor do its rows stay", emptyList<String>(), contacts.ids())
         assertEquals(emptyList<Account>(), accounts())
         assertFalse(settings.contactRowsLost.value)
     }
