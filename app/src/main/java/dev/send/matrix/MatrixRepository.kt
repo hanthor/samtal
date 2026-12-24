@@ -547,6 +547,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         api = ::clientApi,
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
+        classic = { client?.let(::usesClassicSync) == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             renamed.forEach(::refreshRoom)
@@ -1025,6 +1026,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         threadReads.clear()
         starredWrite = null
         closeSyncRestarts()
+        classicSync?.cancel()
+        classicSync = null
         syncService?.close()
         syncService = null
         syncStarted = false
@@ -1098,7 +1101,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val inbox = inboxConversations(listed, _ignoredUsers.value, trashed.value.keys)
         val push = dev.send.matrix.notifications.PushRegistration.also { it.refreshStatus(accountContext) }.status.value
         listOf(
-            StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') else "not started"),
+            StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') + (if (classicSync != null) ", classic" else "") else "not started"),
             StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
             StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
             StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
@@ -1124,6 +1127,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private suspend fun stopSync() {
         syncRestarts?.end()
         closeSyncRestarts()
+        classicSync?.stop()
+        classicSync = null
         try {
             syncService?.stop()
         } catch (error: Exception) {
@@ -1131,11 +1136,32 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Runs instead of the sync service where that would leave conversations out; see [needsClassicSync]. */
+    @Volatile private var classicSync: ClassicSync? = null
+
+    private suspend fun beginSync(service: org.matrix.rustcomponents.sdk.SyncService) {
+        val classic = classicSync
+        if (classic != null) classic.start() else service.start()
+    }
+
+    private fun usesClassicSync(sdk: Client): Boolean = classicSyncEverywhere || needsClassicSync(sdk.homeserver())
+
+    private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
+        repositoryScope, now = android.os.SystemClock::elapsedRealtime,
+        request = { timeout -> sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)) },
+        arrived = { _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING },
+        failed = { error ->
+            android.util.Log.w(TAG, "The classic sync stopped", error)
+            _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.ERROR
+            syncRestarts?.onState(org.matrix.rustcomponents.sdk.SyncServiceState.ERROR)
+        },
+    )
+
     /** Has [service] started again when it ends by itself; see [SyncRestarts]. */
     private fun watchSync(service: org.matrix.rustcomponents.sdk.SyncService) {
         closeSyncRestarts()
         val restarts = SyncRestarts(repositoryScope, now = android.os.SystemClock::elapsedRealtime) {
-            syncLock.withLock { if (syncService === service && syncStarted) service.start() }
+            syncLock.withLock { if (syncService === service && syncStarted) beginSync(service) }
         }
         syncRestarts = restarts
         syncStateHandle = service.state(object : org.matrix.rustcomponents.sdk.SyncServiceStateObserver {
@@ -1171,11 +1197,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val sdk = requireClient()
             val running = syncService
             if (syncStarted && running != null) {
-                running.start()
+                beginSync(running)
                 sdk.enableAllSendQueues(true)
                 return@withLock
             }
             val service = ensureSyncService(sdk)
+            classicSync = if (usesClassicSync(sdk)) classicSync(sdk) else null
             try {
                 startRoomList(service)
                 watchSync(service)
@@ -1188,7 +1215,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     // Right after signing in, the account's identity isn't known yet; startSecurity tries again.
                     android.util.Log.i(TAG, "Verification is set up after the first sync", error)
                 }
-                service.start()
+                beginSync(service)
                 syncStarted = true
                 watchSendQueues(sdk)
                 sdk.enableAllSendQueues(true)
@@ -1877,7 +1904,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
-                    _roomListServiceState.value = state
+                    if (classicSync == null) _roomListServiceState.value = state
                 }
             },
         )
@@ -1885,7 +1912,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomList = list
         val generation = synchronized(roomEntries) { roomListGeneration }
         val result = list.entriesWithDynamicAdapters(
-            ROOM_LIST_PAGE.toUInt(),
+            // Further pages come once the server has said how many conversations there are, which the classic sync never does.
+            if (classicSync != null) UInt.MAX_VALUE else ROOM_LIST_PAGE.toUInt(),
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
                 override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
                     repositoryScope.launch {
@@ -4410,6 +4438,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
         private const val ROOM_LIST_PAGE = 20
+        /** For tests: [ClassicSync] with servers that don't need it. */
+        @Volatile internal var classicSyncEverywhere = false
         private const val ENCRYPTION_STATE_MS = 1_500L
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
