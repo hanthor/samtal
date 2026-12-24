@@ -144,6 +144,24 @@ class SendSettings private constructor(context: Context) {
         _typingIndicators.value = enabled
     }
 
+    private val _contactRows = MutableStateFlow(prefs.getBoolean(KEY_CONTACT_ROWS, false))
+    /** "Message on Samtal" in the contacts app. Only [ContactRows] changes it, together with the rows. */
+    val contactRows: StateFlow<Boolean> = _contactRows.asStateFlow()
+
+    fun setContactRows(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONTACT_ROWS, enabled).apply()
+        _contactRows.value = enabled
+    }
+
+    private val _contactRowsLost = MutableStateFlow(prefs.getBoolean(KEY_CONTACT_ROWS_LOST, false))
+    /** [contactRows] went off because access to contacts was taken back, and nobody has been told yet. */
+    val contactRowsLost: StateFlow<Boolean> = _contactRowsLost.asStateFlow()
+
+    fun setContactRowsLost(lost: Boolean) {
+        prefs.edit().putBoolean(KEY_CONTACT_ROWS_LOST, lost).apply()
+        _contactRowsLost.value = lost
+    }
+
     private val _photoQuality = MutableStateFlow(PhotoQuality.entries.firstOrNull { it.name == prefs.getString(KEY_PHOTO_QUALITY, null) } ?: PhotoQuality.Optimized)
     /** Messages' photo quality: how photos go out. */
     val photoQuality: StateFlow<PhotoQuality> = _photoQuality.asStateFlow()
@@ -211,6 +229,8 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_DETAILED_LOGS = "detailed_logs"
         private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_SMART_REPLIES = "smart_replies"
+        private const val KEY_CONTACT_ROWS = "contact_rows"
+        private const val KEY_CONTACT_ROWS_LOST = "contact_rows_lost"
         private const val KEY_PHOTO_QUALITY = "photo_quality"
         private const val KEY_UNDO_SEND = "undo_send_seconds"
         private const val KEY_READ_RECEIPTS = "read_receipts"

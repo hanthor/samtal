@@ -1,6 +1,10 @@
 # RFC 0007: Send in your contacts
 
-**Status:** Accepted (issue #159), not built · **Size:** M · **Needs:** nothing new to start; has to change before Send targets Android 18 (see How)
+**Status:** Built (step 1, issue #159); steps 2 and 3 are not · **Size:** M · **Needs:** nothing new to start; has to change before Send targets Android 18 (see How)
+
+The app has since been renamed: where this text says "Send" for something people
+see, the app says "Samtal" (**Show Samtal in your contacts**, **Message on
+Samtal**, and the account's name).
 
 ## The problem
 A contact can hold a Matrix ID since [#178](https://github.com/hanthor/send-android/pull/178):
@@ -87,16 +91,19 @@ without a rule, but it would put up to five equal rows on one contact, list your
 Matrix IDs in the phone's settings, and show other apps which of them belong
 together.
 
-**Cleaning up.** Send removes its account with `removeAccountExplicitly`, and
-Android's contacts storage then deletes what belonged to it, and only that.
+**Cleaning up.** Send deletes its raw contacts and then removes its account with
+`removeAccountExplicitly`. Android's contacts storage also deletes what belonged
+to a removed account, and only that, but it compares the accounts with those it
+saw last: one added and removed before it looked leaves its raw contacts behind.
 
 - That happens when the switch is turned off and when the last account is signed
   out. Signing out of one of several changes nothing.
 - If someone removes Send's account in the phone's settings, the switch is off
   the next time Send starts; it doesn't come back by itself.
 - If access to contacts is taken back, Send can't write rows any more, but it
-  needs no permission to remove its own account. It does so the next time it
-  runs, turns the switch off and says why. Until then the old rows stay.
+  needs no permission to remove its own account; Android then deletes the rows.
+  It does so the next time it runs, turns the switch off and says why. Until
+  then the old rows stay.
 - Uninstalling Send removes the account too, as its type is gone.
 
 **Android is moving away from this.** Google
@@ -213,12 +220,18 @@ Directory or take the switch out, and remove what Send had written.
   second half of issue #159 undone.
 
 ## Open questions
-- Is the first step still worth building, knowing that it has to be replaced
-  before Send targets Android 18? It serves every phone Send supports until
-  then; People Directory alone would serve only the newest. For the maintainer
-  to confirm before step 1 starts.
 - Do Google Contacts and Samsung's app show the row at all? Worth trying with a
   small test app first, as everything else rests on it.
-- When someone separates Send's part from a contact by hand, Send should not
-  join it again. How to remember that without keeping a list of contacts?
 - Does Google Play ask for a declaration for `WRITE_CONTACTS` in the meantime?
+
+Settled when step 1 was built:
+
+- *Is the first step still worth building, knowing that it has to be replaced
+  before Send targets Android 18?* Yes: it is off by default, can be removed
+  completely, and serves every Android version Send supports.
+- *How to remember that someone separated Send's part from a contact by hand?*
+  No list is needed. The entry that joins the two is written only together with
+  Send's raw contact. Send keeps the raw contact it was joined to in a `SYNC`
+  column and doesn't write the entry again while that is the same. When the
+  Matrix ID moves to another raw contact, Send's is deleted and made anew, since
+  one joined to both would make one contact of two.

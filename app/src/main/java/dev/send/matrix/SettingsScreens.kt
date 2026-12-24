@@ -262,6 +262,10 @@ internal fun SettingsScreen(
     onTypingIndicators: (Boolean) -> Unit = {},
     undoSendSeconds: Int = 0,
     onUndoSend: (Int) -> Unit = {},
+    /** Whether contacts with a Matrix ID have a row for Send in the contacts app. */
+    contactRows: Boolean = false,
+    /** Null leaves the row out. */
+    onContactRows: ((Boolean) -> Unit)? = null,
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
@@ -356,6 +360,9 @@ internal fun SettingsScreen(
             row { SettingsRow("Undo send", if (undoSendSeconds == 0) "Off" else "Messages wait ${undoSendLabel(undoSendSeconds)}", onClick = { choosingUndo = true }) }
             row { SettingsSwitchRow("Send read receipts", readReceipts, onReadReceipts) }
             row { SettingsSwitchRow("Show typing indicators", typingIndicators, onTypingIndicators) }
+            if (onContactRows != null) {
+                row { SettingsSwitchRow("Show Samtal in your contacts", contactRows, onContactRows, summary = "Adds “${ContactRows.ROW_TEXT}” to contacts with a Matrix ID. Needs access to your contacts.") }
+            }
         }
         AccountHeading(Modifier.padding(top = 8.dp))
         SettingsGroup {
