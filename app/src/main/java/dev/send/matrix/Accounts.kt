@@ -320,10 +320,25 @@ private fun hasSession(app: Context, id: String): Boolean =
 /** The first account's preferences; the others' are found by their name. */
 private val FIRST_ACCOUNT_PREFERENCES = listOf(MatrixRepository.PREFS, "scheduled_messages", "message_reminders", "live_location", "send_push", "quiet_hours")
 
+/**
+ * Deletes a store the SDK may still be writing to: what it was doing when it was closed runs on for a moment, and a file
+ * written while the folder is emptied would stay behind with it.
+ */
+internal fun File.deleteStore() {
+    repeat(STORE_DELETIONS) {
+        if (deleteRecursively()) return
+        Thread.sleep(STORE_DELETION_PAUSE_MS)
+    }
+    if (exists()) android.util.Log.w("Accounts", "A signed-out account's store is still there: ${walk().count()} files")
+}
+
+private const val STORE_DELETIONS = 40
+private const val STORE_DELETION_PAUSE_MS = 50L
+
 /** Deletes everything [id] kept on this device. Can be repeated after an interruption. */
 internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) {
     if (id == FIRST_ACCOUNT) {
-        app.filesDir.resolve(MatrixRepository.STORE_DIR).deleteRecursively()
+        app.filesDir.resolve(MatrixRepository.STORE_DIR).deleteStore()
         step("store")
         app.filesDir.resolve("scheduled").deleteRecursively()
         app.filesDir.resolve(WALLPAPER_DIR).deleteRecursively()
@@ -338,7 +353,7 @@ internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) 
         NotificationRouter.wipeFirst(app)
         step("notified")
     } else {
-        accountDir(app.filesDir, id).deleteRecursively()
+        accountDir(app.filesDir, id).deleteStore()
         step("files")
         val suffix = ".$id.xml"
         app.dataDir.resolve("shared_prefs").list().orEmpty().filter { it.endsWith(suffix) }.forEach { file ->

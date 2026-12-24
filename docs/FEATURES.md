@@ -172,7 +172,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   account that has it, and asks which account only when several would do.
 - All accounts in one list, until you pick one of them: by time, a conversation that several of
   them are in marked with their pictures; search, Archived, Snoozed, Trash, message requests and the widget
-  include every account, and a conversation says which one you write from. A
+  include every account, and a conversation says which one you write from. The
+  account button shows all their pictures. A
   room that several of them are in is one row, read once it is read in one.
 - In such a room your picture in the composer says who writes; tap it to write as
   another account. What you typed goes along, and Samtal remembers the choice. A message there

@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -116,6 +118,31 @@ class AccountsUiTest {
         shot("accounts-page-large-dark")
         compose.onNodeWithText("Add another account").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Settings").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun theListOfAllAccountsShowsAllTheirPictures() {
+        all = true
+        show { List() }
+        shot("accounts-list-all")
+        // The letters that stand in for the pictures: Alice Moreau, Alice (Volunteer coordination), chess-club.
+        val button = compose.onNodeWithContentDescription("Account")
+        button.assertIsDisplayed()
+        button.performClick()
+        assertEquals(listOf("account"), calls)
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun fiveAccountsFitInTheButton() {
+        val five = listOf(alice, work, club, AccountEntry("cd0123456789", "@beeper:beeper.com"), AccountEntry("ef0123456789", "@dora:example.org"))
+        show(five, dark = true) {
+            androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer) {
+                androidx.compose.foundation.layout.Row { for (count in 1..5) AccountPictures(five.take(count), androidx.compose.ui.Modifier.padding(12.dp)) }
+            }
+        }
+        shot("accounts-pictures")
+        compose.onNodeWithText("+2").assertIsDisplayed()
     }
 
     @Test

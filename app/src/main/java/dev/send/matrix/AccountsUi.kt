@@ -66,9 +66,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.send.matrix.notifications.PushRegistration
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -225,7 +228,7 @@ private val SWITCH_DISTANCE = 20.dp
 
 /**
  * The way to the account page, at the top of the list: the account's own picture. With several accounts it shows whose
- * list this is, and swiping it up or down goes to the next or previous one, as in Google's apps.
+ * list this is, all of them together for the list of all accounts, and swiping it up or down goes to the next or previous one, as in Google's apps.
  */
 @Composable
 internal fun AccountButton(onClick: () -> Unit) {
@@ -276,9 +279,34 @@ internal fun AccountButton(onClick: () -> Unit) {
             },
     ) {
         Box(Modifier.offset { IntOffset(0, (dragged.coerceIn(-SWITCH_DISTANCE.toPx(), SWITCH_DISTANCE.toPx()) + settle.value).roundToInt() / 2) }.clearAndSetSemantics { }) {
-            AccountAvatar(current, 32.dp)
-            // The list holds the other accounts too.
-            if (choice.unified) Box(Modifier.align(Alignment.BottomEnd).offset(1.dp, 1.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape).padding(2.dp)) { AllAccountsPicture(16.dp) }
+            if (choice.unified) AccountPictures(choice.entries) else AccountAvatar(current, 32.dp)
+        }
+    }
+}
+
+private val PICTURES_SIZE = 40.dp
+
+/** The pictures of all [entries] together, none before the others, as a group's are; past four, how many more there are. */
+@Composable
+internal fun AccountPictures(entries: List<AccountEntry>, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val more = if (entries.size > 4) entries.size - 3 else 0
+    val shown = if (more > 0) entries.take(3) else entries
+    // Evenly around the middle and within the round button, which cuts off its corners, none over another: size, and where the first goes.
+    val (size, first) = when (entries.size) { 1 -> 32.dp to 0f; 2 -> 19.dp to 225f; 3 -> 18.dp to 270f; else -> 16.dp to 225f }
+    val pictures = shown.size + if (more > 0) 1 else 0
+    val away = if (pictures == 1) 0.dp else (PICTURES_SIZE - size) / 2
+    Box(modifier.size(PICTURES_SIZE), contentAlignment = Alignment.Center) {
+        repeat(pictures) { at ->
+            val angle = Math.toRadians(first + 360.0 * at / pictures)
+            Box(Modifier.offset(away * cos(angle).toFloat(), away * sin(angle).toFloat())) {
+                val entry = shown.getOrNull(at)
+                if (entry != null) AccountAvatar(entry, size)
+                else Box(Modifier.size(size).background(colors.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    val density = Density(LocalDensity.current.density, fontScale = 1f)
+                    CompositionLocalProvider(LocalDensity provides density) { Text("+$more", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 8.sp), color = colors.onPrimaryContainer) }
+                }
+            }
         }
     }
 }
