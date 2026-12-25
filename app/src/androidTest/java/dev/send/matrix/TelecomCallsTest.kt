@@ -20,12 +20,16 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** [TelecomCalls] against the device's own Telecom service: calls are taken, routed and let go. */
 @RunWith(AndroidJUnit4::class)
 class TelecomCallsTest {
+    @get:Rule
+    val evidence = TelecomEvidence()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val asked = CopyOnWriteArrayList<String>()
     private val calls = TelecomCalls(

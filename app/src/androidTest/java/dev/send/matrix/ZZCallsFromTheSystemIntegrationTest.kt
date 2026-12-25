@@ -43,6 +43,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class ZZCallsFromTheSystemIntegrationTest {
+    /** Outside the other rules, so it sees what fails in them and in tearDown. */
+    @get:Rule(order = -1)
+    val evidence = TelecomEvidence()
+
     @get:Rule(order = 0)
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(
         android.Manifest.permission.POST_NOTIFICATIONS,
