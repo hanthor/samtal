@@ -139,7 +139,8 @@ class GooglePushTest {
         }
     }
 
-    private fun registrations(): List<Intent> = shadowOf(app).broadcastIntents.filter { it.action == REGISTER }
+    /** From a copy: the app may be sending the next one on another thread meanwhile. */
+    private fun registrations(): List<Intent> = shadowOf(app).broadcastIntents.toList().filter { it.action == REGISTER }
 
     @Test
     fun aDistributorOfOnesOwnComesBeforeGoogle() {
