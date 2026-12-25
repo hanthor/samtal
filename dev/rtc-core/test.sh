@@ -34,7 +34,7 @@ live() {
 }
 
 cd "$source"
-cargo test -p matrix-rtc-livekit
+cargo test -p matrix-rtc-core -p matrix-rtc-livekit
 live a_call_takes_the_connection_made_while_it_rang
 live a_wanted_track_is_received_again_after_a_full_reconnect
 live a_call_is_closed_while_our_sound_is_being_published

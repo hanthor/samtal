@@ -1,0 +1,94 @@
+From f5ff5fa7a5e5ddc7332a748b1f0fe1bce176738d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 09:12:32 +0000
+Subject: [PATCH] Wait for the membership state before a room counts as read
+
+A room whose members are in its state counted as read once its sticky events
+had come, which are empty there. A join that got in between found nobody in
+the call and, in a DM, ended it at once: answering right after the ring
+could hang up.
+---
+ crates/matrix-rtc-core/src/feeder/mod.rs   | 26 ++++++++++++++--------
+ crates/matrix-rtc-core/src/feeder/tests.rs | 24 ++++++++++++++++++++
+ 2 files changed, 41 insertions(+), 9 deletions(-)
+
+diff --git a/crates/matrix-rtc-core/src/feeder/mod.rs b/crates/matrix-rtc-core/src/feeder/mod.rs
+index 80113a1..efbd52f 100644
+--- a/crates/matrix-rtc-core/src/feeder/mod.rs
++++ b/crates/matrix-rtc-core/src/feeder/mod.rs
+@@ -557,16 +557,14 @@ where
+                 SLOT_EVENT_TYPES.join(" or ")
+             ));
+         }
+-        if self.state.sticky.is_none() && self.state.membership_state.is_empty() {
+-            let mut membership = vec!["on_sticky_events".to_owned()];
+-            membership.extend(
+-                self.dialect
+-                    .membership_state_event_types()
+-                    .into_iter()
+-                    .map(|event_type| format!("on_state_events({event_type})")),
+-            );
+-            missing.push(membership.join(" or "));
++        if self.dialect.membership_state_event_types().is_empty() && self.state.sticky.is_none() {
++            missing.push("on_sticky_events".to_owned());
+         }
++        missing.extend(
++            self.awaited_membership_state()
++                .into_iter()
++                .map(|event_type| format!("on_state_events({event_type})")),
++        );
+         missing
+     }
+ 
+@@ -576,6 +574,16 @@ where
+         self.state.seen_encryption
+             && self.state.seen_members
+             && (!self.dialect.reads_slots() || self.state.seen_slots)
++            && self.awaited_membership_state().is_empty()
++    }
++
++    /// The membership state the dialect reads that has not been delivered.
++    /// Sticky events don't stand in for it: a join that has only seen those
++    /// would find nobody in a call that is going on.
++    fn awaited_membership_state(&self) -> Vec<String> {
++        let mut types = self.dialect.membership_state_event_types();
++        types.retain(|event_type| !self.state.membership_state.contains_key(event_type));
++        types
+     }
+ 
+     async fn apply_membership(&mut self) {
+diff --git a/crates/matrix-rtc-core/src/feeder/tests.rs b/crates/matrix-rtc-core/src/feeder/tests.rs
+index 930a4c6..10090a1 100644
+--- a/crates/matrix-rtc-core/src/feeder/tests.rs
++++ b/crates/matrix-rtc-core/src/feeder/tests.rs
+@@ -185,6 +185,30 @@ async fn a_dialect_without_slots_seeds_from_its_membership_state() {
+     assert!(harness.attachment.is_seeded());
+ }
+ 
++/// The sticky set says nothing about a room whose members are in its state: a
++/// join after it alone finds nobody, and a DM call ends as empty.
++#[tokio::test]
++async fn a_sticky_set_does_not_stand_in_for_the_membership_state() {
++    let harness = Harness::attach_in(Arc::new(StateDialect)).await;
++    let sink = harness.sink();
++    sink.on_sticky_events(Vec::new());
++    sink.on_encryption(false);
++    sink.on_joined_members(vec![ME.to_owned(), BOB.to_owned()]);
++    tokio::time::sleep(Duration::from_millis(20)).await;
++    assert!(!harness.attachment.is_seeded());
++
++    sink.on_state_events(
++        STATE_MEMBER.to_owned(),
++        vec![EventIn {
++            event_type: STATE_MEMBER.to_owned(),
++            state_key: Some(BOB.to_owned()),
++            ..member_event(BOB, "bob-1", "$m1")
++        }],
++    );
++    harness.attachment.seeded().await;
++    assert_eq!(harness.member_count().await, Some(1));
++}
++
+ #[test]
+ fn a_key_of_an_extra_type_is_read_by_its_rooms_dialect() {
+     let message = ToDeviceMessageIn {
