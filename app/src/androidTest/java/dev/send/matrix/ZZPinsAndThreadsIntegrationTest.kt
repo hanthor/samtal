@@ -197,7 +197,7 @@ class ZZPinsAndThreadsIntegrationTest {
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()
             bob = client
-            client.login(BOB, DEMO_PASSWORD, "Send pins and threads test", null)
+            client.signInToSynapse(BOB, "Send pins and threads test")
             bobSync = client.syncService().finish().also { it.start() }
             for (roomId in roomIds) {
                 val room = client.joinWhenSynced(roomId)

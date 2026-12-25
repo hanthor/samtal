@@ -40,6 +40,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
+import org.matrix.rustcomponents.sdk.ClientException
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
 import org.matrix.rustcomponents.sdk.Membership
 import org.matrix.rustcomponents.sdk.MessageType
@@ -228,6 +229,24 @@ private fun connect(what: String, open: () -> HttpURLConnection, setUp: HttpURLC
     }
 }
 
+/**
+ * Signs a test client in. The SDK first asks for the server's versions and, unlike for most requests, gives up when
+ * that one connect is lost; nothing has been sent yet then, so it is safe to start over, as in [connect].
+ */
+internal suspend fun Client.signInToSynapse(user: String, deviceName: String) {
+    var attempt = 1
+    while (true) {
+        try {
+            return login(user, DEMO_PASSWORD, deviceName, null)
+        } catch (failure: ClientException) {
+            val lost = "error sending request for url" in failure.message.orEmpty() && "/_matrix/client/versions" in failure.message.orEmpty()
+            if (!lost || attempt == CONNECT_ATTEMPTS) throw failure
+            Log.w("SendTest", "Signing in $user: attempt $attempt of $CONNECT_ATTEMPTS failed, trying again", failure)
+            attempt++
+        }
+    }
+}
+
 internal fun httpJson(
     method: String,
     url: String,
@@ -378,7 +397,7 @@ internal class TestBob(context: Context, storeName: String) : AutoCloseable {
                 .build()
         }
         sync = runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send integrations test", null)
+            client.signInToSynapse(BOB, "Send integrations test")
             client.syncService().finish().also { it.start() }
         }
     }

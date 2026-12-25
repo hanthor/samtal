@@ -253,7 +253,7 @@ class ZLocalSynapseIntegrationTest {
         var sync: SyncService? = null
         try {
             runBlocking(Dispatchers.IO) {
-                client.login("@bob:send.test", "local-dev-password", "Send integration receiver", null)
+                client.signInToSynapse("@bob:send.test", "Send integration receiver")
                 sync = client.syncService().finish()
                 sync!!.start()
             }
