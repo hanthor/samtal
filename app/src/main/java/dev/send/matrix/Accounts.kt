@@ -322,11 +322,17 @@ private val FIRST_ACCOUNT_PREFERENCES = listOf(MatrixRepository.PREFS, "schedule
 
 /**
  * Deletes a store the SDK may still be writing to: what it was doing when it was closed runs on for a moment, and a file
- * written while the folder is emptied would stay behind with it.
+ * written while the folder is emptied would stay behind with it. The search index even makes the folder anew when it comes
+ * to a room it had nothing of yet, so it has to stay away for a moment before it counts as deleted.
  */
 internal fun File.deleteStore() {
+    if (!exists()) return
+    var gone = 0
     repeat(STORE_DELETIONS) {
-        if (deleteRecursively()) return
+        val away = !exists()
+        if (!away) deleteRecursively()
+        gone = if (away) gone + 1 else 0
+        if (gone == STORE_GONE_LOOKS) return
         Thread.sleep(STORE_DELETION_PAUSE_MS)
     }
     if (exists()) android.util.Log.w("Accounts", "A signed-out account's store is still there: ${walk().count()} files")
@@ -334,6 +340,9 @@ internal fun File.deleteStore() {
 
 private const val STORE_DELETIONS = 40
 private const val STORE_DELETION_PAUSE_MS = 50L
+
+/** How many looks in a row, [STORE_DELETION_PAUSE_MS] apart, have to find nothing. */
+private const val STORE_GONE_LOOKS = 8
 
 /** Deletes everything [id] kept on this device. Can be repeated after an interruption. */
 internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) {
