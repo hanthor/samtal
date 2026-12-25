@@ -71,8 +71,8 @@ class ServerCertificatesTest {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(callback)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
             assertEquals(callback, MainActivity::class.java.name, context.packageManager.resolveActivity(intent, 0)?.activityInfo?.name)
         }
-        assertFalse(isSignInCallback(Uri.parse("io.github.hanthor.send:/other")))
-        assertFalse(isSignInCallback(Uri.parse("io.github.hanthor.send://evil/oauth")))
+        assertFalse(isSignInCallback(Uri.parse("io.github.hanthor.samtal:/other")))
+        assertFalse(isSignInCallback(Uri.parse("io.github.hanthor.samtal://evil/oauth")))
         assertFalse(isSignInCallback(Uri.parse("https://sso/callback")))
     }
 

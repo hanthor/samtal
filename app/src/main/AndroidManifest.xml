@@ -54,7 +54,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="dev.send.matrix.call"
+            android:taskAffinity="${applicationId}.call"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
         <!-- The running call, in its own task: over the lock screen, and picture-in-picture beside Send itself. -->
@@ -63,7 +63,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="dev.send.matrix.ongoing"
+            android:taskAffinity="${applicationId}.ongoing"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:supportsPictureInPicture="true"
@@ -87,7 +87,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="dev.send.matrix" android:host="sso" android:path="/callback" />
+                <data android:scheme="${applicationId}" android:host="sso" android:path="/callback" />
             </intent-filter>
             <!-- Android's own links to an app's settings: on its App info page, and on its notification settings. -->
             <intent-filter>
@@ -109,7 +109,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="vnd.android.cursor.item/vnd.dev.send.matrix.message" />
+                <data android:mimeType="vnd.android.cursor.item/vnd.io.github.hanthor.samtal.message" />
             </intent-filter>
             <!-- Links to someone on Matrix: from other apps, and from contacts that Send saved before as a matrix.to website. -->
             <intent-filter>
@@ -129,7 +129,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="io.github.hanthor.send" />
+                <data android:scheme="${applicationId}" />
             </intent-filter>
             <!-- Direct share: the share-target declaration matched by the conversation shortcuts' share category. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />

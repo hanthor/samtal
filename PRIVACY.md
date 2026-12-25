@@ -1,6 +1,6 @@
 # Samtal privacy policy
 
-Last updated: 2026-12-25. Applies to Samtal for Android (`dev.send.matrix`).
+Last updated: 2026-12-25. Applies to Samtal for Android (`io.github.hanthor.samtal`).
 
 Samtal is a Matrix client. It has no servers of its own and no account system of
 its own: you sign in to a Matrix homeserver that you choose, and almost all of

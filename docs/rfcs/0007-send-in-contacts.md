@@ -41,7 +41,7 @@ find it.
   with `supportsUploading="false"` and `isAlwaysSyncable="true"`. It talks to no
   server. The contacts app finds Send's `CONTACTS_STRUCTURE` file through it,
   and that file declares the MIME type of the row, for example
-  `vnd.android.cursor.item/vnd.dev.send.matrix.message`, its icon and its two
+  `vnd.android.cursor.item/vnd.io.github.hanthor.samtal.message`, its icon and its two
   lines of text. It has no `EditSchema`, so Send's part can't be edited there.
 - One raw contact per person, owned by Send's account: the Matrix ID as its
   `SOURCE_ID`, and one data row of that type with the Matrix ID in `DATA1` and

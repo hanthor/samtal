@@ -18,9 +18,13 @@ trap '"$here/network.sh" off' EXIT
 for turn in $(seq 1 "${TURNS:-2}"); do
   for build in "$@"; do
     name=${build%%=*}
-    adb uninstall dev.send.matrix >/dev/null 2>&1 || true
-    adb uninstall dev.send.matrix.test >/dev/null 2>&1 || true
+    # dev.send.matrix is what builds before the app ID changed go by.
+    for app in io.github.hanthor.samtal dev.send.matrix; do
+      adb uninstall "$app" >/dev/null 2>&1 || true
+      adb uninstall "$app.test" >/dev/null 2>&1 || true
+    done
     for apk in "${build#*=}"/*.apk; do adb install -g -t "$apk" >/dev/null; done
+    app=$(adb shell pm list packages | tr -d '\r' | sed -nE 's/^package:(io\.github\.hanthor\.samtal|dev\.send\.matrix)$/\1/p')
     for delay in "${delays[@]}"; do
       "$here/network.sh" "$delay"
       # Each in a process of its own: its first round is the first call since Send was started.
@@ -28,7 +32,7 @@ for turn in $(seq 1 "${TURNS:-2}"); do
         adb logcat -c
         echo "::group::$name, $delay ms, turn $turn: $test"
         adb shell am instrument -w -e callSpeedRounds "${ROUNDS:-4}" -e class "dev.send.matrix.ZZCallSpeedTest#$test" \
-          dev.send.matrix.test/androidx.test.runner.AndroidJUnitRunner | tee "$results/$name-$delay-$turn-$test.txt"
+          "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$results/$name-$delay-$turn-$test.txt"
         echo '::endgroup::'
         adb logcat -d -v epoch > "$results/$name-$delay-$turn-$test.log"
         # The same calls as phones.py sees them from outside.
