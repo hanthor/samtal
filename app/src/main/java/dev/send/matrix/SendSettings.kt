@@ -61,6 +61,15 @@ class SendSettings private constructor(context: Context) {
         _wallpaperColors.value = enabled
     }
 
+    private val _networkMarks = MutableStateFlow(prefs.getBoolean(KEY_NETWORK_MARKS, true))
+    /** The small mark of its network on a bridged conversation's picture. */
+    val networkMarks: StateFlow<Boolean> = _networkMarks.asStateFlow()
+
+    fun setNetworkMarks(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NETWORK_MARKS, enabled).apply()
+        _networkMarks.value = enabled
+    }
+
     private val _sendAs = MutableStateFlow(
         runCatching { org.json.JSONObject(prefs.getString(KEY_SEND_AS, null) ?: "{}").let { saved -> saved.keys().asSequence().associateWith(saved::getString) } }.getOrDefault(emptyMap()),
     )
@@ -227,6 +236,7 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_SEND_AS = "send_as"
         private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
+        private const val KEY_NETWORK_MARKS = "network_marks"
         private const val KEY_SOUNDS = "conversation_sounds"
         private const val KEY_SWIPE_START = "swipe_start"
         private const val KEY_SWIPE_END = "swipe_end"

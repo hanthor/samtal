@@ -183,6 +183,8 @@ internal fun ConversationScreen(
     onReact: (String, String) -> Unit,
     /** Starts a MatrixRTC call here: false for voice, true for video. */
     onCall: (video: Boolean) -> Unit,
+    /** False where a bridge stands between, so a call would ring nobody ([callsReach]). */
+    callsReach: Boolean = true,
     /** Sends a photo, video or file the composer staged (a cache copy; the sender deletes it). */
     onSendAttachment: (SharedFile) -> Unit,
     onSendVoice: (VoiceRecording) -> Unit,
@@ -294,6 +296,8 @@ internal fun ConversationScreen(
     threads: ThreadActions? = null,
     /** Set when this is a thread: the name of the conversation it belongs to. A thread has no calls or settings of its own. */
     threadOf: String? = null,
+    /** What the bridge says this conversation can do; null offers everything. */
+    features: RoomFeatures? = null,
     /** Undo send: what waits here before it goes, and holding what is sent next. */
     undoSend: UndoSendActions? = null,
     /** Whether what is written here is end-to-end encrypted; the composer says so when it isn't, and no call is started. */
@@ -713,6 +717,11 @@ internal fun ConversationScreen(
         searching = false
         query = ""
     }
+    fun react(eventId: String, emoji: String) {
+        val own = messages.firstOrNull { it.id == eventId }?.reactionSenders?.get(emoji)?.contains(ownUserId) == true
+        val key = if (own || features == null) emoji else features.reactionKey(emoji)
+        if (key != null) onReact(eventId, key) else composerHint = str(R.string.reaction_not_supported_here)
+    }
     fun startReply(message: MatrixMessage) {
         selectedId = null
         if (editing != null) {
@@ -908,13 +917,14 @@ internal fun ConversationScreen(
     if (selected != null && selectedBubbles.isNotEmpty()) {
         MessageActionsOverlay(
             bubbles = selectedBubbles,
+            allowedReactions = features?.allowedReactions,
             alignEnd = selected.own,
-            actions = actionsFor(selected).let { it.copy(star = it.star && onToggleStar != null, reply = it.reply && moved == null, edit = it.edit && moved == null, react = it.react && moved == null) },
+            actions = actionsFor(selected, features).let { it.copy(star = it.star && onToggleStar != null, reply = it.reply && moved == null, edit = it.edit && moved == null, react = it.react && moved == null) },
             onDismiss = { selectedId = null },
             onReact = { emoji ->
                 selectedId = null
                 haptics.confirm()
-                onReact(selected.id, emoji)
+                react(selected.id, emoji)
             },
             onMoreReactions = {
                 selectedId = null
@@ -935,7 +945,7 @@ internal fun ConversationScreen(
                 multiSelected = listOf(selected.id)
             },
             reminded = selected.id in remindedIds,
-            onRemind = if (onRemind == null || !actionsFor(selected).star) null else ({
+            onRemind = if (onRemind == null || !actionsFor(selected, features).star) null else ({
                 selectedId = null
                 if (selected.id in remindedIds) {
                     onRemind(selected, null)
@@ -946,12 +956,12 @@ internal fun ConversationScreen(
                 selectedId = null
                 translations.translate(selected)
             }),
-            onReadAloud = if (readAloud == null || recording || !actionsFor(selected).copy || selected.location != null) null else ({
+            onReadAloud = if (readAloud == null || recording || !actionsFor(selected, features).copy || selected.location != null) null else ({
                 selectedId = null
                 startReading(listOf(selected), nameSpeakers = false)
             }),
             pinned = pins != null && selected.id in pins.pinned.ids,
-            onPin = if (pins == null || !pins.pinned.canPin || !actionsFor(selected).star) null else ({
+            onPin = if (pins == null || !pins.pinned.canPin || !actionsFor(selected, features).star) null else ({
                 selectedId = null
                 pins.set(selected.id, selected.id !in pins.pinned.ids)
             }),
@@ -986,12 +996,12 @@ internal fun ConversationScreen(
             when {
                 multiSelected.isNotEmpty() -> {
                     val picked = messages.filter { it.id in multiSelected }
-                    val pickedActions = picked.map(::actionsFor)
+                    val pickedActions = picked.map { actionsFor(it, features) }
                     MessageSelectionBar(
                         count = picked.size,
                         onClose = { multiSelected = emptyList() },
                         onCopy = if (pickedActions.any { it.copy }) ({
-                            val text = picked.filter { actionsFor(it).copy }.joinToString("\n") { it.text }
+                            val text = picked.filter { actionsFor(it, features).copy }.joinToString("\n") { it.text }
                             context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(str(R.string.messages), text))
                             multiSelected = emptyList()
                         }) else null,
@@ -1060,10 +1070,10 @@ internal fun ConversationScreen(
                             }
                         }
                         // Messages: video and voice call buttons; both start a MatrixRTC call through Element Call.
-                        if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(true) }) {
+                        if (threadOf == null && encrypted && moved == null && callsReach) IconButton(onClick = { onCall(true) }) {
                             Icon(imageVector = Icons.Outlined.Videocam, contentDescription = str(R.string.video_call))
                         }
-                        if (threadOf == null && encrypted && moved == null) IconButton(onClick = { onCall(false) }) {
+                        if (threadOf == null && encrypted && moved == null && callsReach) IconButton(onClick = { onCall(false) }) {
                             Icon(imageVector = Icons.Outlined.Call, contentDescription = str(R.string.voice_call))
                         }
                         Box {
@@ -1371,7 +1381,13 @@ internal fun ConversationScreen(
                             } else {
                                 VoiceRecordButton(
                                     recording = recording,
-                                    onStart = ::startRecordingIfAllowed,
+                                    onStart = {
+                                        if (features?.canSend(FEATURE_VOICE) != false) startRecordingIfAllowed()
+                                        else {
+                                            composerHint = str(R.string.voice_messages_not_supported_here)
+                                            false
+                                        }
+                                    },
                                     onSlideOutside = { cancellingRecording = it },
                                     onSlide = { cancelSlide = it },
                                     level = { liveLevels.lastOrNull() ?: 0f },
@@ -1453,7 +1469,7 @@ internal fun ConversationScreen(
                         null -> Spacer(Modifier.fillMaxWidth())
                         ComposerPane.Attachments -> ComposerPanelSurface {
                             AttachmentPanel(
-                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls?.create != null),
+                                shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls?.create != null, features = features),
                                 onPick = ::pickShortcut,
                                 modifier = Modifier.heightIn(max = 320.dp),
                             )
@@ -1636,6 +1652,7 @@ internal fun ConversationScreen(
                                                 }
                                             },
                                             reportBounds = if (selectedId == message.id) ({ selectedBubbles = it }) else null,
+                                            features = features,
                                             onBubbleWidth = { bubbleWidth = it },
                                         ) }
                                     }
@@ -1792,6 +1809,7 @@ internal fun ConversationScreen(
                 shared = shared,
                 loadMedia = loadMedia,
                 onCall = { video -> showDetails = false; onCall(video) },
+                callsReach = callsReach,
                 onSearch = {
                     showDetails = false
                     searching = true
@@ -1906,7 +1924,7 @@ internal fun ConversationScreen(
                 message = reacted,
                 ownUserId = ownUserId,
                 nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
-                onRemove = { emoji -> onReact(id, emoji) },
+                onRemove = { emoji -> react(id, emoji) },
                 onDismiss = { reactionsFor = null },
             )
         }
@@ -1986,13 +2004,13 @@ internal fun ConversationScreen(
     }
     reactionPickerFor?.let { eventId ->
         ModalBottomSheet(onDismissRequest = { reactionPickerFor = null }) {
-            EmojiPickerPanel(
-                onEmoji = { emoji ->
-                    reactionPickerFor = null
-                    onReact(eventId, emoji)
-                },
-                modifier = Modifier.fillMaxWidth().height(420.dp),
-            )
+            val pick = { emoji: String ->
+                reactionPickerFor = null
+                react(eventId, emoji)
+            }
+            val allowed = features?.allowedReactions
+            if (allowed != null) AllowedReactions(allowed, pick, Modifier.fillMaxWidth().heightIn(max = 420.dp))
+            else EmojiPickerPanel(onEmoji = pick, modifier = Modifier.fillMaxWidth().height(420.dp))
         }
     }
 }
@@ -2068,10 +2086,11 @@ private fun MessageItem(
     reportBounds: ((List<Rect>) -> Unit)?,
     /** The width of the (lowest) bubble, for the star on its corner. */
     onBubbleWidth: (androidx.compose.ui.unit.Dp) -> Unit,
+    features: RoomFeatures? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val actions = actionsFor(message)
+    val actions = actionsFor(message, features)
     val parts = remember { mutableStateMapOf<Int, Rect>() }
     // While selected, report where each piece of the bubble is on screen, for the long-press overlay.
     fun Modifier.part(key: Int): Modifier = if (reportBounds == null) this else onGloballyPositioned {

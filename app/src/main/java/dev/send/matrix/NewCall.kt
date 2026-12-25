@@ -45,6 +45,12 @@ internal fun callable(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, tras
         .filter { it.dmUserId != null && it.encrypted && it.bridge == null }
         .sortedByDescending { it.lastTimestampMillis ?: 0L }
 
+/**
+ * Whether a MatrixRTC call here would reach anyone. The people a bridge stands in for never hear one; only a bridged
+ * group on an ordinary server may have Matrix users besides them.
+ */
+internal val MatrixRoom.callsReach: Boolean get() = bridge == null || !(direct || bridgedAccount)
+
 /** Everyone in [rooms] with a voice and a video call button each. */
 @Composable
 internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, video: Boolean) -> Unit, onBack: () -> Unit) {
