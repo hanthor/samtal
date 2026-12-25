@@ -35,6 +35,8 @@ data class MatrixRoom(
     val hiddenByLabel: Boolean = false,
     /** The network a bridge brings it from; null for a conversation on Matrix itself. */
     val bridge: BridgedNetwork? = null,
+    /** Its account's server brings everything through bridges (Beeper), groups as much as chats of two. */
+    val bridgedAccount: Boolean = false,
     /** [lastMessage] is this account's own. */
     val lastMessageOwn: Boolean = false,
     /** [lastMessage] is still on its way out: [lastTimestampMillis] is this phone's, not yet the homeserver's. */
@@ -71,6 +73,15 @@ data class BridgedNetwork(
     val part: String? = null,
     /** The bridge's own account in the room, which is nobody to write with. */
     val botId: String? = null,
+    /** What the bridge calls this kind of conversation: `dm`, `group_dm`, `space`; null or empty when it doesn't say. */
+    val roomType: String? = null,
+    /** The conversation's ID on the network; for a conversation with one person, often theirs. */
+    val channel: String? = null,
+    /** What the bridge calls the conversation and pictures it with, where it says. */
+    val title: String? = null,
+    val picture: String? = null,
+    /** The bot named here said all this itself; whoever may change a room's settings can write it too. */
+    val fromBot: Boolean = false,
 )
 
 /** A question left open for days, brought up on its row in the list, as Messages and Gmail do. */

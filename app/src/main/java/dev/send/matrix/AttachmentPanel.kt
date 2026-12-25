@@ -69,8 +69,18 @@ internal enum class AttachmentShortcut(@StringRes private val labelRes: Int, val
 }
 
 /** The shortcuts this conversation supports: GIFs and stickers need image packs, Schedule send a scheduler, Location a sender. */
-internal fun attachmentShortcuts(stickers: Boolean, schedule: Boolean, location: Boolean = false, liveLocation: Boolean = false, poll: Boolean = false): List<AttachmentShortcut> = AttachmentShortcut.entries.filter {
-    when (it) {
+internal fun attachmentShortcuts(stickers: Boolean, schedule: Boolean, location: Boolean = false, liveLocation: Boolean = false, poll: Boolean = false, features: RoomFeatures? = null): List<AttachmentShortcut> = AttachmentShortcut.entries.filter {
+    val carried = features == null || when (it) {
+        AttachmentShortcut.Gallery -> features.canSend("m.image") || features.canSend("m.video")
+        AttachmentShortcut.Camera -> features.canSend("m.image")
+        AttachmentShortcut.Files -> features.canSend("m.file")
+        AttachmentShortcut.Gifs -> features.canSend(FEATURE_GIF) || features.canSend("m.image")
+        AttachmentShortcut.Stickers -> features.canSend(FEATURE_STICKER)
+        AttachmentShortcut.Location, AttachmentShortcut.LiveLocation -> features.canSendLocation
+        AttachmentShortcut.Poll -> features.canPoll
+        else -> true
+    }
+    carried && when (it) {
         AttachmentShortcut.Gifs, AttachmentShortcut.Stickers -> stickers
         AttachmentShortcut.Schedule -> schedule
         AttachmentShortcut.Location -> location

@@ -77,16 +77,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-internal fun actionsFor(message: MatrixMessage): MessageActionSet {
+internal fun actionsFor(message: MatrixMessage, features: RoomFeatures? = null, now: Long = System.currentTimeMillis()): MessageActionSet {
     val readable = !message.deleted && message.decryptionFailure == null && message.call == null
     val onServer = message.status == DeliveryStatus.Sent && message.id.startsWith("$")
     return MessageActionSet(
-        reply = readable && onServer,
+        reply = readable && onServer && features?.canReply != false,
         copy = readable && message.text.isNotBlank(),
-        edit = readable && message.own && message.editable && message.attachment == null && message.poll == null && message.unshown == null,
-        delete = message.own && !message.deleted && message.call == null,
+        edit = readable && message.own && message.editable && message.attachment == null && message.poll == null && message.unshown == null &&
+            (!onServer || features?.canEdit(now - message.timestampMillis, message.edited) != false),
+        // What never reached the server can be taken back whatever the network says.
+        delete = message.own && !message.deleted && message.call == null && (!onServer || features?.canDelete(now - message.timestampMillis) != false),
         forward = readable && onServer && message.poll == null && (message.text.isNotBlank() || message.attachment != null),
-        react = readable && onServer,
+        react = readable && onServer && features?.canReact != false,
         star = readable && onServer,
     )
 }

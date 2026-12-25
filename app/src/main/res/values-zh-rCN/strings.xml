@@ -1253,6 +1253,8 @@
     <string name="choose_theme">选择主题</string>
     <string name="wallpaper_colors">壁纸颜色</string>
     <string name="use_the_colors_of_your_phones_wallpaper">使用手机壁纸的颜色</string>
+    <string name="show_network_on_pictures">在头像上显示网络</string>
+    <string name="a_small_icon_of_the_network_on">在桥接的聊天上显示 WhatsApp、Telegram 等网络的小图标</string>
     <string name="photo_quality">照片画质</string>
     <string name="undo_send">撤消发送</string>
     <string name="messages_wait">消息会在 %1$s后发送</string>
@@ -1598,4 +1600,9 @@
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal 不保留恢复密钥的副本。退出登录前请确认你持有它。</string>
     <string name="check_recovery_key">检查恢复密钥</string>
     <string name="paste_key">粘贴</string>
+    <string name="reaction_not_supported_here">此聊天所在的网络不支持该回应</string>
+    <string name="voice_messages_not_supported_here">此聊天所在的网络不支持语音消息</string>
+    <string name="message_too_long_here">超出此聊天所在网络的长度限制（最多 %1$s 个字符）</string>
+    <string name="file_type_not_supported_here">此聊天所在的网络不支持这种文件</string>
+    <string name="file_too_large_here">超出此聊天所在网络的大小限制（最多 %1$s）</string>
 </resources>

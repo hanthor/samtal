@@ -1,0 +1,31 @@
+package dev.send.matrix
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RoomOrderTest {
+    private fun room(id: String, time: Long?, sending: Boolean = false) =
+        MatrixRoom(id = id, name = id, encrypted = false, direct = true, lastMessage = null, lastTimestampMillis = time, lastMessageSending = sending, unreadCount = 0, pinned = false, avatarUrl = null)
+
+    @Test
+    fun aConversationWhoseNoticeWasDroppedMovesToItsTime() {
+        val listed = listOf(room("a", 30), room("b", 20), room("new", 40), room("undated", null), room("c", 10), room("mine", 5, sending = true))
+        assertEquals(listOf("mine", "new", "undated", "a", "b", "c"), newestFirst(listed).map { it.id })
+    }
+
+    @Test
+    fun aPictureIsAskedForOnceAndShownWhenItArrives() {
+        var asked = 0
+        val arrived = mutableListOf<String>()
+        val pictures = MemberPictures(CoroutineScope(Dispatchers.Unconfined), { _, user -> asked++; "mxc://s/$user".takeIf { user == "@a:s" } }, arrived::add)
+        assertNull(pictures.of("!one", "@a:s"))
+        assertNull(pictures.of("!two", "@none:s"))
+        assertEquals("mxc://s/@a:s", pictures.of("!one", "@a:s"))
+        assertNull(pictures.of("!two", "@none:s"))
+        assertEquals(listOf("!one"), arrived)
+        assertEquals(2, asked)
+    }
+}

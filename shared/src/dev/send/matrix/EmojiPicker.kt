@@ -124,6 +124,20 @@ private val EmojiSections = listOf(
  * Fills the size it is given.
  */
 @Composable
+internal fun AllowedReactions(allowed: List<String>, onEmoji: (String) -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(48.dp),
+        modifier = modifier.padding(horizontal = 8.dp),
+    ) {
+        items(allowed.size) { index ->
+            androidx.compose.material3.TextButton(onClick = { onEmoji(allowed[index]) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text(allowed[index], style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun EmojiPickerPanel(
     onEmoji: (String) -> Unit,
     modifier: Modifier = Modifier,

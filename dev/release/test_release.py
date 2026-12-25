@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 import urllib.parse
 
@@ -116,6 +117,55 @@ class FollowRunTest(unittest.TestCase):
 
     def test_a_run_that_never_ends_fails(self):
         self.assertNotEqual(0, self.follow("in_progress  1", tries=3)[0])
+
+
+class NextTagTest(unittest.TestCase):
+    """The step of autorelease.yml that chooses the next tag, run as it is there."""
+
+    def next_tag(self, *tags, floor=None, final=False):
+        folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
+        subprocess.run(["git", "init", "-q", "--bare", folder / "origin"], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", folder / "work"], check=True)
+        work = folder / "work"
+        for tag in (*tags, None):
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "change"], cwd=work, check=True)
+            if tag:
+                subprocess.run([*git, "tag", "-a", tag, "-m", tag], cwd=work, check=True)
+        subprocess.run(["git", "remote", "add", "origin", folder / "origin"], cwd=work, check=True)
+        subprocess.run(["git", "push", "-q", "--tags", "origin", "main"], cwd=work, check=True)
+        if floor is not None:
+            (work / "dev/release").mkdir(parents=True)
+            (work / "dev/release/next-at-least").write_text(floor)
+        workflow = (ROOT / ".github/workflows/autorelease.yml").read_text()
+        script = re.search(r"- name: Choose the next tag\n.*?run: \|\n(.*?)\n      - name:", workflow, re.S)[1]
+        output = folder / "output"
+        output.touch()
+        env = {**os.environ, "GITHUB_OUTPUT": str(output), "GITHUB_EVENT_NAME": "workflow_run", "FINAL": str(final).lower(), "HAS_KEY": "true"}
+        done = subprocess.run(["bash", "-c", textwrap.dedent(script)], cwd=work, env=env, capture_output=True, text=True)
+        told = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        return told.get("tag") if done.returncode == 0 else None
+
+    def test_candidates_count_on(self):
+        self.assertEqual("v0.1.0-rc.1", self.next_tag())
+        self.assertEqual("v0.1.0-rc.10", self.next_tag("v0.1.0-rc.8", "v0.1.0-rc.9"))
+        self.assertEqual("v0.1.1-rc.1", self.next_tag("v0.1.0-rc.9", "v0.1.0"))
+
+    def test_numbers_can_be_skipped(self):
+        self.assertEqual("v0.1.0-rc.56", self.next_tag("v0.1.0-rc.50", floor="v0.1.0-rc.56\n"))
+        self.assertEqual("v0.1.0-rc.10", self.next_tag("v0.1.0-rc.8", floor="v0.1.0-rc.10\n"))
+
+    def test_a_number_already_passed_changes_nothing(self):
+        self.assertEqual("v0.1.0-rc.57", self.next_tag("v0.1.0-rc.56", floor="v0.1.0-rc.56\n"))
+        self.assertEqual("v0.1.1-rc.1", self.next_tag("v0.1.0-rc.60", "v0.1.0", floor="v0.1.0-rc.56\n"))
+        self.assertEqual("v0.1.0", self.next_tag("v0.1.0-rc.60", floor="v0.1.0-rc.70\n", final=True))
+
+    def test_a_number_that_makes_no_sense_stops_the_release(self):
+        for floor in ("v0.1.0-rc.99", "0.1.0-rc.56", "v0.1.0", "v0.1.0-rc.056"):
+            self.assertIsNone(self.next_tag("v0.1.0-rc.50", floor=floor))
+
+    def test_the_file_here_is_valid(self):
+        self.assertIsNotNone(self.next_tag("v0.1.0-rc.1", floor=(ROOT / "dev/release/next-at-least").read_text()))
 
 
 if __name__ == "__main__":

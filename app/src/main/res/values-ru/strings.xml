@@ -1337,6 +1337,8 @@
     <string name="choose_theme">Выберите тему</string>
     <string name="wallpaper_colors">Цвета обоев</string>
     <string name="use_the_colors_of_your_phones_wallpaper">Использовать цвета обоев телефона</string>
+    <string name="show_network_on_pictures">Показывать сеть на фото</string>
+    <string name="a_small_icon_of_the_network_on">Маленький значок WhatsApp, Telegram или другой сети у чатов через мост</string>
     <string name="photo_quality">Качество фото</string>
     <string name="undo_send">Отмена отправки</string>
     <string name="messages_wait">Задержка отправки: %1$s</string>
@@ -1712,4 +1714,9 @@
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal не хранит копию ключа восстановления. Перед выходом убедитесь, что он у вас есть.</string>
     <string name="check_recovery_key">Проверить ключ восстановления</string>
     <string name="paste_key">Вставить</string>
+    <string name="reaction_not_supported_here">Сеть этого чата не принимает такую реакцию</string>
+    <string name="voice_messages_not_supported_here">Сеть этого чата не принимает голосовые сообщения</string>
+    <string name="message_too_long_here">Слишком длинно для сети этого чата (не более %1$s символов)</string>
+    <string name="file_type_not_supported_here">Сеть этого чата не принимает файлы этого типа</string>
+    <string name="file_too_large_here">Слишком большой файл для сети этого чата (не более %1$s)</string>
 </resources>

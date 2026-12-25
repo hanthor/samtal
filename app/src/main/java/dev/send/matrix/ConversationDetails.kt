@@ -154,6 +154,8 @@ internal fun ConversationDetailsScreen(
     shared: SharedContentHolder,
     loadMedia: MediaLoader,
     onCall: (video: Boolean) -> Unit,
+    /** False where a call would ring nobody. */
+    callsReach: Boolean = true,
     onSearch: () -> Unit,
     onStarred: (() -> Unit)?,
     /** Starred messages in this conversation (Messages shows the count on the row). */
@@ -282,7 +284,7 @@ internal fun ConversationDetailsScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (shown?.encrypted != false) {
+                        if (shown?.encrypted != false && callsReach) {
                             DetailsAction(Icons.Outlined.Call, str(R.string.voice_call)) { onCall(false) }
                             DetailsAction(Icons.Outlined.Videocam, str(R.string.video_call)) { onCall(true) }
                         }

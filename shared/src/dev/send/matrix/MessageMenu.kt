@@ -96,7 +96,7 @@ internal val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "
 
 /** The floating emoji row over a selected message, spread across its width; the trailing button opens the full emoji picker. */
 @Composable
-internal fun ReactionRow(onReact: (String) -> Unit, onMore: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun ReactionRow(onReact: (String) -> Unit, onMore: (() -> Unit)?, modifier: Modifier = Modifier, allowed: List<String>? = null) {
     Surface(
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -108,7 +108,7 @@ internal fun ReactionRow(onReact: (String) -> Unit, onMore: (() -> Unit)?, modif
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            QuickReactions.forEach { emoji ->
+            quickReactions(allowed).forEach { emoji ->
                 Box(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
                         .clickable(onClickLabel = str(R.string.react), role = androidx.compose.ui.semantics.Role.Button) { onReact(emoji) },
@@ -122,6 +122,14 @@ internal fun ReactionRow(onReact: (String) -> Unit, onMore: (() -> Unit)?, modif
             }
         }
     }
+}
+
+/** The row's emoji: the usual ones, or as many of those the network takes, its own order filling up. */
+internal fun quickReactions(allowed: List<String>?): List<String> {
+    if (allowed == null) return QuickReactions
+    fun bare(emoji: String) = emoji.replace("\uFE0F", "")
+    val usual = QuickReactions.mapNotNull { emoji -> allowed.firstOrNull { bare(it) == bare(emoji) } }
+    return (usual + allowed).distinct().take(QuickReactions.size)
 }
 
 /** What can be done with a long-pressed message. */
@@ -177,6 +185,8 @@ internal fun MessageActionsOverlay(
     /** Pins the message for everyone here, or unpins it ([pinned]); null hides it. */
     onPin: (() -> Unit)? = null,
     pinned: Boolean = false,
+    /** The only reactions the network takes; null for any. */
+    allowedReactions: List<String>? = null,
 ) {
     val density = LocalDensity.current
     val anchor = bubbles.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
@@ -207,7 +217,7 @@ internal fun MessageActionsOverlay(
                 val pillOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 1f)
                 val menuOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
                 Box(Modifier.popIn(progress.value, fade.value, pillOrigin)) {
-                    if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth())
+                    if (actions.react) ReactionRow(onReact = onReact, onMore = onMoreReactions, modifier = Modifier.fillMaxWidth(), allowed = allowedReactions)
                 }
                 Box(Modifier.popIn(progress.value, fade.value, menuOrigin)) {
                     MessageActionMenu(actions, onReply, onForward, onCopy, onEdit, onDelete, onInfo, starred, onStar, onSelectMore, onRemind, reminded, onReadAloud, onTranslate, onPin, pinned)

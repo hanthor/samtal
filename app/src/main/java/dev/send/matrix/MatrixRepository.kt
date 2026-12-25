@@ -491,7 +491,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         beeper = { client?.let { needsClassicSync(it.homeserver()) } == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
-            renamed.forEach(::refreshRoom)
+            refreshRooms(renamed)
+            if (notificationSettings != null) refreshMutedRooms()
         },
     )
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
@@ -1013,6 +1014,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requestEntriesResult = null
         roomList?.close()
         roomList = null
+        backfill?.cancel()
+        synchronized(followedRooms) { shownRooms = emptyList(); emptyRows = emptyList() }
+        synchronized(backfilled) { backfilled.clear() }
         roomListService?.close()
         roomListService = null
         roomsOnServer = null
@@ -1090,7 +1094,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
         repositoryScope, now = android.os.SystemClock::elapsedRealtime,
-        request = { timeout -> sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)) },
+        request = { timeout -> refreshSynced(sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)).rooms.joined) },
         arrived = { _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING },
         failed = { error ->
             android.util.Log.w(TAG, "The classic sync stopped", error)
@@ -1319,7 +1323,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         eventId = eventId,
                         callerId = callerId,
                         callerName = callerName,
-                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl(),
+                        callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl() ?: _joinedRooms.value.firstOrNull { it.id == room.id() }?.avatarUrl,
                         roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
@@ -1379,7 +1383,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 val muted = settings.getRoomsWithUserDefinedRules(true).filterTo(mutableSetOf()) { roomId ->
                     runCatching { settings.getUserDefinedRoomNotificationMode(roomId) }.getOrNull() == RoomNotificationMode.MUTE
                 }
-                if (notificationSettings === settings) _mutedRoomIds.value = muted
+                if (notificationSettings === settings) _mutedRoomIds.value = muted + roomMarks.current().mutedRooms(now())
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "Muted conversations could not be read", error)
             }
@@ -1388,6 +1392,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Whether the user muted [roomId]; checked again before posting, as push rules from sync may lag a change. */
     internal suspend fun isRoomMuted(roomId: String): Boolean = withContext(Dispatchers.IO) {
+        if (roomMarks.current().mutedAt(roomId, now())) return@withContext true
         try {
             requireNotificationSettings().getUserDefinedRoomNotificationMode(roomId) == RoomNotificationMode.MUTE
         } catch (error: Exception) {
@@ -1408,6 +1413,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } else {
             val room = requireClient().getRoom(roomId) ?: error(str(R.string.conversation_is_unavailable))
             room.use { settings.unmuteRoom(roomId, it.isEncrypted(), it.activeMembersCount() <= 2uL) }
+            roomMarks.unmute(roomId)
         }
         _mutedRoomIds.value = if (muted) _mutedRoomIds.value + roomId else _mutedRoomIds.value - roomId
     }
@@ -1443,7 +1449,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 (if (threadRoot == null) timeline(room) else threadTimeline(room, threadRoot)).use { timeline ->
                     for (shared in files) {
                         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
-                        try { sendFileAttachment(timeline, shared.file, shared.mimeType, workDir) } finally { workDir.deleteRecursively() }
+                        try { sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, roomId = room.id()) } finally { workDir.deleteRecursively() }
                     }
                     if (text.isNotBlank()) sendText(timeline, room, text)
                     withTimeout(REPLY_SEND_TIMEOUT_MS + files.size * ATTACHMENT_SEND_TIMEOUT_MS) { allSent.await() }
@@ -1832,13 +1838,50 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         sendFollowedRooms()
     }
 
+    /** The rows of the conversation list on screen, and those of them with nothing to show yet; guarded by [followedRooms]. */
+    private var shownRooms = emptyList<String>()
+    private var emptyRows = emptyList<String>()
+    private val backfilled = HashSet<String>()
+    private var backfill: Job? = null
+
+    /**
+     * The rows [roomIds] are on screen: where one has nothing to show, has the homeserver send its newest messages, and
+     * if that doesn't help loads a little history, once, without the conversation being opened. The other rows are left
+     * alone: the homeserver would send again what is known, such as the ring of a call that is over.
+     */
+    internal fun showRooms(roomIds: List<String>) {
+        val empty = roomsToBackfill(roomIds, _joinedRooms.value, emptySet())
+        val asks = synchronized(followedRooms) {
+            if (roomIds == shownRooms) return
+            shownRooms = roomIds
+            (empty != emptyRows).also { emptyRows = empty }
+        }
+        if (asks) sendFollowedRooms()
+        backfill?.cancel()
+        if (roomIds.isEmpty()) return
+        backfill = repositoryScope.launch(Dispatchers.IO) {
+            // The subscription often brings the message by itself.
+            delay(PREVIEW_WAIT_MS)
+            for (id in roomsToBackfill(roomIds, _joinedRooms.value, synchronized(backfilled) { backfilled.toSet() })) {
+                try {
+                    client?.getRoom(id)?.use { room -> room.timeline().use { it.paginateBackwards(PREVIEW_EVENTS) } }
+                    synchronized(backfilled) { backfilled += id }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "No preview could be loaded", error)
+                }
+            }
+        }
+    }
+
     private fun sendFollowedRooms() {
         repositoryScope.launch {
             // One at a time, so that the last change is also the last one sent.
             followedRoomsLock.withLock {
                 val service = roomListService ?: return@withLock
                 try {
-                    service.setRoomSubscriptions(synchronized(followedRooms) { followedRooms.keys.toList() })
+                    service.setRoomSubscriptions(synchronized(followedRooms) { (followedRooms.keys + emptyRows).distinct() })
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -1852,7 +1895,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private suspend fun startRoomList(sync: org.matrix.rustcomponents.sdk.SyncService) {
         val service = sync.roomListService()
         roomListService = service
-        if (synchronized(followedRooms) { followedRooms.isNotEmpty() }) sendFollowedRooms()
+        if (synchronized(followedRooms) { followedRooms.isNotEmpty() || emptyRows.isNotEmpty() }) sendFollowedRooms()
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
@@ -2065,14 +2108,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
-        val direct = room.isDirect()
+        val bridge = roomMarks.current().bridge(room.id())
+        val sdkName = room.displayName().orEmpty().ifBlank { room.id() }
+        val contact = contactOf(room, info, bridge, sdkName)
+        val direct = contact?.direct == true || room.isDirect()
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
-        val bot = roomMarks.current().bridge(room.id())?.botId
-        val person = if (direct) info?.heroes?.singleOrNull { it.userId != bot } else null
+        val person = if (direct && contact == null) info?.heroes?.singleOrNull { it.userId != bridge?.botId } else null
         val matrixRoom = MatrixRoom(
             id = room.id(),
-            name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
+            name = titleOf(sdkName, info, bridge, contact),
             // Asking the server, as isEncrypted() does, for one conversation after another would hold up the whole list.
             encrypted = when (info?.encryptionState) {
                 uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
@@ -2080,6 +2125,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
             },
             direct = direct,
+            bridgedAccount = client?.let { needsClassicSync(it.homeserver()) } == true,
             lastMessage = snippet?.text,
             lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
@@ -2097,8 +2143,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             pinned = info?.isFavourite == true,
             archived = info?.isLowPriority == true,
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
-            dmUserId = person?.userId,
-            avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
+            dmUserId = if (direct) contact?.userId ?: person?.userId else null,
+            avatarUrl = info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(room.id(), it.userId) },
             movedTo = info?.successorRoom?.roomId,
             people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
@@ -2107,13 +2153,44 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return matrixRoom
     }
 
-    private fun nameWithoutBot(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bot: String?): String = if (info == null || bot == null) name else nameWithoutBot(
-        name,
-        hasOwnName = !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank(),
-        members = info.heroes.map { NamedMember(it.userId, it.displayName) },
-        others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
-        botId = bot,
-    )
+    /** The one person a bridged conversation is with, as it is shown. */
+    private class Contact(val userId: String, val title: String, val avatarUrl: String?, val direct: Boolean)
+
+    /** [bridgedContact] of a room, with a name and a picture for them; [sdkName] is what the SDK calls the room. */
+    private suspend fun contactOf(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, sdkName: String): Contact? {
+        if (info == null || bridge == null) return null
+        val found = bridgedContact(info.heroes.map { NamedMember(it.userId, it.displayName) }, (info.joinedMembersCount + info.invitedMembersCount - info.activeServiceMembersCount.coerceAtMost(info.joinedMembersCount)).toInt(), bridge, info.serviceMembers) ?: return null
+        val hero = info.heroes.first { it.userId == found.userId }
+        // A summary often names people by their ID alone; who is in the room is kept here, without asking the server.
+        val member = if (hero.displayName.isNullOrBlank() || hero.avatarUrl == null) {
+            try {
+                room.membersNoSync().use { it.nextChunk(CONTACT_MEMBERS) }.orEmpty().firstOrNull { it.userId == hero.userId }
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Members of ${room.id()} unavailable", error)
+                null
+            }
+        } else {
+            null
+        }
+        val title = contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
+            // Only for one who would otherwise be shown by their ID: this asks the server.
+            ?: withTimeoutOrNull(ENCRYPTION_STATE_MS) { runCatching { room.memberDisplayName(hero.userId) }.getOrNull() }?.takeIf { it.isNotBlank() }
+            ?: hero.userId
+        return Contact(hero.userId, title, hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, client?.let { needsClassicSync(it.homeserver()) } == true))
+    }
+
+    /** What a room is called: the SDK's [name], unless the room has none of its own and is bridged. */
+    private fun titleOf(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, contact: Contact?): String {
+        if (info == null || bridge == null || !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank()) return name
+        if (contact != null) return contact.title
+        return nameWithoutBot(
+            name,
+            hasOwnName = false,
+            members = info.heroes.map { NamedMember(it.userId, it.displayName) },
+            others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
+            botId = bridge.botId,
+        )
+    }
 
     /** Snippet + timestamp for the conversation list, Messages-style ("You: …" for own messages). */
     private fun summarize(latest: LatestEventValue): Pair<FormattedText?, Long?> = when (latest) {
@@ -2159,26 +2236,67 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return if (own) str(R.string.you_2, body) else body
     }
 
+    private val syncedRooms = LinkedHashSet<String>()
+    private var syncedRefresh: Job? = null
+
+    /**
+     * Reads the conversations of a classic sync's answer again. The SDK's list drops its notice of a change when many
+     * come at once ("Lag when receiving room info notable update"), and would show such a conversation as it was.
+     */
+    private fun refreshSynced(roomIds: List<String>) = synchronized(syncedRooms) {
+        syncedRooms += roomIds
+        if (syncedRooms.isEmpty() || syncedRefresh != null) return@synchronized
+        syncedRefresh = repositoryScope.launch {
+            // The latest message of each is worked out after the answer is in.
+            delay(SYNCED_SETTLE_MS)
+            while (true) {
+                val listed = synchronized(roomEntries) { roomEntries.mapTo(HashSet()) { it.id } }
+                val next = synchronized(syncedRooms) {
+                    val some = syncedRooms.asSequence().filter { it in listed }.take(SYNCED_AT_ONCE).toSet()
+                    if (some.isEmpty()) {
+                        syncedRooms.clear()
+                        syncedRefresh = null
+                    } else {
+                        syncedRooms -= some
+                    }
+                    some
+                }
+                if (next.isEmpty()) break
+                refreshRooms(next).join()
+            }
+        }
+    }
+
+    /** The other person's own picture, asked of the server where the room's summary and the store have none. */
+    private val memberPictures = MemberPictures(repositoryScope, { roomId, userId ->
+        client?.getRoom(roomId)?.use { it.memberAvatarUrl(userId) }
+    }, arrived = { refreshRoom(it) })
+
     /**
      * Re-reads one room's summary (e.g. after a read receipt) without waiting for the next list diff. The summary is
      * read under [roomEntriesLock], like list diffs are: read outside it, a summary taken just before sync applied
      * the receipt could be published after (and over) the diff carrying the cleared count, leaving the badge stuck.
      */
-    private fun refreshRoom(roomId: String) {
-        repositoryScope.launch {
+    private fun refreshRoom(roomId: String) { refreshRooms(setOf(roomId)) }
+
+    /** [refreshRoom] for many at once: the list is put together once, not once for every room of a large account. */
+    private fun refreshRooms(roomIds: Set<String>): Job {
+        return repositoryScope.launch {
             roomEntriesLock.withLock {
-                val updated = try {
-                    val room = client?.getRoom(roomId) ?: return@withLock
-                    room.use { toMatrixRoom(it) }
-                } catch (error: Exception) {
-                    android.util.Log.w(TAG, "Could not refresh $roomId", error)
-                    return@withLock
+                val updated = HashMap<String, MatrixRoom>()
+                for (roomId in roomIds) {
+                    try {
+                        client?.getRoom(roomId)?.use { updated[roomId] = toMatrixRoom(it) }
+                    } catch (error: Exception) {
+                        android.util.Log.w(TAG, "Could not refresh $roomId", error)
+                    }
                 }
                 synchronized(roomEntries) {
-                    val index = roomEntries.indexOfFirst { it.id == roomId }
-                    if (index < 0) return@withLock
-                    roomEntries[index] = updated
-                    publishRooms(roomEntries.toList())
+                    var changed = false
+                    for (index in roomEntries.indices) {
+                        roomEntries[index] = updated[roomEntries[index].id]?.also { changed = true } ?: continue
+                    }
+                    if (changed) publishRooms(roomEntries.toList())
                 }
             }
         }
@@ -2211,7 +2329,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.let(::withReplaced)
+        }.let(::withReplaced).let { if (classicSync != null) newestFirst(it) else it }
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -3257,6 +3375,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         mentions: List<RoomPerson> = emptyList(),
     ) = withContext(Dispatchers.IO) {
         require(text.isNotBlank())
+        requireShortEnough(room.id(), text)
         val formatted = if (mentions.isEmpty()) null else FormattedBody(MessageFormat.Html, mentionHtml(text, mentions))
         val plain = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, formatted)))
             ?: error(str(R.string.the_matrix_sdk_could_not_create_a))
@@ -3264,9 +3383,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (replyToEventId != null) timeline.sendReply(content, replyToEventId) else timeline.send(content)
     }
 
+    private fun requireShortEnough(roomId: String, text: String) {
+        val max = roomMarks.current().features(roomId)?.maxTextLength ?: return
+        check(text.codePointCount(0, text.length) <= max) { str(R.string.message_too_long_here, max) }
+    }
+
+    private fun requireCarried(features: RoomFeatures, kind: String, mimeType: String, size: Long) {
+        when (val check = features.checkFile(kind, mimeType, size)) {
+            FileCheck.Ok -> Unit
+            FileCheck.Unsupported -> error(str(R.string.file_type_not_supported_here))
+            is FileCheck.TooLarge -> error(str(R.string.file_too_large_here, android.text.format.Formatter.formatShortFileSize(appContext, check.maxSize)))
+        }
+    }
+
     /** Replaces the text of own message [messageId] (`m.replace`); local echoes are edited in the send queue. */
     suspend fun editText(timeline: Timeline, room: Room, messageId: String, text: String) = withContext(Dispatchers.IO) {
         require(text.isNotBlank())
+        requireShortEnough(room.id(), text)
         val content = timeline.createMessageContent(MessageType.Text(TextMessageContent(text, null)))
             ?: error(str(R.string.the_matrix_sdk_could_not_create_a))
         timeline.edit(eventOrTransactionId(messageId), EditedContent.RoomMessage(content))
@@ -3346,12 +3479,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Sends [image] as an `m.sticker` (its body is the description); the pack's image is referenced, not re-uploaded. */
     suspend fun sendSticker(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
+        roomMarks.current().features(room.id())?.let { requireCarried(it, FEATURE_STICKER, image.mimetype.orEmpty(), image.sizeBytes?.toLong() ?: 0) }
         room.sendRaw(STICKER_EVENT_TYPE, stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes).putOpt("m.relates_to", relation).toString())
         Unit
     }
 
     /** Sends an animated pack image as an `m.image` (Messages sends GIFs as pictures), referencing the pack's image. */
     suspend fun sendGif(room: Room, image: PackImage, relation: org.json.JSONObject? = null) = withContext(Dispatchers.IO) {
+        roomMarks.current().features(room.id())?.let { requireCarried(it, it.attachmentKind(image.mimetype.orEmpty()), image.mimetype.orEmpty(), image.sizeBytes?.toLong() ?: 0) }
         val content = stickerContent(image.body, image.url, image.mimetype, image.width, image.height, image.sizeBytes)
             .put("msgtype", "m.image")
             .put("filename", image.body.ifBlank { image.shortcode } + if (image.mimetype == "image/gif") ".gif" else "")
@@ -3495,7 +3630,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val workDir = appContext.cacheDir.resolve("outgoing/${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val picked = copyToCache(appContext, uri, workDir)
-            sendFileAttachment(timeline, picked.file, picked.mimeType, workDir)
+            sendFileAttachment(timeline, picked.file, picked.mimeType, workDir, roomId = room.id())
         } finally {
             workDir.deleteRecursively()
         }
@@ -3515,7 +3650,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     ) = withContext(Dispatchers.IO) {
         val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
         try {
-            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId)
+            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, caption, mentions, replyToEventId, room.id())
         } finally {
             workDir.deleteRecursively()
             shared.file.delete()
@@ -3532,7 +3667,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         for (shared in files) {
             // Thumbnails go beside the copy, not over a shared file that happens to be called thumbnail.jpg.
             val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
-            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir)
+            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, roomId = room.id())
         }
     }
 
@@ -3545,11 +3680,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         caption: String? = null,
         mentions: List<RoomPerson> = emptyList(),
         replyToEventId: String? = null,
+        /** The room it goes to, to hold it to what its network takes. */
+        roomId: String? = null,
     ) {
         val optimized = if (SendSettings.get(appContext).photoQuality.value == PhotoQuality.Optimized) optimizedPhoto(original, originalType, workDir.resolve("photo")) else null
         val file = optimized ?: original
         val mimetype = if (optimized != null) "image/jpeg" else originalType
         val size = file.length().toULong()
+        if (roomId != null) roomMarks.current().features(roomId)?.let { requireCarried(it, it.attachmentKind(mimetype), mimetype, file.length()) }
         val params = UploadParameters(
             source = UploadSource.File(file.absolutePath),
             caption = caption,
@@ -3695,6 +3833,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Sends a recorded Ogg/Opus clip as an MSC3245 voice message and deletes the local recording. */
     suspend fun sendVoiceMessage(timeline: Timeline, room: Room, recording: VoiceRecording) = withContext(Dispatchers.IO) {
         try {
+            roomMarks.current().features(room.id())?.let { requireCarried(it, FEATURE_VOICE, VOICE_MIMETYPE, recording.file.length()) }
             val params = UploadParameters(UploadSource.File(recording.file.absolutePath), null, null, null, null, null)
             val info = AudioInfo(Duration.ofMillis(recording.durationMillis), recording.file.length().toULong(), VOICE_MIMETYPE)
             timeline.sendVoiceMessage(params, info, recording.waveform).use { it.join() }
@@ -3979,7 +4118,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? {
         val side = sizePx.coerceIn(32, 512).toULong()
         return avatarFetches.get("$url@$side") {
-            val bytes = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side, side) }
+            val bytes = MediaSource.fromUrl(url).use { source ->
+                try {
+                    requireClient().getMediaThumbnail(source, side, side)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Some servers have the picture of a bridge's user but no thumbnail of it.
+                    requireClient().getMediaContent(source, null)
+                }
+            }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
     }
@@ -4024,9 +4172,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
-            val direct = room.isDirect()
-            val person = if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
-            val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
+            val sdkName = room.displayName().orEmpty().ifBlank { roomId }
+            val contact = contactOf(room, info, bridge, sdkName)
+            val direct = contact?.direct == true || room.isDirect()
+            val person = if (direct && contact == null) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
+            val dmUserId = if (direct) contact?.userId ?: person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->
                 try {
                     requireEncryption().userIdentity(userId, true)?.use { identity ->
@@ -4046,9 +4196,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             room.getPowerLevels().use { power ->
                 RoomDetails(
                     roomId = roomId,
-                    name = nameWithoutBot(room.displayName().orEmpty().ifBlank { roomId }, info, bridge?.botId),
+                    name = titleOf(sdkName, info, bridge, contact),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
-                    avatarUrl = info.avatarUrl ?: person?.avatarUrl,
+                    avatarUrl = info.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl,
                     direct = direct,
                     encrypted = room.isEncrypted(),
                     people = people,
@@ -4442,6 +4592,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val OLDER_PAGES = 5
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
+        /** More than a conversation with one person has in it. */
+        private val CONTACT_MEMBERS = 20u
+        private const val SYNCED_SETTLE_MS = 1_500L
+        private const val SYNCED_AT_ONCE = 50
         /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
         private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20
@@ -4600,3 +4754,13 @@ private fun MutableList<LiveLocationShare>.applyUpdate(update: LiveLocationShare
         is LiveLocationShareUpdate.Truncate -> while (size > update.length.toInt()) removeAt(lastIndex)
     }
 }
+
+/** Of the rows [shown], the ones still without a newest message that haven't been tried: a few at a time. */
+internal fun roomsToBackfill(shown: List<String>, rooms: List<MatrixRoom>, tried: Set<String>): List<String> {
+    val silent = rooms.filter { it.lastTimestampMillis == null }.mapTo(HashSet()) { it.id }
+    return shown.filter { it in silent && it !in tried }.take(PREVIEW_BATCH)
+}
+
+private const val PREVIEW_BATCH = 10
+private const val PREVIEW_WAIT_MS = 1_500L
+private val PREVIEW_EVENTS: UShort = 20u.toUShort()
