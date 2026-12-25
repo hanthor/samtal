@@ -137,7 +137,7 @@ class RoomMarksTest {
     @Test
     fun aPositionInTheOtherSyncIsNotUsedForTheClassicOne() = runBlocking {
         val asked = mutableListOf<String>()
-        saved = JSONObject().put("version", 5).put("pos", "7").put("marks", JSONObject()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "7").put("marks", JSONObject()).toString()
         RoomMarkStore({ user }, { _, path, _ -> asked += path; 200 to """{"next_batch":"s1"}""" }, { saved }, { saved = it }, classic = { true }).refresh()
         assertEquals(1, asked.size)
         assertFalse("since=" in asked[0])
@@ -154,7 +154,7 @@ class RoomMarksTest {
 
     @Test
     fun startsOverWhenTheHomeserverForgotThePosition() = runBlocking {
-        saved = JSONObject().put("version", 5).put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
         val store = store()
         store.refresh()
         assertEquals(setOf("!a", "!c"), store.current().labels.keys)

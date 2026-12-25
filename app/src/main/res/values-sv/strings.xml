@@ -1281,6 +1281,8 @@
     <string name="choose_theme">Välj tema</string>
     <string name="wallpaper_colors">Bakgrundens färger</string>
     <string name="use_the_colors_of_your_phones_wallpaper">Använd färgerna i telefonens bakgrund</string>
+    <string name="show_network_on_pictures">Visa nätverket på bilderna</string>
+    <string name="a_small_icon_of_the_network_on">En liten ikon för WhatsApp, Telegram eller ett annat nätverk på chattar via en brygga</string>
     <string name="photo_quality">Fotokvalitet</string>
     <string name="undo_send">Ångra skicka</string>
     <string name="messages_wait">Meddelanden väntar %1$s</string>

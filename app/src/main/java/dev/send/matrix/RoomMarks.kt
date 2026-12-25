@@ -106,7 +106,7 @@ internal data class RoomMarks(
                 val type = event.optString("type")
                 if (type !in BRIDGE_EVENT_TYPES) continue
                 val key = "$type ${event.optString("state_key")}"
-                val network = parseBridge(event.optJSONObject("content"))
+                val network = parseBridge(event.optJSONObject("content"), event.optString("sender"))
                 if (network == null) networks -= key else networks[key] = network
             }
             if (networks.isEmpty()) next -= roomId else next[roomId] = networks

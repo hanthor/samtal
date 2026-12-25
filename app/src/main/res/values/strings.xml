@@ -1282,6 +1282,8 @@
     <string name="choose_theme">Choose theme</string>
     <string name="wallpaper_colors">Wallpaper colors</string>
     <string name="use_the_colors_of_your_phones_wallpaper">Use the colors of your phone\'s wallpaper</string>
+    <string name="show_network_on_pictures">Show network on pictures</string>
+    <string name="a_small_icon_of_the_network_on">A small WhatsApp, Telegram or other icon on bridged chats</string>
     <string name="photo_quality">Photo quality</string>
     <string name="undo_send">Undo send</string>
     <string name="messages_wait">Messages wait %1$s</string>

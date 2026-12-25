@@ -1337,6 +1337,8 @@
     <string name="choose_theme">Выберите тему</string>
     <string name="wallpaper_colors">Цвета обоев</string>
     <string name="use_the_colors_of_your_phones_wallpaper">Использовать цвета обоев телефона</string>
+    <string name="show_network_on_pictures">Показывать сеть на фото</string>
+    <string name="a_small_icon_of_the_network_on">Маленький значок WhatsApp, Telegram или другой сети у чатов через мост</string>
     <string name="photo_quality">Качество фото</string>
     <string name="undo_send">Отмена отправки</string>
     <string name="messages_wait">Задержка отправки: %1$s</string>

@@ -9,14 +9,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +48,8 @@ data class BridgedNetwork(
     /** What the bridge calls the conversation and pictures it with, where it says. */
     val title: String? = null,
     val picture: String? = null,
+    /** The bot named here said all this itself; whoever may change a room's settings can write it too. */
+    val fromBot: Boolean = false,
 )
 
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
@@ -62,7 +67,7 @@ private val PROTOCOL_NAMES = mapOf(
 private const val MAX_NETWORK_NAME = 40
 
 /** Reads the content of a bridge's state event; null when the room is no longer bridged or it names no network. */
-internal fun parseBridge(content: JSONObject?): BridgedNetwork? {
+internal fun parseBridge(content: JSONObject?, sender: String? = null): BridgedNetwork? {
     val protocol = content?.optJSONObject("protocol") ?: return null
     fun text(json: JSONObject?, key: String) = (json?.opt(key) as? String)?.trim()?.take(MAX_NETWORK_NAME)?.ifBlank { null }
     val named = text(protocol, "displayname")
@@ -79,15 +84,16 @@ internal fun parseBridge(content: JSONObject?): BridgedNetwork? {
         channel = content.optJSONObject("channel")?.opt("id") as? String,
         title = text(content.optJSONObject("channel"), "displayname"),
         picture = (content.optJSONObject("channel")?.opt("avatar_url") as? String)?.takeIf { it.startsWith("mxc://") },
+        fromBot = sender != null && sender == content.opt("bridgebot"),
     )
 }
 
 internal fun BridgedNetwork.toJson(): JSONObject =
-    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel).put("title", title).put("picture", picture)
+    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel).put("title", title).put("picture", picture).put("fromBot", fromBot)
 
 internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     fun text(key: String) = json.opt(key) as? String
-    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"), text("title"), text("picture"))
+    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"), text("title"), text("picture"), json.optBoolean("fromBot"))
 }
 
 /** Someone a room without a name is called after. */
@@ -109,6 +115,18 @@ internal fun bridgedContact(members: List<NamedMember>, people: Int, bridge: Bri
     // This account's own user on the network can be in the room too; the other one is the conversation's.
     return others.singleOrNull() ?: bridge.channel?.let { channel -> others.singleOrNull { it.userId.substringBefore(':').endsWith("_$channel", ignoreCase = true) } }
 }
+
+/** Where Beeper keeps the bots and contacts of an account's own bridges; nobody else has an address there. */
+private const val BEEPER_BRIDGES = ":beeper.local"
+
+/**
+ * Whether [bridge]'s word is enough to take a room for the direct conversation with [userId], where the account itself
+ * doesn't say so. Believed from anybody, a room's admin could pass it off as the user's chat with another member, and
+ * read what is meant for them alone. So only the bot itself is believed, and only a bridge of the account's own
+ * [beeper] account; a bridge elsewhere puts its conversations in the account's list of direct ones.
+ */
+internal fun saysDirect(bridge: BridgedNetwork, userId: String, beeper: Boolean): Boolean =
+    beeper && bridge.fromBot && bridge.botId?.endsWith(BEEPER_BRIDGES) == true && userId.endsWith(BEEPER_BRIDGES)
 
 /** [name] as a person's: null for nothing, a Matrix ID or its local part, or what the SDK says of a room with nobody to name. */
 private fun human(name: String?, userId: String): String? {
@@ -193,13 +211,16 @@ internal fun NetworkMark(network: BridgedNetwork, size: Dp, modifier: Modifier =
 
 /**
  * [avatar] with the network's picture at one of its corners. A network whose bridge gives none (IRC's, for one) leaves the
- * avatar as it is: a lone letter there looks like somebody's profile picture. Its chip and Details still name it.
+ * avatar as it is: a lone letter there looks like somebody's profile picture. So does [SendSettings.networkMarks] when
+ * it is off. Its chip and Details still name it.
  */
 @Composable
 internal fun BridgedAvatar(network: BridgedNetwork?, mark: Dp, at: Alignment = Alignment.BottomEnd, avatar: @Composable () -> Unit) {
     Box {
         avatar()
-        val picture = network?.let { networkPicture(it, mark) }
+        val context = LocalContext.current
+        val wanted by remember(context) { SendSettings.get(context) }.networkMarks.collectAsState()
+        val picture = network?.takeIf { wanted }?.let { networkPicture(it, mark) }
         if (network != null && picture != null) {
             Box(Modifier.align(at).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)) {
                 Image(picture, contentDescription = network.name, contentScale = ContentScale.Crop, modifier = Modifier.size(mark).clip(CircleShape))

@@ -1253,6 +1253,8 @@
     <string name="choose_theme">选择主题</string>
     <string name="wallpaper_colors">壁纸颜色</string>
     <string name="use_the_colors_of_your_phones_wallpaper">使用手机壁纸的颜色</string>
+    <string name="show_network_on_pictures">在头像上显示网络</string>
+    <string name="a_small_icon_of_the_network_on">在桥接的聊天上显示 WhatsApp、Telegram 等网络的小图标</string>
     <string name="photo_quality">照片画质</string>
     <string name="undo_send">撤消发送</string>
     <string name="messages_wait">消息会在 %1$s后发送</string>

@@ -1281,6 +1281,8 @@
     <string name="choose_theme">Design auswählen</string>
     <string name="wallpaper_colors">Hintergrundfarben</string>
     <string name="use_the_colors_of_your_phones_wallpaper">Farben vom Hintergrundbild deines Smartphones verwenden</string>
+    <string name="show_network_on_pictures">Netzwerk auf Bildern anzeigen</string>
+    <string name="a_small_icon_of_the_network_on">Ein kleines Symbol von WhatsApp, Telegram usw. bei Chats über eine Bridge</string>
     <string name="photo_quality">Fotoqualität</string>
     <string name="undo_send">Senden rückgängig machen</string>
     <string name="messages_wait">Nachrichten warten %1$s</string>

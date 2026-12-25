@@ -368,6 +368,12 @@ internal fun SettingsScreen(
             row { LanguageRow() }
             row { SettingsRow(str(R.string.choose_theme), theme.label, onClick = { choosingTheme = true }) }
             row { SettingsSwitchRow(str(R.string.wallpaper_colors), wallpaperColors, onWallpaperColors, summary = str(R.string.use_the_colors_of_your_phones_wallpaper)) }
+            row {
+                val context = LocalContext.current
+                val settings = remember { SendSettings.get(context) }
+                val marks by settings.networkMarks.collectAsState()
+                SettingsSwitchRow(str(R.string.show_network_on_pictures), marks, settings::setNetworkMarks, summary = str(R.string.a_small_icon_of_the_network_on))
+            }
             row { SettingsRow(str(R.string.automatic_previews), previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
             row { SettingsRow(str(R.string.swipe_actions), swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
         }

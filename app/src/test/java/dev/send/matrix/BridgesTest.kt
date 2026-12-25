@@ -135,6 +135,25 @@ class BridgesTest {
     }
 
     @Test
+    fun onlyTheAccountsOwnBridgeMakesARoomSomeonesDirectChat() {
+        fun bridge(bot: String, sender: String?) = checkNotNull(
+            parseBridge(JSONObject().put("bridgebot", bot).put("protocol", JSONObject().put("id", "signal")).put("com.beeper.room_type", "dm"), sender),
+        )
+        val bot = "@signalbot:beeper.local"
+        val alex = "@signal_abc:beeper.local"
+        val own = bridge(bot, bot)
+        assertTrue(saysDirect(own, alex, beeper = true))
+        assertTrue(saysDirect(bridgeFromJson(JSONObject(own.toJson().toString())), alex, beeper = true))
+        // The room's admin says so in the bot's name, or names an account of their own as the bot.
+        assertFalse(saysDirect(bridge(bot, "@mallory:example.org"), alex, beeper = true))
+        assertFalse(saysDirect(bridge(bot, null), alex, beeper = true))
+        assertFalse(saysDirect(bridge("@mallory:example.org", "@mallory:example.org"), alex, beeper = true))
+        // Someone who isn't on the network at all, and an account elsewhere.
+        assertFalse(saysDirect(own, "@alex:example.org", beeper = true))
+        assertFalse(saysDirect(own, alex, beeper = false))
+    }
+
+    @Test
     fun someoneTheSummaryDoesntNameIsNotShownByTheirId() {
         val id = "@telegram_1000000001:beeper.local"
         assertEquals("Alex", contactTitle(id, "Alex", "Other", "x", null))
@@ -205,6 +224,29 @@ class BridgesTest {
         compose.onNodeWithText("W", useUnmergedTree = true).assertDoesNotExist()
         compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Signal").assertCountEquals(1)
+    }
+
+    @Test
+    fun theMarkOnPicturesCanBeTurnedOff() {
+        val settings = SendSettings.get(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val room = MatrixRoom(id = "!a", name = "Maya", encrypted = true, direct = true, bridge = network("whatsapp", "WhatsApp"))
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalAvatarLoader provides { _, size -> Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }) {
+                    SendTheme(ThemeChoice.Light) { RowAvatar(room) }
+                }
+            }
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+            settings.setNetworkMarks(false)
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(0)
+            settings.setNetworkMarks(true)
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+        } finally {
+            settings.setNetworkMarks(true)
+        }
     }
 
     @Test
