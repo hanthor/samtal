@@ -195,7 +195,7 @@ class ZZAccountsIntegrationTest {
         waitForUi("Bob's conversation", 60_000) { composeRule.activity.shownAccountId == id && has("His $stamp") && composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         assertFalse("Alice's text shows in Bob's conversation", has("not sent $stamp"))
         composeRule.onNode(hasSetTextAction()).performTextInput("from Bob $stamp")
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         waitForUi("Bob's message kept by his account", 60_000) { bob.joinedRooms.value.first { it.id == bobRoom }.lastMessage.orEmpty().contains("from Bob $stamp") }
         composeRule.runOnUiThread { composeRule.activity.showAccount(aliceId) }
         waitForUi("what Alice typed", 60_000) { has("not sent $stamp") }
@@ -255,7 +255,7 @@ class ZZAccountsIntegrationTest {
         composeRule.onNodeWithText(BOB).performClick()
         waitForUi("the group open for Bob", 60_000) { composeRule.activity.shownAccountId == id && has("From whom $stamp") && composeRule.onAllNodesWithContentDescription("Send").fetchSemanticsNodes().isNotEmpty() }
         composeRule.auditShot("live-sender")
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         waitForUi("the message as Bob's", 60_000) { bob.joinedRooms.value.first { it.id == roomId }.run { lastMessageOwn && "From whom $stamp" in lastMessage.orEmpty() } }
         assertTrue("nothing stays behind", alice.drafts.value[roomId].isNullOrEmpty())
     }

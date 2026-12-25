@@ -145,7 +145,7 @@ class ZZPinsAndThreadsIntegrationTest {
             val answer = "Answer $stamp"
             // The conversation is still there behind it.
             composeRule.onAllNodes(hasSetTextAction()).onLast().performTextInput(answer)
-            composeRule.onNodeWithContentDescription("Send").performClick()
+            composeRule.sendDraft()
             waitForUi("Alice's answer in Bob's thread", 60_000) { bobEvent(dm, answer)?.threadRoot == rootId }
             composeRule.auditShot("live-thread")
             composeRule.onAllNodesWithContentDescription("Back").onLast().performClick()

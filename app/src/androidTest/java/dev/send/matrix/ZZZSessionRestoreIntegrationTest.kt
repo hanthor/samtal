@@ -99,7 +99,7 @@ class ZZZSessionRestoreIntegrationTest {
         composeRule.onNodeWithText(message).assertIsDisplayed()
         val reply = "Sent after the restart ${System.currentTimeMillis()}"
         composeRule.onNodeWithText("Message").performTextInput(reply)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         composeRule.waitUntil(timeoutMillis = 60_000) {
             repository.messages.value.any { it.text == reply && it.status == DeliveryStatus.Sent }
         }
