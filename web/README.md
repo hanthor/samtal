@@ -22,6 +22,14 @@ python3 -m http.server 8090 --directory web/app/build/dist/wasmJs/productionExec
 Then open <http://localhost:8090>. Away from `localhost` the site has to be served over HTTPS: browsers only offer
 what the encryption and the one-tab-at-a-time lock need to pages that are.
 
+## Published
+
+Each change on main goes to <https://hanthor.github.io/samtal/>, by the same workflow. `core/notices.py` writes the
+licenses of everything in it to `notices.txt` there.
+
+A browser keeps the account's keys and messages for the whole host, not for one folder: every other page on
+`hanthor.github.io` could read them. So nothing that isn't trusted as much as Samtal belongs there.
+
 ## What it does
 
 - Signs in with a password or through the server's own page (SSO), and stays signed in.
@@ -60,7 +68,7 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
   after an unanswered call is the phone's alone, and so is choosing where a call plays.
 - Password managers find nothing to fill in: Compose draws its text fields itself, with no form field on the page.
 - Two tabs at once: a second one only says that Samtal is already open.
-- CI builds it and sees that it opens (`.github/workflows/web.yml`), no more; it isn't published anywhere.
+- CI builds it and sees that it opens (`.github/workflows/web.yml`), no more.
 
 ## Calls
 
