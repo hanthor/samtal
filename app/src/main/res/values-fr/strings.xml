@@ -1699,7 +1699,8 @@
     <string name="the_chat_on_couldnt_be_started">Impossible de démarrer la discussion sur %1$s. Réessayez plus tard.</string>
     <string name="message_number_on">Écrire à %1$s sur %2$s</string>
     <string name="starting_the_chat">Démarrage de la discussion…</string>
-    <string name="the_chat_was_created_shortly">La discussion a été créée. Elle apparaîtra bientôt dans la liste.</string>
+    <string name="the_chat_was_created_shortly">La discussion a été créée. Elle apparaîtra bientôt dans la liste, ou dans « Demandes de messages », où vous pourrez l’accepter.</string>
+    <string name="couldnt_check_which_networks">Impossible de vérifier lesquels de vos réseaux peuvent écrire à ce numéro.</string>
     <string name="view_once_photo">Photo à vue unique</string>
     <string name="view_once_video">Vidéo à vue unique</string>
     <string name="view_once_message">Message à vue unique</string>

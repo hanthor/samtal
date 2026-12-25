@@ -74,8 +74,8 @@ internal class PeopleSource(
 
 /** Chats with phone numbers, through the bridges of Beeper accounts. */
 internal class PhoneChats(
-    /** The bridges a number can be written to, by the accounts that have any. */
-    val bridges: suspend () -> Map<String, List<PhoneBridge>>,
+    /** The bridges a number can be written to. */
+    val bridges: suspend () -> PhoneLookup,
     /** Has the chat opened and shows it; a failure is for the user to read. */
     val start: suspend (accountId: String, bridge: PhoneBridge, number: String) -> Unit,
 )

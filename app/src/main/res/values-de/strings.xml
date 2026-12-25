@@ -1661,7 +1661,8 @@
     <string name="the_chat_on_couldnt_be_started">Der Chat auf %1$s konnte nicht begonnen werden. Versuche es später noch einmal.</string>
     <string name="message_number_on">%1$s auf %2$s schreiben</string>
     <string name="starting_the_chat">Chat wird begonnen …</string>
-    <string name="the_chat_was_created_shortly">Der Chat wurde erstellt. Er erscheint gleich in der Liste.</string>
+    <string name="the_chat_was_created_shortly">Der Chat wurde erstellt. Er erscheint gleich in der Liste oder unter „Nachrichtenanfragen“, wo du ihn annehmen kannst.</string>
+    <string name="couldnt_check_which_networks">Es ließ sich nicht prüfen, welche deiner Netzwerke an diese Nummer schreiben können.</string>
     <string name="view_once_photo">Foto zum einmaligen Ansehen</string>
     <string name="view_once_video">Video zum einmaligen Ansehen</string>
     <string name="view_once_message">Nachricht zum einmaligen Ansehen</string>

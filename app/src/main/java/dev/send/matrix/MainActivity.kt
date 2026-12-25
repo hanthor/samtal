@@ -1513,7 +1513,10 @@ private fun SendApp(
                             openFromInbox(MatrixRoom(if (unified == null) roomId else accountKey(accountId, roomId), name, encrypted = true, direct = true))
                         },
                         phone = PhoneChats(
-                            bridges = { accounts().associate { it.accountId to it.phoneChatBridges() }.filterValues { it.isNotEmpty() } },
+                            bridges = {
+                                val byId = accounts().associateBy { it.accountId }
+                                lookUpPhoneBridges(byId.keys.toList()) { byId.getValue(it).phoneChatBridges() }
+                            },
                             start = { accountId, bridge, number ->
                                 error = ""
                                 val (chat, arrived) = MatrixRepository.forAccount(activity, accountId).startPhoneChat(bridge, number)
@@ -2808,15 +2811,20 @@ private fun NewConversationScreen(
     val accountIds = accountChoice?.entries.orEmpty().map { it.id }
     var asking by remember { mutableStateOf<Pair<List<String>, (String) -> Unit>?>(null) }
     val number = if (groupMode || people?.phone == null) null else phoneNumber(typed)
-    /** What a number can be written to through, by account; asked for once a number is typed. */
-    var phoneBridges by remember(people) { mutableStateOf<Map<String, List<PhoneBridge>>>(emptyMap()) }
-    LaunchedEffect(number != null, people) {
-        if (number != null) phoneBridges = people?.phone?.bridges?.invoke().orEmpty()
+    /** What a number can be written to through; asked for once a number is typed, null until there is an answer. */
+    var phoneLookup by remember(people) { mutableStateOf<PhoneLookup?>(null) }
+    var phoneLookupAttempt by remember { mutableStateOf(0) }
+    LaunchedEffect(number != null, people, phoneLookupAttempt) {
+        if (number == null) return@LaunchedEffect
+        if (phoneLookup?.failed == true) phoneLookup = null
+        phoneLookup = people?.phone?.bridges?.invoke()
     }
     var startingPhoneChat by remember { mutableStateOf(false) }
-    var phoneError by remember(typed) { mutableStateOf("") }
+    var phoneError by remember { mutableStateOf("") }
+    // Not keyed on the text: a start that fails after it changed still has to say so.
+    LaunchedEffect(typed) { phoneError = "" }
     val phoneScope = rememberCoroutineScope()
-    fun startPhoneChat(bridge: PhoneBridge, number: String) {
+    fun startPhoneChat(accounts: List<String>, bridge: PhoneBridge, number: String) {
         fun from(accountId: String) {
             if (startingPhoneChat) return
             startingPhoneChat = true
@@ -2835,9 +2843,8 @@ private fun NewConversationScreen(
                 }
             }
         }
-        val ids = phoneBridges.filterValues { bridge in it }.keys.toList()
-        ids.singleOrNull()?.let { return from(it) }
-        asking = ids to ::from
+        accounts.singleOrNull()?.let { return from(it) }
+        asking = accounts to ::from
     }
     asking?.let { (ids, onPick) -> ChooseAccountDialog(ids, onPick = { asking = null; onPick(it) }, onDismiss = { asking = null }) }
     /** Not from the account that is this person. */
@@ -2920,7 +2927,7 @@ private fun NewConversationScreen(
                         onBack()
                         accountChoice.onNewChatFrom(id, typedSoFar)
                     },
-                    enabled = !creating,
+                    enabled = !creating && !startingPhoneChat,
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -2989,7 +2996,8 @@ private fun NewConversationScreen(
                         groupMode = true
                         addTypedMember()
                     },
-                    enabled = !creating,
+                    // A chat being started closes this screen when it is there, and a group begun meanwhile with it.
+                    enabled = !creating && !startingPhoneChat,
                     shape = RoundedCornerShape(50),
                 ) {
                     Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -3037,9 +3045,9 @@ private fun NewConversationScreen(
                         )
                     }
                 }
-            } else if ((number == null || phoneBridges.isEmpty()) && left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
+            } else if (phoneLookup?.takeIf { number != null }?.let { it.failed || it.byAccount.isNotEmpty() } != true && left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
-                    text = if (searching) str(R.string.searching) else str(R.string.nobody_found_by_that_name_a_full),
+                    text = if (searching || number != null && phoneLookup == null) str(R.string.searching) else str(R.string.nobody_found_by_that_name_a_full),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
@@ -3049,20 +3057,24 @@ private fun NewConversationScreen(
                 Text(text = str(R.string.creating_encrypted_conversation), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
             if (number != null) {
-                val offered = phoneBridges.values.flatten().distinct().sortedBy { it.label }
-                offered.forEach { bridge ->
+                phoneChoices(phoneLookup?.byAccount.orEmpty()).forEach { (bridge, accounts) ->
                     Text(
                         text = str(R.string.message_number_on, number, bridge.label),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.onSurface,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .clickable(enabled = !creating && !startingPhoneChat) { startPhoneChat(bridge, number) }
+                            .clickable(enabled = !creating && !startingPhoneChat) { startPhoneChat(accounts, bridge, number) }
                             .heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 16.dp),
                     )
                 }
-                if (startingPhoneChat) Text(str(R.string.starting_the_chat), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                if (phoneError.isNotEmpty()) Text(phoneError, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+                if (phoneLookup?.failed == true) {
+                    Text(str(R.string.couldnt_check_which_networks), style = MaterialTheme.typography.bodyMedium, color = colors.error)
+                    TextButton(onClick = { phoneLookupAttempt++ }) { Text(str(R.string.try_again)) }
+                }
             }
+            // Whatever has become of the text since, what was started is told.
+            if (startingPhoneChat) Text(str(R.string.starting_the_chat), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (phoneError.isNotEmpty()) Text(phoneError, style = MaterialTheme.typography.bodyMedium, color = colors.error)
             fun pick(userId: String) {
                 if (!groupMode) return start(userId)
                 members = members + userId
