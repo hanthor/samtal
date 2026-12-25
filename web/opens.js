@@ -17,7 +17,11 @@ const site = http.createServer((request, answer) => {
 (async () => {
     await new Promise(ready => site.listen(0, '127.0.0.1', ready));
     const home = `http://127.0.0.1:${site.address().port}/`;
-    const browser = await chromium.launch(process.env.CHROME ? { executablePath: execSync(`command -v ${process.env.CHROME}`).toString().trim() } : {});
+    const browser = await chromium.launch({
+        executablePath: process.env.CHROME ? execSync(`command -v ${process.env.CHROME}`).toString().trim() : undefined,
+        // Compose draws with WebGL, which Chrome no longer does without a graphics card unless told to.
+        args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, locale: 'en-US' });
     const problems = [];
     page.on('pageerror', error => problems.push(`${error.stack ?? error}`));
