@@ -228,6 +228,13 @@ changelog file for its version code, the release notes list the commits since
 the previous tag. *Run workflow* cuts one right away; with "dry run" it only
 shows the tag it would create.
 
+Nothing has to be tagged by hand, also not to skip numbers: the next candidate is
+never below the version in `dev/release/next-at-least`. Android refuses to go back to
+a lower version code, so when a phone got a test build numbered above the newest
+release, put the number after it in that file and merge; that release comes out by
+itself, and the ones after it count on from there. Better still, leave
+`-PsendVersion=` out of test builds: they then have the newest release's number.
+
 A failed `Android CI` run on `main` and a failed release run each get their failed jobs
 run once more (`dev/release/follow-run.sh`). If that fails too, the workflow opens the
 issue "Automatic release failed"; the next release that comes out closes it.
