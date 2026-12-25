@@ -52,7 +52,7 @@ class BeeperArchiveTest {
     @Test
     fun theFilterAsksForTheDoneMarker() {
         val types = classicMarksFilter().getJSONObject("room").getJSONObject("account_data").getJSONArray("types")
-        assertEquals(listOf("m.tag", "com.beeper.inbox.done"), List(types.length()) { types.getString(it) })
+        assertEquals(listOf("m.tag", BEEPER_MUTE_EVENT_TYPE, "com.beeper.inbox.done"), List(types.length()) { types.getString(it) })
     }
 
     @Test

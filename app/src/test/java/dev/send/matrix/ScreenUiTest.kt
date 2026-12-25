@@ -137,12 +137,14 @@ class ScreenUiTest {
         transcriber: Transcriber? = null,
         loadMedia: MediaLoader = { _, _ -> error("No media in this fixture.") },
         directByBridge: Boolean = false,
+        callsReach: Boolean = true,
     ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
         ConversationScreen(
             title = if (direct) "Maya" else "Camping",
             isDirect = direct,
             directByBridge = directByBridge,
+            callsReach = callsReach,
             draft = draft,
             onDraft = { draft = it },
             messages = messages,
@@ -212,6 +214,12 @@ class ScreenUiTest {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Details").assertExists()
         compose.onNodeWithText("Add people").assertDoesNotExist()
+    }
+
+    @Test
+    fun noCallingBackWhereACallReachesNobody() {
+        showChat(missedCall, callsReach = false)
+        compose.onNodeWithText("Call back").assertDoesNotExist()
     }
 
     @Test

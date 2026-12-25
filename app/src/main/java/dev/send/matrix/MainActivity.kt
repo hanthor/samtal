@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.collectLatest
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -552,6 +554,9 @@ internal fun placeIn(intent: android.content.Intent?): Place? = when {
     intent.hasCategory(android.app.Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES) -> Place.Notifications
     else -> null
 }
+
+/** How long the list rests before its rows are asked about. */
+private const val ROWS_SETTLE_MS = 300L
 
 /** What Ctrl and a key do anywhere in Send. */
 private enum class KeyShortcut(@StringRes private val labelRes: Int, val keyCode: Int) {
@@ -1460,6 +1465,13 @@ private fun SendApp(
                     else withDrafts(listedRooms, unified.drafts, openRoomId = accountKey(repository.accountId, activeRoomId))
                 },
                 messageRequests = listedRequests,
+                onRoomsShown = { shown ->
+                    if (unified == null) repository.showRooms(shown)
+                    else {
+                        val parts = shown.map(::splitAccountKey).groupBy({ it.first }, { it.second })
+                        MatrixRepository.accountRepositories(activity).forEach { it.showRooms(parts[it.accountId].orEmpty()) }
+                    }
+                },
                 onMessageRequests = { showRequests = true },
                 newChatRequested = newChatRequested,
                 takeNewChatWith = { activity.pendingNewChatWith.also { activity.pendingNewChatWith = null } },
@@ -1613,10 +1625,12 @@ private fun SendApp(
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
+                features = repository.roomMarks.marks.collectAsState().value.features(shownRoomId.orEmpty()),
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
                 encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
+                callsReach = rooms.firstOrNull { it.id == shownRoomId }?.callsReach != false,
                 unreadCount = unreadOnOpen,
                 jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
                 onJumped = { jumpTarget = null },
@@ -2340,6 +2354,8 @@ internal fun HomeScreen(
     onCreateDirectRoom: (userId: String, accountId: String?) -> Unit,
     onCreateGroup: (name: String, members: List<String>, accountId: String?) -> Unit,
     onAccount: () -> Unit,
+    /** The rows on screen, once scrolling rests: their newest messages are fetched. */
+    onRoomsShown: (List<String>) -> Unit = {},
     /** Non-null while a session on this phone is unverified, so its calls don't work; shows the banner. */
     onVerifyDevice: (() -> Unit)?,
     /** Whose session the banner is about, when it isn't the account shown. */
@@ -2425,6 +2441,14 @@ internal fun HomeScreen(
     // The rows above the conversations count too, or the first filter would arrive out of sight.
     val rows = rememberTopAnchoredListState(Triple(showsFilters, showsRequests, visibleRooms.firstOrNull()?.id), LocalInboxScroll.current)
     val fabExpanded = rememberFabExpanded(rows)
+    val shownIds by rememberUpdatedState(visibleRooms.mapTo(HashSet()) { it.id })
+    LaunchedEffect(rows) {
+        snapshotFlow { rows.layoutInfo.visibleItemsInfo.mapNotNull { item -> (item.key as? String)?.takeIf { it in shownIds } } }
+            .collectLatest {
+                delay(ROWS_SETTLE_MS)
+                onRoomsShown(it)
+            }
+    }
     PruneSelection(listState, visibleRooms)
     val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
     fun closeSearch() {

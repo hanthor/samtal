@@ -16,12 +16,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import dev.send.matrix.calls.CallPhase
 import dev.send.matrix.calls.startingCallState
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.api.ElementCallSnapshot
@@ -45,10 +39,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class BridgesTest {
-    private companion object {
-        val dm = BridgedNetwork("whatsapp", "WhatsApp", botId = "@whatsappbot:x", oneToOne = true)
-    }
-
     @get:Rule val compose = createComposeRule()
 
     /** What a mautrix bridge writes into the rooms it makes. */
@@ -70,142 +60,11 @@ class BridgesTest {
             Triple("instagram", "Instagram", "instagram"), Triple("gmessages", "Google Messages", "googlemessages"), Triple("googlechat", "Google Chat", "googlechat"),
         )
         for ((protocol, name, id) in bridges) {
-            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org", oneToOne = true), parseBridge(mautrix(protocol, name)))
+            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org", roomType = "dm", channel = "1234", title = "Maya"), parseBridge(mautrix(protocol, name)))
         }
         assertEquals("Acme", parseBridge(mautrix("slackgo", "Slack", "Acme"))?.part)
         assertEquals("WhatsApp", parseBridge(mautrix("whatsapp", null))?.name)
         assertEquals("Newnet", parseBridge(mautrix("newnet", null))?.name)
-    }
-
-    @Test
-    fun readsWhetherTheBridgeCallsItAChatOfTwo() {
-        fun oneToOne(old: String?, v2: String?) = checkNotNull(
-            parseBridge(mautrix("whatsapp", "WhatsApp").apply { remove("com.beeper.room_type"); put("com.beeper.room_type", old); put("com.beeper.room_type.v2", v2) }),
-        ).oneToOne
-        assertTrue(oneToOne("dm", "dm"))
-        // The older field says "dm" for a group DM as well.
-        assertFalse(oneToOne("dm", "group_dm"))
-        assertTrue(oneToOne("dm", null))
-        assertFalse(oneToOne(null, null))
-    }
-
-    @Test
-    fun theChatOfTwoIsKept() {
-        val marks = RoomMarks().updatedBy(answer("!a", true, event("m.bridge", mautrix("whatsapp", "WhatsApp"))))
-        assertEquals(true, RoomMarks.fromJson(JSONObject(marks.toJson().toString())).bridge("!a")?.oneToOne)
-    }
-
-    /** [directChat] over plain user IDs, with what it asked the server for. */
-    private class Room(val stored: List<String>, val onServer: List<String>? = null, val count: Int = (onServer ?: stored).size) {
-        var reads = 0
-        var asks = 0
-
-        fun chat(bridge: BridgedNetwork? = dm, matrix: Boolean = false) = runBlocking {
-            directChat<String>(matrix, bridge, "@me:x", count.toLong(), { it }, { reads++; stored }, { asks++; onServer })
-        }
-    }
-
-    @Test
-    fun aBridgedChatOfTwoIsDirect() {
-        fun other(vararg members: String) = Room(members.toList()).chat().bridged
-        assertEquals("@whatsapp_maya:x", other("@me:x", "@whatsapp_maya:x"))
-        assertEquals("@whatsapp_maya:x", other("@whatsappbot:x", "@whatsapp_maya:x", "@me:x"))
-        // Only the old field, which a group DM carries too.
-        assertNull(other("@me:x", "@whatsapp_maya:x", "@sam:x"))
-        assertNull(other("@me:x", "@whatsapp_maya:x", "@sam:x", "@whatsappbot:x"))
-        assertNull(other("@me:x", "@whatsappbot:x"))
-        assertNull(other("@me:x"))
-        assertNull(Room(listOf("@me:x", "@whatsapp_maya:x")).chat(dm.copy(oneToOne = false)).bridged)
-        assertNull(Room(listOf("@me:x", "@whatsapp_maya:x")).chat(null).bridged)
-    }
-
-    @Test
-    fun matrixAndTheBridgeAreToldApart() {
-        val matrix = Room(listOf("@me:x", "@whatsapp_maya:x")).apply { assertEquals(DirectChat<String>(true), chat(matrix = true)) }
-        assertEquals(0, matrix.reads + matrix.asks)
-        val bridged = Room(listOf("@me:x", "@whatsapp_maya:x")).chat()
-        assertTrue(bridged.direct && bridged.byBridge)
-        assertFalse(Room(listOf("@me:x", "@whatsapp_maya:x")).chat(null).direct)
-    }
-
-    @Test
-    fun theServerIsAskedWhereNotEveryoneIsStored() {
-        // A named room comes without heroes, and lazy loading may have stored only who spoke.
-        val named = Room(stored = listOf("@me:x"), onServer = listOf("@me:x", "@whatsappbot:x", "@whatsapp_maya:x"))
-        assertEquals("@whatsapp_maya:x", named.chat().bridged)
-        assertEquals(1, named.asks)
-        val complete = Room(listOf("@me:x", "@whatsapp_maya:x"))
-        complete.chat()
-        assertEquals(0, complete.asks)
-        // Unanswered: two in the room are this account and one other, three may hold anyone.
-        assertEquals("@whatsapp_maya:x", Room(listOf("@whatsapp_maya:x"), count = 2).chat().bridged)
-        assertNull(Room(listOf("@me:x", "@whatsapp_maya:x"), count = 3).chat().bridged)
-    }
-
-    @Test
-    fun whoWasThereBeforeDoesNotMakeABiggerRoomAChatOfTwo() {
-        val grown = Room(listOf("@me:x", "@whatsapp_maya:x"), count = 4)
-        assertNull(grown.chat().bridged)
-        // The count settles it: nobody's members are read.
-        assertEquals(0, grown.reads + grown.asks)
-    }
-
-    @Test
-    fun aBotCannotPassSomeoneElseOffAsItsContact() {
-        fun other(bot: String?, member: String) = Room(listOfNotNull("@me:x", bot, member)).chat(dm.copy(botId = bot)).bridged
-        // Whoever makes a room writes its bridge state, and may name themself as the bot.
-        assertNull(other("@whatsappbot:evil.example", "@whatsapp_1:x"))
-        assertNull(other("@evil:x", "@maya:x"))
-        assertNull(other("@whatsappbot:x", "@maya:x"))
-        assertNull(other("@bot:x", "@_maya:x"))
-        assertNull(other(null, "@maya:x"))
-        // As mautrix names them, also when run beside Beeper.
-        assertEquals("@sh-signal_2:x", other("@sh-signalbot:x", "@sh-signal_2:x"))
-        assertEquals("@whatsapp_1:x:8448", other("@whatsappbot:x:8448", "@whatsapp_1:x:8448"))
-    }
-
-    @Test(timeout = 10_000)
-    fun theRowDoesNotWaitForTheMembers() = runBlocking {
-        val scope = CoroutineScope(coroutineContext + Job())
-        val reads = LaterReads(scope, parallel = 2)
-        val answers = List(3) { CompletableDeferred<Boolean>() }
-        val started = mutableListOf<Int>()
-        val done = mutableListOf<Int>()
-        fun ask(room: Int) = reads.later<List<String>>("!$room", read = { started += room; answers[room].await() }, done = { done += room })
-        // Nobody answers, and the row is there all the same.
-        val chat = directChat<String>(false, dm, "@me:x", 3, { it }, { listOf("@me:x") }, { ask(0) })
-        assertFalse(chat.direct)
-        ask(0)
-        ask(1)
-        ask(2)
-        yield()
-        // Once for each room, and only so many at once.
-        assertEquals(listOf(0, 1), started)
-        answers[0].complete(true)
-        answers[1].complete(false)
-        repeat(10) { yield() }
-        assertEquals(listOf(0, 1, 2), started)
-        // The row is read anew only for an answer, which isn't asked for again; a failure is.
-        assertEquals(listOf(0), done)
-        ask(0)
-        ask(1)
-        repeat(10) { yield() }
-        answers[2].complete(true)
-        repeat(10) { yield() }
-        assertEquals(listOf(0, 1, 2, 1), started)
-        scope.cancel()
-    }
-
-    @Test
-    fun theListIsReadAnewWhenAChatTurnsOutToBeOfTwo() = runBlocking {
-        fun sync(batch: String, type: String) = 200 to """{"next_batch":"$batch","rooms":{"join":{"!a":{"state":{"events":[
-            {"type":"m.bridge","state_key":"x","content":{"bridgebot":"@bot:x","protocol":{"id":"whatsapp"},"com.beeper.room_type.v2":"$type"}}]}}}}}"""
-        val answers = ArrayDeque(listOf(sync("s1", "group_dm"), sync("s2", "dm")))
-        val renamed = mutableListOf<Set<String>>()
-        val store = RoomMarkStore({ "@me:x" }, { _, _, _ -> answers.removeFirst() }, { null }, {}, changed = { renamed += it }, classic = { true })
-        store.refresh()
-        store.refresh()
-        assertEquals(listOf(setOf("!a"), setOf("!a")), renamed)
     }
 
     @Test
@@ -264,9 +123,94 @@ class BridgesTest {
         assertEquals("Maya and Sam", name(listOf(maya, bot, sam), 2))
         assertEquals("Maya, Sam and 3 others", name(listOf(maya, bot, sam), 5))
         assertEquals("From the SDK", name(listOf(maya, bot), 1, own = true))
-        assertEquals("From the SDK", name(listOf(maya), 1))
+        // The SDK leaves the bot out of the members it names but counts it.
+        assertEquals("Maya", name(listOf(maya), 1))
         assertEquals("From the SDK", name(listOf(maya, bot), 1, botId = null))
         assertEquals("From the SDK", name(listOf(bot), 0))
+    }
+
+    @Test
+    fun aBridgedConversationWithOnePersonIsTheirs() {
+        // As mautrix's bridgev2 writes it: `com.beeper.room_type` is "dm" for group DMs too, `.v2` tells them apart.
+        fun bridge(type: String?, v2: String? = null, channel: String = "abc") = checkNotNull(
+            parseBridge(
+                JSONObject().put("bridgebot", "@signalbot:beeper.local").put("protocol", JSONObject().put("id", "signal"))
+                    .put("channel", JSONObject().put("id", channel)).apply {
+                        type?.let { put("com.beeper.room_type", it) }
+                        v2?.let { put("com.beeper.room_type.v2", it) }
+                    },
+            ),
+        )
+        val bot = NamedMember("@signalbot:beeper.local", "Signal bridge bot")
+        val alex = NamedMember("@signal_abc:beeper.local", "Alex")
+        val self = NamedMember("@signal_me:beeper.local", "Me")
+        // Me, Alex and a bot the server doesn't name: the SDK says "Alex, and 2 others".
+        assertEquals(alex, bridgedContact(listOf(alex), 3, bridge("dm", "dm")))
+        assertEquals(alex, bridgedContact(listOf(bot, alex), 3, bridge("dm")))
+        assertEquals(alex, bridgedContact(listOf(self, alex), 4, bridge("dm")))
+        assertEquals(alex, bridgedContact(listOf(alex), 3, bridge(null)))
+        assertNull(bridgedContact(listOf(alex), 3, bridge("dm", "group_dm")))
+        assertNull(bridgedContact(listOf(alex), 9, bridge(null)))
+        assertNull(bridgedContact(listOf(self, alex), 4, bridge("dm", channel = "other")))
+        assertNull(bridgedContact(emptyList(), 2, bridge("dm")))
+        val kept = bridge("dm", "group_dm")
+        assertEquals(kept, bridgeFromJson(JSONObject(kept.toJson().toString())))
+    }
+
+    @Test
+    fun onlyTheAccountsOwnBridgeMakesARoomSomeonesDirectChat() {
+        fun bridge(bot: String, sender: String?) = checkNotNull(
+            parseBridge(JSONObject().put("bridgebot", bot).put("protocol", JSONObject().put("id", "signal")).put("com.beeper.room_type", "dm"), sender),
+        )
+        val bot = "@signalbot:beeper.local"
+        val alex = "@signal_abc:beeper.local"
+        val own = bridge(bot, bot)
+        assertTrue(saysDirect(own, alex, beeper = true))
+        assertTrue(saysDirect(bridgeFromJson(JSONObject(own.toJson().toString())), alex, beeper = true))
+        // The room's admin says so in the bot's name, or names an account of their own as the bot.
+        assertFalse(saysDirect(bridge(bot, "@mallory:example.org"), alex, beeper = true))
+        assertFalse(saysDirect(bridge(bot, null), alex, beeper = true))
+        assertFalse(saysDirect(bridge("@mallory:example.org", "@mallory:example.org"), alex, beeper = true))
+        // Someone who isn't on the network at all, and an account elsewhere.
+        assertFalse(saysDirect(own, "@alex:example.org", beeper = true))
+        assertFalse(saysDirect(own, alex, beeper = false))
+    }
+
+    @Test
+    fun aBotAnyoneCanRegisterDoesNotMakeAStrangersRoomYourChatWithSomeone() {
+        val john = "@john_doe:matrix.org"
+        val bot = "@johnbot:matrix.org"
+        // All of it sent by the bot itself, which is the attacker's own account.
+        val bridge = checkNotNull(
+            parseBridge(JSONObject().put("bridgebot", bot).put("protocol", JSONObject().put("id", "john")).put("com.beeper.room_type.v2", "dm"), bot),
+        )
+        assertFalse(saysDirect(bridge, john, beeper = false))
+        assertFalse(saysDirect(bridge, john, beeper = true))
+    }
+
+    @Test
+    fun someoneTheSummaryDoesntNameIsNotShownByTheirId() {
+        val id = "@telegram_1000000001:beeper.local"
+        assertEquals("Alex", contactTitle(id, "Alex", "Other", "x", null))
+        assertEquals("Alex", contactTitle(id, null, "Alex", "x, and 2 others", null))
+        assertEquals("Alex", contactTitle(id, null, null, "Alex, and 2 others", null))
+        assertEquals("+1 555 0100", contactTitle(id, "", null, "+1 555 0100", null))
+        // Nothing the SDK says names a person: the bridge's word for the conversation.
+        for (sdk in listOf(", and 3 others", "Empty Room", "3 people", id, "telegram_1000000001, and 2 others", "!room:beeper.local")) {
+            assertEquals(sdk, "Alex", contactTitle(id, null, "telegram_1000000001", sdk, "Alex"))
+            assertNull(sdk, contactTitle(id, id, null, sdk, null))
+        }
+        // In a group too, rather the SDK's name than an ID.
+        val bot = NamedMember("@telegrambot:beeper.local", "Telegram bridge bot")
+        assertEquals("Alex and Sam", nameWithoutBot("Alex and Sam", false, listOf(bot, NamedMember(id, null)), 2, bot.userId))
+    }
+
+    @Test
+    fun membersTheRoomCallsServiceMembersAreNobodyToTalkTo() {
+        val bridge = BridgedNetwork(id = "telegram", name = "Telegram", avatarUrl = null, botId = "@telegrambot:example.org", roomType = "dm")
+        val members = listOf(NamedMember("@helper:example.org", "Helper"), NamedMember("@telegram_1:example.org", "Alex"))
+        assertEquals("Alex", bridgedContact(members, 2, bridge, listOf("@helper:example.org"))?.name)
+        assertNull(bridgedContact(members, 3, bridge))
     }
 
     @Test
@@ -315,6 +259,29 @@ class BridgesTest {
         compose.onNodeWithText("W", useUnmergedTree = true).assertDoesNotExist()
         compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Signal").assertCountEquals(1)
+    }
+
+    @Test
+    fun theMarkOnPicturesCanBeTurnedOff() {
+        val settings = SendSettings.get(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val room = MatrixRoom(id = "!a", name = "Maya", encrypted = true, direct = true, bridge = network("whatsapp", "WhatsApp"))
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalAvatarLoader provides { _, size -> Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }) {
+                    SendTheme(ThemeChoice.Light) { RowAvatar(room) }
+                }
+            }
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+            settings.setNetworkMarks(false)
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(0)
+            settings.setNetworkMarks(true)
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+        } finally {
+            settings.setNetworkMarks(true)
+        }
     }
 
     @Test
@@ -394,5 +361,17 @@ class BridgesTest {
         compose.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).assertDoesNotExist()
         compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("1 other person"))
         compose.onNodeWithText("Create group").assertDoesNotExist()
+    }
+
+    @Test
+    fun callsAreOfferedOnlyWhereSomeoneCanHearThem() {
+        val whatsapp = network("whatsapp", "WhatsApp")
+        val chat = MatrixRoom("!a", "Maya", encrypted = true, direct = true)
+        assertTrue(chat.callsReach)
+        assertTrue(chat.copy(bridgedAccount = true).callsReach)
+        assertFalse(chat.copy(bridge = whatsapp).callsReach)
+        assertFalse(chat.copy(bridge = whatsapp, direct = false, bridgedAccount = true).callsReach)
+        // A bridged group on an ordinary server may have Matrix users in it.
+        assertTrue(chat.copy(bridge = whatsapp, direct = false).callsReach)
     }
 }

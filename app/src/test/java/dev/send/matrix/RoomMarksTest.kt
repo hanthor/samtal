@@ -121,7 +121,7 @@ class RoomMarksTest {
                 200 to """{"next_batch":"s2","rooms":{"join":{"!b":{"timeline":{"events":[${bridged("telegram")}]}}}}}""",
             ),
         )
-        saved = JSONObject().put("version", 3).put("pos", "classic s0").put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "classic s0").put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
         val store = RoomMarkStore({ user }, { method, path, _ -> asked += "$method ${java.net.URLDecoder.decode(path, "UTF-8")}"; answers.removeFirst() }, { saved }, { saved = it }, classic = { true })
         store.refresh()
         assertTrue(asked[0].startsWith("GET /_matrix/client/v3/sync?") && asked[0].endsWith("&since=s0"))
@@ -137,7 +137,7 @@ class RoomMarksTest {
     @Test
     fun aPositionInTheOtherSyncIsNotUsedForTheClassicOne() = runBlocking {
         val asked = mutableListOf<String>()
-        saved = JSONObject().put("pos", "7").put("marks", JSONObject()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "7").put("marks", JSONObject()).toString()
         RoomMarkStore({ user }, { _, path, _ -> asked += path; 200 to """{"next_batch":"s1"}""" }, { saved }, { saved = it }, classic = { true }).refresh()
         assertEquals(1, asked.size)
         assertFalse("since=" in asked[0])
@@ -146,26 +146,15 @@ class RoomMarksTest {
     @Test
     fun aPositionInTheClassicSyncIsNotUsedForTheOtherOne() = runBlocking {
         // Synapse answers such a position with 400 and another code than for one it forgot.
-        saved = JSONObject().put("version", 3).put("pos", "classic s1").put("marks", JSONObject()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "classic s1").put("marks", JSONObject()).toString()
         val store = RoomMarkStore({ user }, { method, path, body -> if ("classic" in path) 400 to """{"errcode":"M_INVALID_PARAM"}""" else server.api(method, path, body) }, { saved }, { saved = it })
         store.refresh()
         assertEquals(setOf("!a", "!c"), store.current().labels.keys)
     }
 
     @Test
-    fun aPositionFromBeforeChatsOfTwoWereReadIsDroppedOnce() = runBlocking {
-        // Unchanged bridge state isn't sent again from an old position.
-        saved = JSONObject().put("version", 2).put("pos", "0").put("window", 100).put("marks", JSONObject()).toString()
-        store().refresh()
-        assertFalse(server.requests.first(), "pos=" in server.requests.first())
-        server.requests.clear()
-        store().refresh()
-        assertTrue(server.requests.first(), "pos=" in server.requests.first())
-    }
-
-    @Test
     fun startsOverWhenTheHomeserverForgotThePosition() = runBlocking {
-        saved = JSONObject().put("version", 3).put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "99").put("window", 100).put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
         val store = store()
         store.refresh()
         assertEquals(setOf("!a", "!c"), store.current().labels.keys)
@@ -302,6 +291,26 @@ class RoomMarksTest {
         assertNull(labelProblem("Work", listOf("u.Family")))
         assertEquals("You already have a label with this name.", labelProblem(" family", listOf("u.Family")))
         assertEquals("This name is too long.", labelProblem("ü".repeat(130), emptyList()))
+    }
+
+    @Test
+    fun aChatMutedOnItsNetworkStaysQuiet() = runBlocking {
+        fun answer(batch: String, until: Long) = 200 to """{"next_batch":"$batch","rooms":{"join":{"!a":{"account_data":{"events":[{"type":"com.beeper.mute","content":{"muted_until":$until}}]}}}}}"""
+        val answers = ArrayDeque(listOf(answer("s1", -1), answer("s2", 2_000), 200 to "{}", answer("s3", 0)))
+        val asked = mutableListOf<String>()
+        val store = RoomMarkStore({ user }, { method, path, body -> asked += "$method $path $body"; answers.removeFirst() }, { saved }, { saved = it }, classic = { true })
+        store.refresh()
+        assertFalse(store.current().allowNotification("!a", mention = true, now = 5_000))
+        store.refresh()
+        assertEquals(setOf("!a"), store.current().mutedRooms(1_000))
+        assertTrue(store.current().allowNotification("!a", mention = null, now = 5_000))
+        assertEquals(store.current(), RoomMarks.fromJson(JSONObject(store.current().toJson().toString())))
+        // Unmuting here tells the homeserver.
+        store.unmute("!a")
+        assertTrue(asked.last(), asked.last().startsWith("PUT ") && "account_data/com.beeper.mute" in asked.last())
+        assertTrue(store.current().mutes.isEmpty())
+        store.unmute("!b")
+        assertEquals(3, asked.size)
     }
 
     /** A first classic sync of a large account from a server that ignores the filter, made as it is read. */

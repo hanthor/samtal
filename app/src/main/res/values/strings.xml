@@ -1282,6 +1282,8 @@
     <string name="choose_theme">Choose theme</string>
     <string name="wallpaper_colors">Wallpaper colors</string>
     <string name="use_the_colors_of_your_phones_wallpaper">Use the colors of your phone\'s wallpaper</string>
+    <string name="show_network_on_pictures">Show network on pictures</string>
+    <string name="a_small_icon_of_the_network_on">A small WhatsApp, Telegram or other icon on bridged chats</string>
     <string name="photo_quality">Photo quality</string>
     <string name="undo_send">Undo send</string>
     <string name="messages_wait">Messages wait %1$s</string>
@@ -1637,4 +1639,9 @@
     <string name="send_keeps_no_copy_of_your_recovery_key">Samtal keeps no copy of your recovery key. Check you have it before signing out.</string>
     <string name="check_recovery_key">Check recovery key</string>
     <string name="paste_key">Paste</string>
+    <string name="reaction_not_supported_here">This chat’s network doesn’t take that reaction</string>
+    <string name="voice_messages_not_supported_here">This chat’s network doesn’t take voice messages</string>
+    <string name="message_too_long_here">Too long for this chat’s network (at most %1$s characters)</string>
+    <string name="file_type_not_supported_here">This chat’s network doesn’t take this kind of file</string>
+    <string name="file_too_large_here">Too large for this chat’s network (at most %1$s)</string>
 </resources>

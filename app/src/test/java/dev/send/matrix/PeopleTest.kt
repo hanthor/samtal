@@ -26,6 +26,12 @@ class PeopleTest {
     }
 
     @Test
+    fun aChatMatrixCallsDirectComesBeforeOneOnlyItsBridgeDoes() {
+        val rooms = listOf(dm("!bridged", "Maya", "@maya:x", 9).copy(directByBridge = true), dm("!old", "Maya", "@maya:x", 1), dm("!own", "Maya", "@maya:x", 5))
+        assertEquals(mapOf("a" to "!own"), peopleIn("a", "@me:x", rooms, emptyMap()).single().conversations)
+    }
+
+    @Test
     fun onePersonOfSeveralAccountsIsOneEntry() {
         val merged = mergePeople(
             listOf(

@@ -37,6 +37,9 @@ import org.json.JSONObject
 
 /** Account data with [LabelSettings] by label. The labels themselves are room tags, which other Matrix apps know too. */
 internal const val LABELS_EVENT_TYPE = "dev.send.labels"
+
+/** Room account data a Beeper bridge writes when a chat is muted on its network, where no push rule does it. */
+internal const val BEEPER_MUTE_EVENT_TYPE = "com.beeper.mute"
 private const val LABEL_PREFIX = "u."
 /** Matrix allows 255 bytes for a tag, the prefix included. */
 private const val MAX_TAG_BYTES = 255
