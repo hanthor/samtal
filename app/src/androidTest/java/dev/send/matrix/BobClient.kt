@@ -31,7 +31,7 @@ internal class BobClient(private val context: Context, private val folder: Strin
             .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
             .build()
         client = bob
-        bob.login(BOB, DEMO_PASSWORD, "Send test ($folder)", null)
+        bob.signInToSynapse(BOB, "Send test ($folder)")
         sync = bob.syncService().finish().also { it.start() }
         for (roomId in roomIds) {
             val room = bob.joinWhenSynced(roomId)

@@ -375,7 +375,7 @@ class ZZNotificationsIntegrationTest {
         }
         bobClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send notifications test", null)
+            client.signInToSynapse(BOB, "Send notifications test")
             val sync = client.syncService().finish()
             bobSync = sync
             sync.start()

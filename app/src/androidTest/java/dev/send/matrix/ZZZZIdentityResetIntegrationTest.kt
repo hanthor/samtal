@@ -219,7 +219,7 @@ class ZZZZIdentityResetIntegrationTest {
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .autoEnableCrossSigning(true)
                 .build()
-            client.login(user, DEMO_PASSWORD, "Send identity reset test", null)
+            client.signInToSynapse(user, "Send identity reset test")
             val sync = client.syncService().finish()
             clients += client to sync
             sync.start()

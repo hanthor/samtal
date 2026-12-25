@@ -284,7 +284,7 @@ class ZZAccountSecurityIntegrationTest {
         }
         secondClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(ALICE, DEMO_PASSWORD, "Send second Alice device", null)
+            client.signInToSynapse(ALICE, "Send second Alice device")
             val sync = client.syncService().finish()
             secondSync = sync
             sync.start()
