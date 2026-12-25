@@ -41,8 +41,8 @@ internal data class RoomMarks(
         )
     }
 
-    /** With [roomId] done up to [at]; 0 or less takes that back. */
-    fun withDone(roomId: String, at: Long): RoomMarks = copy(done = if (at > 0) done + (roomId to at) else done - roomId)
+    /** With [roomId] done up to [at]; a time before [EARLIEST_DONE_MILLIS] takes that back. */
+    fun withDone(roomId: String, at: Long): RoomMarks = copy(done = if (at >= EARLIEST_DONE_MILLIS) done + (roomId to at) else done - roomId)
 
     /** Whether the labels of [roomId] let a message notify; [mention] is null when it isn't known. The strictest counts. */
     fun allowNotification(roomId: String, mention: Boolean?): Boolean = labels[roomId].orEmpty().all { label ->
@@ -107,6 +107,13 @@ internal data class RoomMarks(
         .put("done", JSONObject().also { all -> done.forEach { (room, at) -> all.put(room, at) } })
 
     companion object {
+        /**
+         * No conversation was done before this (September 2001). Taking a marker back counts `at_delta` from the
+         * homeserver's clock with this phone's time, so what is left is the difference of the two: often a little
+         * above 0.
+         */
+        private const val EARLIEST_DONE_MILLIS = 1_000_000_000_000L
+
         fun fromJson(json: JSONObject): RoomMarks {
             val labels = json.optJSONObject("labels") ?: JSONObject()
             val bridges = json.optJSONObject("bridges") ?: JSONObject()
@@ -187,6 +194,9 @@ internal class RoomMarkStore(
         }
         return _marks.value
     }
+
+    /** [room] as the list shows it, from [current]: for one asked for on its own, also when there is no list. */
+    fun shown(room: MatrixRoom): MatrixRoom = current().applyTo(room)
 
     /** The session is over; the next one starts from what is saved for it. */
     @Synchronized

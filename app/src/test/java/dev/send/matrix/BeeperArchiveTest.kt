@@ -175,6 +175,29 @@ class BeeperArchiveTest {
         assertTrue(asked[1].first.endsWith("&since=s1"))
     }
 
+    @Test
+    fun whatTakingTheMarkerBackLeavesBehindIsNotDone() = runBlocking {
+        // The homeserver counts at_delta from its own clock: a little past 1970 is what comes back.
+        syncs += sync("s1", "!a" to done(AT))
+        syncs += sync("s2", "!a" to done(150), "!b" to done(3_600_000))
+        val store = store()
+        store.refresh()
+        store.refresh()
+        assertTrue(store.current().done.isEmpty())
+        assertFalse(store.current().applyTo(room("!a", null)).archived)
+        assertFalse(store.current().applyTo(room("!b", null)).archived)
+    }
+
+    @Test
+    fun oneConversationAskedForIsShownAsTheListShowsIt() {
+        // As a snooze that ran out asks for it, with no list and only what was saved.
+        saved = JSONObject().put("version", 2).put("marks", RoomMarks(done = mapOf("!a" to AT)).toJson()).toString()
+        val shown = store().shown(room("!a", AT))
+        assertTrue(shown.archived)
+        val snooze = Snooze(untilMillis = NOW, lastMessageMillis = AT)
+        assertEquals(SnoozeReturn.Drop, snoozeReturn(snooze, shown, listed = !shown.archived, nowMillis = NOW))
+    }
+
     private companion object {
         const val AT = 1_700_000_000_000L
         const val NOW = 1_800_000_000_000L

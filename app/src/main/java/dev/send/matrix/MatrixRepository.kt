@@ -2511,7 +2511,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** One conversation as the list shows it, also while there is no list; null when this account isn't in it. */
     internal suspend fun conversation(roomId: String): MatrixRoom? = withContext(Dispatchers.IO) {
-        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) toMatrixRoom(room) else null }
+        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) roomMarks.shown(toMatrixRoom(room)) else null }
     }
 
     /** Follows what other devices change, while Send is on screen: sync brings it into the store without saying so. */
@@ -2800,7 +2800,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         carry("mute") { if (isRoomMuted(from)) setRoomMuted(to, true) }
         carry("labels") { roomMarks.current().labels[from]?.takeIf { it.isNotEmpty() }?.let { roomMarks.setLabels(listOf(to), it, emptySet()) } }
-        carry("pin") { if (_joinedRooms.value.any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
+        // The list's own entries too: the pin of a conversation done on Beeper doesn't show in what is published.
+        val entries = synchronized(roomEntries) { roomEntries.toList() }
+        carry("pin") { if ((_joinedRooms.value + entries).any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
         carry("look") {
             val chat = _chatSettings.value?.get(from)?.copy(snooze = null)
             if (chat != null && chat != ChatSettings()) updateChatSettings(listOf(to)) { _, kept -> chat.copy(snooze = kept.snooze) }
