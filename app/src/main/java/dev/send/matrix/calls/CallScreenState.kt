@@ -75,19 +75,21 @@ internal data class CallScreenState(
     val phoneCall: Boolean get() = !showsVideo && !sharingScreen && (!video || phase != CallPhase.Calling && phase != CallPhase.Connecting)
 }
 
+/** As the call itself takes it, which goes by Matrix alone. */
+private val MatrixRoom.directForCalls get() = direct && !directByBridge
+
 /** What a call is before Element Call has anything to say about it. */
 internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScreenState(
     title = room?.name.orEmpty().ifBlank { str(R.string.samtal_call) },
     avatarUrl = room?.avatarUrl,
-    // As the call itself takes it, which goes by Matrix alone.
-    direct = room?.let { it.direct && !it.directByBridge } ?: true,
+    direct = room?.directForCalls ?: true,
     video = call.video,
-    phase = if (call.outgoing && room?.let { it.direct && !it.directByBridge } != false) CallPhase.Calling else CallPhase.Connecting,
+    phase = if (call.outgoing && room?.directForCalls != false) CallPhase.Calling else CallPhase.Connecting,
 )
 
 /** Element Call's snapshot as Send's call screen shows it. */
 internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList(), refusedSenders: Set<String> = emptySet()): CallScreenState {
-    val direct = room?.let { it.direct && !it.directByBridge } ?: call.isDm
+    val direct = room?.directForCalls ?: call.isDm
     fun tile(tile: MatrixRtcTile, local: Boolean): CallTile {
         val member = call.roomMembers[tile.userId]
         return CallTile(

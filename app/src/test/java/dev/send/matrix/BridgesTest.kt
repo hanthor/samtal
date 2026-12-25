@@ -17,6 +17,12 @@ import androidx.compose.ui.unit.dp
 import dev.send.matrix.calls.CallPhase
 import dev.send.matrix.calls.startingCallState
 import kotlinx.coroutines.runBlocking
+import io.element.android.call.api.rtc.MatrixRtcCallIntent
+import io.element.android.call.api.rtc.id.RoomId
+import io.element.android.call.api.ElementCallSnapshot
+import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallConnection
+import dev.send.matrix.calls.callScreenState
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -34,6 +40,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class BridgesTest {
+    private companion object {
+        val dm = BridgedNetwork("whatsapp", "WhatsApp", botId = "@bot:x", oneToOne = true)
+    }
+
     @get:Rule val compose = createComposeRule()
 
     /** What a mautrix bridge writes into the rooms it makes. */
@@ -80,18 +90,59 @@ class BridgesTest {
         assertEquals(true, RoomMarks.fromJson(JSONObject(marks.toJson().toString())).bridge("!a")?.oneToOne)
     }
 
+    /** [directChat] over plain user IDs, with what it asked the server for. */
+    private class Room(val stored: List<String>, val onServer: List<String>? = null, val count: Int = (onServer ?: stored).size) {
+        var reads = 0
+        var asks = 0
+
+        fun chat(bridge: BridgedNetwork? = dm, matrix: Boolean = false) = runBlocking {
+            directChat<String>(matrix, bridge, "@me:x", count.toLong(), { it }, { reads++; stored }, { asks++; onServer })
+        }
+    }
+
     @Test
     fun aBridgedChatOfTwoIsDirect() {
-        val dm = BridgedNetwork("whatsapp", "WhatsApp", botId = "@bot:x", oneToOne = true)
-        fun direct(bridge: BridgedNetwork?, vararg heroes: String, matrix: Boolean = false) = isDirectChat(matrix, bridge, heroes.toList(), "@me:x")
-        assertTrue(direct(dm, "@maya:x"))
-        assertTrue(direct(dm, "@bot:x", "@maya:x", "@me:x"))
+        fun other(vararg members: String) = Room(members.toList()).chat().bridged
+        assertEquals("@maya:x", other("@me:x", "@maya:x"))
+        assertEquals("@maya:x", other("@bot:x", "@maya:x", "@me:x"))
         // Only the old field, which a group DM carries too.
-        assertFalse(direct(dm, "@maya:x", "@sam:x", "@bot:x"))
-        assertFalse(direct(dm, "@bot:x"))
-        assertFalse(direct(dm.copy(oneToOne = false), "@maya:x"))
-        assertFalse(direct(null, "@maya:x"))
-        assertTrue(direct(null, "@maya:x", "@sam:x", matrix = true))
+        assertNull(other("@me:x", "@maya:x", "@sam:x"))
+        assertNull(other("@me:x", "@maya:x", "@sam:x", "@bot:x"))
+        assertNull(other("@me:x", "@bot:x"))
+        assertNull(other("@me:x"))
+        assertNull(Room(listOf("@me:x", "@maya:x")).chat(dm.copy(oneToOne = false)).bridged)
+        assertNull(Room(listOf("@me:x", "@maya:x")).chat(null).bridged)
+    }
+
+    @Test
+    fun matrixAndTheBridgeAreToldApart() {
+        val matrix = Room(listOf("@me:x", "@maya:x")).apply { assertEquals(DirectChat<String>(true), chat(matrix = true)) }
+        assertEquals(0, matrix.reads + matrix.asks)
+        val bridged = Room(listOf("@me:x", "@maya:x")).chat()
+        assertTrue(bridged.direct && bridged.byBridge)
+        assertFalse(Room(listOf("@me:x", "@maya:x")).chat(null).direct)
+    }
+
+    @Test
+    fun theServerIsAskedWhereNotEveryoneIsStored() {
+        // A named room comes without heroes, and lazy loading may have stored only who spoke.
+        val named = Room(stored = listOf("@me:x"), onServer = listOf("@me:x", "@bot:x", "@maya:x"))
+        assertEquals("@maya:x", named.chat().bridged)
+        assertEquals(1, named.asks)
+        val complete = Room(listOf("@me:x", "@maya:x"))
+        complete.chat()
+        assertEquals(0, complete.asks)
+        // Unanswered: two in the room are this account and one other, three may hold anyone.
+        assertEquals("@maya:x", Room(listOf("@maya:x"), count = 2).chat().bridged)
+        assertNull(Room(listOf("@me:x", "@maya:x"), count = 3).chat().bridged)
+    }
+
+    @Test
+    fun whoWasThereBeforeDoesNotMakeABiggerRoomAChatOfTwo() {
+        val grown = Room(listOf("@me:x", "@maya:x"), count = 4)
+        assertNull(grown.chat().bridged)
+        // The count settles it: nobody's members are read.
+        assertEquals(0, grown.reads + grown.asks)
     }
 
     @Test
@@ -112,6 +163,10 @@ class BridgesTest {
         val call = PendingCall("!a", video = false, outgoing = true)
         assertFalse(startingCallState(call, room).direct)
         assertEquals(CallPhase.Connecting, startingCallState(call, room).phase)
+        // And once the call is running, whatever the call itself makes of the room.
+        val snapshot = ElementCallSnapshot(callData = ElementCallData(RoomId("!a:x"), intent = MatrixRtcCallIntent.AUDIO, isStartingCall = false, isDm = true), connection = ElementCallConnection.Connected, isDm = true)
+        assertFalse(callScreenState(snapshot, room).direct)
+        assertTrue(callScreenState(snapshot, room.copy(directByBridge = false)).direct)
     }
 
     @Test
@@ -257,5 +312,33 @@ class BridgesTest {
         compose.onNodeWithText("Slack · Acme").assertIsDisplayed()
         compose.onNodeWithText("whoever runs it can read them", substring = true).assertIsDisplayed()
         compose.onNodeWithText("End-to-end encrypted").assertDoesNotExist()
+    }
+
+    @Test
+    fun aChatOfTwoOnlyToItsBridgeOffersNoMatrixGroup() {
+        val details = RoomDetails(
+            roomId = "!a", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
+            people = listOf(RoomPerson("@alice:example.org", "Alice", null, isMe = true), RoomPerson("@whatsapp_1:example.org", "Maya", null)),
+            notifications = NotificationLevel.All, canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false,
+            dmUserId = "@whatsapp_1:example.org", dmIdentity = null, bridge = network("whatsapp", "WhatsApp"), directByBridge = true,
+        )
+        var shown = false
+        compose.setContent {
+            SendTheme(ThemeChoice.Light) {
+                ConversationDetailsScreen(
+                    title = "Maya", isDirect = true, avatarUrl = null, refreshKey = null, muted = false, shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") },
+                    actions = ConversationDetailsActions(
+                        load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
+                    ),
+                    onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
+                    addPeople = true, onAddPeopleShown = { shown = true },
+                )
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(shown)
+        compose.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("1 other person"))
+        compose.onNodeWithText("Create group").assertDoesNotExist()
     }
 }

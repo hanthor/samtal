@@ -80,12 +80,39 @@ internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), json.optBoolean("dm"))
 }
 
+/** Whether a conversation is one of two: because Matrix says so, or only because its bridge does. */
+internal data class DirectChat<T>(
+    val matrix: Boolean,
+    /** The other person, where it is the bridge that makes it a chat of two. */
+    val bridged: T? = null,
+) {
+    val direct get() = matrix || bridged != null
+    val byBridge get() = !matrix && bridged != null
+}
+
 /**
- * Whether a conversation is shown as one of two: Matrix says so, or its bridge does and there is one other in it besides
- * the bot, which a group DM known only by the older room type isn't.
+ * Matrix says whether a conversation is one of two, or its bridge does and there is one other in it besides the bot, which
+ * a group DM known only by the older room type isn't. That goes by [activeCount], who is joined or invited, and by the
+ * members: a named room comes without heroes, and old heroes stay when more people join. The members are those [stored]
+ * here, or those [asked] for where that isn't everyone (null when they can't be had).
  */
-internal fun isDirectChat(matrixDirect: Boolean, bridge: BridgedNetwork?, heroIds: List<String>, ownUserId: String?): Boolean =
-    matrixDirect || (bridge?.oneToOne == true && heroIds.count { it != ownUserId && it != bridge.botId } == 1)
+internal suspend fun <T> directChat(
+    matrixDirect: Boolean,
+    bridge: BridgedNetwork?,
+    ownUserId: String?,
+    activeCount: Long,
+    userId: (T) -> String,
+    stored: suspend () -> List<T>,
+    asked: suspend () -> List<T>?,
+): DirectChat<T> {
+    // Two, or three with the bot; a bigger room's members aren't read at all.
+    if (matrixDirect || bridge?.oneToOne != true || activeCount !in 2..3) return DirectChat(matrixDirect)
+    val here = stored()
+    val members = if (here.size < activeCount) asked() ?: here else here
+    val other = members.singleOrNull { userId(it) != ownUserId && userId(it) != bridge.botId }
+    val bots = if (members.any { userId(it) == bridge.botId }) 1 else 0
+    return DirectChat(false, other?.takeIf { activeCount - 1 - bots == 1L })
+}
 
 /** Someone a room without a name is called after. */
 internal data class NamedMember(val userId: String, val name: String?)

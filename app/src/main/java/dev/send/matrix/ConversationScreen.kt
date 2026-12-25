@@ -253,8 +253,8 @@ internal fun ConversationScreen(
     unreadCount: Int = 0,
     /** The other person of a DM, whom ⋮ → Block blocks. */
     dmUserId: String? = null,
-    /** False where [isDirect] is only the bridge's word: a call from here wouldn't reach the other network. */
-    offerCallBack: Boolean = true,
+    /** [isDirect] is only the bridge's word: nothing that needs the other person on Matrix is offered. */
+    directByBridge: Boolean = false,
     /** Sends a message that failed ("Not sent. Check options") again; null offers only deleting it. */
     onResend: ((MatrixMessage) -> Unit)? = null,
     /** This account's chat theme, timed mute and snooze for the conversation (the caller applies the theme, [ChatThemed]). */
@@ -1083,7 +1083,8 @@ internal fun ConversationScreen(
                                     SendMenuItem(str(R.string.search), choose { searching = true })
                                     return@SendDropdownMenu
                                 }
-                                if (details != null) SendMenuItem(str(R.string.add_people), choose { addPeople = true; showDetails = true })
+                                // In a chat of two it starts a group with the other person, which a bridge's contact can't be in.
+                                if (details != null && !(isDirect && directByBridge)) SendMenuItem(str(R.string.add_people), choose { addPeople = true; showDetails = true })
                                 if (details != null) SendMenuItem(str(R.string.details), choose { showDetails = true })
                                 if (loadStarred != null) SendMenuItem(str(R.string.starred), choose { showStarred = true })
                                 if (!threads?.threads.isNullOrEmpty()) SendMenuItem(str(R.string.threads), choose { showThreads = true })
@@ -1569,7 +1570,7 @@ internal fun ConversationScreen(
                                     call = call,
                                     timestampMillis = message.timestampMillis,
                                     onJoin = onJoinCall,
-                                    onCallBack = if (isDirect && offerCallBack && encrypted) ({ onCall(call.video) }) else null,
+                                    onCallBack = if (isDirect && !directByBridge && encrypted) ({ onCall(call.video) }) else null,
                                 )
                             } else {
                                 val selecting = multiSelected.isNotEmpty()

@@ -115,6 +115,8 @@ import org.matrix.rustcomponents.sdk.LatestEventValue
 import org.matrix.rustcomponents.sdk.MediaSource
 import org.matrix.rustcomponents.sdk.AccountManagementAction
 import org.matrix.rustcomponents.sdk.MembershipState
+import org.matrix.rustcomponents.sdk.RoomMember
+import org.matrix.rustcomponents.sdk.RoomMembersIterator
 import org.matrix.rustcomponents.sdk.ProfileListener
 import org.matrix.rustcomponents.sdk.UserProfile
 import uniffi.matrix_sdk.RoomMemberRole
@@ -447,6 +449,8 @@ data class RoomDetails(
     val dmIdentity: IdentityState?,
     /** The network a bridge brings it from; its bot isn't among [people]. */
     val bridge: BridgedNetwork? = null,
+    /** [direct] only because its bridge says so. */
+    val directByBridge: Boolean = false,
 )
 
 /** One of this account's sessions (devices) as the homeserver lists them. */
@@ -2135,12 +2139,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
-        val matrixDirect = room.isDirect()
-        val direct = isDirectChat(room, info, matrixDirect)
+        val chat = directChat(room, info)
+        val direct = chat.direct
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
         val bot = roomMarks.current().bridge(room.id())?.botId
-        val person = if (direct) info?.heroes?.singleOrNull { it.userId != bot } else null
+        // Where only the bridge makes it a chat of two, the heroes may be missing or out of date.
+        val hero = if (chat.matrix) info?.heroes?.singleOrNull { it.userId != bot } else null
+        val dmUserId = chat.bridged?.userId ?: hero?.userId
+        val personAvatarUrl = chat.bridged?.avatarUrl ?: hero?.avatarUrl
         val matrixRoom = MatrixRoom(
             id = room.id(),
             name = nameWithoutBot(room.displayName().orEmpty().ifBlank { room.id() }, info, bot),
@@ -2151,7 +2158,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
             },
             direct = direct,
-            directByBridge = direct && !matrixDirect,
+            directByBridge = chat.byBridge,
             lastMessage = snippet?.text,
             lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
@@ -2169,8 +2176,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             pinned = info?.isFavourite == true,
             archived = info?.isLowPriority == true,
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
-            dmUserId = person?.userId,
-            avatarUrl = info?.avatarUrl ?: person?.avatarUrl,
+            dmUserId = dmUserId,
+            avatarUrl = info?.avatarUrl ?: personAvatarUrl,
             movedTo = info?.successorRoom?.roomId,
             people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
@@ -2179,8 +2186,34 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return matrixRoom
     }
 
-    private fun isDirectChat(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, matrixDirect: Boolean): Boolean =
-        isDirectChat(matrixDirect, roomMarks.current().bridge(room.id()), info?.heroes.orEmpty().map { it.userId }, room.ownUserId())
+    /** [members] are the joined and invited ones, where the caller has them all; otherwise they are read when needed. */
+    private suspend fun directChat(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, members: List<RoomMember>? = null): DirectChat<RoomMember> = directChat(
+        matrixDirect = room.isDirect(),
+        bridge = roomMarks.current().bridge(room.id()),
+        ownUserId = room.ownUserId(),
+        activeCount = info?.let { (it.joinedMembersCount + it.invitedMembersCount).toLong() } ?: 0L,
+        userId = { it.userId },
+        stored = { members ?: activeMembers(room) { room.membersNoSync() }.orEmpty() },
+        // The SDK asks the server once and keeps what it got.
+        asked = { members ?: withTimeoutOrNull(MEMBERS_MS) { activeMembers(room) { room.members() } } },
+    )
+
+    private suspend fun activeMembers(room: Room, read: suspend () -> RoomMembersIterator): List<RoomMember>? = try {
+        read().use { iterator ->
+            buildList {
+                while (true) {
+                    val chunk = iterator.nextChunk(100u)
+                    if (chunk.isNullOrEmpty()) break
+                    addAll(chunk.filter { it.membership is MembershipState.Join || it.membership is MembershipState.Invite })
+                }
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w(TAG, "Members of ${room.id()} unavailable", error)
+        null
+    }
 
     private fun nameWithoutBot(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bot: String?): String = if (info == null || bot == null) name else nameWithoutBot(
         name,
@@ -2693,7 +2726,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     suspend fun isDirectRoom(room: Room): Boolean = withContext(Dispatchers.IO) {
-        room.isDirect() || isDirectChat(room, runCatching { room.roomInfo() }.getOrNull(), matrixDirect = false)
+        room.isDirect() || directChat(room, runCatching { room.roomInfo() }.getOrNull()).direct
     }
     suspend fun createEncryptedDirectRoom(matrixUserId: String): String = withContext(Dispatchers.IO) {
         val recipient = requireMatrixUserId(matrixUserId)
@@ -4101,9 +4134,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
-            val direct = isDirectChat(room, info, room.isDirect())
-            val person = if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
-            val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
+            val chat = directChat(room, info, members.filter { it.membership is MembershipState.Join || it.membership is MembershipState.Invite })
+            val direct = chat.direct
+            val hero = if (chat.matrix) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
+            val dmUserId = chat.bridged?.userId ?: if (direct) hero?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->
                 try {
                     requireEncryption().userIdentity(userId, true)?.use { identity ->
@@ -4125,8 +4159,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     roomId = roomId,
                     name = nameWithoutBot(room.displayName().orEmpty().ifBlank { roomId }, info, bridge?.botId),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
-                    avatarUrl = info.avatarUrl ?: person?.avatarUrl,
+                    avatarUrl = info.avatarUrl ?: chat.bridged?.avatarUrl ?: hero?.avatarUrl,
                     direct = direct,
+                    directByBridge = chat.byBridge,
                     encrypted = room.isEncrypted(),
                     people = people,
                     notifications = mode.toLevel(),
@@ -4525,6 +4560,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
         private const val ENCRYPTION_STATE_MS = 1_500L
+        private const val MEMBERS_MS = 3_000L
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
         private const val PEOPLE_PER_ROOM = 500u
