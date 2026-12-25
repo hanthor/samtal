@@ -2,6 +2,7 @@ package dev.send.matrix.notifications
 
 import dev.send.matrix.AccountContext
 import dev.send.matrix.AccountRegistry
+import dev.send.matrix.BridgedContacts
 import dev.send.matrix.PhoneContacts
 import android.Manifest
 import android.app.NotificationChannel
@@ -91,7 +92,7 @@ internal object MessageNotifier {
     /** [silent]: no sound, vibration or pop-up (quiet hours). */
     fun showMessage(context: Context, received: ParsedNotification.Message, ownUserId: String?, silent: Boolean = false) {
         val rules = AppLock.rules(context)
-        val message = rules.apply(received)
+        val message = rules.apply(received.withContactName(context))
         val sender = person(context, message.senderId, message.senderName)
         val style = activeNotification(context, tag(message.roomId, message.threadRoot))?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName(str(R.string.you)).setKey(ownUserId ?: "self").build())
@@ -431,8 +432,11 @@ internal object MessageNotifier {
             .setKey(userId)
             .setUri(PhoneContacts.find(context, userId)?.lookupUri?.toString())
             .setName(name)
-            .setIcon(IconCompat.createWithBitmap(avatarBitmap(name, adaptive = false)))
+            .setIcon(IconCompat.createWithBitmap(contactPicture(context, userId) ?: avatarBitmap(name, adaptive = false)))
             .build()
+
+    private fun contactPicture(context: Context, userId: String): Bitmap? =
+        BridgedContacts.find(context, userId)?.photo?.let { url -> runCatching { BridgedContacts.photo(context, url, 128) }.getOrNull() }
 
     /**
      * Send's conversation-list avatar as a bitmap: the same palette colour for [name] with its white initial —

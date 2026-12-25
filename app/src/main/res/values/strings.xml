@@ -1001,6 +1001,7 @@
 
     <!-- PhoneContacts -->
     <string name="find_people_in_your_contacts">Find people in your contacts</string>
+    <string name="show_their_name_from_your_contacts">Show their name from your contacts</string>
     <string name="shows_contacts_with_a_matrix_address_your">Shows contacts with a Matrix address. Your contacts stay on this phone.</string>
     <string name="none_of_your_contacts_has_a_matrix">None of your contacts has a Matrix address yet. Tap someone\'s picture in a chat to add them.</string>
 
