@@ -1962,10 +1962,9 @@ private fun SendApp(
                     },
                     end = { pollId ->
                         val currentRoom = room
-                        val currentTimeline = timeline
-                        if (currentRoom != null && currentTimeline != null) scope.launch {
+                        if (currentRoom != null) scope.launch {
                             error = ""
-                            try { currentTimeline.finishPoll(currentRoom, pollId) }
+                            try { currentRoom.finishPoll(pollId) }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (failure: Exception) { error = failure.message ?: str(R.string.the_poll_could_not_be_ended) }
                         }
