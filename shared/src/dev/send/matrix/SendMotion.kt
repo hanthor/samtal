@@ -13,10 +13,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 
 /**
@@ -97,3 +99,10 @@ internal object SendMotion {
     val closeExit: ExitTransition
         get() = scaleOut(screen(), targetScale = 0.9f) + fadeOut(tween(50, delayMillis = 66, easing = LinearEasing))
 }
+
+/** `animateItem` on SendMotion's tokens: rows fade in/out and slide to new places (reorder, insert, remove). */
+internal fun LazyItemScope.sendItemPlacement(fadeIn: Boolean = true): Modifier = Modifier.animateItem(
+    fadeInSpec = if (fadeIn) SendMotion.effectsDefault() else null,
+    placementSpec = SendMotion.placement(),
+    fadeOutSpec = SendMotion.effectsFast(),
+)

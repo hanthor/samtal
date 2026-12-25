@@ -1,0 +1,66 @@
+--- a/src/event_cache/mod.rs
++++ b/src/event_cache/mod.rs
+@@ -805,8 +805,12 @@
+                 .await?;
+         }
+ 
+-        // Joined rooms.
+-        for (room_id, joined_room_update) in updates.joined {
++        // Joined rooms, the newest first: with many of them the last ones take a while.
++        let mut joined: Vec<_> = updates.joined.into_iter().collect();
++        joined.sort_by_cached_key(|(_, update)| {
++            std::cmp::Reverse(update.timeline.events.last().and_then(|event| event.timestamp()))
++        });
++        for (room_id, joined_room_update) in joined {
+             trace!(?room_id, "Handling a `JoinedRoomUpdate`");
+ 
+             self.all_caches_for_room(&room_id)
+--- a/src/latest_events/mod.rs
++++ b/src/latest_events/mod.rs
+@@ -70,7 +70,7 @@
+ use ruma::{EventId, OwnedRoomId, RoomId};
+ use tokio::{
+     select,
+-    sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, broadcast, mpsc},
++    sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, broadcast, broadcast::error::RecvError, mpsc},
+ };
+ use tracing::{info, warn};
+ 
+@@ -520,6 +520,13 @@
+                         room_id
+                     });
+                 }
++            } else if let Err(RecvError::Lagged(_)) = room_event_cache_generic_update {
++                // Which rooms were missed isn't known: compute them all.
++                for room_id in registered_rooms.read().await.keys() {
++                    let _ = latest_event_queue_sender.send(LatestEventQueueUpdate::EventCache {
++                        room_id: room_id.clone()
++                    });
++                }
+             } else {
+                 warn!("`event_cache_generic_updates` channel has been closed");
+ 
+@@ -535,6 +542,8 @@
+                         update
+                     });
+                 }
++            } else if let Err(RecvError::Lagged(_)) = send_queue_generic_update {
++                warn!("Some updates of the send queue were missed");
+             } else {
+                 warn!("`send_queue_generic_updates` channel has been closed");
+ 
+@@ -564,6 +573,14 @@
+                         reasons,
+                     });
+                 }
++            } else if let Err(RecvError::Lagged(_)) = room_info_update {
++                // Only a new invitation matters here, and looking at the others is cheap.
++                for room_id in registered_rooms.read().await.keys() {
++                    let _ = latest_event_queue_sender.send(LatestEventQueueUpdate::RoomInfo {
++                        room_id: room_id.clone(),
++                        reasons: RoomInfoNotableUpdateReasons::MEMBERSHIP,
++                    });
++                }
+             } else {
+                 warn!("`room_info_updates` channel has been closed");
+ 

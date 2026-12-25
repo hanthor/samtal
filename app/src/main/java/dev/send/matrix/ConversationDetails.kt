@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -50,15 +48,11 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -558,34 +552,6 @@ internal fun ConversationDetailsScreen(
 internal const val MEDIA_COLUMNS = 4
 internal val MEDIA_GAP = 2.dp
 
-/** Confirms blocking someone; for a DM it also offers (ticked, as in Messages) to report the conversation as spam. */
-@Composable
-internal fun BlockDialog(name: String, userId: String, canReport: Boolean, onConfirm: (reportSpam: Boolean) -> Unit, onDismiss: () -> Unit) {
-    var report by remember { mutableStateOf(canReport) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(str(R.string.block, name)) },
-        text = {
-            Column {
-                Text(
-                    str(R.string.you_wont_receive_calls_or_messages_from, userId),
-                )
-                if (canReport) Row(
-                    Modifier.fillMaxWidth().padding(top = 16.dp).toggleable(value = report, role = Role.Checkbox, onValueChange = { report = it }),
-                ) {
-                    Checkbox(checked = report, onCheckedChange = null)
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(str(R.string.report_as_spam), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text(str(R.string.your_homeserver_is_told_that_this_conversation), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(report) }) { Text(str(R.string.yes)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
-    )
-}
-
 /** Confirms moving [count] conversations to the Trash. */
 @Composable
 internal fun TrashDialog(count: Int = 1, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -599,17 +565,6 @@ internal fun TrashDialog(count: Int = 1, onConfirm: () -> Unit, onDismiss: () ->
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text(str(R.string.move_to_trash)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
-    )
-}
-
-@Composable
-internal fun LeaveGroupDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(str(R.string.leave_this_group)) },
-        text = { Text(str(R.string.youll_stop_getting_its_messages_and_it)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(str(R.string.leave)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
     )
 }

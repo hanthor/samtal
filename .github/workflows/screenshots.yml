@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths: &paths
       - 'app/src/main/**'
+      - 'shared/src/**'
       - 'app/src/test/java/dev/send/matrix/ShowcaseTest.kt'
       - 'dev/readme/**'
       - 'gradle/libs.versions.toml'

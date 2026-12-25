@@ -15,7 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
@@ -26,7 +26,6 @@ import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.pill
 import androidx.graphics.shapes.star
-import androidx.graphics.shapes.toPath
 
 /** The shapes [LoadingShapes] goes through, each around the origin and at most 1 from it. */
 private val LOADING_SHAPES: List<RoundedPolygon> by lazy {
@@ -53,16 +52,15 @@ internal fun LoadingShapes(modifier: Modifier = Modifier, size: Dp = 48.dp, colo
     val at by rememberInfiniteTransition(label = "loading").animateFloat(0f, count.toFloat(), infiniteRepeatable(tween(SHAPE_MILLIS * count, easing = LinearEasing)), label = "loadingShape")
     Spacer(
         modifier.progressSemantics().size(size).drawWithCache {
-            val path = android.graphics.Path()
+            val path = Path()
             onDrawBehind {
                 val step = at.toInt().coerceIn(0, count - 1)
                 val eased = FastOutSlowInEasing.transform((at - step).coerceIn(0f, 1f))
-                path.rewind()
-                LOADING_MORPHS[step].toPath(eased, path)
+                LOADING_MORPHS[step].drawInto(path, eased)
                 // Full turns by the end of the round, or it would jump there.
                 rotate(360f * (at + step + eased) / count) {
                     drawContext.transform.translate(center.x, center.y)
-                    scale(this.size.minDimension * 0.4f, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(path.asComposePath(), color) }
+                    scale(this.size.minDimension * 0.4f, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(path, color) }
                     drawContext.transform.translate(-center.x, -center.y)
                 }
             }

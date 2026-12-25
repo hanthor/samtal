@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -48,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,12 +55,11 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -77,7 +74,6 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
-import androidx.graphics.shapes.toPath
 
 private val AnswerGreen = Color(0xFF1E8E3E)
 private val DeclineRed = Color(0xFFD93025)
@@ -88,14 +84,6 @@ private val RING_SHAPE: Morph by lazy {
         RoundedPolygon.circle(12).normalized(),
         RoundedPolygon.star(12, innerRadius = 0.88f, rounding = CornerRounding(0.3f), innerRounding = CornerRounding(0.3f)).normalized(),
     )
-}
-
-/** Whether the ring may move: Settings → Show expressive animations, and Android's own animations on. */
-@Composable
-private fun ringMoves(): Boolean {
-    val context = LocalContext.current
-    val expressive by remember(context) { SendSettings.get(context) }.expressiveAnimations.collectAsState()
-    return expressive && remember { ValueAnimator.areAnimatorsEnabled() }
 }
 
 /**
@@ -219,7 +207,7 @@ private fun Portrait(name: String, url: String?, size: Dp, moving: Boolean, entr
         // A picture: there is nothing in it for TalkBack.
         Spacer(
             Modifier.fillMaxSize().clearAndSetSemantics { }.drawWithCache {
-                val path = android.graphics.Path()
+                val path = Path()
                 val inner = size.toPx() / 2f
                 val outer = this.size.minDimension / 2f
                 val shape = size.toPx() * 1.26f
@@ -232,14 +220,13 @@ private fun Portrait(name: String, url: String?, size: Dp, moving: Boolean, entr
                     }
                     val turned = turn?.value ?: 0f
                     // Out to the cookie and back, four times a turn; still, it is the cookie.
-                    val breath = if (turn == null) 1f else 0.5f - 0.5f * kotlin.math.cos(turned * 8f * Math.PI.toFloat())
-                    path.rewind()
-                    RING_SHAPE.toPath(breath, path)
+                    val breath = if (turn == null) 1f else 0.5f - 0.5f * kotlin.math.cos(turned * 8f * kotlin.math.PI.toFloat())
+                    RING_SHAPE.drawInto(path, breath)
                     val grown = shape * (0.7f + 0.3f * entrance.value)
                     rotate(360f * turned) {
                         val corner = Offset(center.x - grown / 2f, center.y - grown / 2f)
                         drawContext.transform.translate(corner.x, corner.y)
-                        scale(grown, pivot = Offset.Zero) { drawPath(path.asComposePath(), colors.tertiaryContainer) }
+                        scale(grown, pivot = Offset.Zero) { drawPath(path, colors.tertiaryContainer) }
                         drawContext.transform.translate(-corner.x, -corner.y)
                     }
                 }

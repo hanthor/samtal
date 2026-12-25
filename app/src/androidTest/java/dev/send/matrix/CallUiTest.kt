@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.send.matrix.calls.callTimer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -155,7 +156,7 @@ class CallUiTest {
         assertEquals(false to null, callOutcome(10, 50, me, me, listOf(change(5, me, true), change(60, bob, true))))
         assertEquals("Missed voice call", CallEvent(video = false, outgoing = false).label)
         assertEquals("Voice call · No answer", CallEvent(video = false, outgoing = true).label)
-        assertEquals("1:02:31", callDuration(3_751_000))
+        assertEquals("1:02:31", callTimer(3_751_000))
         val member = callMemberChange(
             """{"type":"org.matrix.msc3401.call.member","state_key":"_@b:x_D_m.call","sender":"@b:x","origin_server_ts":7,"content":{}}""",
         )

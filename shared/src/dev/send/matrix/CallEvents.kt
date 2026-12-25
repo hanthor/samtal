@@ -1,7 +1,6 @@
 package dev.send.matrix
 
-import org.json.JSONException
-import org.json.JSONObject
+import dev.send.matrix.calls.callTimer
 
 /** MSC4196 `m.call.intent` for video, as the SDK reports it. */
 internal const val CALL_INTENT_VIDEO = "video"
@@ -36,21 +35,12 @@ data class CallEvent(
                 note != null -> note
                 ongoing -> if (video) str(R.string.video_call_in_progress) else str(R.string.voice_call_in_progress)
                 declined -> str(R.string.call_declined)
-                answered && durationMillis != null -> "$kind · ${callDuration(durationMillis)}"
+                answered && durationMillis != null -> "$kind · ${callTimer(durationMillis)}"
                 answered -> kind
                 outgoing -> "$kind · ${str(R.string.no_answer)}"
                 else -> if (video) str(R.string.missed_video_call) else str(R.string.missed_voice_call)
             }
         }
-}
-
-/** `2:31`, or `1:02:31` past an hour. */
-internal fun callDuration(millis: Long): String {
-    val seconds = (millis / 1000).coerceAtLeast(0)
-    val hours = seconds / 3600
-    val minutes = seconds % 3600 / 60
-    val rest = seconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, rest) else "%d:%02d".format(minutes, rest)
 }
 
 /** One `org.matrix.msc3401.call.member` state change from the timeline: a device joining (content) or leaving (`{}`). */
@@ -60,28 +50,6 @@ internal data class CallMemberChange(
     val userId: String,
     val joined: Boolean,
 )
-
-internal val CALL_MEMBER_EVENT_TYPES = setOf("org.matrix.msc3401.call.member", "m.call.member")
-
-/** Reads a call-member state event's JSON; null when it isn't one. */
-internal fun callMemberChange(eventJson: String): CallMemberChange? = try {
-    val event = JSONObject(eventJson)
-    if (event.optString("type") !in CALL_MEMBER_EVENT_TYPES) {
-        null
-    } else {
-        val content = event.optJSONObject("content")
-        // Element Call's per-device state is `{}` once the device left; the older per-user form lists memberships.
-        val joined = content != null && content.length() > 0 && (content.optJSONArray("memberships")?.length() ?: 1) > 0
-        CallMemberChange(
-            timestampMillis = event.optLong("origin_server_ts"),
-            stateKey = event.optString("state_key"),
-            userId = event.optString("sender"),
-            joined = joined,
-        )
-    }
-} catch (_: JSONException) {
-    null
-}
 
 /**
  * Whether the call a notification at [ringMillis] from [callerId] was answered, and for how long it ran: the

@@ -65,9 +65,6 @@ data class RelayedProfile(
     val inText: Boolean,
 )
 
-/** A preview the message was sent with (MSC4095). The [title] and the rest are the sender's word, not the page's. */
-data class SentLinkPreview(val url: String, val title: String?, val description: String?, val imageSource: String?)
-
 /** Media that can't be looked at as often as one likes. */
 data class ViewLimit(
     /** How many times, or null when it is about time. */

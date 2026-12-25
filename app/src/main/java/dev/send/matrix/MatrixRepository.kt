@@ -147,67 +147,6 @@ import org.matrix.rustcomponents.sdk.UploadParameters
 import org.matrix.rustcomponents.sdk.UploadSource
 import org.matrix.rustcomponents.sdk.VideoInfo
 
-data class MatrixRoom(
-    val id: String,
-    val name: String,
-    val encrypted: Boolean,
-    val direct: Boolean,
-    /** Human-readable summary of the room's latest event, or null when there is nothing to show. */
-    val lastMessage: String? = null,
-    /** How parts of [lastMessage] look: bold, struck through and so on. */
-    val lastMessageSpans: List<TextSpan> = emptyList(),
-    val lastTimestampMillis: Long? = null,
-    val unreadCount: Int = 0,
-    /** A MatrixRTC call is running in the room (`RoomInfo.hasRoomCall`). */
-    val callActive: Boolean = false,
-    /** Who is in that call (`activeRoomCallParticipants`), this account included when it joined. */
-    val callParticipants: List<String> = emptyList(),
-    /** The call's members agree on video (`activeRoomCallConsensusIntent`). */
-    val callVideo: Boolean = false,
-    /** Pinned to the top of the list: the room's `m.favourite` tag. */
-    val pinned: Boolean = false,
-    /** Archived out of the main list: the room's `m.lowpriority` tag, or on Beeper its done marker. */
-    val archived: Boolean = false,
-    /** Marked unread by the user (`m.marked_unread`), or a thread has unread replies; independent of [unreadCount]. */
-    val markedUnread: Boolean = false,
-    /** For a DM, the other person's Matrix ID (the room's single hero); null for groups. */
-    val dmUserId: String? = null,
-    /** [direct] only because its bridge says so: Matrix itself doesn't count it as a chat of two. */
-    val directByBridge: Boolean = false,
-    /** Room avatar (`m.room.avatar`), or for a DM without one the other person's avatar; `mxc://` URL. */
-    val avatarUrl: String? = null,
-    /** [lastMessage] is an own message that couldn't be sent. */
-    val lastMessageFailed: Boolean = false,
-    /** The room's `u.` tags. */
-    val labels: Set<String> = emptySet(),
-    /** One of [labels] keeps it out of the main list. */
-    val hiddenByLabel: Boolean = false,
-    /** The network a bridge brings it from; null for a conversation on Matrix itself. */
-    val bridge: BridgedNetwork? = null,
-    /** Its account's server brings everything through bridges (Beeper), groups as much as chats of two. */
-    val bridgedAccount: Boolean = false,
-    /** [lastMessage] is this account's own. */
-    val lastMessageOwn: Boolean = false,
-    /** [lastMessage] is still on its way out: [lastTimestampMillis] is this phone's, not yet the homeserver's. */
-    val lastMessageSending: Boolean = false,
-    /** Snoozed: out of the list until then ([withSnoozes]). */
-    val snoozedUntilMillis: Long? = null,
-    /** A question left open here ([withNudges]). */
-    val nudge: Nudge? = null,
-    /** [lastMessage] is a draft ([withDrafts]). */
-    val hasDraft: Boolean = false,
-    /** The room was closed and points to this one, which takes its place. */
-    val movedTo: String? = null,
-    /** The room this one says it took the place of. */
-    val movedFrom: String? = null,
-    /** The list shows the room it moved to instead ([withReplaced]). */
-    val replaced: Boolean = false,
-    /** How many have joined, this account included; 0 while that isn't known. */
-    val people: Int = 0,
-    /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
-    val alsoIn: List<MatrixRoom> = emptyList(),
-)
-
 /** A conversation in the Trash: when it went there, and whether it was already muted (Restore keeps that). */
 data class TrashEntry(val trashedAtMillis: Long, val wasMuted: Boolean)
 
@@ -310,16 +249,6 @@ enum class DecryptionFailure {
 
 /** A homeserver URL preview (OpenGraph) of a link in a message; [image] is the downloaded og:image, if any. */
 data class LinkPreview(val url: String, val title: String?, val description: String?, val siteName: String?, val image: File?)
-
-/** The message a reply quotes (`m.in_reply_to`), as far as the SDK has loaded it. */
-data class ReplyQuote(
-    val eventId: String,
-    /** Display name (or Matrix ID) of the quoted sender; null while the SDK is still fetching the event. */
-    val sender: String?,
-    val own: Boolean,
-    /** Text or media summary ("Photo", …) of the quoted message; null while it loads or when it is unavailable. */
-    val text: String?,
-)
 
 data class MatrixMessage(
     val id: String,
@@ -479,24 +408,6 @@ internal val MatrixRoom.matrixDirect get() = direct && !directByBridge
 
 /** Which of several chats with one person comes first: one Matrix calls direct before a bridge's word, then the latest. */
 internal val CHAT_WITH_ORDER = compareBy<MatrixRoom> { it.directByBridge }.thenByDescending { it.lastTimestampMillis ?: 0L }
-
-/** One of this account's sessions (devices) as the homeserver lists them. */
-data class SessionDevice(
-    val id: String,
-    val name: String?,
-    val lastSeenMillis: Long?,
-    val lastSeenIp: String?,
-    val current: Boolean,
-)
-
-/** Where signing another session out stands. */
-sealed interface DeviceSignOut {
-    data object Done : DeviceSignOut
-    /** Confirm with the account password; [wrongPassword] when the last one was rejected. */
-    data class Password(val session: String, val wrongPassword: Boolean) : DeviceSignOut
-    /** Confirm in a browser at [url], then try again with [session] (null: the account page finishes it). */
-    data class Browser(val url: String, val session: String?) : DeviceSignOut
-}
 
 data class VerificationEmoji(val symbol: String, val description: String)
 
@@ -835,7 +746,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             }
         })
     }
-
 
     /** Signs in with the code that another device shows, scanned as [scanned]; the code names the server. */
     internal suspend fun qrLogin(scanned: ByteArray, onStep: (QrSignInStep) -> Unit) = withContext(Dispatchers.IO) {

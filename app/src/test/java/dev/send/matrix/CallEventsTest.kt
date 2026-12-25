@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import dev.send.matrix.calls.callTimer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,14 +64,14 @@ class CallEventsTest {
     }
 
     @Test
-    fun callDurationFormatsMinutesAndHours() {
-        assertEquals("0:00", callDuration(0))
-        assertEquals("0:59", callDuration(59_999))
-        assertEquals("1:00", callDuration(60_000))
-        assertEquals("2:31", callDuration(151_000))
-        assertEquals("1:00:00", callDuration(3_600_000))
-        assertEquals("1:02:31", callDuration(3_751_000))
-        assertEquals("negative clamps to zero", "0:00", callDuration(-5_000))
+    fun callTimerFormatsMinutesAndHours() {
+        assertEquals("0:00", callTimer(0))
+        assertEquals("0:59", callTimer(59_999))
+        assertEquals("1:00", callTimer(60_000))
+        assertEquals("2:31", callTimer(151_000))
+        assertEquals("1:00:00", callTimer(3_600_000))
+        assertEquals("1:02:31", callTimer(3_751_000))
+        assertEquals("negative clamps to zero", "0:00", callTimer(-5_000))
     }
 
     @Test

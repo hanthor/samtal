@@ -1,0 +1,36 @@
+[package]
+name = "samtal-core"
+version = "0.0.1"
+edition = "2024"
+publish = false
+description = "The Matrix Rust SDK as Samtal uses it in a browser."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+console_error_panic_hook = "0.1"
+futures-util = "0.3"
+getrandom = { version = "0.4", features = ["wasm_js"] }
+imbl = "7"
+js-sys = "0.3"
+mime = "0.3"
+matrix-sdk = { version = "0.21", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "experimental-send-custom-to-device", "indexeddb", "js"] }
+matrix-sdk-base = { version = "0.21", default-features = false }
+matrix-sdk-ui = { version = "0.21", default-features = false, features = ["js"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+# Written by sdk.sh, which says why.
+[patch.crates-io]
+matrix-sdk = { path = "sdk" }
+
+# Small first: the browser downloads all of it before the first conversation shows.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"

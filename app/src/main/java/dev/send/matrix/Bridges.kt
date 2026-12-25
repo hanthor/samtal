@@ -30,33 +30,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-/** The network behind a conversation that a bridge brings to Matrix, as the bridge announces it in the room (MSC2346). */
-data class BridgedNetwork(
-    /** The same for every bridge to that network, as far as the known ones go. */
-    val id: String,
-    val name: String,
-    /** The network's own mark, `mxc://`, where the bridge gives one. */
-    val avatarUrl: String? = null,
-    /** The part of the network it comes from, such as a Slack workspace or an IRC server. */
-    val part: String? = null,
-    /** The bridge's own account in the room, which is nobody to write with. */
-    val botId: String? = null,
-    /** What the bridge calls this kind of conversation: `dm`, `group_dm`, `space`; null or empty when it doesn't say. */
-    val roomType: String? = null,
-    /** The conversation's ID on the network; for a conversation with one person, often theirs. */
-    val channel: String? = null,
-    /** What the bridge calls the conversation and pictures it with, where it says. */
-    val title: String? = null,
-    val picture: String? = null,
-    /** The bot named here said all this itself; whoever may change a room's settings can write it too. */
-    val fromBot: Boolean = false,
-    /** The account on the network that this conversation belongs to, for someone with several; bridges want it told. */
-    val login: String? = null,
-) {
-    /** The bot, where it is certain that it is one: what it adds to messages is believed. */
-    val trustedBot: String? get() = botId?.takeIf { fromBot }
-}
-
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
 internal val BRIDGE_EVENT_TYPES = listOf("m.bridge", "uk.half-shot.bridge")
 

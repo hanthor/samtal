@@ -23,9 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,7 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,9 +103,6 @@ internal class ConversationListActions(
     /** In place of [block] where the list holds several accounts: only the one in that conversation blocks. */
     val blockIn: ((room: MatrixRoom, userId: String) -> Unit)? = null,
 )
-
-/** Unread for the list: new messages, or marked unread by the user. */
-internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnread
 
 private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserId != null && dmUserId in blockedUserIds
 
@@ -189,32 +183,6 @@ internal class ConversationListState(private val scope: CoroutineScope, /** The 
 internal fun rememberConversationListState(forever: Boolean = false): ConversationListState {
     val scope = rememberCoroutineScope()
     return remember(scope, forever) { ConversationListState(scope, forever) }
-}
-
-/**
- * Scroll state for a conversation list that stays at the top while rows move up (a new message, a pin, a new
- * conversation) and the user left it at the top, as in Messages; LazyColumn would otherwise keep its first visible
- * row in place and push the new one above the viewport. [topKey] is the first row's key.
- *
- * Where the user left the list is recorded when a scroll ends (row insertions don't scroll), and the list returns
- * to the top after layout. Requesting the position during composition isn't safe here: the list is subcomposed
- * inside Scaffold's measure pass, and `requestScrollToItem` forces a remeasure. [kept] is a state that outlives the list.
- */
-@Composable
-internal fun rememberTopAnchoredListState(topKey: Any?, kept: LazyListState? = null): LazyListState {
-    val state = kept ?: rememberLazyListState()
-    // A list that comes back scrolled (another account was shown meanwhile) stays where it was.
-    var leftAtTop by remember(state) { mutableStateOf(state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) }
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling) leftAtTop = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
-        }
-    }
-    LaunchedEffect(topKey) {
-        // scrollToItem forgets the remembered first-row key, so this holds whether or not the new layout ran yet.
-        if (leftAtTop) state.scrollToItem(0)
-    }
-    return state
 }
 
 /**
@@ -683,49 +651,6 @@ private fun TrashSelectionBar(count: Int, onClose: () -> Unit, onRestore: () -> 
     }
 }
 
-/** Account menu → Spam & blocked: the account's ignored users (blocked or reported as spam), each with Unblock. */
-@Composable
-internal fun BlockedContactsScreen(userIds: List<String>, onUnblock: (String) -> Unit, onBack: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val leaving = rememberPredictiveBack(onBack = onBack)
-    Scaffold(
-        modifier = Modifier.predictiveBack(leaving),
-        containerColor = colors.surfaceContainer,
-        topBar = { ListScreenTopBar(str(R.string.spam_blocked), onBack) },
-    ) { padding ->
-        ContentSheet(padding) {
-            LazyColumn(contentPadding = sheetContentPadding(padding)) {
-                item(key = "about") {
-                    Text(
-                        str(R.string.you_wont_receive_calls_or_messages_from_blocked),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                    )
-                }
-                if (userIds.isEmpty()) {
-                    item(key = "empty") { EmptyListText(str(R.string.no_blocked_contacts_block_or_report_someone)) }
-                }
-                items(userIds, key = { it }) { userId ->
-                    Row(
-                        sendItemPlacement().fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val name = userId.removePrefix("@").substringBefore(':')
-                        Avatar(name = name, size = 52.dp)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(userId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(onClick = { onUnblock(userId) }) { Text(str(R.string.unblock)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * Conversation ⋮ → Starred: this conversation's starred messages, most recently starred first. Tapping one jumps to
  * it in the thread; the star unstars it.
@@ -819,24 +744,3 @@ internal fun StarredMessagesScreen(
     }
 }
 
-/** Back arrow and title, as on Messages' secondary list screens. */
-@Composable
-internal fun ListScreenTopBar(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-@Composable
-internal fun EmptyListText(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
-    )
-}

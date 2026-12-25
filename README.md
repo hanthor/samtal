@@ -119,6 +119,7 @@ changes. Only the phone around them is added.
 | [Implementation status](IMPLEMENTATION_STATUS.md) | How each part works, and known limits |
 | [Android integrations](ANDROID_INTEGRATIONS.md) | Notifications, bubbles, widget, Android Auto |
 | [Languages](docs/languages.md) | How texts and translations work |
+| [Web trial](web/README.md) | Samtal in a browser: what works, how to build it |
 | [Accessibility](docs/accessibility.md) | What is checked, and contrast ratios |
 
 Found a bug or missing something? [Open an issue](https://github.com/hanthor/samtal/issues).
