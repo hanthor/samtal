@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -21,7 +22,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Base64
@@ -200,18 +204,50 @@ internal fun PendingIntent.tap(context: Context) {
     send(context, 0, null, null, null, null, options)
 }
 
-internal fun httpJson(method: String, url: String, token: String?, body: JSONObject? = null, readTimeoutMillis: Int = 15_000): JSONObject {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    try {
-        connection.requestMethod = method
-        connection.connectTimeout = 15_000
-        connection.readTimeout = readTimeoutMillis
-        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-        if (body != null) {
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+private const val CONNECT_ATTEMPTS = 3
+
+/**
+ * A new connection, set up by [setUp] and connected. A connect that fails is tried again on another one: nothing of
+ * the request has been sent yet, and the emulator now and then loses a connect to its host.
+ */
+private fun connect(what: String, open: () -> HttpURLConnection, setUp: HttpURLConnection.() -> Unit): HttpURLConnection {
+    var attempt = 1
+    while (true) {
+        val connection = open()
+        try {
+            connection.setUp()
+            connection.connect()
+            return connection
+        } catch (failure: IOException) {
+            connection.disconnect()
+            val retry = failure is SocketTimeoutException || failure is ConnectException
+            if (!retry || attempt == CONNECT_ATTEMPTS) throw failure
+            Log.w("SendTest", "$what: connect attempt $attempt of $CONNECT_ATTEMPTS failed, trying again", failure)
+            attempt++
         }
+    }
+}
+
+internal fun httpJson(
+    method: String,
+    url: String,
+    token: String?,
+    body: JSONObject? = null,
+    readTimeoutMillis: Int = 15_000,
+    open: () -> HttpURLConnection = { URL(url).openConnection() as HttpURLConnection },
+): JSONObject {
+    val connection = connect("$method $url", open) {
+        requestMethod = method
+        connectTimeout = 15_000
+        readTimeout = readTimeoutMillis
+        if (token != null) setRequestProperty("Authorization", "Bearer $token")
+        if (body != null) {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+    }
+    try {
+        if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = connection.responseCode
         val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         check(code in 200..299) { "$method $url → $code $text" }
