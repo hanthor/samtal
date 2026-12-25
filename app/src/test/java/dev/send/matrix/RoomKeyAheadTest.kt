@@ -2,7 +2,11 @@ package dev.send.matrix
 
 import dev.send.matrix.calls.callRings
 import dev.send.matrix.calls.shareRoomKeyAhead
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,14 +21,14 @@ class RoomKeyAheadTest {
         encrypted: Boolean? = true,
         send: () -> String = { "delay1" },
         cancel: () -> Unit = {},
-        refused: Boolean = false,
+        errcode: String? = null,
     ) = runBlocking {
         shareRoomKeyAhead(
             callRings(answering, direct, ongoing),
             encrypted = { encrypted },
             send = { asked += "send"; send() },
             cancel = { asked += "cancel $it"; cancel() },
-            refused = { refused },
+            errcode = { errcode },
             shared = { asked += "shared" },
         )
     }
@@ -54,16 +58,43 @@ class RoomKeyAheadTest {
 
     // The SDK encrypts, sharing the key, before it asks: a homeserver without this kind of delayed event still gets it.
     @Test
-    fun anEventTheHomeserverRefusesStillSharedTheKey() {
-        share(send = { error("M_UNRECOGNIZED") }, refused = true)
+    fun anEventTheHomeserverDoesNotKnowStillSharedTheKey() {
+        share(send = { error("refused") }, errcode = "M_UNRECOGNIZED")
         assertEquals(listOf("send", "shared"), asked)
     }
 
+    // Sharing the key asks the homeserver too, and fails with its errors: those don't show that the key went out.
     @Test
-    fun aFailureStaysHere() {
-        share(send = { error("M_UNRECOGNIZED") })
-        assertEquals(listOf("send"), asked)
+    fun anotherErrorDoesNotCountAsShared() {
+        share(send = { error("refused") }, errcode = "M_LIMIT_EXCEEDED")
+        share(send = { error("refused") }, errcode = "M_UNKNOWN")
+        share(send = { error("offline") })
+        assertEquals(listOf("send", "send", "send"), asked)
+    }
+
+    @Test
+    fun aFailureToCancelStaysHere() {
         share(cancel = { error("offline") })
-        assertEquals(listOf("send", "send", "shared", "cancel delay1"), asked)
+        assertEquals(listOf("send", "shared", "cancel delay1"), asked)
+    }
+
+    // The homeserver may already hold the event. The closed call's step isn't recorded: the next call's may be timed by now.
+    @Test
+    fun anEventIsCancelledThoughTheCallClosesWhileItIsScheduled() = runBlocking {
+        val answer = CompletableDeferred<String>()
+        val call = launch(start = CoroutineStart.UNDISPATCHED) {
+            shareRoomKeyAhead(
+                rings = true,
+                encrypted = { true },
+                send = { asked += "send"; answer.await() },
+                cancel = { yield(); asked += "cancel $it" },
+                errcode = { null },
+                shared = { asked += "shared" },
+            )
+        }
+        call.cancel()
+        answer.complete("delay1")
+        call.join()
+        assertEquals(listOf("send", "cancel delay1"), asked)
     }
 }

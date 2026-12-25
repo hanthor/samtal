@@ -269,10 +269,10 @@ class ZZRtcCallsIntegrationTest {
                 composeRule.onAllNodesWithText("Call declined").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // The room key was shared ahead of that ring (#194): the step is recorded, in a coroutine of its own, once the
-        // homeserver has answered the delayed event. CI's Synapse refuses the SDK's request for one, which comes after
-        // the key is shared.
-        waitFor("the room key to be shared ahead of the ring", 30_000, { "steps=${CallTimings.shared.callSteps()}" }) {
+        // Setting up that call shared the room key on its own, beside the ring (#194). The step is recorded once the
+        // homeserver has taken the delayed event, or answered that it doesn't know the SDK's request for one (CI's
+        // Synapse), which comes after the key is shared. No other error records it.
+        waitFor("the room key to be shared by the call setup", 30_000, { "steps=${CallTimings.shared.callSteps()}" }) {
             CallTimings.shared.callSteps().any { it.name == "room key shared ahead" }
         }
         // A homeserver that took it has to have it cancelled: it holds none of it, so it never reaches the timeline.

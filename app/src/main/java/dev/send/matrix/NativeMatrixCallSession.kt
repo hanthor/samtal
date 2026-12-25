@@ -298,8 +298,7 @@ class NativeMatrixCallSession(
             checkNotNull(client.getRoom(roomId)).use { it.sendDelayedEvent(ROOM_KEY_AHEAD_TYPE, "{}", ROOM_KEY_AHEAD_DELAY_MS.toULong()) }
         },
         cancel = { client.updateDelayedEvent(it, DelayedEventUpdateAction.CANCEL) },
-        // The homeserver's own answer, so the request got to it.
-        refused = { it is ClientException.MatrixApi },
+        errcode = { (it as? ClientException.MatrixApi)?.code },
         shared = { CallTimings.shared.reached("room key shared ahead") },
     )
 
