@@ -214,7 +214,7 @@ class ZZShareTargetIntegrationTest {
         }
         bobClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send share test", null)
+            client.signInToSynapse(BOB, "Send share test")
             val sync = client.syncService().finish()
             bobSync = sync
             sync.start()

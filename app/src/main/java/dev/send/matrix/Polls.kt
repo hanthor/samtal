@@ -68,6 +68,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.PollKind
 import org.matrix.rustcomponents.sdk.Room
@@ -153,10 +154,22 @@ internal suspend fun Timeline.vote(room: Room, pollId: String, optionIds: List<S
     sendPollResponse(pollId, optionIds)
 }
 
-internal suspend fun Timeline.finishPoll(room: Room, pollId: String) = withContext(Dispatchers.IO) {
-    // The text is for apps that don't know polls.
-    endPoll(pollId, str(R.string.the_poll_has_ended))
+/**
+ * Sent past the timeline, so that the poll ends at the homeserver's time. `endPoll` ends it at this phone's at once and
+ * keeps that; where the phone's clock is behind, the latest votes would then count as too late, on this phone alone.
+ */
+internal suspend fun Room.finishPoll(pollId: String) = withContext(Dispatchers.IO) {
+    sendRaw(POLL_END_EVENT_TYPE, pollEndContent(pollId, str(R.string.the_poll_has_ended)).toString())
+    Unit
 }
+
+private const val POLL_END_EVENT_TYPE = "org.matrix.msc3381.poll.end"
+
+/** [text] is for apps that don't know polls. */
+internal fun pollEndContent(pollId: String, text: String): JSONObject = JSONObject()
+    .put("org.matrix.msc1767.text", text)
+    .put(POLL_END_EVENT_TYPE, JSONObject())
+    .put("m.relates_to", JSONObject().put("rel_type", "m.reference").put("event_id", pollId))
 
 /** What a conversation does with polls. */
 internal class PollActions(

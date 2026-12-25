@@ -356,7 +356,7 @@ class ZZRtcCallsIntegrationTest {
         }
         bobClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send calls test", null)
+            client.signInToSynapse(BOB, "Send calls test")
             val sync = client.syncService().finish()
             bobSync = sync
             val notifications = client.notificationClient(NotificationProcessSetup.SingleProcess(sync))

@@ -265,4 +265,14 @@ class PollsTest {
         compose.waitForIdle()
         saveScreenshot(compose, name)
     }
+
+    @Test
+    fun theEndOfAPollNamesThePoll() {
+        val content = pollEndContent("\$poll", "The poll has ended.")
+        assertEquals(setOf("org.matrix.msc1767.text", "org.matrix.msc3381.poll.end", "m.relates_to"), content.keys().asSequence().toSet())
+        assertEquals("The poll has ended.", content.getString("org.matrix.msc1767.text"))
+        assertEquals(0, content.getJSONObject("org.matrix.msc3381.poll.end").length())
+        assertEquals("m.reference", content.getJSONObject("m.relates_to").getString("rel_type"))
+        assertEquals("\$poll", content.getJSONObject("m.relates_to").getString("event_id"))
+    }
 }

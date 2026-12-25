@@ -363,7 +363,7 @@ class ZZConversationActionsIntegrationTest {
         }
         bobClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send conversation test", null)
+            client.signInToSynapse(BOB, "Send conversation test")
             val sync = client.syncService().finish()
             bobSync = sync
             sync.start()

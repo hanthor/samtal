@@ -118,7 +118,7 @@ class ZZMessageRequestsIntegrationTest {
                 .sqliteStore(SqliteStoreBuilder(root.resolve("store.db").absolutePath, "").key(ByteArray(32)))
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()
-                .also { it.login(BOB, DEMO_PASSWORD, "Send message requests test", null) }
+                .also { it.signInToSynapse(BOB, "Send message requests test") }
         }
     }
 

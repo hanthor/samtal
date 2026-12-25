@@ -138,7 +138,7 @@ class ZZPollsIntegrationTest {
                 .sessionPaths(root.resolve("cache").absolutePath, root.resolve("crypto").absolutePath)
                 .build()
             bob = client
-            client.login(BOB, DEMO_PASSWORD, "Send polls test", null)
+            client.signInToSynapse(BOB, "Send polls test")
             sync = client.syncService().finish().also { it.start() }
             val joined = client.joinWhenSynced(roomId)
             room = joined
