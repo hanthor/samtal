@@ -1914,11 +1914,11 @@ internal fun ConversationScreen(
         )
     }
     pollOpen?.let { (id, tap) ->
-        val message = messages.firstOrNull { it.id == id }
-        if (message?.poll == null) pollOpen = null else {
+        val poll = messages.firstOrNull { it.id == id }?.poll
+        if (poll == null) pollOpen = null else {
             val names = remember(messages) { messages.filter { it.senderName != null && it.relayedFrom == null }.associate { it.sender to senderLabel(it) } }
             PollDialogs(
-                message, tap, ownUserId,
+                poll, tap, ownUserId,
                 nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
                 onEnd = { pollOpen = null; polls?.end?.invoke(id) },
                 onDismiss = { pollOpen = null },

@@ -63,6 +63,9 @@ internal external interface CoreSession : JsAny {
     fun openSearch(changed: (String) -> Unit)
     fun search(words: String)
     fun closeSearch()
+    fun startPoll(room: String, question: String, answers: JsArray<JsString>, several: Boolean, open: Boolean): Promise<JsAny?>
+    fun vote(room: String, poll: String, answers: JsArray<JsString>): Promise<JsAny?>
+    fun endPoll(room: String, poll: String, text: String): Promise<JsAny?>
 }
 
 @Serializable
@@ -114,7 +117,7 @@ internal class CoreReaction(val emoji: String, val count: Int, val own: Boolean)
 internal class CoreMessage(
     val key: String, val id: String, val sender: String, val senderName: String?, val avatar: String?, val own: Boolean, val timestamp: Double,
     val kind: String, val text: String, val edited: Boolean, val state: String, val reactions: List<CoreReaction>,
-    val reply: CoreQuote?, val attachment: CoreAttachment?, val editable: Boolean, val call: CoreCall? = null,
+    val reply: CoreQuote?, val attachment: CoreAttachment?, val editable: Boolean, val call: CoreCall? = null, val poll: CorePoll? = null,
 ) {
     val name: String get() = nameOf(sender, senderName)
     /** The server has it: it can be answered and reacted to. */
@@ -128,6 +131,14 @@ internal class CoreMessage(
         else -> ""
     }
     val at: Long get() = timestamp.toLong()
+}
+
+@Serializable
+internal class CoreAnswer(val id: String, val text: String)
+
+@Serializable
+internal class CorePoll(val answers: List<CoreAnswer>, val votes: Map<String, List<String>>, val most: Int, val open: Boolean, val ended: Boolean) {
+    fun shown(question: String) = Poll(question, answers.map { PollOption(it.id, it.text) }, votes, most, disclosed = open, ended = ended)
 }
 
 @Serializable
@@ -169,7 +180,7 @@ internal fun said(kind: String?, text: String?, sender: String?): String? = when
     "file" -> text?.ifBlank { null } ?: str(R.string.file)
     "location" -> str(R.string.location)
     "sticker" -> str(R.string.sticker)
-    "poll" -> str(R.string.poll)
+    "poll" -> text?.ifBlank { null }?.let(::pollSummary) ?: str(R.string.poll)
     "deleted" -> str(R.string.message_deleted)
     "call" -> str(R.string.call)
     else -> str(R.string.encrypted_message_not_decrypted_yet)

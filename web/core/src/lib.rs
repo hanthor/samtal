@@ -7,6 +7,7 @@
 mod calls;
 mod classic;
 mod devices;
+mod polls;
 mod profile;
 mod rooms;
 mod search;
@@ -57,7 +58,7 @@ struct Saved {
     session: MatrixSession,
 }
 
-/// What a message is, for the page to name in its own language. `Text` carries its words.
+/// What a message is, for the page to name in its own language. `Text` carries its words, `Poll` its question.
 #[derive(Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
 enum Kind {
@@ -167,6 +168,7 @@ struct Message {
     attachment: Option<Attachment>,
     editable: bool,
     call: Option<Call>,
+    poll: Option<polls::Poll>,
 }
 
 /// A call somebody started, as far as its notification tells.
@@ -301,7 +303,7 @@ fn told(content: &TimelineItemContent) -> (Kind, String) {
             (kind, text.unwrap_or_default().to_owned())
         }
         MsgLikeKind::Sticker(sticker) => (Kind::Sticker, sticker.content().body.clone()),
-        MsgLikeKind::Poll(_) => (Kind::Poll, String::new()),
+        MsgLikeKind::Poll(poll) => (Kind::Poll, poll.results().question),
         MsgLikeKind::Redacted => (Kind::Deleted, String::new()),
         MsgLikeKind::UnableToDecrypt(_) => (Kind::Undecryptable, String::new()),
         _ => (Kind::Other, String::new()),
@@ -423,6 +425,7 @@ fn message(item: &TimelineItem, me: Option<&UserId>) -> Option<Message> {
             }),
             _ => None,
         },
+        poll: event.content().as_poll().map(Into::into),
     })
 }
 

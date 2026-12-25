@@ -54,7 +54,7 @@ const NEWS: f64 = 60_000.0;
 
 #[wasm_bindgen]
 impl Session {
-    fn room(&self, id: &str) -> Result<SdkRoom, JsError> {
+    pub(crate) fn room(&self, id: &str) -> Result<SdkRoom, JsError> {
         self.client.get_room(&RoomId::parse(id).map_err(fail)?).ok_or_else(|| JsError::new("no such conversation"))
     }
 

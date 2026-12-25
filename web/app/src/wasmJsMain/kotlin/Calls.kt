@@ -72,7 +72,7 @@ internal external interface RunningCall : JsAny {
 private class Ring(val room: String, val id: String, val video: Boolean, val over: Boolean)
 
 @Serializable
-private class Person(val name: String? = null, val avatar: String? = null)
+internal class Person(val name: String? = null, val avatar: String? = null)
 
 @Serializable
 private class ScriptTile(val member: String, val screen: Boolean, val user: String, val video: Boolean, val muted: Boolean, val speaking: Boolean, val reachable: Boolean, val hand: Boolean)

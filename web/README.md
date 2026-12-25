@@ -33,6 +33,7 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
 - Replies, reactions with any emoji, forwarding, editing, deleting and copying, from the phone's menu: right-click a message, or hold it down.
 - Photos, videos, recordings and files: picked, dropped on the page or pasted. Photos are made smaller and lose what the
   camera stored in them, such as the place, as on the phone.
+- Polls: asking, voting, changing a vote, who voted for what, and ending them.
 - Voice messages, recorded and played. Browsers record Ogg, MP4 or WebM; the first of these that this one can is sent.
 - Notifications of messages, invitations and calls while the page is open but not in front, by the account's own rules,
   and the number of unread chats in the tab's title.
@@ -53,6 +54,7 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
   while it searches.
 - More than one account, linking a device with a QR code, and the phone's other settings.
   Muting is on or off, not for a while.
+- Threads, pinned messages, link previews, and a chat's details, such as who is in it.
 - Notifications need the page open: there is no push. Chrome on Android shows none for a site that isn't installed.
 - Ringing needs the page open; a page opened or reloaded while it rings shows the running call instead. Leaving a message
   after an unanswered call is the phone's alone, and so is choosing where a call plays.

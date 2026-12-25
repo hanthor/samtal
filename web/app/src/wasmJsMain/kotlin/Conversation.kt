@@ -1,9 +1,11 @@
 package dev.send.matrix
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +68,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -85,6 +89,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,6 +204,9 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     var deleting by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
     var forwarding by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
     var reactingTo by remember(room.id) { mutableStateOf<CoreMessage?>(null) }
+    var asking by remember(room.id) { mutableStateOf(false) }
+    /** The poll whose votes are listed, or that is about to end. */
+    var pollOpen by remember(room.id) { mutableStateOf<Pair<String, PollTap>?>(null) }
     val player = remember(room.id) { VoicePlayer(account) }
     val recording = remember(room.id) { Recording() }
     DisposableEffect(room.id) {
@@ -248,6 +256,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
         if (goTo(id, PAGES_TO_FOUND)) timeShown = account.messages.firstOrNull { it.id == id }?.key
         account.wanted = null
     }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.surfaceContainer,
         snackbarHost = { Hints(account, Modifier.padding(bottom = 72.dp)) },
@@ -303,6 +312,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                                 onMenu = { menuFor = message.key }, onPlace = { places[message.key] = it },
                                 onQuote = { id -> scope.launch { goTo(id) } }, onReact = { emoji -> scope.launch { account.react(room.id, message.id, emoji) } },
                                 player = player, room = room.id, loadPreview = { account.preview(message) }, onOpen = { account.openAttachment(room.id, message) },
+                                onPoll = { tap -> if (tap is PollTap.Vote) account.sending.launch { account.vote(room.id, message.id, tap.optionIds) } else pollOpen = message.id to tap },
                                 modifier = Modifier.animateItem(placementSpec = SendMotion.placement()),
                             )
                         }
@@ -334,8 +344,26 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                         }
                     },
                     onAttach = { scope.launch { writing.add(Files.pick().await<JsArray<JsFile>>().picked()) } },
+                    onPoll = { asking = true },
                 )
             }
+        }
+    }
+    AnimatedVisibility(asking, enter = SendMotion.openEnter, exit = SendMotion.closeExit) {
+        PollForm(open = asking, create = { account.startPoll(room.id, it) }, onClose = { asking = false; writing.ask() })
+    }
+    }
+    pollOpen?.let { (id, tap) ->
+        val message = messages.firstOrNull { it.id == id }
+        val poll = message?.poll?.shown(message.text)
+        if (poll == null) pollOpen = null else {
+            // Also of those who haven't written anything.
+            val names by produceState(messages.associate { it.sender to it.name }, room.id) { value = value + account.names(room.id) }
+            PollDialogs(
+                poll, tap, me,
+                nameOf = { user -> names[user] ?: if (user == room.dmUserId) room.name else nameOf(user, null) },
+                onEnd = { pollOpen = null; account.sending.launch { account.endPoll(room.id, id) } }, onDismiss = { pollOpen = null },
+            )
         }
     }
     val chosen = menuFor?.let { key -> messages.firstOrNull { it.key == key } }
@@ -376,6 +404,23 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     }
 }
 
+/** The phone's screen, for a keyboard: the cursor starts in the question, and Tab goes round in here, not into the conversation behind it. */
+@Composable
+private fun PollForm(open: Boolean, create: suspend (PollDraft) -> Unit, onClose: () -> Unit) {
+    val focus = LocalFocusManager.current
+    val question = remember { FocusRequester() }
+    LaunchedEffect(Unit) { question.requestFocus() }
+    Box(
+        Modifier.onPreviewKeyEvent { event ->
+            if (event.key != Key.Tab) return@onPreviewKeyEvent false
+            if (event.type == KeyEventType.KeyDown) focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+            true
+        }.focusProperties {
+            onExit = { if (open && (requestedFocusDirection == FocusDirection.Next || requestedFocusDirection == FocusDirection.Previous)) question.requestFocus() }
+        }.focusGroup(),
+    ) { CreatePollScreen(create, onClose, first = Modifier.focusRequester(question)) }
+}
+
 @Composable
 private fun ColumnScope.DayHeader(at: Long) = Text(
     dayHeader(at), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -387,7 +432,7 @@ private fun ColumnScope.DayHeader(at: Long) = Text(
 private fun TimelineRow(
     message: CoreMessage, me: String, first: Boolean, last: Boolean, group: Boolean, header: Boolean, showTime: Boolean, onClick: () -> Unit, onMenu: () -> Unit,
     onPlace: (Rect) -> Unit, onQuote: (id: String) -> Unit, onReact: (emoji: String) -> Unit, player: VoicePlayer, room: String,
-    loadPreview: suspend () -> ImageBitmap?, onOpen: suspend () -> Unit, modifier: Modifier,
+    loadPreview: suspend () -> ImageBitmap?, onOpen: suspend () -> Unit, onPoll: (PollTap) -> Unit, modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val has = actionsFor(message)
@@ -408,7 +453,12 @@ private fun TimelineRow(
                     message, attachment, quote, shape = bubbleShape(message.own, first, last && words.isEmpty()), onQuote = onQuote, player = player, room = room, loadPreview = loadPreview, onOpen = onOpen, onMenu = menu,
                     modifier = Modifier.onGloballyPositioned { onPlace(it.screenBounds()) }.then(pressed),
                 )
-                if (words.isNotEmpty()) MessageBubble(
+                if (message.poll != null) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp), contentAlignment = if (message.own) Alignment.CenterEnd else Alignment.CenterStart) {
+                    PollBubble(
+                        message.poll.shown(message.text), me, message.own, bubbleShape(message.own, first, last), onPoll.takeIf { message.sent }, onTap = onClick, onLongPress = menu,
+                        modifier = Modifier.onGloballyPositioned { onPlace(it.screenBounds()) }.then(pressed),
+                    )
+                } else if (words.isNotEmpty()) MessageBubble(
                     text = words, isFromMe = message.own, isFirstInGroup = first && attachment == null, isLastInGroup = last,
                     onClick = onClick, onLongPress = menu, faded = message.state == "failed" || message.deleted,
                     replyTo = quote.takeIf { attachment == null }, onQuoteClick = onQuote,
@@ -513,7 +563,7 @@ private fun EmojiCard(onEmoji: (String) -> Unit) = Surface(shape = RoundedCorner
 
 /** The phone's pill; Enter sends, Shift+Enter starts a line and Escape leaves a reply or an edit, as people expect at a keyboard. */
 @Composable
-private fun Composer(writing: Writing, onRecord: (() -> Unit)?, onSend: () -> Unit, onAttach: () -> Unit) {
+private fun Composer(writing: Writing, onRecord: (() -> Unit)?, onSend: () -> Unit, onAttach: () -> Unit, onPoll: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val draft = writing.draft
     val focus = remember { FocusRequester() }
@@ -540,7 +590,15 @@ private fun Composer(writing: Writing, onRecord: (() -> Unit)?, onSend: () -> Un
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainer) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    IconButton(onClick = onAttach, modifier = Modifier.padding(4.dp)) { Icon(Icons.Outlined.AddCircleOutline, contentDescription = str(R.string.attach_file), tint = colors.onSurfaceVariant) }
+                    Box(Modifier.padding(4.dp)) {
+                        var adding by remember { mutableStateOf(false) }
+                        IconButton(onClick = { adding = true }) { Icon(Icons.Outlined.AddCircleOutline, contentDescription = str(R.string.attach), tint = colors.onSurfaceVariant) }
+                        SendDropdownMenu(adding, onDismissRequest = { adding = false; writing.ask() }) {
+                            SendMenuItem(str(R.string.files)) { adding = false; onAttach() }
+                            // A poll answers nothing and isn't an edit.
+                            if (about == null) SendMenuItem(str(R.string.poll)) { adding = false; onPoll() }
+                        }
+                    }
                     Box(Modifier.weight(1f).padding(top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.CenterStart) {
                         if (draft.text.isEmpty()) Text(str(R.string.message), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                         BasicTextField(

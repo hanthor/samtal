@@ -252,6 +252,22 @@ internal class Account {
     suspend fun react(room: String, id: String, emoji: String) = attempt { it.react(room, id, emoji).await<JsAny?>() }
     suspend fun edit(room: String, id: String, text: String) = attempt { it.edit(room, id, text).await<JsAny?>() }
     suspend fun delete(room: String, id: String) = attempt { it.delete(room, id).await<JsAny?>() }
+    /** What the people of a conversation are called there, by their address; none while that can't be had. */
+    suspend fun names(room: String): Map<String, String> = try {
+        session?.people(room)?.await<JsString>()?.let { lenient.decodeFromString<Map<String, Person>>(it.toString()) }.orEmpty().mapValues { (id, person) -> nameOf(id, person.name) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        emptyMap()
+    }
+
+    suspend fun vote(room: String, poll: String, answers: List<String>) = attempt { it.vote(room, poll, answers.map { id -> id.toJsString() }.toJsArray()).await<JsAny?>() }
+    suspend fun endPoll(room: String, poll: String) = attempt { it.endPoll(room, poll, str(R.string.the_poll_has_ended)).await<JsAny?>() }
+
+    /** Throws when it couldn't be: the form it was written in says so and stays. */
+    suspend fun startPoll(room: String, draft: PollDraft) {
+        session?.startPoll(room, draft.question, draft.answers.map { it.toJsString() }.toJsArray(), draft.several, draft.disclosed)?.await<JsAny?>()
+    }
     suspend fun pin(room: String, on: Boolean) = attempt { it.pin(room, on).await<JsAny?>() }
     suspend fun archive(room: String, on: Boolean) = attempt { it.archive(room, on).await<JsAny?>() }
     suspend fun markUnread(room: String, on: Boolean) = attempt { it.markUnread(room, on).await<JsAny?>() }
