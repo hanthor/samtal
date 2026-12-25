@@ -257,6 +257,8 @@ data class MatrixMessage(
     val attachment: MatrixAttachment? = null,
     /** Local echoes are [DeliveryStatus.Sending] until the homeserver acknowledges them; their [id] is then a transaction id. */
     val status: DeliveryStatus = DeliveryStatus.Sent,
+    /** What the room's bridge last reported about passing an own message on; [status] only covers the homeserver. */
+    val bridged: BridgeDelivery = BridgeDelivery.Unconfirmed,
     /** Set when the event is still encrypted for this device; [text] is empty then. */
     val decryptionFailure: DecryptionFailure? = null,
     /** Set for a MatrixRTC call notification, which renders as a call row rather than a bubble. */
@@ -486,6 +488,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { client?.let(::usesClassicSync) == true },
+        beeper = { client?.let { needsClassicSync(it.homeserver()) } == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             renamed.forEach(::refreshRoom)
@@ -681,9 +684,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Reopens the session saved at sign-in (or on the last token refresh) on the existing store, as on a
-     * cold start. Returns false when there is nothing to restore.
+     * cold start. Returns false when there is nothing to restore. When there is a client to build, [beside] gets the
+     * session's homeserver before the session is restored; it mustn't wait or throw.
      */
-    suspend fun restore(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restore(beside: (homeserver: String) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         restoreLock.withLock {
             if (client != null) return@withLock true
             if (hasUnencryptedLegacyStore()) {
@@ -695,6 +699,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val session = savedSession() ?: return@withLock false
             val sdk = createClient(session.homeserverUrl)
             try {
+                beside(session.homeserverUrl)
                 sdk.restoreSession(session)
                 client = sdk
                 attachNotificationHandler(sdk)
@@ -2199,13 +2204,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
         val marks = roomMarks.current()
-        _joinedRooms.value = merged.mapNotNull { room ->
-            if (room.id in pendingRemovals) return@mapNotNull null
+        _joinedRooms.value = merged.mapNotNull { listed ->
+            if (listed.id in pendingRemovals) return@mapNotNull null
+            val room = marks.applyTo(listed)
             val pending = pendingRoomFlags[room.id] ?: return@mapNotNull room
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.map(marks::applyTo).let(::withReplaced)
+        }.let(::withReplaced)
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -2237,17 +2243,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * Archives conversations (the `m.lowpriority` tag) out of the main list, or brings them back. New messages
      * keep an archived conversation archived; its notifications follow its push rules as before. The SDK drops
      * the `m.favourite` tag when it sets `m.lowpriority`, so archiving unpins.
+     *
+     * On Beeper it is Beeper's own archive instead, where there is one: a newer message brings the conversation back,
+     * with the pin it had; see [RoomMarkStore.setArchived].
      */
     suspend fun setArchived(roomIds: List<String>, archived: Boolean) =
         updateRooms(roomIds, { it.copy(archived = archived, pinned = if (archived) false else it.pinned, sinceMillis = now()) }) { room ->
-            room.setIsLowPriority(archived, null)
+            roomMarks.setArchived(
+                room.id(), archived, latest = _joinedRooms.value.find { it.id == room.id() }?.lastTimestampMillis,
+                lowPriority = { room.roomInfo().isLowPriority }, setLowPriority = { room.setIsLowPriority(it, null) },
+            )
         }
 
     /** Pins conversations to the top of the list (the `m.favourite` tag, which replaces `m.lowpriority`), or unpins them. */
-    suspend fun setPinned(roomIds: List<String>, pinned: Boolean) =
+    suspend fun setPinned(roomIds: List<String>, pinned: Boolean) {
+        // Read before the change is shown: a pinned conversation no longer counts as archived.
+        val archived = _joinedRooms.value.filter { it.archived }.mapTo(HashSet()) { it.id }
         updateRooms(roomIds, { it.copy(pinned = pinned, archived = if (pinned) false else it.archived, sinceMillis = now()) }) { room ->
+            if (pinned && room.id() in archived) roomMarks.setDone(room.id(), false, latest = null)
             room.setIsFavourite(pinned, null)
         }
+    }
 
     /** Marks conversations unread (`m.marked_unread`), or read: flag cleared and a read receipt on the newest event. */
     suspend fun setMarkedUnread(roomIds: List<String>, unread: Boolean) =
@@ -2427,7 +2443,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** One conversation as the list shows it, also while there is no list; null when this account isn't in it. */
     internal suspend fun conversation(roomId: String): MatrixRoom? = withContext(Dispatchers.IO) {
-        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) toMatrixRoom(room) else null }
+        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) roomMarks.shown(toMatrixRoom(room)) else null }
     }
 
     /** Follows what other devices change, while Send is on screen: sync brings it into the store without saying so. */
@@ -2716,7 +2732,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         carry("mute") { if (isRoomMuted(from)) setRoomMuted(to, true) }
         carry("labels") { roomMarks.current().labels[from]?.takeIf { it.isNotEmpty() }?.let { roomMarks.setLabels(listOf(to), it, emptySet()) } }
-        carry("pin") { if (_joinedRooms.value.any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
+        // The list's own entries too: the pin of a conversation done on Beeper doesn't show in what is published.
+        val entries = synchronized(roomEntries) { roomEntries.toList() }
+        carry("pin") { if ((_joinedRooms.value + entries).any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
         carry("look") {
             val chat = _chatSettings.value?.get(from)?.copy(snooze = null)
             if (chat != null && chat != ChatSettings()) updateChatSettings(listOf(to)) { _, kept -> chat.copy(snooze = kept.snooze) }
@@ -4265,6 +4283,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 DeviceSignOut.Browser("$base/_matrix/client/v3/auth/${encodePath(stage)}/fallback/web?session=${encodePath(authSession)}", authSession)
             }
             else -> error(apiError(text) ?: str(R.string.your_homeserver_didnt_say_how_to_confirm))
+        }
+    }
+
+    /** What the bridge's [botId] last reported in [roomId], from the newest reports; null when they can't be had. */
+    internal suspend fun sendStatuses(roomId: String, botId: String): Map<String, SendStatusReport>? = withContext(Dispatchers.IO) {
+        try {
+            val filter = org.json.JSONObject().put("types", org.json.JSONArray().put(SEND_STATUS_TYPE)).put("senders", org.json.JSONArray().put(botId))
+            val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
+            if (code !in 200..299) null else org.json.JSONObject(text).optJSONArray("chunk")?.let { parseSendStatuses(it, botId) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "Send statuses are unavailable: ${error.message}")
+            null
         }
     }
 

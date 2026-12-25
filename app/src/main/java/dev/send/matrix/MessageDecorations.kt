@@ -268,11 +268,13 @@ internal fun readersFrom(messages: List<MatrixMessage>, index: Int): Map<String,
     return readers
 }
 
-/** Delivery label for an own message: Sending…/Not sent/Read/Seen by N/Sent, Messages' wording. */
+/** Delivery label for an own message: Sending…/Not sent/Not delivered/Read/Seen by N/Delivered/Sent, Messages' wording. */
 internal fun deliveryLabel(message: MatrixMessage, readers: Int, isDirect: Boolean): String = when {
     message.status == DeliveryStatus.Sending -> str(R.string.sending)
     message.status == DeliveryStatus.Failed -> str(R.string.not_sent)
+    message.bridged == BridgeDelivery.Failed -> str(R.string.not_delivered)
     readers > 0 && isDirect -> str(R.string.read)
     readers > 0 -> str(R.string.seen_by, readers)
+    message.bridged == BridgeDelivery.Delivered -> str(R.string.delivered)
     else -> str(R.string.sent)
 }

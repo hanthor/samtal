@@ -24,6 +24,8 @@ internal data class RoomMarks(
     val labelSettings: Map<String, LabelSettings> = emptyMap(),
     /** The networks of bridged conversations, by room ID and then by the state event that says so. */
     val bridges: Map<String, Map<String, BridgedNetwork>> = emptyMap(),
+    /** Until when Beeper counts a conversation as done (`at_ts` of [INBOX_DONE_EVENT_TYPE]), by room ID; Beeper accounts only. */
+    val done: Map<String, Long> = emptyMap(),
 ) {
     /** The network [roomId] is bridged to; the same one each time if there are several. */
     fun bridge(roomId: String): BridgedNetwork? = bridges[roomId]?.minByOrNull { it.key }?.value
@@ -31,8 +33,16 @@ internal data class RoomMarks(
     /** [room] as the list shows it. */
     fun applyTo(room: MatrixRoom): MatrixRoom {
         val own = labels[room.id].orEmpty()
-        return room.copy(labels = own, hiddenByLabel = own.any { labelSettings[it]?.hidden == true }, bridge = bridge(room.id))
+        // Done in Beeper's apps until a newer message arrives. It is listed with the archived ones only, so it isn't pinned there.
+        val isDone = done[room.id]?.let { it >= (room.lastTimestampMillis ?: 0L) } == true
+        return room.copy(
+            labels = own, hiddenByLabel = own.any { labelSettings[it]?.hidden == true }, bridge = bridge(room.id),
+            archived = room.archived || isDone, pinned = room.pinned && !isDone,
+        )
     }
+
+    /** With [roomId] done up to [at]; a time before [EARLIEST_DONE_MILLIS] takes that back. */
+    fun withDone(roomId: String, at: Long): RoomMarks = copy(done = if (at >= EARLIEST_DONE_MILLIS) done + (roomId to at) else done - roomId)
 
     /** Whether the labels of [roomId] let a message notify; [mention] is null when it isn't known. The strictest counts. */
     fun allowNotification(roomId: String, mention: Boolean?): Boolean = labels[roomId].orEmpty().all { label ->
@@ -48,8 +58,8 @@ internal data class RoomMarks(
         return copy(labels = if (next.isEmpty()) labels - roomId else labels + (roomId to next))
     }
 
-    /** With what a sliding sync [response] says is new. */
-    fun updatedBy(response: JSONObject): RoomMarks {
+    /** With what a sliding sync [response] says is new; Beeper's done markers only with [inbox]. */
+    fun updatedBy(response: JSONObject, inbox: Boolean = false): RoomMarks {
         var next = withBridgesFrom(response.optJSONObject("rooms") ?: JSONObject())
         val accountData = response.optJSONObject("extensions")?.optJSONObject("account_data") ?: return next
         accountData.optJSONArray("global").objects().lastOrNull { it.optString("type") == LABELS_EVENT_TYPE }?.let {
@@ -57,8 +67,15 @@ internal data class RoomMarks(
         }
         val rooms = accountData.optJSONObject("rooms") ?: return next
         for (roomId in rooms.keys()) {
-            val tags = rooms.optJSONArray(roomId).objects().lastOrNull { it.optString("type") == "m.tag" } ?: continue
-            next = next.withLabels(roomId) { tags.optJSONObject("content")?.optJSONObject("tags")?.keys()?.asSequence().orEmpty().filter(::isLabelTag).toSet() }
+            val events = rooms.optJSONArray(roomId).objects()
+            events.lastOrNull { it.optString("type") == "m.tag" }?.let { tags ->
+                next = next.withLabels(roomId) { tags.optJSONObject("content")?.optJSONObject("tags")?.keys()?.asSequence().orEmpty().filter(::isLabelTag).toSet() }
+            }
+            if (!inbox) continue
+            // optLong: the classic sync's reader hands numbers over as strings.
+            events.lastOrNull { it.optString("type") == INBOX_DONE_EVENT_TYPE }?.let {
+                next = next.withDone(roomId, it.optJSONObject("content")?.optLong("at_ts") ?: 0L)
+            }
         }
         return next
     }
@@ -87,17 +104,27 @@ internal data class RoomMarks(
         })
         .put("labels", JSONObject().also { all -> labels.forEach { (room, tags) -> all.put(room, JSONArray(tags.toList())) } })
         .put("settings", labelSettingsJson(labelSettings))
+        .put("done", JSONObject().also { all -> done.forEach { (room, at) -> all.put(room, at) } })
 
     companion object {
+        /**
+         * No conversation was done before this (September 2001). Taking a marker back counts `at_delta` from the
+         * homeserver's clock with this phone's time, so what is left is the difference of the two: often a little
+         * above 0.
+         */
+        private const val EARLIEST_DONE_MILLIS = 1_000_000_000_000L
+
         fun fromJson(json: JSONObject): RoomMarks {
             val labels = json.optJSONObject("labels") ?: JSONObject()
             val bridges = json.optJSONObject("bridges") ?: JSONObject()
+            val done = json.optJSONObject("done") ?: JSONObject()
             return RoomMarks(
                 labels = labels.keys().asSequence().associateWith { room -> labels.getJSONArray(room).let { tags -> List(tags.length()) { tags.getString(it) }.toSet() } },
                 labelSettings = parseLabelSettings(json.optJSONObject("settings")),
                 bridges = bridges.keys().asSequence().associateWith { room ->
                     bridges.getJSONObject(room).let { byEvent -> byEvent.keys().asSequence().associateWith { bridgeFromJson(byEvent.getJSONObject(it)) } }
                 },
+                done = done.keys().asSequence().associateWith { done.getLong(it) },
             )
         }
     }
@@ -126,6 +153,10 @@ internal class RoomMarkStore(
     private val classic: () -> Boolean = { false },
     /** A GET whose answer is too large to hold as text: path to status code and the body as it arrives. */
     private val stream: (path: String) -> Pair<Int, Reader> = { path -> api("GET", path, null).let { (code, text) -> code to StringReader(text) } },
+    /** The account is Beeper's, which has an archive of its own beside the tag; see [needsClassicSync]. */
+    private val beeper: () -> Boolean = { false },
+    /** The time of day, in milliseconds. */
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _marks = MutableStateFlow(RoomMarks())
     val marks: StateFlow<RoomMarks> = _marks.asStateFlow()
@@ -136,6 +167,8 @@ internal class RoomMarkStore(
     private var position: String? = null
     /** How many conversations the list asked for spans. */
     private var window = 0
+    /** Whether the homeserver has Beeper's `inbox_state` endpoint; null until it said. */
+    private var inboxState: Boolean? = null
 
     /** The marks as far as they are known, without asking the homeserver. */
     @Synchronized
@@ -145,10 +178,13 @@ internal class RoomMarkStore(
             owner = user
             position = null
             window = 0
+            inboxState = null
             _marks.value = try {
                 val saved = load()?.let(::JSONObject)
                 position = saved?.optString("pos")?.ifBlank { null }
                 window = saved?.optInt("window") ?: 0
+                // A position from before done markers were read never brings the ones already there: once, from the start.
+                if (classic() && position?.startsWith(CLASSIC_POSITION) == true && saved?.optInt("version") != SAVED_VERSION) position = null
                 saved?.optJSONObject("marks")?.let(RoomMarks::fromJson) ?: RoomMarks()
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "The saved marks are unreadable", error)
@@ -159,11 +195,15 @@ internal class RoomMarkStore(
         return _marks.value
     }
 
+    /** [room] as the list shows it, from [current]: for one asked for on its own, also when there is no list. */
+    fun shown(room: MatrixRoom): MatrixRoom = current().applyTo(room)
+
     /** The session is over; the next one starts from what is saved for it. */
     @Synchronized
     fun close() {
         owner = null
         position = null
+        inboxState = null
         _marks.value = RoomMarks()
     }
 
@@ -179,7 +219,7 @@ internal class RoomMarkStore(
         if (owner != user) return null
         val before = _marks.value
         val new = next != before
-        if (new || position != this.position) save(JSONObject().put("pos", position).put("window", window).put("marks", next.toJson()).toString())
+        if (new || position != this.position) save(JSONObject().put("version", SAVED_VERSION).put("pos", position).put("window", window).put("marks", next.toJson()).toString())
         this.position = position
         this.window = window
         _marks.value = next
@@ -238,7 +278,7 @@ internal class RoomMarkStore(
             if (since != null && code == 400) return null
             if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
             val answer = readClassicMarks(it, first = since == null)
-            return Triple(base.updatedBy(answer.marks), CLASSIC_POSITION + answer.nextBatch, 0)
+            return Triple(base.updatedBy(answer.marks, inbox = beeper()), CLASSIC_POSITION + answer.nextBatch, 0)
         }
     }
 
@@ -256,6 +296,42 @@ internal class RoomMarkStore(
             ),
         )
         .put("extensions", JSONObject().put("account_data", JSONObject().put("enabled", true)))
+
+    // ---- Archive ---------------------------------------------------------------------------------------------------
+
+    /**
+     * Archives [roomId] or brings it back: with Beeper's done marker where the homeserver has it, else with the
+     * `m.lowpriority` tag through [setLowPriority]. Bringing it back takes off both, or it could stay archived.
+     * [latest] is when its newest message was sent.
+     */
+    suspend fun setArchived(roomId: String, archived: Boolean, latest: Long?, lowPriority: suspend () -> Boolean, setLowPriority: suspend (Boolean) -> Unit) {
+        if (!setDone(roomId, archived, latest)) setLowPriority(archived) else if (!archived && lowPriority()) setLowPriority(false)
+    }
+
+    /** Sets or takes back Beeper's done marker; false, with nothing changed, where there is no such thing. */
+    suspend fun setDone(roomId: String, done: Boolean, latest: Long?): Boolean {
+        if (!beeper()) return false
+        var set = false
+        request { user ->
+            current()
+            if (!hasInboxState()) return@request
+            val now = clock()
+            // Relative to the homeserver's time: 0 is now, and as far back as this clock is from 1970 takes it back.
+            val body = JSONObject().put("done", JSONObject().put("at_delta", if (done) 0L else -now))
+            val (code, _) = api("PUT", "/_matrix/client/unstable/com.beeper.inbox/user/${segment(user)}/rooms/${segment(roomId)}/inbox_state", body.toString())
+            if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
+            // Shown until the sync brings the homeserver's own marker, whose clock may be ahead of this one.
+            show(user) { it.withDone(roomId, if (done) maxOf(now, latest ?: 0L) else 0L) }
+            set = true
+        }
+        return set
+    }
+
+    private fun hasInboxState(): Boolean = inboxState ?: run {
+        val (code, text) = api("GET", "/_matrix/client/versions", null)
+        if (code !in 200..299) throw IOException(str(R.string.the_homeserver_answered_http, code))
+        (JSONObject(text).optJSONObject("unstable_features")?.opt("com.beeper.inbox_state") == true).also { inboxState = it }
+    }
 
     // ---- Labels ----------------------------------------------------------------------------------------------------
 
@@ -341,6 +417,8 @@ internal class RoomMarkStore(
         const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
         /** Marks a saved position as the classic sync's. */
         const val CLASSIC_POSITION = "classic "
+        /** Of what is saved. 2: done markers are read. */
+        const val SAVED_VERSION = 2
         const val FIRST_WINDOW = 100
         const val WINDOW_STEP = 200
         /** How often [follow] asks, and how long the list may settle first. */

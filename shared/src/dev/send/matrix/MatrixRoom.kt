@@ -19,7 +19,7 @@ data class MatrixRoom(
     val callVideo: Boolean = false,
     /** Pinned to the top of the list: the room's `m.favourite` tag. */
     val pinned: Boolean = false,
-    /** Archived out of the main list: the room's `m.lowpriority` tag. */
+    /** Archived out of the main list: the room's `m.lowpriority` tag, or on Beeper its done marker. */
     val archived: Boolean = false,
     /** Marked unread by the user (`m.marked_unread`), or a thread has unread replies; independent of [unreadCount]. */
     val markedUnread: Boolean = false,

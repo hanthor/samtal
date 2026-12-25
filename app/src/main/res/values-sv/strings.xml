@@ -726,6 +726,7 @@
     <string name="muted">Tystad</string>
     <string name="call_in_progress">Samtal pågår</string>
     <string name="not_sent">Inte skickat</string>
+    <string name="not_delivered">Inte levererat</string>
     <string name="marked_unread">Markerad som oläst</string>
     <string name="dismiss_suggestion">Stäng förslaget</string>
     <string name="now">Nu</string>
@@ -842,6 +843,7 @@
     <string name="type">Typ</string>
     <string name="from_sender">Från</string>
     <string name="sent">Skickat</string>
+    <string name="delivered">Levererat</string>
     <string name="received">Mottaget</string>
     <string name="status">Status</string>
     <string name="encryption">Kryptering</string>
