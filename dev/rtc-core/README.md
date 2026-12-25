@@ -15,6 +15,9 @@ anew, and as released the core then never asks for the others' sound again: the 
 silent. 0003 asks again, 0002 is its test. Reported as
 [matrix-rust-rtc #101](https://github.com/element-hq/matrix-rust-rtc/issues/101); both can go once a release has a fix.
 
+**0004, hanging up while it connects.** Closing the call's room at the very instant its microphone or camera was being
+published on it crashed the app. The patch keeps the two apart, and brings a test.
+
 A build without this copy works too, without these changes. `MediaAhead` notices, and calls connect after Answer as before; so an ordinary
 `./gradlew assembleDebug` needs no Rust.
 

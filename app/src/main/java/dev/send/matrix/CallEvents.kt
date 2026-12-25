@@ -24,13 +24,16 @@ data class CallEvent(
     val answered: Boolean = false,
     /** From the answer until the last member left, when the room's history shows both. */
     val durationMillis: Long? = null,
+    /** A call on a bridged network, in the bridge's words; all that is known of it. */
+    val note: String? = null,
 ) {
-    val missed: Boolean get() = !outgoing && !ongoing && !declined && !answered
+    val missed: Boolean get() = !outgoing && !ongoing && !declined && !answered && note == null
 
     val label: String
         get() {
             val kind = if (video) str(R.string.video_call) else str(R.string.voice_call)
             return when {
+                note != null -> note
                 ongoing -> if (video) str(R.string.video_call_in_progress) else str(R.string.voice_call_in_progress)
                 declined -> str(R.string.call_declined)
                 answered && durationMillis != null -> "$kind · ${callDuration(durationMillis)}"

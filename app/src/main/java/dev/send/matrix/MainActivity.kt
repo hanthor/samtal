@@ -793,7 +793,10 @@ private fun SendApp(
         if (!lock.conversationsOpen) showLockedList = false
     }
     val timelineMessages by repository.messages.collectAsState()
-    val messages = rememberSendStatuses(repository, activeRoomId, timelineMessages, lifecycleState.isAtLeast(Lifecycle.State.RESUMED))
+    val messages = rememberBridgeNotes(
+        repository, activeRoomId,
+        rememberSendStatuses(repository, activeRoomId, timelineMessages, lifecycleState.isAtLeast(Lifecycle.State.RESUMED)),
+    )
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
     LaunchedEffect(room) {
@@ -1622,6 +1625,21 @@ private fun SendApp(
                 onRecoveryKey = { recoveryKey = it },
                 onSavedKeyUsed = { keyFromManager = it },
                 findWays = repository::signInWays,
+                onBeeperLogin = { token ->
+                    error = ""
+                    activeJob = scope.launch {
+                        try {
+                            repository.beeperLogin(token)
+                            signedIn = true
+                            repository.startSync()
+                            unlockWithGivenKey()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            error = failure.message ?: str(R.string.matrix_sign_in_failed)
+                        }
+                    }
+                },
             )
             // Keyed by room: beside the list another conversation can open in place of this one.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
@@ -1714,6 +1732,7 @@ private fun SendApp(
                 },
                 typingUsers = typingUsers,
                 loadLinkPreview = if (linkPreviews) repository::linkPreview else null,
+                bridge = remember(repository, shownRoomId, roomMarks) { shownRoomId?.let { repository.bridgeActions(it, roomMarks.bridge(it)) } },
                 onOlder = {
                     val current = timeline
                     if (current != null) scope.launch {

@@ -34,7 +34,7 @@ internal fun messageDay(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefau
  */
 internal fun sameCluster(older: MatrixMessage?, newer: MatrixMessage?, firstUnreadId: String? = null, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     if (older == null || newer == null || older.call != null || newer.call != null) return false
-    if (older.own != newer.own || (!older.own && older.sender != newer.sender)) return false
+    if (older.own != newer.own || (!older.own && (older.sender != newer.sender || older.relayedFrom != newer.relayedFrom))) return false
     if (newer.id == firstUnreadId) return false
     return messageDay(older.timestampMillis, zone) == messageDay(newer.timestampMillis, zone)
 }

@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -375,6 +377,18 @@ data class MatrixMessage(
     val poll: Poll? = null,
     /** Says what this is when Send can't show it, or not all of it ([unshownLine]). */
     val unshown: String? = null,
+    /** Whom a bridge passed this on for, when that isn't [sender]; [senderName] and the picture are theirs then. */
+    val relayedFrom: String? = null,
+    /** The previews of links it was sent with; null when it says nothing about them, empty when there are none. */
+    val sentPreviews: List<SentLinkPreview>? = null,
+    /** Set for media that can't be opened as often as one likes; [attachment] is null then. */
+    val viewOnce: ViewOnceMedia? = null,
+    /** How many times [viewOnce] can still be opened, when the bridge has said so since. */
+    val viewsLeft: Int? = null,
+    /** Media the bridge can fetch from its network when asked. */
+    val unfetched: UnfetchedMedia? = null,
+    /** What is said in a voice message, when the bridge knows. */
+    val transcript: String? = null,
 )
 
 /** The signed-in Matrix account and this device's session. */
@@ -571,6 +585,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             refreshRooms(renamed)
+            rebuildMessages()
             if (notificationSettings != null) refreshMutedRooms()
         },
     )
@@ -888,11 +903,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal suspend fun signInWays(server: String): SignInWays = withContext(Dispatchers.IO) {
         val url = resolveHomeserverUrl(server)
         val name = serverLabel(server)
+        val beeper = needsClassicSync(url)
         val ways = try {
             reaching(url) {
                 ClientBuilder().homeserverUrl(url).slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE).inMemoryStore().build().use { sdk ->
                     val found = sdk.homeserverLoginDetails().use {
-                        SignInWays(browser = it.supportsOauthLogin() || it.supportsSsoLogin(), password = it.supportsPasswordLogin(), qr = false)
+                        SignInWays(browser = it.supportsOauthLogin() || it.supportsSsoLogin(), password = it.supportsPasswordLogin(), qr = false, beeper = beeper)
                     }
                     try {
                         found.copy(qr = sdk.isLoginWithQrCodeSupported())
@@ -981,6 +997,19 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Signs in to Beeper with the token that [BeeperSignIn] got; it is good for one time. */
+    internal suspend fun beeperLogin(token: String) = withContext(Dispatchers.IO) {
+        discardUnrestorableStore()
+        val sdk = createClient(BEEPER_HOMESERVER)
+        try {
+            reaching(BEEPER_HOMESERVER) { sdk.customLoginWithJwt(token, "Samtal Android", null) }
+            saveAuthenticatedClient(sdk)
+        } catch (error: Exception) {
+            sdk.close()
+            throw error
+        }
+    }
+
     private suspend fun saveAuthenticatedClient(sdk: Client) {
         val userId = sdk.userId()
         if (accountRepositories(appContext).any { it !== this && it.savedSession()?.userId == userId }) {
@@ -1059,6 +1088,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         client?.close()
         client = null
         roomMarks.close()
+        bridgeNotes.clear()
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.clear() }
         synchronized(roomEntries) {
             roomListGeneration++
@@ -2960,12 +2990,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** The room's live timeline, without the replies in threads; it tracks everyone's read receipts (so own messages can show "Read"). */
     suspend fun timeline(room: Room): Timeline = withContext(Dispatchers.IO) {
-        room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Live(hideThreadedEvents = true)))
+        room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Live(hideThreadedEvents = true))).also { timelineRooms[it] = room.id() }
     }
 
     /** The timeline of the thread under [rootId]: what is sent through it goes into the thread. */
     internal suspend fun threadTimeline(room: Room, rootId: String): Timeline {
-        return room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(rootId)))
+        return room.timelineWithConfiguration(timelineConfiguration(TimelineFocus.Thread(rootId))).also { timelineRooms[it] = room.id() }
     }
 
     /** The threads of [room]; the caller closes them. */
@@ -3028,7 +3058,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Opens a timeline beside the one [messages] follows, such as the pinned messages; the caller closes it. */
     internal suspend fun openSideTimeline(room: Room, focus: TimelineFocus): SideTimeline = withContext(Dispatchers.IO) {
-        val timeline = room.timelineWithConfiguration(timelineConfiguration(focus))
+        val timeline = room.timelineWithConfiguration(timelineConfiguration(focus)).also { timelineRooms[it] = room.id() }
         SideTimeline(timeline) { items ->
             val ownUserId = ownUserId()
             items.mapNotNull { item -> item.asEvent()?.let { toMessage(item, it, ownUserId, timeline) } }
@@ -3044,6 +3074,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         callMemberChanges.clear()
         replyDetailsRequested.clear()
         observedTimeline = timeline
+        roomMarks.current()
+        observedBot = trustedBot(timeline)
         _messages.value = emptyList()
         timelineHandle = timeline.addListener(object : org.matrix.rustcomponents.sdk.TimelineListener {
             override fun onUpdate(diffs: List<org.matrix.rustcomponents.sdk.TimelineDiff>) {
@@ -3080,11 +3112,44 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         }
                         is org.matrix.rustcomponents.sdk.TimelineDiff.Clear -> timelineItems.clear()
                     }
-                } }
-                _messages.value = buildMessages()
+                }
+                    // Not after the lock: [rebuildMessages] could put an older list in its place.
+                    _messages.value = buildMessages()
+                }
             }
         })
     }
+
+    /** Which room each open timeline is of; the SDK doesn't say. */
+    private val timelineRooms = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Timeline, String>())
+    /** The bot whose messages were believed in the list as it is now. */
+    @Volatile private var observedBot: String? = null
+
+    /** Without a lock: the marks can change on one thread while messages come in on another. */
+    private fun trustedBot(timeline: Timeline?): String? = timeline?.let(timelineRooms::get)?.let { roomMarks.marks.value.bridge(it)?.trustedBot }
+
+    /** Which bridge a room belongs to can come in after its messages. */
+    private fun rebuildMessages() {
+        val bot = trustedBot(observedTimeline)
+        if (bot == observedBot) return
+        synchronized(timelineItems) {
+            observedBot = bot
+            _messages.value = buildMessages()
+        }
+    }
+
+    /** What bridges added to each message: read once, though every change rebuilds the list. A changed message is another item. */
+    private val messageExtras = java.util.Collections.synchronizedMap(java.util.WeakHashMap<org.matrix.rustcomponents.sdk.TimelineItem, MessageExtras>())
+
+    private fun extrasOf(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem): MessageExtras =
+        messageExtras.getOrPut(item) {
+            try {
+                event.lazyProvider.latestJson()?.let(::parseMessageExtras) ?: MessageExtras.NONE
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "A message's extras are unreadable", error)
+                MessageExtras.NONE
+            }
+        }
 
     /**
      * Follows who else is typing in [room] (`subscribeToTypingNotifications`) into [typingUsers] until another
@@ -3334,7 +3399,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             else -> null
         }
         val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
-        return MatrixMessage(
+        val extras = extrasOf(item, event).let { if (it == MessageExtras.NONE) it else it.believed(event.isOwn || fromBridge(event.sender, trustedBot(from))) }
+        val shown = MatrixMessage(
             id = id,
             sender = event.sender,
             text = formatted?.text ?: text,
@@ -3359,6 +3425,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             readBy = readBy,
             key = key,
         )
+        return withExtras(shown, extras)
     }
 
     /** The quoted message of a reply; asks the SDK to fetch it (once) when it isn't in the local timeline yet. */
@@ -4212,7 +4279,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? {
         val side = sizePx.coerceIn(32, 512).toULong()
         return avatarFetches.get("$url@$side") {
-            val bytes = MediaSource.fromUrl(url).use { source ->
+            // An encrypted picture comes with its key.
+            val bytes = (if (url.startsWith("{")) MediaSource.fromJson(url) else MediaSource.fromUrl(url)).use { source ->
                 try {
                     requireClient().getMediaThumbnail(source, side, side)
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -4544,6 +4612,58 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             android.util.Log.i(TAG, "Send statuses are unavailable: ${error.message}")
             null
         }
+    }
+
+    /** What the bridges said about messages, by room; kept while the account is open, as encrypted notes can't be asked for again. */
+    private val bridgeNotes = java.util.concurrent.ConcurrentHashMap<String, MutableStateFlow<BridgeNotes>>()
+
+    private fun notesOf(roomId: String) = bridgeNotes.getOrPut(roomId) { MutableStateFlow(BridgeNotes()) }
+
+    /** Follows what the bridge with [botId] says about its messages in [roomId]: what it said lately, then what comes in. */
+    internal fun bridgeNotes(roomId: String, botId: String): Flow<BridgeNotes> = channelFlow {
+        val notes = notesOf(roomId)
+        launch { notes.collect { send(it) } }
+        val handles = ArrayList<TaskHandle>()
+        try {
+            openRoom(roomId).use { room ->
+                for (type in listOf(TRANSCRIPTION, VIEW_LIMITED)) handles += room.subscribeToMessageLikeEvents(
+                    uniffi.ruma_events.messageLikeEventTypeFromString(type),
+                    object : org.matrix.rustcomponents.sdk.RoomMessageLikeEventsListener {
+                        override fun onEvent(event: org.matrix.rustcomponents.sdk.RoomMessageLikeEvent) {
+                            val content = runCatching { org.json.JSONObject(event.contentJson) }.getOrNull() ?: return
+                            notes.update { it + parseBridgeNote(type, event.sender, content, botId) }
+                        }
+                    },
+                )
+                // Encrypted ones aren't among these: the homeserver doesn't know what they are.
+                val filter = org.json.JSONObject().put("types", org.json.JSONArray(listOf(TRANSCRIPTION, VIEW_LIMITED)))
+                val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
+                if (code in 200..299) org.json.JSONObject(text).optJSONArray("chunk")?.let { events -> notes.update { it + parseBridgeNotes(events, botId) } }
+            }
+        } catch (cancelled: CancellationException) {
+            handles.forEach { it.cancel(); it.close() }
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "The bridge's notes are unavailable: ${error.message}")
+        }
+        awaitClose { handles.forEach { it.cancel(); it.close() } }
+    }.flowOn(Dispatchers.IO)
+
+    private val bridgeRequests = BeeperBridgeRequests(::clientApi) { askBeeperForBridges(requireClient().session().accessToken) }
+
+    /** What the bridge of [roomId] can be asked to do; null where there is none to believe. Only Beeper passes requests on to it. */
+    internal fun bridgeActions(roomId: String, bridge: BridgedNetwork?): BridgeActions? {
+        val botId = bridge?.trustedBot ?: return null
+        if (client?.let { needsClassicSync(it.homeserver()) } != true) return BridgeActions(bridge.name)
+        return BridgeActions(
+            network = bridge.name,
+            view = { message -> message.viewOnce?.let { bridgeRequests.view(botId, requireClient().userId(), bridge.login, message.id, it.limit.raw) } },
+            viewed = { message ->
+                val left = message.viewsLeft ?: message.viewOnce?.limit?.times ?: 1
+                notesOf(roomId).update { it + BridgeNotes(viewsLeft = mapOf(message.id to (left - 1).coerceAtLeast(0))) }
+            },
+            fetch = { message -> message.unfetched?.let { bridgeRequests.resolve(botId, requireClient().userId(), bridge.login, message.id, it.raw) } },
+        )
     }
 
     /** A client-server API call with this session's access token; returns the status code and body. */

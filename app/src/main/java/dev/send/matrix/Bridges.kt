@@ -50,7 +50,12 @@ data class BridgedNetwork(
     val picture: String? = null,
     /** The bot named here said all this itself; whoever may change a room's settings can write it too. */
     val fromBot: Boolean = false,
-)
+    /** The account on the network that this conversation belongs to, for someone with several; bridges want it told. */
+    val login: String? = null,
+) {
+    /** The bot, where it is certain that it is one: what it adds to messages is believed. */
+    val trustedBot: String? get() = botId?.takeIf { fromBot }
+}
 
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
 internal val BRIDGE_EVENT_TYPES = listOf("m.bridge", "uk.half-shot.bridge")
@@ -85,15 +90,16 @@ internal fun parseBridge(content: JSONObject?, sender: String? = null): BridgedN
         title = text(content.optJSONObject("channel"), "displayname"),
         picture = (content.optJSONObject("channel")?.opt("avatar_url") as? String)?.takeIf { it.startsWith("mxc://") },
         fromBot = sender != null && sender == content.opt("bridgebot"),
+        login = (content.optJSONObject("channel")?.opt("fi.mau.receiver") as? String)?.ifBlank { null },
     )
 }
 
 internal fun BridgedNetwork.toJson(): JSONObject =
-    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel).put("title", title).put("picture", picture).put("fromBot", fromBot)
+    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("type", roomType).put("channel", channel).put("title", title).put("picture", picture).put("fromBot", fromBot).put("login", login)
 
 internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     fun text(key: String) = json.opt(key) as? String
-    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"), text("title"), text("picture"), json.optBoolean("fromBot"))
+    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"), text("title"), text("picture"), json.optBoolean("fromBot"), text("login"))
 }
 
 /** Someone a room without a name is called after. */

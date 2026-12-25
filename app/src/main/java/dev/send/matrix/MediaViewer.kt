@@ -120,10 +120,17 @@ internal fun MediaViewer(
     onDismiss: () -> Unit,
     /** Opened from Details: goes to the message it came with. */
     onShowInConversation: (() -> Unit)? = null,
+    /** To be seen and not kept: it can't be shared, saved or captured, and nothing of it stays on the phone. */
+    once: Boolean = false,
+    /** Closes it this long after it shows. */
+    closesAfterMillis: Long? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+            securePolicy = if (once) androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.Inherit,
+        ),
     ) {
         val context = LocalContext.current
         val view = LocalView.current
@@ -152,6 +159,12 @@ internal fun MediaViewer(
             }
         }
         val toggleBars = { barsVisible = !barsVisible }
+        if (once) DisposableEffect(file) { onDispose { file?.delete() } }
+        if (closesAfterMillis != null) LaunchedEffect(file) {
+            if (file == null) return@LaunchedEffect
+            kotlinx.coroutines.delay(closesAfterMillis)
+            onDismiss()
+        }
 
         Box(
             modifier = Modifier
@@ -183,6 +196,7 @@ internal fun MediaViewer(
                     },
                     onBack = onDismiss,
                     onShowInConversation = onShowInConversation,
+                    keep = !once,
                 )
             }
         }
@@ -190,7 +204,7 @@ internal fun MediaViewer(
 }
 
 @Composable
-private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: String, subtitle: String, onBack: () -> Unit, onShowInConversation: (() -> Unit)?) {
+private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: String, subtitle: String, onBack: () -> Unit, onShowInConversation: (() -> Unit)?, keep: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
@@ -217,7 +231,7 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
         if (onShowInConversation != null) IconButton(onClick = onShowInConversation, colors = buttonColors) {
             Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = str(R.string.show_in_conversation))
         }
-        IconButton(
+        if (keep) IconButton(
             onClick = {
                 val media = file ?: return@IconButton
                 shareMedia(context, media, attachment.galleryMimeType())
@@ -227,7 +241,7 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
         ) {
             Icon(Icons.Outlined.Share, contentDescription = str(R.string.share))
         }
-        IconButton(
+        if (keep) IconButton(
             onClick = {
                 val media = file ?: return@IconButton
                 saving = true

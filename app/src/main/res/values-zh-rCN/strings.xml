@@ -1605,4 +1605,37 @@
     <string name="message_too_long_here">超出此聊天所在网络的长度限制（最多 %1$s 个字符）</string>
     <string name="file_type_not_supported_here">此聊天所在的网络不支持这种文件</string>
     <string name="file_too_large_here">超出此聊天所在网络的大小限制（最多 %1$s）</string>
+    <string name="sign_in_with_beeper">使用 Beeper 登录</string>
+    <string name="with_a_code_sent_to_your_email">使用发送到你邮箱的验证码</string>
+    <string name="enter_the_email_address_of_your_beeper">输入你的 Beeper 账号的邮箱地址，Beeper 会向你发送登录验证码。</string>
+    <string name="email_address">邮箱地址</string>
+    <string name="send_code">发送验证码</string>
+    <string name="check_your_email">查看你的邮箱</string>
+    <string name="beeper_sent_a_code_to">Beeper 已将验证码发送至 %1$s。</string>
+    <string name="sign_in_code">登录验证码</string>
+    <string name="send_a_new_code">发送新验证码</string>
+    <string name="samtal_isnt_made_by_beeper">非官方：Samtal 并非由 Beeper 开发。登录使用的是 Beeper 自己的私有服务，Beeper 可能随时更改或关闭它。</string>
+    <string name="beeper_couldnt_start_the_sign_in">Beeper 暂时无法为你登录，请稍后再试。</string>
+    <string name="no_beeper_account_with_this_email">没有使用此邮箱地址的 Beeper 账号。</string>
+    <string name="that_code_cant_be_used_any_more">该验证码已无法使用，请重新发送。</string>
+    <string name="view_once_photo">一次性查看的照片</string>
+    <string name="view_once_video">一次性查看的视频</string>
+    <string name="view_once_message">一次性查看的消息</string>
+    <string name="opened_already">已打开</string>
+    <string name="open_it_in_the_app_of">请在 %1$s 应用中打开</string>
+    <string name="open_it_where_it_came_from">请在来源应用中打开</string>
+    <string name="load_photo">加载照片</string>
+    <string name="load_video">加载视频</string>
+    <string name="load_media">加载媒体</string>
+    <string name="the_chats_bridge_isnt_available">承载此聊天的桥接目前不可用。</string>
+    <string name="the_chats_bridge_couldnt_do_that">该网络不允许此操作，内容可能已被打开或删除。</string>
+    <plurals name="that_code_isnt_right">
+        <item quantity="other">验证码不正确，还可尝试 %1$d 次。</item>
+    </plurals>
+    <plurals name="can_be_opened_times">
+        <item quantity="other">可打开 %1$d 次</item>
+    </plurals>
+    <plurals name="seconds_to_see_it">
+        <item quantity="other">打开后 %1$d 秒关闭</item>
+    </plurals>
 </resources>

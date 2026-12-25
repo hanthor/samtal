@@ -1,0 +1,187 @@
+package dev.send.matrix
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/*
+ * Everything Samtal asks of Beeper itself, beside its Matrix server. None of it is a published interface: Beeper's own
+ * apps and command line tool use it, and it can change or go away at any time. It is all in this file for that reason.
+ */
+
+/** Where the Matrix side of every Beeper account is. */
+internal const val BEEPER_HOMESERVER = "https://matrix.beeper.com"
+private const val BEEPER_API = "https://api.beeper.com"
+
+/** Not a secret: it is what every client of the sign-in service sends, and says what Beeper thinks of that. */
+private const val LOGIN_AUTHORIZATION = "BEEPER-PRIVATE-API-PLEASE-DONT-USE"
+
+/** Which app signs in, as the service wants to know. */
+private const val APP_TYPE = "samtal"
+private const val TIMEOUT_MILLIS = 20_000
+
+/** Whether [server], as typed on the sign-in page (a name, an address or a Matrix ID), is Beeper. */
+internal fun isBeeper(server: String): Boolean {
+    val typed = server.trim()
+    val name = serverNameFromMxid(typed) ?: typed
+    return needsClassicSync(if ("://" in name) name else "https://$name")
+}
+
+/** What came of sending the code from the email. */
+internal sealed interface BeeperAnswer {
+    /** A token that signs in to the Matrix server once. Never logged. */
+    class SignedIn(val token: String) : BeeperAnswer
+    /** The code was wrong, and another may be tried this often. */
+    data class WrongCode(val triesLeft: Int) : BeeperAnswer
+    /** Nothing more can be done with this code or another for it: a new one has to be sent. */
+    data object Spent : BeeperAnswer
+}
+
+/**
+ * Signing in with a code that Beeper sends to the account's email address, for accounts that exist already. Failures
+ * are for the user to read. Neither the codes nor what the service answers go into the log.
+ */
+internal class BeeperSignIn(
+    /** A POST to the service: path and body to status code and answer. */
+    private val post: (path: String, body: JSONObject) -> Pair<Int, String> = ::askLoginService,
+) {
+    /** Has a code sent to [email]; returns what [answer] needs to know which one it was. */
+    suspend fun sendCode(email: String): String {
+        val (code, text) = request("/user/login", JSONObject())
+        val login = if (code in 200..299) json(text) else null
+        val id = (login?.opt("request") as? String)?.ifBlank { null } ?: error(str(R.string.beeper_couldnt_start_the_sign_in))
+        // Without a list the service is taken at its word that a code can be sent.
+        login.optJSONArray("type")?.let { ways -> check((0 until ways.length()).any { ways.opt(it) == "email" }) { str(R.string.beeper_couldnt_start_the_sign_in) } }
+        val (sent, _) = request("/user/login/email", JSONObject().put("request", id).put("email", email.trim()).forThisApp())
+        when {
+            sent in 200..299 -> return id
+            sent == HttpURLConnection.HTTP_NOT_FOUND -> error(str(R.string.no_beeper_account_with_this_email))
+            else -> error(str(R.string.beeper_couldnt_start_the_sign_in))
+        }
+    }
+
+    suspend fun answer(request: String, code: String): BeeperAnswer {
+        val (status, text) = request("/user/login/response", JSONObject().put("request", request).put("response", code.trim()).forThisApp())
+        val answer = json(text)
+        if (status in 200..299) return (answer?.opt("token") as? String)?.ifBlank { null }?.let { BeeperAnswer.SignedIn(it) } ?: BeeperAnswer.Spent
+        // Beeper itself is in trouble: the code may still be good.
+        if (status >= 500) error(str(R.string.beeper_couldnt_start_the_sign_in))
+        val left = answer?.optInt("retries") ?: 0
+        return if (status == HttpURLConnection.HTTP_FORBIDDEN && left > 0) BeeperAnswer.WrongCode(left) else BeeperAnswer.Spent
+    }
+
+    private fun JSONObject.forThisApp() = put("appType", APP_TYPE).put("onlyExistingAccounts", true)
+
+    private fun json(text: String): JSONObject? = runCatching { JSONObject(text) }.getOrNull()
+
+    private suspend fun request(path: String, body: JSONObject): Pair<Int, String> = withContext(Dispatchers.IO) {
+        try {
+            post(path, body)
+        } catch (_: IOException) {
+            throw IllegalStateException(str(R.string.couldnt_be_reached, "Beeper"))
+        }
+    }
+}
+
+private fun askLoginService(path: String, body: JSONObject): Pair<Int, String> = askBeeper("POST", path, LOGIN_AUTHORIZATION, body)
+
+private fun askBeeper(method: String, path: String, token: String, body: JSONObject?): Pair<Int, String> {
+    val connection = URL(BEEPER_API + path).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = method
+        // The token is for this address and no other.
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = TIMEOUT_MILLIS
+        connection.readTimeout = TIMEOUT_MILLIS
+        connection.setRequestProperty("Authorization", "Bearer $token")
+        connection.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+        }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        return code to stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/** The account's bridges by name, such as `whatsapp`; [token] is the one of its session on Beeper's Matrix server. */
+internal fun askBeeperForBridges(token: String): List<String> {
+    val (code, text) = askBeeper("GET", "/whoami", token, null)
+    if (code !in 200..299) throw IOException("whoami answered $code")
+    return parseBeeperBridges(text)
+}
+
+internal fun parseBeeperBridges(whoami: String): List<String> =
+    JSONObject(whoami).optJSONObject("user")?.optJSONObject("bridges")?.keys()?.asSequence()?.toList().orEmpty()
+
+/**
+ * What only a bridge can do with a message: open media that may be seen once, and fetch what it left on its network.
+ * Beeper passes such requests on to an account's own bridges at the address of its Matrix server.
+ */
+internal class BeeperBridgeRequests(
+    /** A call to the account's Matrix server: method, path and body to status code and answer. */
+    private val api: (method: String, path: String, body: String?) -> Pair<Int, String>,
+    /** The names of the account's bridges. */
+    private val names: () -> List<String>,
+) {
+    /** The names of bridges by their bots; they don't change while the account is signed in. */
+    private val byBot = HashMap<String, String>()
+
+    /** Uses up one view of [eventId]; [limit] is what the message said about them, word for word. */
+    suspend fun view(botId: String, userId: String, login: String?, eventId: String, limit: String) =
+        ask(botId, userId, login, "view_limited_media", eventId, VIEW_LIMITED, limit)
+
+    /** Has the bridge fetch the media of [eventId], which then arrives as an edit; [marker] is word for word as well. */
+    suspend fun resolve(botId: String, userId: String, login: String?, eventId: String, marker: String) =
+        ask(botId, userId, login, "resolve_media", eventId, UNRESOLVED_MEDIA, marker)
+
+    private suspend fun ask(botId: String, userId: String, login: String?, action: String, eventId: String, key: String, value: String) = withContext(Dispatchers.IO) {
+        val answered = try {
+            val name = nameOf(botId, userId) ?: throw IOException("no bridge with that bot")
+            val receiver = login?.let { "&login_id=" + encode(it) }.orEmpty()
+            api("POST", "${path(name)}/v3/$action/${encode(eventId)}?user_id=${encode(userId)}$receiver", JSONObject().put(key, JSONObject(value)).toString()).first
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: IOException) {
+            android.util.Log.w("Send", "The bridge can't be asked: ${failure.message}")
+            throw IllegalStateException(str(R.string.the_chats_bridge_isnt_available), failure)
+        }
+        check(answered in 200..299) { str(R.string.the_chats_bridge_couldnt_do_that) }
+    }
+
+    private fun nameOf(botId: String, userId: String): String? {
+        synchronized(byBot) { byBot[botId]?.let { return it } }
+        for (name in likeliestFirst(names(), botId)) {
+            val bot = try {
+                val (code, text) = api("GET", "${path(name)}/v3/whoami?user_id=${encode(userId)}", null)
+                if (code in 200..299) JSONObject(text).optString("bridge_bot") else ""
+            } catch (_: IOException) {
+                // One that is off, perhaps on a computer of the user's own.
+                ""
+            } catch (_: org.json.JSONException) {
+                ""
+            }
+            if (bot.isNotEmpty()) synchronized(byBot) { byBot[bot] = name }
+            if (bot == botId) return name
+        }
+        return null
+    }
+
+    private fun path(bridge: String) = "/_matrix/client/unstable/com.beeper.bridge/${encode(bridge)}/_matrix/provision"
+
+    private fun encode(value: String) = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+}
+
+/** Bridges are mostly called like their bots ("whatsapp", `@whatsappbot:beeper.local`): asking that one first is enough. */
+internal fun likeliestFirst(names: List<String>, botId: String): List<String> {
+    val bot = botId.removePrefix("@").substringBefore(':')
+    return names.sortedByDescending { if (bot.startsWith(it)) it.length else 0 }
+}
