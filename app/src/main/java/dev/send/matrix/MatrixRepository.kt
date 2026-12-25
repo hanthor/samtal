@@ -3151,6 +3151,19 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             }
         }
 
+    /** Read once, as [messageExtras] are. */
+    private val beeperMedia = java.util.Collections.synchronizedMap(java.util.WeakHashMap<org.matrix.rustcomponents.sdk.TimelineItem, java.util.Optional<BeeperMedia>>())
+
+    private fun beeperMediaOf(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem): BeeperMedia? =
+        beeperMedia.getOrPut(item) {
+            java.util.Optional.ofNullable(try {
+                event.lazyProvider.latestJson()?.let(::parseBeeperMedia)
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "A message the SDK can't read is unreadable here too", error)
+                null
+            })
+        }.orElse(null)
+
     /**
      * Follows who else is typing in [room] (`subscribeToTypingNotifications`) into [typingUsers] until another
      * conversation is observed or the session closes.
@@ -3277,6 +3290,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?, from: Timeline? = observedTimeline): MatrixMessage? {
+        if (event.content is TimelineItemContent.FailedToParseMessageLike) beeperMediaOf(item, event)?.let { media ->
+            val formatted = formattedMessage(media.caption, media.captionHtml, event.isOwn)
+            val shown = messageFrame(item, event, ownUserId).copy(
+                text = formatted?.text ?: media.caption, spans = formatted?.spans.orEmpty(), links = formatted?.links.orEmpty(), typed = media.caption.takeIf { formatted != null },
+                attachment = media.attachment, edited = media.edited,
+            )
+            return withExtras(shown, extrasOf(item, event).believed(event.isOwn || fromBridge(event.sender, trustedBot(from))))
+        }
         unshownLine(event.content)?.let { line -> return messageFrame(item, event, ownUserId).copy(unshown = line) }
         val content = event.content as? TimelineItemContent.MsgLike ?: return null
         val kind = content.content.kind
@@ -4008,7 +4029,19 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * UI can decode images, play voice clips and hand files to other apps.
      */
     suspend fun mediaFile(sourceJson: String, filename: String): File =
-        mediaFiles.get(sourceJson, filename) { MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) } }
+        mediaFiles.get(sourceJson, filename) {
+            try {
+                val beeper = beeperFile(sourceJson)
+                if (beeper == null) MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) }
+                else beeper.decrypt(MediaSource.fromUrl(beeper.url).use { requireClient().getMediaContent(it, null) })
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // The screens only show that there is no picture.
+                android.util.Log.w(TAG, "Media could not be loaded", error)
+                throw error
+            }
+        }
 
     private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))
 

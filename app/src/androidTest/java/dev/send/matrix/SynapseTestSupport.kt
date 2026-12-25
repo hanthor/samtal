@@ -432,6 +432,9 @@ internal class TestBob(context: Context, storeName: String) : AutoCloseable {
         return checkNotNull(saw(body)).eventId
     }
 
+    /** Puts [bytes] on the homeserver as they are; returns their `mxc://` address. */
+    fun upload(bytes: ByteArray): String = runBlocking(Dispatchers.IO) { client.uploadMedia("application/octet-stream", bytes, null) }
+
     private val threads = mutableListOf<Timeline>()
 
     private suspend fun Timeline.say(body: String) {
