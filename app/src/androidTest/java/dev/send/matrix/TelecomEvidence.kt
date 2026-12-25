@@ -116,9 +116,24 @@ class TelecomEvidence : TestRule {
         return result
     }
 
+    /**
+     * The newest lines that fit, in their order. Send's own are few and tell the most, so up to half the room is
+     * theirs first: calls left over from earlier tests can make Telecom log a screenful that pushes them out.
+     */
     private fun newest(lines: List<String>, bytes: Int, count: Int): List<String> {
         var used = 0
-        return lines.takeLast(count).asReversed().takeWhile { used += cost(it); used <= bytes }.asReversed()
+        val kept = sortedSetOf<Int>()
+        fun keep(indices: List<Int>, upToBytes: Int, upToCount: Int) {
+            for (i in indices.asReversed()) {
+                if (i in kept) continue
+                if (kept.size >= upToCount || used + cost(lines[i]) > upToBytes) return
+                used += cost(lines[i])
+                kept += i
+            }
+        }
+        keep(lines.indices.filter { "/SendTelecom" in lines[it] }, bytes / 2, count / 2)
+        keep(lines.indices.toList(), bytes, count)
+        return kept.map { lines[it] }
     }
 
     /** What the system's Telecom, Core-Telecom and Send logged since [start] about calls and their audio devices. */
