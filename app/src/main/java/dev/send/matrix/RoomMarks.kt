@@ -197,7 +197,7 @@ internal class RoomMarkStore(
     private val api: (method: String, path: String, body: String?) -> Pair<Int, String>,
     private val load: () -> String?,
     private val save: (String) -> Unit,
-    /** The marks changed; the conversation list has to be shown anew, and [renamed] rooms have another bot to leave out. */
+    /** The marks changed; the conversation list has to be shown anew, and [renamed] rooms read anew for their bridge. */
     private val changed: (renamed: Set<String>) -> Unit = {},
     /** The server's sliding sync isn't to be relied on; see [needsClassicSync]. */
     private val classic: () -> Boolean = { false },

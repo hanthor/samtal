@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasText
@@ -207,9 +208,9 @@ class QuietHoursTest {
         MatrixRoom("!maya:x", "Maya", encrypted = true, direct = true, dmUserId = "@maya:x"),
     )
 
-    private fun show(start: QuietHours, dark: Boolean = false, changed: (QuietHours) -> Unit = {}) = compose.setContent {
+    private fun show(start: QuietHours, dark: Boolean = false, rooms: List<MatrixRoom> = conversations, changed: (QuietHours) -> Unit = {}) = compose.setContent {
         var quiet by remember { mutableStateOf(start) }
-        SendTheme(if (dark) ThemeChoice.Dark else ThemeChoice.Light) { QuietHoursPage(quiet, conversations, onChange = { quiet = it; changed(it) }, onBack = {}) }
+        SendTheme(if (dark) ThemeChoice.Dark else ThemeChoice.Light) { QuietHoursPage(quiet, rooms, onChange = { quiet = it; changed(it) }, onBack = {}) }
     }
 
     @Test
@@ -234,6 +235,30 @@ class QuietHoursTest {
         compose.runOnIdle { assertEquals(setOf("!work:x") to setOf("@maya:x"), last.allowedRooms to last.allowedPeople) }
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Work, Maya").assertIsDisplayed()
+    }
+
+    /** Allowed as groups, before a bridge made them chats of two; the same person has a second room. */
+    @Test
+    fun aChatThatGotAPersonCanStillBeSilenced() {
+        val maya = conversations[1]
+        var last = night.copy(allowedRooms = setOf("!maya:x", "!old:x"), allowedPeople = setOf("@maya:x"))
+        show(last, rooms = listOf(maya, maya.copy(id = "!old:x"))) { last = it }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onNodeWithText("Still alert").performClick()
+        compose.onNode(hasText("Maya") and isToggleable()).assertIsOn().performClick()
+        compose.runOnIdle { assertEquals(emptySet<String>() to emptySet<String>(), last.allowedRooms to last.allowedPeople) }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Nobody").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRoomAllowedBeforeItHadAPersonShowsAsChosen() {
+        var last = night.copy(allowedRooms = setOf("!old:x"))
+        show(last, rooms = listOf(conversations[1], conversations[1].copy(id = "!old:x"))) { last = it }
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onNodeWithText("Still alert").performClick()
+        compose.onNode(hasText("Maya") and isToggleable()).assertIsOn().performClick()
+        compose.runOnIdle { assertEquals(emptySet<String>(), last.allowedRooms) }
     }
 
     @Test

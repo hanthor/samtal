@@ -136,11 +136,15 @@ class ScreenUiTest {
         onRemind: ((MatrixMessage, Long?) -> Unit)? = null,
         transcriber: Transcriber? = null,
         loadMedia: MediaLoader = { _, _ -> error("No media in this fixture.") },
+        directByBridge: Boolean = false,
+        callsReach: Boolean = true,
     ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
         ConversationScreen(
             title = if (direct) "Maya" else "Camping",
             isDirect = direct,
+            directByBridge = directByBridge,
+            callsReach = callsReach,
             draft = draft,
             onDraft = { draft = it },
             messages = messages,
@@ -191,6 +195,31 @@ class ScreenUiTest {
             id = id, key = id, text = "", own = mine, reactions = emptyList(),
             attachment = MatrixAttachment(AttachmentKind.Voice, "voice.ogg", "audio/ogg", 9_000, 5_000, null, null, "{}$index", null, List(40) { (it % 7) / 7f }),
         )
+    }
+
+    private val missedCall = listOf(message("1", "").copy(call = CallEvent(video = false, outgoing = false)))
+
+    @Test
+    fun aChatOfTwoOffersToCallBackAndToAddPeople() {
+        showChat(missedCall)
+        compose.onNodeWithText("Call back").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Add people").assertExists()
+    }
+
+    @Test
+    fun aChatOfTwoOnlyToItsBridgeOffersNeither() {
+        showChat(missedCall, directByBridge = true)
+        compose.onNodeWithText("Call back").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Details").assertExists()
+        compose.onNodeWithText("Add people").assertDoesNotExist()
+    }
+
+    @Test
+    fun noCallingBackWhereACallReachesNobody() {
+        showChat(missedCall, callsReach = false)
+        compose.onNodeWithText("Call back").assertDoesNotExist()
     }
 
     @Test

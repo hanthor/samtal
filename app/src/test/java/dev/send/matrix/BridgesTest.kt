@@ -14,12 +14,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import dev.send.matrix.calls.CallPhase
+import dev.send.matrix.calls.startingCallState
+import io.element.android.call.api.rtc.MatrixRtcCallIntent
+import io.element.android.call.api.rtc.id.RoomId
+import io.element.android.call.api.ElementCallSnapshot
+import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallConnection
+import dev.send.matrix.calls.callScreenState
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.Assert.assertTrue
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +65,21 @@ class BridgesTest {
         assertEquals("Acme", parseBridge(mautrix("slackgo", "Slack", "Acme"))?.part)
         assertEquals("WhatsApp", parseBridge(mautrix("whatsapp", null))?.name)
         assertEquals("Newnet", parseBridge(mautrix("newnet", null))?.name)
+    }
+
+    @Test
+    fun theCallScreenGoesByWhatMatrixSays() {
+        val room = MatrixRoom(id = "!a", name = "Maya", encrypted = true, direct = true, directByBridge = true)
+        val call = PendingCall("!a", video = false, outgoing = true)
+        assertFalse(room.matrixDirect)
+        assertTrue(room.copy(directByBridge = false).matrixDirect)
+        assertFalse(room.copy(direct = false, directByBridge = false).matrixDirect)
+        assertFalse(startingCallState(call, room).direct)
+        assertEquals(CallPhase.Connecting, startingCallState(call, room).phase)
+        // And once the call is running, whatever the call itself makes of the room.
+        val snapshot = ElementCallSnapshot(callData = ElementCallData(RoomId("!a:x"), intent = MatrixRtcCallIntent.AUDIO, isStartingCall = false, isDm = true), connection = ElementCallConnection.Connected, isDm = true)
+        assertFalse(callScreenState(snapshot, room).direct)
+        assertTrue(callScreenState(snapshot, room.copy(directByBridge = false)).direct)
     }
 
     @Test
@@ -151,6 +174,18 @@ class BridgesTest {
         // Someone who isn't on the network at all, and an account elsewhere.
         assertFalse(saysDirect(own, "@alex:example.org", beeper = true))
         assertFalse(saysDirect(own, alex, beeper = false))
+    }
+
+    @Test
+    fun aBotAnyoneCanRegisterDoesNotMakeAStrangersRoomYourChatWithSomeone() {
+        val john = "@john_doe:matrix.org"
+        val bot = "@johnbot:matrix.org"
+        // All of it sent by the bot itself, which is the attacker's own account.
+        val bridge = checkNotNull(
+            parseBridge(JSONObject().put("bridgebot", bot).put("protocol", JSONObject().put("id", "john")).put("com.beeper.room_type.v2", "dm"), bot),
+        )
+        assertFalse(saysDirect(bridge, john, beeper = false))
+        assertFalse(saysDirect(bridge, john, beeper = true))
     }
 
     @Test
@@ -298,6 +333,34 @@ class BridgesTest {
         compose.onNodeWithText("Slack · Acme").assertIsDisplayed()
         compose.onNodeWithText("whoever runs it can read them", substring = true).assertIsDisplayed()
         compose.onNodeWithText("End-to-end encrypted").assertDoesNotExist()
+    }
+
+    @Test
+    fun aChatOfTwoOnlyToItsBridgeOffersNoMatrixGroup() {
+        val details = RoomDetails(
+            roomId = "!a", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
+            people = listOf(RoomPerson("@alice:example.org", "Alice", null, isMe = true), RoomPerson("@whatsapp_1:example.org", "Maya", null)),
+            notifications = NotificationLevel.All, canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false,
+            dmUserId = "@whatsapp_1:example.org", dmIdentity = null, bridge = network("whatsapp", "WhatsApp"), directByBridge = true,
+        )
+        var shown = false
+        compose.setContent {
+            SendTheme(ThemeChoice.Light) {
+                ConversationDetailsScreen(
+                    title = "Maya", isDirect = true, avatarUrl = null, refreshKey = null, muted = false, shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") },
+                    actions = ConversationDetailsActions(
+                        load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
+                    ),
+                    onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
+                    addPeople = true, onAddPeopleShown = { shown = true },
+                )
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(shown)
+        compose.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("1 other person"))
+        compose.onNodeWithText("Create group").assertDoesNotExist()
     }
 
     @Test

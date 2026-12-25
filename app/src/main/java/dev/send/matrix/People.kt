@@ -94,7 +94,7 @@ internal fun accountsForGroup(members: List<KnownPerson>, accounts: List<String>
 /** The people in [rooms] of one account; [members] are those of its groups, by room. Nobody in [hidden] is named. */
 internal fun peopleIn(accountId: String, ownId: String?, rooms: List<MatrixRoom>, members: Map<String, List<MetPerson>>, hidden: Set<String> = emptySet()): List<KnownPerson> {
     val found = LinkedHashMap<String, KnownPerson>()
-    for (room in rooms.filter { it.dmUserId != null }.sortedByDescending { it.lastTimestampMillis ?: 0 }) {
+    for (room in rooms.filter { it.dmUserId != null }.sortedWith(CHAT_WITH_ORDER)) {
         val userId = room.dmUserId ?: continue
         if (userId == ownId || userId in hidden || userId in found) continue
         found[userId] = KnownPerson(
@@ -141,7 +141,7 @@ private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<
         PeopleRooms(session?.userId, rooms.filter { it.id !in locked && it.id !in trashed && !it.replaced }, blocked + rooms.filter { it.id in locked }.mapNotNull { it.dmUserId })
     }
         // Not again for every message.
-        .distinctUntilChangedBy { found -> Triple(found.ownId, found.hidden, found.rooms.mapTo(HashSet()) { it.id to it.dmUserId }) }
+        .distinctUntilChangedBy { found -> Triple(found.ownId, found.hidden, found.rooms.mapTo(HashSet()) { Triple(it.id, it.dmUserId, it.directByBridge) }) }
         .transformLatest { found ->
             val members = HashMap<String, List<MetPerson>>()
             suspend fun show() = emit(peopleIn(repository.accountId, found.ownId, found.rooms, members, found.hidden))
