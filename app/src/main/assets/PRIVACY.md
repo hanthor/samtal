@@ -93,6 +93,12 @@ directory. Tapping "Message … on WhatsApp" (or Signal or Telegram) sends the
 number through Beeper's Matrix server to that bridge, and so to that network,
 also if it belongs to someone who doesn't use it.
 
+Opening Settings → Bridges, which a Beeper account has, asks Beeper
+(`api.beeper.com`) which bridges your account has, with your account's access
+token, and then asks each of those bridges how it is connected, with your user
+ID, through Beeper's Matrix server. The answers name your logins on those
+networks, such as phone numbers. Samtal shows them and doesn't store them.
+
 Beeper's own privacy policy applies.
 
 ### Street maps

@@ -9,10 +9,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -191,6 +195,30 @@ internal class BeeperBridgeRequests(
         PhoneChat(roomId, (chat.opt("name") as? String)?.ifBlank { null })
     }
 
+    /**
+     * How each of the account's bridges is connected to its network (`whoami` of mautrix's bridgev2 provisioning API),
+     * a few asked at a time. One that doesn't answer is listed without logins; only the list of bridges can fail.
+     */
+    suspend fun statuses(userId: String): List<BridgeStatus> = withContext(Dispatchers.IO) {
+        val few = Semaphore(STATUS_REQUESTS_AT_ONCE)
+        val found = names().map { name -> async { few.withPermit { statusOf(name, userId) } } }.awaitAll()
+        val twice = found.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys
+        found.map { if (it.label in twice) it.copy(label = "${it.label} (${it.name})") else it }.sortedBy { it.label.lowercase() }
+    }
+
+    private fun statusOf(name: String, userId: String): BridgeStatus {
+        val status = try {
+            val (code, text) = api("GET", "${path(name)}/v3/whoami?user_id=${encode(userId)}", null)
+            if (code in 200..299) parseBridgeStatus(name, text) else null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "A bridge can't be asked for its status: ${failure.javaClass.simpleName}")
+            null
+        }
+        return status ?: BridgeStatus(name, name, null)
+    }
+
     private fun nameOf(botId: String, userId: String): String? {
         synchronized(byBot) { byBot[botId]?.let { return it } }
         for (name in likeliestFirst(names(), botId)) {
@@ -212,6 +240,48 @@ internal class BeeperBridgeRequests(
     private fun path(bridge: String) = "/_matrix/client/unstable/com.beeper.bridge/${encode(bridge)}/_matrix/provision"
 
     private fun encode(value: String) = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+}
+
+private const val STATUS_REQUESTS_AT_ONCE = 3
+
+/** How one login of a bridge is connected to its network. */
+internal enum class BridgeState { CONNECTED, CONNECTING, RETRYING, SIGNED_OUT, NOT_WORKING, UNKNOWN }
+
+internal data class BridgeLogin(val name: String, val state: BridgeState)
+
+/** A bridge by its [name] on the account and what to call it; [logins] is null when it didn't answer. */
+internal data class BridgeStatus(val name: String, val label: String, val logins: List<BridgeLogin>?)
+
+/**
+ * What [bridge] answered to `whoami`, or null when that can't be read. The bridge's own words about a login
+ * (`message`, `error`, `info`) are left unread.
+ */
+internal fun parseBridgeStatus(bridge: String, whoami: String): BridgeStatus? = try {
+    val answer = JSONObject(whoami)
+    // A bridge with no logins may send null; an answer without the field is not this API's.
+    val logins = if (answer.has("logins") && answer.isNull("logins")) org.json.JSONArray() else answer.getJSONArray("logins")
+    val network = (answer.optJSONObject("network")?.opt("displayname") as? String)?.ifBlank { null }
+    BridgeStatus(
+        bridge,
+        network ?: bridge,
+        (0 until logins.length()).map { index ->
+            val login = logins.getJSONObject(index)
+            val name = (login.opt("name") as? String)?.ifBlank { null } ?: login.optString("id")
+            // Older bridges may put the state on the login itself.
+            BridgeLogin(name, bridgeState(login.optJSONObject("state")?.opt("state_event") ?: login.opt("state_event")))
+        },
+    )
+} catch (_: org.json.JSONException) {
+    null
+}
+
+private fun bridgeState(event: Any?): BridgeState = when (event) {
+    "CONNECTED", "BACKFILLING" -> BridgeState.CONNECTED
+    "CONNECTING", "STARTING", "RUNNING" -> BridgeState.CONNECTING
+    "TRANSIENT_DISCONNECT" -> BridgeState.RETRYING
+    "BAD_CREDENTIALS", "LOGGED_OUT" -> BridgeState.SIGNED_OUT
+    "UNKNOWN_ERROR", "BRIDGE_UNREACHABLE", "UNCONFIGURED" -> BridgeState.NOT_WORKING
+    else -> BridgeState.UNKNOWN
 }
 
 /** Bridges are mostly called like their bots ("whatsapp", `@whatsappbot:beeper.local`): asking that one first is enough. */

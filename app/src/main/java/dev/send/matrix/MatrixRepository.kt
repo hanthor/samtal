@@ -4690,6 +4690,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         phoneBridges(askBeeperForBridges(requireClient().session().accessToken))
     }
 
+    /** Whether the signed-in account is Beeper's, whose bridges can be listed. Read while drawing: a client that is closing is not. */
+    internal val isBeeperAccount: Boolean get() = runCatching { client?.let { needsClassicSync(it.homeserver()) } }.getOrNull() == true
+
+    /** How this Beeper account's bridges are connected. Throws when the list of them can't be had. */
+    internal suspend fun bridgeStatuses(): List<BridgeStatus> = withContext(Dispatchers.IO) { bridgeRequests.statuses(requireClient().userId()) }
+
     /** Has [bridge] open the chat with [number]; see [awaitPhoneChat] for what the second value says. */
     internal suspend fun startPhoneChat(bridge: PhoneBridge, number: String): Pair<PhoneChat, Boolean> {
         val sdk = requireClient()
