@@ -79,7 +79,7 @@ A restart: WorkManager sets reminders, scheduled messages and background sync ag
 ## Delivery order
 
 1. Reliable session/crypto restoration and conversation action handling. *(Done.)*
-2. MessagingStyle, shortcuts, inline reply/read, deep links, notification privacy controls. *(Done in phase 2; CI run [38728600110](https://github.com/hanthor/send-android/actions/runs/38728600110).)*
-3. Native call lifecycle and CallStyle *(done in phase 3, Core-Telecom added since; CI run [38739979359](https://github.com/hanthor/send-android/actions/runs/38739979359))*, then Auto call/messaging compatibility.
+2. MessagingStyle, shortcuts, inline reply/read, deep links, notification privacy controls. *(Done in phase 2; CI run [38728600110](https://github.com/hanthor/samtal/actions/runs/38728600110).)*
+3. Native call lifecycle and CallStyle *(done in phase 3, Core-Telecom added since; CI run [38739979359](https://github.com/hanthor/samtal/actions/runs/38739979359))*, then Auto call/messaging compatibility.
 4. Direct share *(done in phase 8)*, widget and bubbles *(done)*, voice message transcripts *(done, on the device)*, read aloud *(done)*, dictation.
 5. On-device AI, App Actions, API 37 contact picker/Handoff; capability-gate and review privacy implications individually.

@@ -7,7 +7,7 @@
 # Needs a JDK (keytool), openssl and the GitHub CLI signed in as someone who may set the repository's secrets.
 set -euo pipefail
 folder="${1:-$HOME/send-signing}"
-repo="${SEND_REPO:-hanthor/send-android}"
+repo="${SEND_REPO:-hanthor/samtal}"
 key="$folder/send-release.jks"
 
 for tool in keytool openssl gh; do

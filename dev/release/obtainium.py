@@ -23,7 +23,7 @@ def app():
     }
     return {
         "id": "io.github.hanthor.samtal",
-        "url": "https://github.com/hanthor/send-android",
+        "url": "https://github.com/hanthor/samtal",
         "author": "hanthor",
         "name": "Samtal",
         "preferredApkIndex": 0,
