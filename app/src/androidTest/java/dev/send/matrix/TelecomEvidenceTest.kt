@@ -20,10 +20,7 @@ import org.junit.runners.model.Statement
 class TelecomEvidenceTest {
     private val description = Description.createTestDescription(TelecomEvidenceTest::class.java, "made to fail")
 
-    /** Reads [OTHER] for Telecom's tags: calls left over from earlier tests still log under those, at any moment. */
-    private fun evidence() = TelecomEvidence(listOf(OTHER))
-
-    private fun run(evidence: TelecomEvidence = evidence(), body: () -> Unit): Throwable {
+    private fun run(evidence: TelecomEvidence = TelecomEvidence(), body: () -> Unit): Throwable {
         val test = object : Statement() {
             override fun evaluate() = body()
         }
@@ -61,17 +58,20 @@ class TelecomEvidenceTest {
         }
     }
 
-    /** Calls left over from earlier tests can log a screenful while this one fails. */
+    /**
+     * Calls left over from earlier tests can log a screenful while this one fails. The log is made up here:
+     * in the real one they can also log one after `latest`, before it is read.
+     */
     @Test
     fun whatTelecomLogsAfterwardsDoesNotPushOutSendsOwnLines() {
-        var logged = ""
-        var latest = ""
-        val thrown = run {
-            logged = marker("logged")
-            repeat(40) { Log.i(OTHER, "endpoints changed $it") }
-            latest = "latest-${UUID.randomUUID()}".also { Log.i(OTHER, it) }
-            throw AssertionError("boom")
-        }
+        val logged = "logged-${UUID.randomUUID()}"
+        val latest = "latest-${UUID.randomUUID()}"
+        val log = listOf("I/SendTelecom( 1): $logged") +
+            List(40) { "I/CallSession( 1): endpoints changed $it" } +
+            "I/CallSession( 1): $latest"
+        // Times after any test's start, as logcat writes them.
+        val evidence = TelecomEvidence { log.map { "9999999999.000 $it" } }
+        val thrown = run(evidence) { throw AssertionError("boom") }
         val annotation = annotation(traces(thrown).first())
         listOf(logged, latest).forEach { assertTrue("$it: $annotation", it in annotation) }
     }
@@ -90,7 +90,7 @@ class TelecomEvidenceTest {
 
     @Test
     fun whatTearDownLogsDoesNotPushOutWhatCameBefore() {
-        val evidence = evidence()
+        val evidence = TelecomEvidence()
         var before = ""
         val thrown = run(evidence) {
             before = marker("before")
@@ -134,8 +134,6 @@ class TelecomEvidenceTest {
     }
 
     private companion object {
-        const val OTHER = "EvidenceTest"
-
         /** A frame in this class. By its name: R8 replaces the names of source files in the minified build. */
         val FRAME = "at ${TelecomEvidenceTest::class.java.name}."
     }

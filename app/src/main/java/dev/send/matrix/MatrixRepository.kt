@@ -4651,6 +4651,25 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private val bridgeRequests = BeeperBridgeRequests(::clientApi) { askBeeperForBridges(requireClient().session().accessToken) }
 
+    /** The bridges this account can write to a phone number through: only a Beeper account's. Throws when they can't be had. */
+    internal suspend fun phoneChatBridges(): List<PhoneBridge> = withContext(Dispatchers.IO) {
+        if (client?.let { needsClassicSync(it.homeserver()) } != true) return@withContext emptyList()
+        phoneBridges(askBeeperForBridges(requireClient().session().accessToken))
+    }
+
+    /** Has [bridge] open the chat with [number]; see [awaitPhoneChat] for what the second value says. */
+    internal suspend fun startPhoneChat(bridge: PhoneBridge, number: String): Pair<PhoneChat, Boolean> {
+        val sdk = requireClient()
+        return awaitPhoneChat(
+            repositoryScope,
+            create = { bridgeRequests.startChat(bridge, sdk.userId(), number) },
+            isThere = { roomId -> joinedRooms.value.any { it.id == roomId } },
+            joinIfInvited = { roomId -> if (sdk.getRoom(roomId)?.use { it.membership() == Membership.INVITED } == true) acceptRequest(roomId) },
+            onArrival = { roomId -> if (roomId in _trashed.value) restoreFromTrash(listOf(roomId)) },
+            signedIn = { client === sdk },
+        )
+    }
+
     /** What the bridge of [roomId] can be asked to do; null where there is none to believe. Only Beeper passes requests on to it. */
     internal fun bridgeActions(roomId: String, bridge: BridgedNetwork?): BridgeActions? {
         val botId = bridge?.trustedBot ?: return null

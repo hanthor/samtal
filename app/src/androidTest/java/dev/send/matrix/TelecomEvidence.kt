@@ -15,9 +15,9 @@ import org.junit.runners.model.Statement
  * Adds what Telecom logged during a test to its failure. The failure reaches the run's annotations
  * (dev/ci/report-problems.sh), so why Telecom refused a call or gave it no audio devices can be read there.
  * It goes outside all other rules (`order` below theirs), and tearDown calls [tearingDown] before anything else.
- * [others] are the log tags it reads besides Send's own.
+ * [logcat] answers a logcat command with its lines.
  */
-class TelecomEvidence(private val others: List<String> = listOf("Telecom", "CallsManager", "CallSession")) : TestRule {
+class TelecomEvidence(private val logcat: (String) -> List<String> = ::shell) : TestRule {
     private var tearDownAt = Long.MAX_VALUE
 
     /** What Telecom logs from here on comes from cleaning up, and doesn't push out what led to the failure. */
@@ -140,10 +140,8 @@ class TelecomEvidence(private val others: List<String> = listOf("Telecom", "Call
     /** What the system's Telecom, Core-Telecom and Send logged since [start] about calls and their audio devices. */
     private fun telecomLog(start: Long): List<Line> {
         val since = "%d.%03d".format(Locale.ROOT, start / 1000, start % 1000)
-        val output = InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("logcat -d -v time -v epoch -T $since ${(others + "SendTelecom").joinToString(" ") { "$it:I" }} *:S")
-        return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { reader ->
-            reader.readLines().mapNotNull { line ->
+        return logcat("logcat -d -v time -v epoch -T $since Telecom:I CallsManager:I CallSession:I SendTelecom:I *:S")
+            .mapNotNull { line ->
                 val text = line.trim()
                 // Anything without a time is logcat's own, such as "--------- beginning of main".
                 val at = text.substringBefore(' ').toDoubleOrNull() ?: return@mapNotNull null
@@ -151,7 +149,6 @@ class TelecomEvidence(private val others: List<String> = listOf("Telecom", "Call
                 if ("/Telecom " in text && !TELLING.containsMatchIn(text)) return@mapNotNull null
                 Line(Math.round(at * 1000), text.take(150))
             }
-        }
     }
 
     private companion object {
@@ -159,5 +156,10 @@ class TelecomEvidence(private val others: List<String> = listOf("Telecom", "Call
         const val ANNOTATION = 5900
         const val LOG_AT_LEAST = 1500
         val TELLING = Regex("CallEndpoint|CallAudioState|AudioRoute|addCall|TransactionalService|rror|xception|imed? ?out")
+
+        fun shell(command: String): List<String> {
+            val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+            return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readLines() }
+        }
     }
 }
