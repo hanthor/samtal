@@ -453,6 +453,9 @@ data class RoomDetails(
     val directByBridge: Boolean = false,
 )
 
+/** A chat of two to Matrix itself, not only to its bridge; only such a one offers what needs the other person there. */
+internal val MatrixRoom.matrixDirect get() = direct && !directByBridge
+
 /** One of this account's sessions (devices) as the homeserver lists them. */
 data class SessionDevice(
     val id: String,
@@ -549,6 +552,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     private val roomEntries = mutableListOf<MatrixRoom>()
     private val roomEntriesLock = Mutex()
+    /** Members a row of the list turned out to need; see [directChat]. */
+    private val memberReads = LaterReads(repositoryScope, MEMBER_READS)
     private var roomListGeneration = 0
     private val joinedSpaces = JoinedSpaces(repositoryScope)
     /** The spaces this account joined, for filtering the conversations; they are no conversations themselves. */
@@ -1055,6 +1060,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.clear() }
         synchronized(roomEntries) {
             roomListGeneration++
+            memberReads.clear()
             roomEntries.clear()
             pendingRoomFlags.clear()
             pendingRemovals.clear()
@@ -2139,7 +2145,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
-        val chat = directChat(room, info)
+        // Never waits for the server: the list is locked, and held back, while its rows are read.
+        val chat = directChat(room, info, asked = { readMembersLater(room.id(), activeCount(info)) })
         val direct = chat.direct
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
@@ -2187,15 +2194,29 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** [members] are the joined and invited ones, where the caller has them all; otherwise they are read when needed. */
-    private suspend fun directChat(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, members: List<RoomMember>? = null): DirectChat<RoomMember> = directChat(
+    private suspend fun directChat(
+        room: Room,
+        info: org.matrix.rustcomponents.sdk.RoomInfo?,
+        members: List<RoomMember>? = null,
+        // The SDK asks the server once and keeps what it got.
+        asked: suspend () -> List<RoomMember>? = { withTimeoutOrNull(MEMBERS_MS) { activeMembers(room) { room.members() } } },
+    ): DirectChat<RoomMember> = directChat(
         matrixDirect = room.isDirect(),
         bridge = roomMarks.current().bridge(room.id()),
         ownUserId = room.ownUserId(),
-        activeCount = info?.let { (it.joinedMembersCount + it.invitedMembersCount).toLong() } ?: 0L,
+        activeCount = activeCount(info),
         userId = { it.userId },
         stored = { members ?: activeMembers(room) { room.membersNoSync() }.orEmpty() },
-        // The SDK asks the server once and keeps what it got.
-        asked = { members ?: withTimeoutOrNull(MEMBERS_MS) { activeMembers(room) { room.members() } } },
+        asked = { members ?: asked() },
+    )
+
+    private fun activeCount(info: org.matrix.rustcomponents.sdk.RoomInfo?): Long = info?.let { (it.joinedMembersCount + it.invitedMembersCount).toLong() } ?: 0L
+
+    /** Fetches a room's members beside the list and reads its row anew once they are here. */
+    private fun readMembersLater(roomId: String, activeCount: Long): List<RoomMember>? = memberReads.later(
+        "$roomId $activeCount",
+        read = { withTimeoutOrNull(LATER_MEMBERS_MS) { client?.getRoom(roomId)?.use { room -> activeMembers(room) { room.members() } } } != null },
+        done = { refreshRoom(roomId) },
     )
 
     private suspend fun activeMembers(room: Room, read: suspend () -> RoomMembersIterator): List<RoomMember>? = try {
@@ -4561,6 +4582,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         @Volatile internal var classicSyncEverywhere = false
         private const val ENCRYPTION_STATE_MS = 1_500L
         private const val MEMBERS_MS = 3_000L
+        private const val LATER_MEMBERS_MS = 30_000L
+        private const val MEMBER_READS = 4
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
         private const val PEOPLE_PER_ROOM = 500u

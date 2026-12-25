@@ -16,7 +16,12 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import dev.send.matrix.calls.CallPhase
 import dev.send.matrix.calls.startingCallState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.api.ElementCallSnapshot
@@ -41,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = PlainApplication::class, qualifiers = "w411dp-h914dp-420dpi")
 class BridgesTest {
     private companion object {
-        val dm = BridgedNetwork("whatsapp", "WhatsApp", botId = "@bot:x", oneToOne = true)
+        val dm = BridgedNetwork("whatsapp", "WhatsApp", botId = "@whatsappbot:x", oneToOne = true)
     }
 
     @get:Rule val compose = createComposeRule()
@@ -103,46 +108,92 @@ class BridgesTest {
     @Test
     fun aBridgedChatOfTwoIsDirect() {
         fun other(vararg members: String) = Room(members.toList()).chat().bridged
-        assertEquals("@maya:x", other("@me:x", "@maya:x"))
-        assertEquals("@maya:x", other("@bot:x", "@maya:x", "@me:x"))
+        assertEquals("@whatsapp_maya:x", other("@me:x", "@whatsapp_maya:x"))
+        assertEquals("@whatsapp_maya:x", other("@whatsappbot:x", "@whatsapp_maya:x", "@me:x"))
         // Only the old field, which a group DM carries too.
-        assertNull(other("@me:x", "@maya:x", "@sam:x"))
-        assertNull(other("@me:x", "@maya:x", "@sam:x", "@bot:x"))
-        assertNull(other("@me:x", "@bot:x"))
+        assertNull(other("@me:x", "@whatsapp_maya:x", "@sam:x"))
+        assertNull(other("@me:x", "@whatsapp_maya:x", "@sam:x", "@whatsappbot:x"))
+        assertNull(other("@me:x", "@whatsappbot:x"))
         assertNull(other("@me:x"))
-        assertNull(Room(listOf("@me:x", "@maya:x")).chat(dm.copy(oneToOne = false)).bridged)
-        assertNull(Room(listOf("@me:x", "@maya:x")).chat(null).bridged)
+        assertNull(Room(listOf("@me:x", "@whatsapp_maya:x")).chat(dm.copy(oneToOne = false)).bridged)
+        assertNull(Room(listOf("@me:x", "@whatsapp_maya:x")).chat(null).bridged)
     }
 
     @Test
     fun matrixAndTheBridgeAreToldApart() {
-        val matrix = Room(listOf("@me:x", "@maya:x")).apply { assertEquals(DirectChat<String>(true), chat(matrix = true)) }
+        val matrix = Room(listOf("@me:x", "@whatsapp_maya:x")).apply { assertEquals(DirectChat<String>(true), chat(matrix = true)) }
         assertEquals(0, matrix.reads + matrix.asks)
-        val bridged = Room(listOf("@me:x", "@maya:x")).chat()
+        val bridged = Room(listOf("@me:x", "@whatsapp_maya:x")).chat()
         assertTrue(bridged.direct && bridged.byBridge)
-        assertFalse(Room(listOf("@me:x", "@maya:x")).chat(null).direct)
+        assertFalse(Room(listOf("@me:x", "@whatsapp_maya:x")).chat(null).direct)
     }
 
     @Test
     fun theServerIsAskedWhereNotEveryoneIsStored() {
         // A named room comes without heroes, and lazy loading may have stored only who spoke.
-        val named = Room(stored = listOf("@me:x"), onServer = listOf("@me:x", "@bot:x", "@maya:x"))
-        assertEquals("@maya:x", named.chat().bridged)
+        val named = Room(stored = listOf("@me:x"), onServer = listOf("@me:x", "@whatsappbot:x", "@whatsapp_maya:x"))
+        assertEquals("@whatsapp_maya:x", named.chat().bridged)
         assertEquals(1, named.asks)
-        val complete = Room(listOf("@me:x", "@maya:x"))
+        val complete = Room(listOf("@me:x", "@whatsapp_maya:x"))
         complete.chat()
         assertEquals(0, complete.asks)
         // Unanswered: two in the room are this account and one other, three may hold anyone.
-        assertEquals("@maya:x", Room(listOf("@maya:x"), count = 2).chat().bridged)
-        assertNull(Room(listOf("@me:x", "@maya:x"), count = 3).chat().bridged)
+        assertEquals("@whatsapp_maya:x", Room(listOf("@whatsapp_maya:x"), count = 2).chat().bridged)
+        assertNull(Room(listOf("@me:x", "@whatsapp_maya:x"), count = 3).chat().bridged)
     }
 
     @Test
     fun whoWasThereBeforeDoesNotMakeABiggerRoomAChatOfTwo() {
-        val grown = Room(listOf("@me:x", "@maya:x"), count = 4)
+        val grown = Room(listOf("@me:x", "@whatsapp_maya:x"), count = 4)
         assertNull(grown.chat().bridged)
         // The count settles it: nobody's members are read.
         assertEquals(0, grown.reads + grown.asks)
+    }
+
+    @Test
+    fun aBotCannotPassSomeoneElseOffAsItsContact() {
+        fun other(bot: String?, member: String) = Room(listOfNotNull("@me:x", bot, member)).chat(dm.copy(botId = bot)).bridged
+        // Whoever makes a room writes its bridge state, and may name themself as the bot.
+        assertNull(other("@whatsappbot:evil.example", "@whatsapp_1:x"))
+        assertNull(other("@evil:x", "@maya:x"))
+        assertNull(other("@whatsappbot:x", "@maya:x"))
+        assertNull(other("@bot:x", "@_maya:x"))
+        assertNull(other(null, "@maya:x"))
+        // As mautrix names them, also when run beside Beeper.
+        assertEquals("@sh-signal_2:x", other("@sh-signalbot:x", "@sh-signal_2:x"))
+        assertEquals("@whatsapp_1:x:8448", other("@whatsappbot:x:8448", "@whatsapp_1:x:8448"))
+    }
+
+    @Test(timeout = 10_000)
+    fun theRowDoesNotWaitForTheMembers() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Job())
+        val reads = LaterReads(scope, parallel = 2)
+        val answers = List(3) { CompletableDeferred<Boolean>() }
+        val started = mutableListOf<Int>()
+        val done = mutableListOf<Int>()
+        fun ask(room: Int) = reads.later<List<String>>("!$room", read = { started += room; answers[room].await() }, done = { done += room })
+        // Nobody answers, and the row is there all the same.
+        val chat = directChat<String>(false, dm, "@me:x", 3, { it }, { listOf("@me:x") }, { ask(0) })
+        assertFalse(chat.direct)
+        ask(0)
+        ask(1)
+        ask(2)
+        yield()
+        // Once for each room, and only so many at once.
+        assertEquals(listOf(0, 1), started)
+        answers[0].complete(true)
+        answers[1].complete(false)
+        repeat(10) { yield() }
+        assertEquals(listOf(0, 1, 2), started)
+        // The row is read anew only for an answer, which isn't asked for again; a failure is.
+        assertEquals(listOf(0), done)
+        ask(0)
+        ask(1)
+        repeat(10) { yield() }
+        answers[2].complete(true)
+        repeat(10) { yield() }
+        assertEquals(listOf(0, 1, 2, 1), started)
+        scope.cancel()
     }
 
     @Test
@@ -161,6 +212,9 @@ class BridgesTest {
     fun theCallScreenGoesByWhatMatrixSays() {
         val room = MatrixRoom(id = "!a", name = "Maya", encrypted = true, direct = true, directByBridge = true)
         val call = PendingCall("!a", video = false, outgoing = true)
+        assertFalse(room.matrixDirect)
+        assertTrue(room.copy(directByBridge = false).matrixDirect)
+        assertFalse(room.copy(direct = false, directByBridge = false).matrixDirect)
         assertFalse(startingCallState(call, room).direct)
         assertEquals(CallPhase.Connecting, startingCallState(call, room).phase)
         // And once the call is running, whatever the call itself makes of the room.

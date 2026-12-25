@@ -24,7 +24,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
 /** The network behind a conversation that a bridge brings to Matrix, as the bridge announces it in the room (MSC2346). */
@@ -80,6 +85,45 @@ internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), json.optBoolean("dm"))
 }
 
+/**
+ * Whether [userId] is one of the accounts [botId] makes for its network's people, as mautrix names them: `@whatsappbot`
+ * has `@whatsapp_…` on its own server. Whoever makes a room writes its bridge state, `bridgebot` included, so without
+ * this any room could be shown as the chat with someone it merely invites.
+ */
+private fun isContactOf(botId: String?, userId: String): Boolean {
+    val network = botId?.removePrefix("@")?.substringBefore(':')?.takeIf { it.endsWith("bot") }?.removeSuffix("bot")
+    return !network.isNullOrEmpty() && userId.startsWith("@${network}_") && userId.substringAfter(':') == botId.substringAfter(':')
+}
+
+/**
+ * Reads that rows of the conversation list don't wait for: at most [parallel] at a time, one for each key. A key whose
+ * [read][later] came through isn't read again; one that failed is, when next asked for.
+ */
+internal class LaterReads(private val scope: CoroutineScope, parallel: Int) {
+    private val slots = Semaphore(parallel)
+    private val taken = ConcurrentHashMap.newKeySet<String>()
+
+    /** Always null, the answer for now; [done] follows a [read] that returned true. */
+    fun <T> later(key: String, read: suspend () -> Boolean, done: suspend () -> Unit): T? {
+        if (taken.add(key)) scope.launch {
+            var came = false
+            try {
+                came = slots.withPermit { read() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("LaterReads", "$key unavailable", error)
+            } finally {
+                if (!came) taken.remove(key)
+            }
+            if (came) done()
+        }
+        return null
+    }
+
+    fun clear() = taken.clear()
+}
+
 /** Whether a conversation is one of two: because Matrix says so, or only because its bridge does. */
 internal data class DirectChat<T>(
     val matrix: Boolean,
@@ -92,9 +136,10 @@ internal data class DirectChat<T>(
 
 /**
  * Matrix says whether a conversation is one of two, or its bridge does and there is one other in it besides the bot, which
- * a group DM known only by the older room type isn't. That goes by [activeCount], who is joined or invited, and by the
- * members: a named room comes without heroes, and old heroes stay when more people join. The members are those [stored]
- * here, or those [asked] for where that isn't everyone (null when they can't be had).
+ * a group DM known only by the older room type isn't, and that other is the bot's own contact ([isContactOf]). That goes
+ * by [activeCount], who is joined or invited, and by the members: a named room comes without heroes, and old heroes stay
+ * when more people join. The members are those [stored] here, or those [asked] for where that isn't everyone (null when
+ * they can't be had, or not yet).
  */
 internal suspend fun <T> directChat(
     matrixDirect: Boolean,
@@ -109,7 +154,7 @@ internal suspend fun <T> directChat(
     if (matrixDirect || bridge?.oneToOne != true || activeCount !in 2..3) return DirectChat(matrixDirect)
     val here = stored()
     val members = if (here.size < activeCount) asked() ?: here else here
-    val other = members.singleOrNull { userId(it) != ownUserId && userId(it) != bridge.botId }
+    val other = members.singleOrNull { userId(it) != ownUserId && userId(it) != bridge.botId }?.takeIf { isContactOf(bridge.botId, userId(it)) }
     val bots = if (members.any { userId(it) == bridge.botId }) 1 else 0
     return DirectChat(false, other?.takeIf { activeCount - 1 - bots == 1L })
 }
