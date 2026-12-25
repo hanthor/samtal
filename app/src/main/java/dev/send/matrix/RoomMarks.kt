@@ -147,7 +147,7 @@ internal class RoomMarkStore(
     private val api: (method: String, path: String, body: String?) -> Pair<Int, String>,
     private val load: () -> String?,
     private val save: (String) -> Unit,
-    /** The marks changed; the conversation list has to be shown anew, and [renamed] rooms have another bot to leave out. */
+    /** The marks changed; the conversation list has to be shown anew, and [renamed] rooms read anew for their bridge. */
     private val changed: (renamed: Set<String>) -> Unit = {},
     /** The server's sliding sync isn't to be relied on; see [needsClassicSync]. */
     private val classic: () -> Boolean = { false },
@@ -183,8 +183,8 @@ internal class RoomMarkStore(
                 val saved = load()?.let(::JSONObject)
                 position = saved?.optString("pos")?.ifBlank { null }
                 window = saved?.optInt("window") ?: 0
-                // A position from before done markers were read never brings the ones already there: once, from the start.
-                if (classic() && position?.startsWith(CLASSIC_POSITION) == true && saved?.optInt("version") != SAVED_VERSION) position = null
+                // What a newer version reads and wasn't changed since never comes from an old position: once, from the start.
+                if (saved?.optInt("version") != SAVED_VERSION) position = null
                 saved?.optJSONObject("marks")?.let(RoomMarks::fromJson) ?: RoomMarks()
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "The saved marks are unreadable", error)
@@ -210,7 +210,9 @@ internal class RoomMarkStore(
     private fun publish(user: String, next: RoomMarks, position: String?, window: Int) {
         val before = replace(user, next, position, window) ?: return
         if (before == next) return
-        changed((before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it)?.botId != next.bridge(it)?.botId })
+        // What a room is read with: the bot left out of it, and whether it is a chat of two.
+        fun RoomMarks.read(room: String) = bridge(room)?.let { it.botId to it.oneToOne }
+        changed((before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.read(it) != next.read(it) })
     }
 
     /** Keeps [next]; returns what was there before, or null when the session ended meanwhile. */
@@ -417,8 +419,8 @@ internal class RoomMarkStore(
         const val CLASSIC_SYNC_PATH = "/_matrix/client/v3/sync"
         /** Marks a saved position as the classic sync's. */
         const val CLASSIC_POSITION = "classic "
-        /** Of what is saved. 2: done markers are read. */
-        const val SAVED_VERSION = 2
+        /** Of what is saved. 2: done markers are read. 3: a bridge's chats of two. */
+        const val SAVED_VERSION = 3
         const val FIRST_WINDOW = 100
         const val WINDOW_STEP = 200
         /** How often [follow] asks, and how long the list may settle first. */

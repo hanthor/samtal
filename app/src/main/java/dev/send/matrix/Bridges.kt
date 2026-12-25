@@ -38,6 +38,8 @@ data class BridgedNetwork(
     val part: String? = null,
     /** The bridge's own account in the room, which is nobody to write with. */
     val botId: String? = null,
+    /** The room is the network's chat of two, as far as the bridge says. */
+    val oneToOne: Boolean = false,
 )
 
 /** State events that say which bridge a room belongs to; bridges set both, the second from before the proposal had a name. */
@@ -58,22 +60,32 @@ internal fun parseBridge(content: JSONObject?): BridgedNetwork? {
     val named = text(protocol, "displayname")
     val raw = (text(protocol, "id") ?: named ?: return null).lowercase()
     val id = PROTOCOL_IDS[raw] ?: raw
+    // The older field says "dm" for a group DM too, so it only counts where the newer one is missing.
+    val roomType = content.opt("com.beeper.room_type.v2") ?: content.opt("com.beeper.room_type")
     return BridgedNetwork(
         id = id,
         name = named ?: PROTOCOL_NAMES[id] ?: id.replaceFirstChar { it.uppercase() },
         avatarUrl = (protocol.opt("avatar_url") as? String)?.takeIf { it.startsWith("mxc://") },
         part = text(content.optJSONObject("network"), "displayname"),
         botId = (content.opt("bridgebot") as? String)?.takeIf { it.startsWith("@") },
+        oneToOne = roomType == "dm",
     )
 }
 
 internal fun BridgedNetwork.toJson(): JSONObject =
-    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId)
+    JSONObject().put("id", id).put("name", name).put("avatar", avatarUrl).put("part", part).put("bot", botId).put("dm", oneToOne)
 
 internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     fun text(key: String) = json.opt(key) as? String
-    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"))
+    return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), json.optBoolean("dm"))
 }
+
+/**
+ * Whether a conversation is shown as one of two: Matrix says so, or its bridge does and there is one other in it besides
+ * the bot, which a group DM known only by the older room type isn't.
+ */
+internal fun isDirectChat(matrixDirect: Boolean, bridge: BridgedNetwork?, heroIds: List<String>, ownUserId: String?): Boolean =
+    matrixDirect || (bridge?.oneToOne == true && heroIds.count { it != ownUserId && it != bridge.botId } == 1)
 
 /** Someone a room without a name is called after. */
 internal data class NamedMember(val userId: String, val name: String?)

@@ -14,10 +14,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import dev.send.matrix.calls.CallPhase
+import dev.send.matrix.calls.startingCallState
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,11 +55,63 @@ class BridgesTest {
             Triple("instagram", "Instagram", "instagram"), Triple("gmessages", "Google Messages", "googlemessages"), Triple("googlechat", "Google Chat", "googlechat"),
         )
         for ((protocol, name, id) in bridges) {
-            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org"), parseBridge(mautrix(protocol, name)))
+            assertEquals(BridgedNetwork(id, name, "mxc://maunium.net/$protocol", botId = "@${protocol}bot:example.org", oneToOne = true), parseBridge(mautrix(protocol, name)))
         }
         assertEquals("Acme", parseBridge(mautrix("slackgo", "Slack", "Acme"))?.part)
         assertEquals("WhatsApp", parseBridge(mautrix("whatsapp", null))?.name)
         assertEquals("Newnet", parseBridge(mautrix("newnet", null))?.name)
+    }
+
+    @Test
+    fun readsWhetherTheBridgeCallsItAChatOfTwo() {
+        fun oneToOne(old: String?, v2: String?) = checkNotNull(
+            parseBridge(mautrix("whatsapp", "WhatsApp").apply { remove("com.beeper.room_type"); put("com.beeper.room_type", old); put("com.beeper.room_type.v2", v2) }),
+        ).oneToOne
+        assertTrue(oneToOne("dm", "dm"))
+        // The older field says "dm" for a group DM as well.
+        assertFalse(oneToOne("dm", "group_dm"))
+        assertTrue(oneToOne("dm", null))
+        assertFalse(oneToOne(null, null))
+    }
+
+    @Test
+    fun theChatOfTwoIsKept() {
+        val marks = RoomMarks().updatedBy(answer("!a", true, event("m.bridge", mautrix("whatsapp", "WhatsApp"))))
+        assertEquals(true, RoomMarks.fromJson(JSONObject(marks.toJson().toString())).bridge("!a")?.oneToOne)
+    }
+
+    @Test
+    fun aBridgedChatOfTwoIsDirect() {
+        val dm = BridgedNetwork("whatsapp", "WhatsApp", botId = "@bot:x", oneToOne = true)
+        fun direct(bridge: BridgedNetwork?, vararg heroes: String, matrix: Boolean = false) = isDirectChat(matrix, bridge, heroes.toList(), "@me:x")
+        assertTrue(direct(dm, "@maya:x"))
+        assertTrue(direct(dm, "@bot:x", "@maya:x", "@me:x"))
+        // Only the old field, which a group DM carries too.
+        assertFalse(direct(dm, "@maya:x", "@sam:x", "@bot:x"))
+        assertFalse(direct(dm, "@bot:x"))
+        assertFalse(direct(dm.copy(oneToOne = false), "@maya:x"))
+        assertFalse(direct(null, "@maya:x"))
+        assertTrue(direct(null, "@maya:x", "@sam:x", matrix = true))
+    }
+
+    @Test
+    fun theListIsReadAnewWhenAChatTurnsOutToBeOfTwo() = runBlocking {
+        fun sync(batch: String, type: String) = 200 to """{"next_batch":"$batch","rooms":{"join":{"!a":{"state":{"events":[
+            {"type":"m.bridge","state_key":"x","content":{"bridgebot":"@bot:x","protocol":{"id":"whatsapp"},"com.beeper.room_type.v2":"$type"}}]}}}}}"""
+        val answers = ArrayDeque(listOf(sync("s1", "group_dm"), sync("s2", "dm")))
+        val renamed = mutableListOf<Set<String>>()
+        val store = RoomMarkStore({ "@me:x" }, { _, _, _ -> answers.removeFirst() }, { null }, {}, changed = { renamed += it }, classic = { true })
+        store.refresh()
+        store.refresh()
+        assertEquals(listOf(setOf("!a"), setOf("!a")), renamed)
+    }
+
+    @Test
+    fun theCallScreenGoesByWhatMatrixSays() {
+        val room = MatrixRoom(id = "!a", name = "Maya", encrypted = true, direct = true, directByBridge = true)
+        val call = PendingCall("!a", video = false, outgoing = true)
+        assertFalse(startingCallState(call, room).direct)
+        assertEquals(CallPhase.Connecting, startingCallState(call, room).phase)
     }
 
     @Test

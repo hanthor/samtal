@@ -169,6 +169,8 @@ data class MatrixRoom(
     val markedUnread: Boolean = false,
     /** For a DM, the other person's Matrix ID (the room's single hero); null for groups. */
     val dmUserId: String? = null,
+    /** [direct] only because its bridge says so: Matrix itself doesn't count it as a chat of two. */
+    val directByBridge: Boolean = false,
     /** Room avatar (`m.room.avatar`), or for a DM without one the other person's avatar; `mxc://` URL. */
     val avatarUrl: String? = null,
     /** [lastMessage] is an own message that couldn't be sent. */
@@ -2133,7 +2135,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
-        val direct = room.isDirect()
+        val matrixDirect = room.isDirect()
+        val direct = isDirectChat(room, info, matrixDirect)
         val latest = room.latestEvent()
         val (snippet, timestamp) = summarize(latest)
         val bot = roomMarks.current().bridge(room.id())?.botId
@@ -2148,6 +2151,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
             },
             direct = direct,
+            directByBridge = direct && !matrixDirect,
             lastMessage = snippet?.text,
             lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
@@ -2174,6 +2178,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
         return matrixRoom
     }
+
+    private fun isDirectChat(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, matrixDirect: Boolean): Boolean =
+        isDirectChat(matrixDirect, roomMarks.current().bridge(room.id()), info?.heroes.orEmpty().map { it.userId }, room.ownUserId())
 
     private fun nameWithoutBot(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bot: String?): String = if (info == null || bot == null) name else nameWithoutBot(
         name,
@@ -2685,7 +2692,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    suspend fun isDirectRoom(room: Room): Boolean = withContext(Dispatchers.IO) { room.isDirect() }
+    suspend fun isDirectRoom(room: Room): Boolean = withContext(Dispatchers.IO) {
+        room.isDirect() || isDirectChat(room, runCatching { room.roomInfo() }.getOrNull(), matrixDirect = false)
+    }
     suspend fun createEncryptedDirectRoom(matrixUserId: String): String = withContext(Dispatchers.IO) {
         val recipient = requireMatrixUserId(matrixUserId)
         val displayName = recipient.substringAfter('@').substringBefore(':')
@@ -4092,7 +4101,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
                 // You first, then joined before invited, then by name.
                 .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
-            val direct = room.isDirect()
+            val direct = isDirectChat(room, info, room.isDirect())
             val person = if (direct) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
             val dmUserId = if (direct) person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
             val identity = dmUserId?.let { userId ->

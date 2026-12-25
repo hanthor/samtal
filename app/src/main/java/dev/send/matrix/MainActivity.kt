@@ -1621,6 +1621,7 @@ private fun SendApp(
                 jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
                 onJumped = { jumpTarget = null },
                 dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                offerCallBack = rooms.firstOrNull { it.id == shownRoomId }?.directByBridge == false,
                 onResend = { message ->
                     val currentRoom = room
                     if (currentRoom != null) listAction(str(R.string.message_could_not_be_sent)) { repository.resend(currentRoom, message.id) }
