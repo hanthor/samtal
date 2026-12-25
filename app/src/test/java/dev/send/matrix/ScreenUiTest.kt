@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -189,6 +191,33 @@ class ScreenUiTest {
             id = id, key = id, text = "", own = mine, reactions = emptyList(),
             attachment = MatrixAttachment(AttachmentKind.Voice, "voice.ogg", "audio/ogg", 9_000, 5_000, null, null, "{}$index", null, List(40) { (it % 7) / 7f }),
         )
+    }
+
+    @Test
+    fun aBridgeFailureShowsOnAnyOwnMessageAndOffersNoResend() {
+        showChat(
+            listOf(
+                message("1", "Did this arrive?", own = true).copy(bridged = BridgeDelivery.Failed),
+                message("2", "And this?", own = true, minute = 1),
+            ),
+        )
+        compose.onNodeWithText("Not delivered", substring = true).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Send again").assertDoesNotExist()
+    }
+
+    @Test
+    fun aDeletedMessageTheBridgeFailedLeavesNoEmptyLabel() {
+        showChat(
+            listOf(
+                message("1", "", own = true).copy(deleted = true, bridged = BridgeDelivery.Failed),
+                message("2", "And this?", own = true, minute = 1),
+            ),
+        )
+        compose.onNodeWithText("Not delivered", substring = true).assertDoesNotExist()
+        val emptyText = SemanticsMatcher("has an empty text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.isEmpty() } == true
+        }
+        compose.onAllNodes(emptyText, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -719,5 +748,40 @@ class ScreenUiTest {
         show { VerificationScreen(flow = VerificationFlow.Verified, onMatch = {}, onMismatch = {}, onCancel = {}, onDone = {}, peer = "Maya") }
         compose.onNodeWithText("Maya verified").assertIsDisplayed()
         shot("verified-person")
+    }
+
+    private fun callOn(state: dev.send.matrix.calls.CallScreenState, actions: dev.send.matrix.calls.CallScreenActions = dev.send.matrix.calls.CallScreenActions()) =
+        compose.setContent { dev.send.matrix.calls.CallScreen(state, actions, video = { _, _, _ -> }, now = { 75_000L }) }
+
+    private val voiceCall = dev.send.matrix.calls.CallScreenState("Maya", phase = dev.send.matrix.calls.CallPhase.Connected, connectedAt = 0L)
+
+    @Test fun aVoiceCallLooksLikeAPhoneCall() {
+        var camera: Boolean? = null
+        callOn(voiceCall, dev.send.matrix.calls.CallScreenActions(onCamera = { camera = it }))
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        for (name in listOf("Mute", "Speaker", "Video", "End call", "More options")) compose.onNodeWithContentDescription(name).assertIsDisplayed()
+        compose.onNodeWithContentDescription("You").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Video").performClick()
+        assertEquals(true, camera)
+    }
+
+    @Test fun anUnverifiedSessionIsToldNobodyHearsIt() {
+        var verify = 0
+        callOn(voiceCall.copy(deviceUnverified = true, unheard = listOf("Maya")), dev.send.matrix.calls.CallScreenActions(onVerify = { verify++ }))
+        compose.onNodeWithText("This device isn't verified").assertIsDisplayed()
+        compose.onNodeWithText("You can't hear or see Maya").assertIsDisplayed()
+        // One line each until asked for more.
+        compose.onNodeWithText("Ask them to check Security", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("You can't hear or see Maya").performClick()
+        compose.onNodeWithText("Ask them to check Security", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Verify").performClick()
+        assertEquals(1, verify)
+    }
+
+    @Test fun aRowOfNewCallPlacesAVoiceCall() {
+        var placed: Boolean? = null
+        compose.setContent { NewCallScreen(listOf(MatrixRoom("!a", "Maya", encrypted = true, direct = true)), onCall = { _, video -> placed = video }, onBack = {}) }
+        compose.onNodeWithText("Maya").performClick()
+        assertEquals(false, placed)
     }
 }

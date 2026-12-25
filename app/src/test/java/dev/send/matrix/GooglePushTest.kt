@@ -192,6 +192,34 @@ class GooglePushTest {
         assertEquals(asked, registrations().size)
     }
 
+    private fun googleRegistrations() = registrations().count { it.`package` == own }
+
+    @Test
+    fun comingBackFromAnotherDistributorWaitsToo() {
+        installPlayServices()
+        installNtfy()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useDistributor(app, NTFY)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.retry(app)
+        assertEquals("Google hasn't answered yet", asked, googleRegistrations())
+        answerUnregistrations()
+        await("registered once Google answered") { googleRegistrations() == asked + 1 }
+    }
+
+    @Test
+    fun anUnsubscriptionThatIsNeverConfirmedDoesNotHoldPushForGood() {
+        GoogleUnregistrations.timeoutMs = 1_000L
+        installPlayServices()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useBackgroundSync(app)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        assertEquals(asked, googleRegistrations())
+        await("registered without an answer") { googleRegistrations() == asked + 1 }
+    }
+
     @Test
     fun registeringIsTriedAgainUntilThereIsPush() {
         installPlayServices()

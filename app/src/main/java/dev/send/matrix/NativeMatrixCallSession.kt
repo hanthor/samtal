@@ -19,11 +19,13 @@ import dev.send.matrix.calls.ScreenOffByEar
 import dev.send.matrix.calls.SystemCall
 import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
+import dev.send.matrix.calls.clearStaleMembership
 import dev.send.matrix.calls.QuietRoomContext
 import dev.send.matrix.calls.backend.LeavingRtcClient
 import dev.send.matrix.calls.backend.SdkElementCallRoomContext
 import dev.send.matrix.calls.backend.SdkMatrixBackend
 import dev.send.matrix.calls.backend.encryptionUpdates
+import dev.send.matrix.calls.backend.stateEventSets
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.NotificationContent
 import io.element.android.call.api.ElementCallController
@@ -65,6 +67,7 @@ import org.matrix.rustcomponents.sdk.ClientException
 import org.matrix.rustcomponents.sdk.DelayedEventUpdateAction
 import org.matrix.rustcomponents.sdk.TimelineDiff
 import org.matrix.rustcomponents.sdk.TimelineItem
+import timber.log.Timber
 
 /**
  * A call requested outside the call UI, waiting for the session: a ring answered from the notification or the
@@ -109,7 +112,10 @@ class NativeMatrixCallSession(
     /** Whether the call screen is up (including picture-in-picture): the proximity sensor follows it. */
     val screenVisible = MutableStateFlow(false)
 
-    private val backend = CallHeadStart(SdkMatrixBackend(client, sessionScope), sessionScope)
+    private val sdkBackend = SdkMatrixBackend(client, sessionScope)
+    private val backend = CallHeadStart(sdkBackend, sessionScope)
+    /** Who on the call can't be heard because their device isn't verified. */
+    internal val refusedKeys get() = sdkBackend.refusedKeys.senders
     private val mediaAhead = MediaAhead(backend, sessionScope, ::isEncrypted)
     private val stack = ElementCallStack.Builder(CallServiceContext(context), backend)
         .rtcClient(LeavingRtcClient.create(appContext, backend, sessionScope))
@@ -231,6 +237,8 @@ class NativeMatrixCallSession(
                 leave()
             }
             answeringRoomId = if (answering) roomId else null
+            // Before the room is read: a membership of ours left behind would count as a call going on.
+            leaveStaleCall(roomId, answering)
             val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
             CallTimings.shared.reached("room read")
             val rings = callRings(answering, direct, ongoing)
@@ -260,6 +268,23 @@ class NativeMatrixCallSession(
         if (controller.state.value == null) return
         controller.hangUp()
         withTimeoutOrNull(HANG_UP_TIMEOUT_MS) { controller.state.first { it == null } }
+    }
+
+    /** [clearStaleMembership] in [roomId]; the call is placed all the same if that fails or takes too long. */
+    private suspend fun leaveStaleCall(roomId: String, answering: Boolean) {
+        runCatching {
+            withTimeoutOrNull(ROOM_TIMEOUT_MS) {
+                client.getRoom(roomId)?.use { room ->
+                    clearStaleMembership(
+                        room.stateEventSets(CALL_MEMBER_STATE, ElementCallDispatchers.Default),
+                        ownUserId,
+                        client.deviceId(),
+                        answering,
+                        callRunningHere = activeRoomId == roomId,
+                    ) { stateKey -> withContext(Dispatchers.IO) { room.sendStateEventRaw(CALL_MEMBER_STATE, stateKey, "{}", null) } }
+                }
+            }
+        }.onFailure { Timber.w(it, "Couldn't take back a call membership left behind") }
     }
 
     /** Whether the room is a 1:1 conversation, and whether a call is going on in it. */
@@ -329,6 +354,7 @@ class NativeMatrixCallSession(
         const val HANG_UP_TIMEOUT_MS = 10_000L
         val RING_LIFETIME = 60.seconds
         const val ROOM_TIMEOUT_MS = 5_000L
+        const val CALL_MEMBER_STATE = "org.matrix.msc3401.call.member"
     }
 }
 

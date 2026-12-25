@@ -12,7 +12,9 @@ does it for them. There is no Firebase project and no Google account behind it.
 - It speaks the [Matrix Push Gateway API](https://spec.matrix.org/latest/push-gateway-api/)
   at `/_matrix/push/v1/notify`.
 - It keeps no data. The phone's public key comes with each push, as the pusher's
-  `default_payload`. Failures are logged as a status code only.
+  `default_payload`. Failures are logged without IDs, tokens or
+  addresses: the status Google answered with, or which part of a registration is
+  unusable.
 - It pushes to `fcm.googleapis.com` and nowhere else, and only tokens made for
   its own key work.
 - It passes on the two IDs and nothing else the homeserver may have sent. Pushes

@@ -324,6 +324,8 @@ data class MatrixMessage(
     val attachment: MatrixAttachment? = null,
     /** Local echoes are [DeliveryStatus.Sending] until the homeserver acknowledges them; their [id] is then a transaction id. */
     val status: DeliveryStatus = DeliveryStatus.Sent,
+    /** What the room's bridge last reported about passing an own message on; [status] only covers the homeserver. */
+    val bridged: BridgeDelivery = BridgeDelivery.Unconfirmed,
     /** Set when the event is still encrypted for this device; [text] is empty then. */
     val decryptionFailure: DecryptionFailure? = null,
     /** Set for a MatrixRTC call notification, which renders as a call row rather than a bubble. */
@@ -748,9 +750,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Reopens the session saved at sign-in (or on the last token refresh) on the existing store, as on a
-     * cold start. Returns false when there is nothing to restore.
+     * cold start. Returns false when there is nothing to restore. When there is a client to build, [beside] gets the
+     * session's homeserver before the session is restored; it mustn't wait or throw.
      */
-    suspend fun restore(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restore(beside: (homeserver: String) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         restoreLock.withLock {
             if (client != null) return@withLock true
             if (hasUnencryptedLegacyStore()) {
@@ -762,6 +765,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val session = savedSession() ?: return@withLock false
             val sdk = createClient(session.homeserverUrl)
             try {
+                beside(session.homeserverUrl)
                 sdk.restoreSession(session)
                 client = sdk
                 attachNotificationHandler(sdk)
@@ -1375,12 +1379,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     val ring = (event.content() as? TimelineEventContent.MessageLike)?.content as? MessageLikeEventContent.RtcNotification
                     if (ring?.notificationType != RtcNotificationType.RING) return@inEvent null
                     val callerId = event.senderId()
-                    val callerName = room.heroes().firstOrNull { it.userId == callerId }?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
+                    val caller = room.heroes().firstOrNull { it.userId == callerId }
+                val callerName = caller?.displayName?.takeIf { it.isNotBlank() } ?: return@inEvent null
                     ParsedNotification.IncomingCall(
                         roomId = roomId,
                         eventId = eventId,
                         callerId = callerId,
                         callerName = callerName,
+                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl(),
                         roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
@@ -4331,6 +4337,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 DeviceSignOut.Browser("$base/_matrix/client/v3/auth/${encodePath(stage)}/fallback/web?session=${encodePath(authSession)}", authSession)
             }
             else -> error(apiError(text) ?: str(R.string.your_homeserver_didnt_say_how_to_confirm))
+        }
+    }
+
+    /** What the bridge's [botId] last reported in [roomId], from the newest reports; null when they can't be had. */
+    internal suspend fun sendStatuses(roomId: String, botId: String): Map<String, SendStatusReport>? = withContext(Dispatchers.IO) {
+        try {
+            val filter = org.json.JSONObject().put("types", org.json.JSONArray().put(SEND_STATUS_TYPE)).put("senders", org.json.JSONArray().put(botId))
+            val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
+            if (code !in 200..299) null else org.json.JSONObject(text).optJSONArray("chunk")?.let { parseSendStatuses(it, botId) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "Send statuses are unavailable: ${error.message}")
+            null
         }
     }
 

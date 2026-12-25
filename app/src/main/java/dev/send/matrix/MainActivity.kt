@@ -100,6 +100,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,6 +141,7 @@ import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import dev.send.matrix.calls.CallActivity
+import dev.send.matrix.calls.callsNeedVerification
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationRouter
@@ -440,7 +442,9 @@ open class MainActivity : ComponentActivity(), AccountWindow {
 
     /** Android's links to an app's settings, on its App info and notification pages, and the Search shortcut. */
     private fun acceptPlace(intent: android.content.Intent?): Boolean {
-        pendingPlace.value = placeIn(intent) ?: return false
+        val place = placeIn(intent) ?: return false
+        if (intent?.action == ACTION_VERIFY && !showAccountOf(intent)) return true
+        pendingPlace.value = place
         return true
     }
 
@@ -525,6 +529,12 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         const val ACTION_SEARCH = "dev.send.matrix.action.SEARCH"
         /** Opens New call; also in res/xml/shortcuts.xml. */
         const val ACTION_NEW_CALL = "dev.send.matrix.action.NEW_CALL"
+        const val ACTION_VERIFY = "dev.send.matrix.action.VERIFY_SESSION"
+
+        /** The Security page of [context]'s account. */
+        internal fun verifyIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, MainActivity::class.java).setAction(ACTION_VERIFY)
+                .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId())
         const val ACTION_NEW_CHAT = "dev.send.matrix.action.NEW_CHAT"
     }
 }
@@ -537,6 +547,7 @@ internal fun placeIn(intent: android.content.Intent?): Place? = when {
     intent == null -> null
     intent.action == MainActivity.ACTION_SEARCH -> Place.Search
     intent.action == MainActivity.ACTION_NEW_CALL -> Place.NewCall
+    intent.action == MainActivity.ACTION_VERIFY -> Place.Security
     intent.action == android.content.Intent.ACTION_APPLICATION_PREFERENCES -> Place.Settings
     intent.hasCategory(android.app.Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES) -> Place.Notifications
     else -> null
@@ -776,7 +787,8 @@ private fun SendApp(
         activity.gate.showing(activeRoomId.ifBlank { opening.orEmpty() }.takeIf { it.isNotBlank() }?.let { accountKey(repository.accountId, it) }, lockedListOpen)
         if (!lock.conversationsOpen) showLockedList = false
     }
-    val messages by repository.messages.collectAsState()
+    val timelineMessages by repository.messages.collectAsState()
+    val messages = rememberSendStatuses(repository, activeRoomId, timelineMessages, lifecycleState.isAtLeast(Lifecycle.State.RESUMED))
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
     LaunchedEffect(room) {
@@ -1429,6 +1441,17 @@ private fun SendApp(
             }
         }
         // The conversation list: the list screen on one pane, the start pane beside the conversation on two.
+        // Calls break per account, so the list warns about any of them, not only the one shown.
+        val signedInAccounts by AccountRegistry.get(activity).state.collectAsState()
+        val others = signedInAccounts.accounts.filter { it.id != repository.accountId }.map { other ->
+            key(other.id) {
+                val its = remember { MatrixRepository.forAccount(activity, other.id) }
+                Triple(other.id, its.verificationState.collectAsState().value, its.account.collectAsState().value?.userId)
+            }
+        }
+        val unverified = others.firstOrNull { callsNeedVerification(it.second) }
+        val otherUnverified = unverified?.first
+        val otherUnverifiedUser = unverified?.third
         val conversationList: @Composable () -> Unit = {
             if (activity.bubble) BubbleOpeningPane(error = error, onClose = { activity.finish() })
             else androidx.compose.runtime.CompositionLocalProvider(LocalRowAccounts provides rowAccounts) { HomeScreen(
@@ -1515,9 +1538,12 @@ private fun SendApp(
                     }
                 },
                 onAccount = { showAccount = true },
-                onVerifyDevice = if (verificationState == VerificationState.UNVERIFIED && hasDevicesToVerifyAgainst) {
-                    { showSecurity = true }
-                } else null,
+                onVerifyDevice = when {
+                    callsNeedVerification(verificationState) -> ({ showSecurity = true })
+                    otherUnverified != null -> ({ activity.startActivity(MainActivity.verifyIntent(AccountContext(activity, otherUnverified))) })
+                    else -> null
+                },
+                verifyAccount = otherUnverifiedUser.takeIf { !callsNeedVerification(verificationState) },
                 openRoomId = activeRoomId.takeIf { twoPane && it.isNotBlank() }?.let { if (unified == null) it else accountKey(repository.accountId, it) },
             ) }
         }
@@ -2312,8 +2338,10 @@ internal fun HomeScreen(
     onCreateDirectRoom: (userId: String, accountId: String?) -> Unit,
     onCreateGroup: (name: String, members: List<String>, accountId: String?) -> Unit,
     onAccount: () -> Unit,
-    /** Non-null while this session is unverified and another session could verify it; shows the banner. */
+    /** Non-null while a session on this phone is unverified, so its calls don't work; shows the banner. */
     onVerifyDevice: (() -> Unit)?,
+    /** Whose session the banner is about, when it isn't the account shown. */
+    verifyAccount: String? = null,
     /** Invitations that wait for an answer; a row above the conversations leads to them. */
     messageRequests: List<MessageRequest> = emptyList(),
     onMessageRequests: () -> Unit = {},
@@ -2519,7 +2547,7 @@ internal fun HomeScreen(
         ) {
             if (onVerifyDevice != null && !verifyBannerDismissed) {
                 item(key = "verify-banner") {
-                    VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true })
+                    VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true }, account = verifyAccount)
                 }
             }
             if (showsFilters) item(key = "filters") {

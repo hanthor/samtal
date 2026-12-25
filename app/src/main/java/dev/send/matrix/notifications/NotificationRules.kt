@@ -49,7 +49,7 @@ internal data class NotificationRules(
 
     /** A call still rings and can be answered; [HIDDEN_CALLER] stands in for who it is until then. */
     fun apply(call: ParsedNotification.IncomingCall): ParsedNotification.IncomingCall =
-        if (contentFor(call.roomId) != NotificationContent.Hidden) call else call.copy(callerId = HIDDEN_ID, callerName = HIDDEN_CALLER, roomName = "")
+        if (contentFor(call.roomId) != NotificationContent.Hidden) call else call.copy(callerId = HIDDEN_ID, callerName = HIDDEN_CALLER, roomName = "", callerAvatarUrl = null)
 
     companion object {
         val HIDDEN_BODY: String get() = str(R.string.new_message)

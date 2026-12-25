@@ -6,6 +6,11 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -176,11 +181,13 @@ class ZZAccountsIntegrationTest {
 
         composeRule.onNodeWithContentDescription("Account").performClick()
         composeRule.onNodeWithText("All accounts").performScrollTo().performClick()
-        waitForUi("both in one list", 60_000) { has("Hers $stamp") && has("His $stamp") }
+        // Only the rows on screen exist, and how many fit depends on what stands above them (a session to verify, say).
+        waitForUi("both in one list", 60_000) { scrolledTo("His $stamp") && scrolledTo("Hers $stamp") }
         composeRule.auditShot("live-unified")
 
         // Alice's conversation, with something typed in it; then Bob's, each saying who writes.
-        composeRule.onNodeWithText("Hers $stamp").performClick()
+        // The row itself: at the bottom edge the Start chat button lies over it.
+        composeRule.onNodeWithText("Hers $stamp").performSemanticsAction(SemanticsActions.OnClick)
         waitForUi("Alice's conversation", 60_000) { has("From ", substring = true) && composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasSetTextAction()).performTextInput("not sent $stamp")
         waitForUi("the text in the composer", 10_000) { has("not sent $stamp") }
@@ -299,6 +306,14 @@ class ZZAccountsIntegrationTest {
         bobId = null
         waitForUi("Alice's list", 30_000) { composeRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(alice.isSyncStarted)
+    }
+
+    /** Brings the conversation list's row [text] on screen; false while the list has none. */
+    private fun scrolledTo(text: String): Boolean = try {
+        composeRule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+        has(text)
+    } catch (missing: AssertionError) {
+        false
     }
 
     private fun has(text: String, substring: Boolean = false) = composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()

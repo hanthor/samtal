@@ -762,6 +762,7 @@
     <string name="muted">Уведомления отключены</string>
     <string name="call_in_progress">Идёт звонок</string>
     <string name="not_sent">Не отправлено</string>
+    <string name="not_delivered">Не доставлено</string>
     <string name="marked_unread">Отмечено как непрочитанное</string>
     <string name="dismiss_suggestion">Скрыть подсказку</string>
     <string name="now">Сейчас</string>
@@ -880,6 +881,7 @@
     <string name="type">Тип</string>
     <string name="from_sender">От кого</string>
     <string name="sent">Отправлено</string>
+    <string name="delivered">Доставлено</string>
     <string name="received">Получено</string>
     <string name="status">Статус</string>
     <string name="encryption">Шифрование</string>
@@ -1214,7 +1216,7 @@
     <string name="sign_out_on_this_device_only">Выйти только на этом устройстве</string>
     <string name="sign_out_anyway">Всё равно выйти</string>
     <string name="set_up_recovery">Настроить восстановление</string>
-    <string name="confirm_its_you_from_another_session_or">Чтобы читать свои зашифрованные сообщения, подтвердите, что это вы, из другого сеанса или с помощью ключа восстановления.</string>
+    <string name="confirm_its_you_from_another_session_or">Пока вы этого не сделаете, вас не услышат и не увидят в звонках. Подтвердите, что это вы, в другом сеансе или ключом восстановления.</string>
     <string name="waiting_for_this_message">Ожидание этого сообщения…</string>
     <string name="the_key_for_this_encrypted_message_hasnt">Ключ к этому зашифрованному сообщению ещё не поступил на это устройство.</string>
     <string name="this_message_was_sent_before_you_joined">Это сообщение отправлено до того, как вы присоединились к чату.</string>
@@ -1634,7 +1636,6 @@
     <string name="calls_that_started_in_your_groups">Звонки, начатые в ваших группах</string>
     <string name="calls">Звонки</string>
     <string name="incoming_voice_and_video_calls">Входящие аудио- и видеозвонки</string>
-    <string name="without_video">Без видео</string>
     <string name="started_a_video_call">%1$s начинает видеозвонок</string>
     <string name="started_a_voice_call">%1$s начинает аудиозвонок</string>
 
@@ -1696,6 +1697,11 @@
     <string name="the_push_distributor_couldnt_reach_its_server">Дистрибьютору push не удалось связаться со своим сервером.</string>
     <string name="open_your_push_distributor_to_finish_setting">Чтобы завершить настройку, откройте дистрибьютор push.</string>
     <string name="the_push_distributor_refused_the_registration">Дистрибьютор push отклонил регистрацию.</string>
+    <string name="verify_this_device_for">Подтвердите это устройство для %1$s</string>
+    <string name="this_device_isnt_verified">Это устройство не подтверждено</string>
+    <string name="others_cant_hear_or_see_you_until">Пока вы его не подтвердите, вас не услышат и не увидят в звонках.</string>
+    <string name="cant_hear_or_see">Вы не слышите и не видите: %1$s</string>
+    <string name="their_device_isnt_verified_ask_them">Samtal не может подтвердить, что устройство собеседника проверено, и не принимает его ключ звонка. Попросите открыть раздел «Безопасность»: если там уже всё подтверждено, значит, сервер это не передаёт.</string>
     <string name="save_to_password_manager">Сохранить в менеджере паролей</string>
     <string name="saved_to_password_manager">Сохранено в менеджере паролей</string>
     <string name="no_password_manager_took_it">Менеджер паролей не сохранил ключ. Скопируйте его.</string>
