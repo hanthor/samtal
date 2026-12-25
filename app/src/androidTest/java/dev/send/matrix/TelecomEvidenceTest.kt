@@ -55,7 +55,7 @@ class TelecomEvidenceTest {
         traces(thrown).forEach { trace ->
             val annotation = annotation(trace)
             assertTrue(annotation, message in annotation)
-            assertTrue(annotation, "TelecomEvidenceTest.kt:" in annotation)
+            assertTrue(annotation, FRAME in annotation)
             assertTrue(annotation, logged in annotation)
             assertFalse("a line from before the test: $trace", earlier in trace)
         }
@@ -85,7 +85,7 @@ class TelecomEvidenceTest {
             throw AssertionError("first words " + "é\n".repeat(5_000) + "last words")
         }
         val annotation = annotation(traces(thrown).first())
-        listOf("first words", "last words", "TelecomEvidenceTest.kt:", last).forEach { assertTrue("$it: $annotation", it in annotation) }
+        listOf("first words", "last words", FRAME, last).forEach { assertTrue("$it: $annotation", it in annotation) }
     }
 
     @Test
@@ -115,7 +115,7 @@ class TelecomEvidenceTest {
             val annotation = annotation(trace)
             listOf("IllegalStateException: in the test", "AssertionError: in tearDown", logged)
                 .forEach { assertTrue("$it: $annotation", it in annotation) }
-            assertTrue(trace, trace.substringAfter("Full traces:").split("TelecomEvidenceTest.kt:").size > 2)
+            assertTrue(trace, trace.substringAfter("Full traces:").split(FRAME).size > 2)
         }
     }
 
@@ -135,5 +135,8 @@ class TelecomEvidenceTest {
 
     private companion object {
         const val OTHER = "EvidenceTest"
+
+        /** A frame in this class. By its name: R8 replaces the names of source files in the minified build. */
+        val FRAME = "at ${TelecomEvidenceTest::class.java.name}."
     }
 }
