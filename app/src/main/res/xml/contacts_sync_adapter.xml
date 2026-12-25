@@ -2,6 +2,6 @@
 <!-- Talks to no server: it keeps Send's rows in line with the contacts on the phone (ContactRows.kt). -->
 <sync-adapter xmlns:android="http://schemas.android.com/apk/res/android"
     android:contentAuthority="com.android.contacts"
-    android:accountType="dev.send.matrix.contacts"
+    android:accountType="io.github.hanthor.samtal.contacts"
     android:supportsUploading="false"
     android:isAlwaysSyncable="true" />

@@ -28,14 +28,14 @@ Events log: playback activity as reported through PlayerBase
 12-23 12:00:04:120 player piid:31 event:stopped
 
 Events log: recording activity received by AudioService
-12-23 12:00:03:900 rec start riid:47 uid:10201 session:97 src:VOICE_COMMUNICATION not silenced pack:dev.send.matrix
-12-23 12:00:03:950 rec update riid:47 uid:10201 session:97 src:VOICE_COMMUNICATION not silenced pack:dev.send.matrix
+12-23 12:00:03:900 rec start riid:47 uid:10201 session:97 src:VOICE_COMMUNICATION not silenced pack:io.github.hanthor.samtal
+12-23 12:00:03:950 rec update riid:47 uid:10201 session:97 src:VOICE_COMMUNICATION not silenced pack:io.github.hanthor.samtal
 12-23 12:00:20:000 rec stop riid:47 uid:-1 session:-1 src:AUDIO_SOURCE_INVALID not silenced
 12-23 12:00:20:001 rec release riid:47 uid:-1 session:-1 src:AUDIO_SOURCE_INVALID not silenced
 """
 
 LOG = (
-    "         1798048801.100  1000  1520  1933 I notification_enqueue: [10201,4711,dev.send.matrix,7,!a:b,0,"
+    "         1798048801.100  1000  1520  1933 I notification_enqueue: [10201,4711,io.github.hanthor.samtal,7,!a:b,0,"
     "Notification(channel=calls shortcut=null contentView=null vibrate=null sound=null defaults= flags=INSISTENT color=0x00000000 category=call actions=2 vis=PRIVATE),0,0]\n"
     "         1798048801.900  1000  1520  1933 I notification_enqueue: [10099,811,com.example.mail,1,NULL,0,"
     "Notification(channel=mail shortcut=null contentView=null vibrate=null sound=null defaults= flags= color=0x00000000 vis=PRIVATE),0,0]\n"
@@ -46,11 +46,11 @@ class EventsTest(unittest.TestCase):
     def test_sound_and_microphone(self):
         events = phones.audio_events(DUMP, 2026, CENTRAL)
         self.assertEqual(["ringtone", "microphone on", "voice", "microphone off"], [event.what for event in events])
-        self.assertEqual("dev.send.matrix", events[1].package)
+        self.assertEqual("io.github.hanthor.samtal", events[1].package)
         self.assertAlmostEqual(datetime.datetime(2026, 12, 23, 18, 0, 1, 300_000, datetime.timezone.utc).timestamp(), events[0].at, 3)
 
     def test_only_calls_count_as_notifications(self):
-        self.assertEqual([phones.Event(1798048801.1, "notification", "dev.send.matrix")], phones.notification_events(LOG))
+        self.assertEqual([phones.Event(1798048801.1, "notification", "io.github.hanthor.samtal")], phones.notification_events(LOG))
 
     def test_touches(self):
         touches = phones.Touches((1079, 2399), (1080, 2400))
@@ -140,7 +140,7 @@ class NamesTest(unittest.TestCase):
             # It gets as far as the phones: the app is known.
             self.assertRaises(Asked, phones.measure, arguments)
             self.assertEqual("Samtal", arguments.app)
-        self.assertEqual("dev.send.matrix", phones.PACKAGES["Samtal"])
+        self.assertEqual("io.github.hanthor.samtal", phones.PACKAGES["Samtal"])
 
 
 class SummaryTest(unittest.TestCase):

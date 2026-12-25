@@ -26,7 +26,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 
 PACKAGES = {
-    "Samtal": "dev.send.matrix",
+    "Samtal": "io.github.hanthor.samtal",
     "Element X": "io.element.android.x",
     "Element Web": "com.android.chrome",
     "Signal": "org.thoughtcrime.securesms",

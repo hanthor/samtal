@@ -38,11 +38,11 @@ import kotlinx.coroutines.withContext
  */
 internal object ContactRows {
     /** Also in res/xml: contacts_authenticator, contacts_sync_adapter. */
-    const val ACCOUNT_TYPE = "dev.send.matrix.contacts"
+    const val ACCOUNT_TYPE = "io.github.hanthor.samtal.contacts"
     /** Shown in the phone's settings and to other apps, so it never says who is signed in. */
     const val ACCOUNT_NAME = "Samtal"
     /** Also in res/xml/contacts_structure and the manifest. */
-    const val ROW_TYPE = "vnd.android.cursor.item/vnd.dev.send.matrix.message"
+    const val ROW_TYPE = "vnd.android.cursor.item/vnd.io.github.hanthor.samtal.message"
     const val ROW_TITLE = "Samtal"
 
     val PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
