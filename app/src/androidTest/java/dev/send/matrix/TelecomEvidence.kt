@@ -15,8 +15,9 @@ import org.junit.runners.model.Statement
  * Adds what Telecom logged during a test to its failure. The failure reaches the run's annotations
  * (dev/ci/report-problems.sh), so why Telecom refused a call or gave it no audio devices can be read there.
  * It goes outside all other rules (`order` below theirs), and tearDown calls [tearingDown] before anything else.
+ * [others] are the log tags it reads besides Send's own.
  */
-class TelecomEvidence : TestRule {
+class TelecomEvidence(private val others: List<String> = listOf("Telecom", "CallsManager", "CallSession")) : TestRule {
     private var tearDownAt = Long.MAX_VALUE
 
     /** What Telecom logs from here on comes from cleaning up, and doesn't push out what led to the failure. */
@@ -140,7 +141,7 @@ class TelecomEvidence : TestRule {
     private fun telecomLog(start: Long): List<Line> {
         val since = "%d.%03d".format(Locale.ROOT, start / 1000, start % 1000)
         val output = InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("logcat -d -v time -v epoch -T $since Telecom:I CallsManager:I CallSession:I SendTelecom:I *:S")
+            .executeShellCommand("logcat -d -v time -v epoch -T $since ${(others + "SendTelecom").joinToString(" ") { "$it:I" }} *:S")
         return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { reader ->
             reader.readLines().mapNotNull { line ->
                 val text = line.trim()
