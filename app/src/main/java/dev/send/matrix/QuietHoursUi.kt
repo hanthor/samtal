@@ -154,11 +154,19 @@ private fun StartDays(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) 
     }
 }
 
-private fun MatrixRoom.stillAlerts(quiet: QuietHours) = if (dmUserId != null) dmUserId in quiet.allowedPeople else id in quiet.allowedRooms
+/** What a conversation is chosen by: its person, whose rooms are one entry, or else itself. */
+private val MatrixRoom.alertKey get() = dmUserId ?: id
+
+/** The rooms of [key], by their own ID: a chat allowed as a group stays allowed when it turns out to have a person. */
+private fun List<MatrixRoom>.roomsOf(key: String): Set<String> = filter { it.alertKey == key }.mapTo(HashSet()) { it.id }
+
+private fun MatrixRoom.stillAlerts(quiet: QuietHours, all: List<MatrixRoom>) =
+    dmUserId in quiet.allowedPeople || all.roomsOf(alertKey).any { it in quiet.allowedRooms }
 
 private fun allowedSummary(quiet: QuietHours, conversations: List<MatrixRoom>): String {
-    val count = quiet.allowedPeople.size + quiet.allowedRooms.size
-    val names = conversations.filter { it.stillAlerts(quiet) }.distinctBy { it.dmUserId ?: it.id }.map { it.name }
+    val keys = conversations.associate { it.id to it.alertKey }
+    val count = (quiet.allowedPeople + quiet.allowedRooms.map { keys[it] ?: it }).size
+    val names = conversations.filter { it.stillAlerts(quiet, conversations) }.distinctBy { it.alertKey }.map { it.name }
     return when {
         count == 0 -> str(R.string.nobody)
         names.isEmpty() -> plural(R.plurals.chosen, count)
@@ -172,7 +180,7 @@ private fun allowedSummary(quiet: QuietHours, conversations: List<MatrixRoom>): 
 private fun StillAlertPage(quiet: QuietHours, conversations: List<MatrixRoom>, onChange: (QuietHours) -> Unit, onBack: () -> Unit) {
     val leaving = rememberPredictiveBack(onBack = onBack)
     // Those chosen come first, but don't move while choosing.
-    val rows = remember(conversations) { conversations.distinctBy { it.dmUserId ?: it.id }.sortedByDescending { it.stillAlerts(quiet) } }
+    val rows = remember(conversations) { conversations.distinctBy { it.alertKey }.sortedByDescending { it.stillAlerts(quiet, conversations) } }
     Scaffold(
         modifier = Modifier.predictiveBack(leaving),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -189,13 +197,17 @@ private fun StillAlertPage(quiet: QuietHours, conversations: List<MatrixRoom>, o
                     )
                 }
                 items(rows, key = { it.id }) { room ->
-                    val chosen = room.stillAlerts(quiet)
+                    val chosen = room.stillAlerts(quiet, conversations)
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 64.dp)
                             .toggleable(value = chosen, role = Role.Checkbox) { on ->
                                 onChange(
-                                    if (room.dmUserId != null) quiet.copy(allowedPeople = if (on) quiet.allowedPeople + room.dmUserId else quiet.allowedPeople - room.dmUserId)
-                                    else quiet.copy(allowedRooms = if (on) quiet.allowedRooms + room.id else quiet.allowedRooms - room.id),
+                                    when {
+                                        // Both ways it may have been saved.
+                                        !on -> quiet.copy(allowedPeople = quiet.allowedPeople - setOfNotNull(room.dmUserId), allowedRooms = quiet.allowedRooms - conversations.roomsOf(room.alertKey))
+                                        room.dmUserId != null -> quiet.copy(allowedPeople = quiet.allowedPeople + room.dmUserId)
+                                        else -> quiet.copy(allowedRooms = quiet.allowedRooms + room.id)
+                                    },
                                 )
                             }
                             .padding(horizontal = 16.dp, vertical = 8.dp),

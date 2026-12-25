@@ -25,6 +25,8 @@ data class MatrixRoom(
     val markedUnread: Boolean = false,
     /** For a DM, the other person's Matrix ID (the room's single hero); null for groups. */
     val dmUserId: String? = null,
+    /** [direct] only because its bridge says so: Matrix itself doesn't count it as a chat of two. */
+    val directByBridge: Boolean = false,
     /** Room avatar (`m.room.avatar`), or for a DM without one the other person's avatar; `mxc://` URL. */
     val avatarUrl: String? = null,
     /** [lastMessage] is an own message that couldn't be sent. */

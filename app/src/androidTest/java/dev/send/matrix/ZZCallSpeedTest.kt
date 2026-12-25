@@ -37,6 +37,10 @@ import org.junit.runners.model.Statement
 class ZZCallSpeedTest {
     private val rounds = InstrumentationRegistry.getArguments().getString("callSpeedRounds")?.toInt() ?: 0
 
+    /** Outside the other rules, so it sees what fails in them and in tearDown. */
+    @get:Rule(order = -2)
+    val evidence = TelecomEvidence()
+
     @get:Rule(order = -1)
     val onRequest = TestRule { base, _ ->
         object : Statement() {
@@ -64,6 +68,7 @@ class ZZCallSpeedTest {
 
     @After
     fun tearDown() {
+        evidence.tearingDown()
         if (rounds == 0) return
         hangUp()
         IncomingCalls.clearAll(context)

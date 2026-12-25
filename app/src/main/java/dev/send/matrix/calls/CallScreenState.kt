@@ -3,6 +3,7 @@ package dev.send.matrix.calls
 import dev.send.matrix.MatrixRoom
 import dev.send.matrix.PendingCall
 import dev.send.matrix.R
+import dev.send.matrix.matrixDirect
 import dev.send.matrix.str
 import dev.send.matrix.video
 import io.element.android.call.api.ElementCallConnection
@@ -16,14 +17,14 @@ import io.element.android.call.api.rtc.MatrixRtcTileKind
 internal fun startingCallState(call: PendingCall, room: MatrixRoom?) = CallScreenState(
     title = room?.name.orEmpty().ifBlank { str(R.string.samtal_call) },
     avatarUrl = room?.avatarUrl,
-    direct = room?.direct ?: true,
+    direct = room?.matrixDirect ?: true,
     video = call.video,
-    phase = if (call.outgoing && room?.direct != false) CallPhase.Calling else CallPhase.Connecting,
+    phase = if (call.outgoing && room?.matrixDirect != false) CallPhase.Calling else CallPhase.Connecting,
 )
 
 /** Element Call's snapshot as Send's call screen shows it. */
 internal fun callScreenState(call: ElementCallSnapshot, room: MatrixRoom?, reactions: List<String> = emptyList(), refusedSenders: Set<String> = emptySet()): CallScreenState {
-    val direct = room?.direct ?: call.isDm
+    val direct = room?.matrixDirect ?: call.isDm
     fun tile(tile: MatrixRtcTile, local: Boolean): CallTile {
         val member = call.roomMembers[tile.userId]
         return CallTile(

@@ -226,6 +226,8 @@ internal fun ConversationDetailsScreen(
         val loaded = details ?: return@LaunchedEffect
         if (!addPeople) return@LaunchedEffect
         onAddPeopleShown()
+        // A Matrix group around a bridge's contact wouldn't reach the other network.
+        if (loaded.directByBridge) return@LaunchedEffect
         if (loaded.direct) dialog = DetailsDialog.CreateGroup
         else if (loaded.canInvite) dialog = DetailsDialog.AddPeople
         else scope.launch { snackbar.showSnackbar(str(R.string.only_this_groups_admins_can_add_people)) }
@@ -393,6 +395,7 @@ internal fun ConversationDetailsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 val add = when {
+                                    shown.directByBridge -> null
                                     direct -> str(R.string.create_group) to DetailsDialog.CreateGroup
                                     shown.canInvite -> str(R.string.add_people) to DetailsDialog.AddPeople
                                     else -> null
