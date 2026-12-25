@@ -58,6 +58,21 @@ class TelecomEvidenceTest {
         }
     }
 
+    /** Calls left over from earlier tests can log a screenful while this one fails. */
+    @Test
+    fun whatTelecomLogsAfterwardsDoesNotPushOutSendsOwnLines() {
+        var logged = ""
+        var latest = ""
+        val thrown = run {
+            logged = marker("logged")
+            repeat(40) { Log.i("CallSession", "endpoints changed $it") }
+            latest = "latest-${UUID.randomUUID()}".also { Log.i("CallSession", it) }
+            throw AssertionError("boom")
+        }
+        val annotation = annotation(traces(thrown).first())
+        listOf(logged, latest).forEach { assertTrue("$it: $annotation", it in annotation) }
+    }
+
     @Test
     fun aLongMessageAndALongLogLeaveRoomForEachOther() {
         var last = ""
