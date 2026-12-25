@@ -41,7 +41,7 @@ internal fun threadRelation(rootId: String, latestId: String): org.json.JSONObje
     .put("is_falling_back", true)
     .put("m.in_reply_to", org.json.JSONObject().put("event_id", latestId))
 
-private fun nameOf(profile: ProfileDetails, userId: String) = (profile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() } ?: userId
+private fun nameOf(profile: ProfileDetails, userId: String) = BridgedContacts.name(userId, (profile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() }) ?: userId
 
 /** The SDK's summary of the thread under [event]; null when it has none. */
 internal fun threadUnder(event: EventTimelineItem, ownUserId: String?, describe: (TimelineItemContent) -> String?): MessageThread? {

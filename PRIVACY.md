@@ -317,12 +317,20 @@ pick one in your phone's own contacts list, and Samtal gets that one name and
 number.
 
 **Contacts** are only read if you tap "Find people in your contacts" in New
-chat, or turn on "Show Samtal in your contacts" in Settings, and allow it.
+chat or "Show their name from your contacts" on someone's card, or turn on
+"Show Samtal in your contacts" in Settings, and allow it.
 Samtal then looks for contacts that have a Matrix address, to list them there,
 to show in someone's card that you know them, and to tell Android which
 contact a notification is from, so that Do Not Disturb can let them through.
 What it finds isn't sent to your homeserver or anyone else, and with the
 switch off it stays in memory on your phone and isn't stored.
+
+If you use iMessage through Beeper, Samtal also looks at the phone numbers and
+email addresses in your contacts, to show the people there by the names and
+pictures you gave them. These names appear in Samtal and its notifications,
+Home Screen widget and shortcuts, and are kept on the phone with a reminder you
+set or a message you hold back. They aren't sent to anyone: a mention still has
+the name iMessage gives.
 
 Samtal only writes to your contacts while "Show Samtal in your contacts" is on, and
 asks for that access when you turn it on. It then adds the rows described under

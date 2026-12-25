@@ -1,6 +1,8 @@
 package dev.send.matrix.notifications
 
+import android.content.Context
 import android.util.Log
+import dev.send.matrix.BridgedContacts
 import dev.send.matrix.OLD_CALL_LINE
 import dev.send.matrix.R
 import dev.send.matrix.messageSummary
@@ -135,6 +137,10 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
         timelineEvent.close()
     }
 }
+
+/** With the name the sender has in the phone's contacts, where that is how Send shows them. Not for the main thread. */
+internal fun ParsedNotification.Message.withContactName(context: Context): ParsedNotification.Message =
+    BridgedContacts.find(context, senderId)?.let { copy(senderName = it.name, roomName = if (isGroup) roomName else it.name) } ?: this
 
 /** What a notification says of an event that reads as a message; null for everything else, which doesn't notify. */
 internal fun notificationText(content: MessageLikeEventContent): String? = when (content) {

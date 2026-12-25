@@ -49,8 +49,8 @@ internal fun mentionMatches(people: List<RoomPerson>, typed: String): List<RoomP
             (person.name.split(' ').any { it.startsWith(typed, ignoreCase = true) } || person.userId.drop(1).startsWith(typed, ignoreCase = true))
     }.take(MAX_MENTION_CHOICES)
 
-/** A person's name as a mention in the text. */
-internal fun mentionLabel(person: RoomPerson): String = "@" + person.name.removePrefix("@")
+/** A person's name as a mention in the text, which is sent: never the one from the phone's contacts. */
+internal fun mentionLabel(person: RoomPerson): String = "@" + person.sentName.removePrefix("@")
 
 /** Those of the people [picked] while writing whose mention is still in [text]. */
 internal fun mentionsIn(text: String, picked: List<RoomPerson>): List<RoomPerson> =
@@ -59,7 +59,7 @@ internal fun mentionsIn(text: String, picked: List<RoomPerson>): List<RoomPerson
 /** [text] as Matrix HTML, with each mention a link to its person as other clients expect. */
 internal fun mentionHtml(text: String, mentions: List<RoomPerson>): String {
     // The longest name first: "@Sam Lee" isn't "@Sam" followed by "Lee".
-    val byLength = mentions.sortedByDescending { it.name.length }
+    val byLength = mentions.sortedByDescending { it.sentName.length }
     return buildString {
         var index = 0
         while (index < text.length) {

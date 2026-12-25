@@ -25,6 +25,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   yours, with a preview before you apply them; only you see them.
 - Your phone's contacts: add someone from their card, find people who have a
   Matrix address in New chat, and let Do Not Disturb know who is writing.
+- People on iMessage, through Beeper, by the names and pictures your contacts have
+  for them, found by phone number or email address.
 - Long-press for reactions and Reply, Forward, Copy, Edit, Delete, Select more
   and Info; swipe a message to reply.
 - Typing dots, "Read" / "Seen by N" receipts, link previews, a full emoji
