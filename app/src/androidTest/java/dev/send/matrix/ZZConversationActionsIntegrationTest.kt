@@ -127,7 +127,7 @@ class ZZConversationActionsIntegrationTest {
         waitForUi("the reply preview", 10_000, ::conversationState) { hasNodeWithText("Replying to", substring = true) }
         val reply = "Reply from Alice $stamp"
         composeRule.onNode(hasSetTextAction()).performTextInput(reply)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         waitFor("Bob to receive the reply", 60_000, ::bobState) { bobEvent(dm, reply)?.inReplyTo == originalId }
         val replyId = checkNotNull(bobEvent(dm, reply)).eventId
         waitForUi("the quote in Alice's reply", 30_000, ::conversationState) {
@@ -140,7 +140,7 @@ class ZZConversationActionsIntegrationTest {
         waitForUi("edit mode", 10_000, ::conversationState) { hasNodeWithText("Editing message") }
         val edited = "Edited by Alice $stamp"
         composeRule.onNode(hasSetTextAction()).performTextReplacement(edited)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         waitFor("Bob to see the edit", 60_000, ::bobState) { bobEvents[replyId]?.let { it.edited && it.body == edited } == true }
         waitForUi("Edited under Alice's bubble", 30_000, ::conversationState) {
             hasNodeWithText(edited) && composeRule.onAllNodes(hasText("Edited", substring = true) and !hasText(edited)).fetchSemanticsNodes().isNotEmpty()
@@ -179,7 +179,7 @@ class ZZConversationActionsIntegrationTest {
         // 5. Read receipt: once Bob reads Alice's newest message, its status says "Read".
         val readMe = "Please read $stamp"
         composeRule.onNode(hasSetTextAction()).performTextInput(readMe)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         waitFor("Bob to receive the message to read", 60_000, ::bobState) { bobEvent(dm, readMe) != null }
         waitForUi("Sent under Alice's message", 30_000, ::conversationState) {
             composeRule.onAllNodes(hasText(" · Sent", substring = true)).fetchSemanticsNodes().isNotEmpty()
