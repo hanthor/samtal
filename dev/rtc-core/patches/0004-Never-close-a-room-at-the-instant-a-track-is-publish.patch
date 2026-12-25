@@ -1,0 +1,186 @@
+From 20ec02f3e2ac4946bf881e6e70e701295752af57 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 07:48:15 +0000
+Subject: [PATCH] Never close a room at the instant a track is published on it
+
+livekit lists a publication and then sets up its encryption, with no lock
+in between. Closing the room on another thread right there takes the track
+from its sender, and the set-up reads through a null pointer: hanging up
+while a call connected could end the whole app.
+---
+ crates/matrix-rtc-livekit/src/session.rs      | 31 ++++++++-
+ .../matrix-rtc-livekit/src/transport_impl.rs  | 69 ++++++++++++++++---
+ 2 files changed, 87 insertions(+), 13 deletions(-)
+
+diff --git a/crates/matrix-rtc-livekit/src/session.rs b/crates/matrix-rtc-livekit/src/session.rs
+index 25478fd..4df132a 100644
+--- a/crates/matrix-rtc-livekit/src/session.rs
++++ b/crates/matrix-rtc-livekit/src/session.rs
+@@ -12,6 +12,12 @@
+ //! automatically unless the caller passes [`RoomOptions`] with `auto_subscribe`
+ //! off (see [`crate::connect_e2ee`]).
+ 
++use std::{
++    future::{Future, poll_fn},
++    pin::pin,
++    sync::{Mutex, PoisonError},
++};
++
+ use livekit::{Room, RoomEvent, RoomOptions};
+ use tokio::sync::mpsc::UnboundedReceiver;
+ 
+@@ -31,6 +37,8 @@ pub struct LiveKitConnection {
+ /// A connected LiveKit SFU session.
+ pub struct LiveKitSession {
+     room: Room,
++    /// See [`Self::in_turn`].
++    turn: Mutex<()>,
+ }
+ 
+ impl LiveKitSession {
+@@ -47,7 +55,10 @@ impl LiveKitSession {
+     ) -> Result<LiveKitConnection, Error> {
+         let (room, events) = Room::connect(&token.url, &token.jwt, options).await?;
+         Ok(LiveKitConnection {
+-            session: LiveKitSession { room },
++            session: LiveKitSession {
++                room,
++                turn: Mutex::new(()),
++            },
+             events,
+         })
+     }
+@@ -57,9 +68,25 @@ impl LiveKitSession {
+         &self.room
+     }
+ 
++    /// Runs `action`, which publishes, unpublishes or closes, with no other such
++    /// action running at the same instant; where one waits, others go on.
++    ///
++    /// livekit lists a publication and then sets up its encryption, without a
++    /// wait in between but also without a lock. Unpublished on another thread
++    /// right there, as closing the room does, the track is gone from its sender
++    /// and the encryption's set-up reads through a null pointer.
++    pub(crate) async fn in_turn<F: Future>(&self, action: F) -> F::Output {
++        let mut action = pin!(action);
++        poll_fn(|context| {
++            let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
++            action.as_mut().poll(context)
++        })
++        .await
++    }
++
+     /// Disconnect from the SFU.
+     pub async fn close(self) -> Result<(), Error> {
+-        self.room.close().await?;
++        self.in_turn(self.room.close()).await?;
+         Ok(())
+     }
+ }
+diff --git a/crates/matrix-rtc-livekit/src/transport_impl.rs b/crates/matrix-rtc-livekit/src/transport_impl.rs
+index 8431770..7de18f2 100644
+--- a/crates/matrix-rtc-livekit/src/transport_impl.rs
++++ b/crates/matrix-rtc-livekit/src/transport_impl.rs
+@@ -966,7 +966,7 @@ impl TransportConnection for LiveKitTransportConnection {
+         let Some(session) = self.current_session() else {
+             return Ok(());
+         };
+-        match session.room().close().await {
++        match session.in_turn(session.room().close()).await {
+             Ok(()) => Ok(()),
+             Err(livekit::RoomError::AlreadyClosed) => {
+                 log::debug!(
+@@ -983,7 +983,7 @@ impl TransportConnection for LiveKitTransportConnection {
+ /// Closes a room this handle no longer uses, in the background.
+ fn close_room(session: Arc<LiveKitSession>) {
+     tokio::spawn(async move {
+-        if let Err(error) = session.room().close().await {
++        if let Err(error) = session.in_turn(session.room().close()).await {
+             log::debug!("closing the previous room: {error}");
+         }
+     });
+@@ -1065,10 +1065,9 @@ impl LiveKitLocalTrack {
+                 (LocalTrack::Video(track), options.clone())
+             }
+         };
++        let us = session.room().local_participant();
+         session
+-            .room()
+-            .local_participant()
+-            .publish_track(track.clone(), options)
++            .in_turn(us.publish_track(track.clone(), options))
+             .await
+             .map_err(|error| TransportError::Connect(error.to_string()))?;
+         *self.published.lock().expect("published mutex poisoned") =
+@@ -1123,12 +1122,8 @@ impl LocalTrackHandle for LiveKitLocalTrack {
+             return Ok(());
+         };
+         let sid = track.sid();
+-        match session
+-            .room()
+-            .local_participant()
+-            .unpublish_track(&sid)
+-            .await
+-        {
++        let us = session.room().local_participant();
++        match session.in_turn(us.unpublish_track(&sid)).await {
+             Ok(_) => {
+                 self.closed.store(true, Ordering::Release);
+                 Ok(())
+@@ -1991,4 +1986,56 @@ mod tests {
+         }
+         assert!(heard, "bob is not heard after the reconnect");
+     }
++
++    /// Hanging up right as our sound goes out: closing the room takes the track
++    /// from its sender, which must not happen between livekit listing the
++    /// publication and setting up its encryption, or the process dies.
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    #[ignore = "needs a LiveKit server"]
++    async fn a_call_is_closed_while_our_sound_is_being_published() {
++        use std::time::{Duration, Instant};
++        let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
++        let transport = LiveKitMediaTransport::new(
++            reqwest::Client::new(),
++            Arc::new(matrix_rtc_core::testing::MockBackend::new()),
++            crate::Msc4195KeyProviders::new(),
++        );
++        for _ in 0..40 {
++            let alice = transport.prepare_own(
++                "https://unused.example",
++                &ConnectionContext {
++                    room_id: "!room:example.org".into(),
++                    slot_id: "m.call#ROOM".into(),
++                    member: OwnMemberClaims {
++                        member_id: "member".into(),
++                        user_id: "@alice:example.org".into(),
++                        device_id: "ALICE".into(),
++                    },
++                    e2ee: true,
++                },
++            );
++            // The token exchange is not under test.
++            *alice.shared.connector.token.lock().unwrap() = Some(SfuToken {
++                jwt: env("LIVEKIT_TEST_ALICE"),
++                url: env("LIVEKIT_TEST_URL"),
++            });
++            let _events = alice.reconnect(false).await.unwrap();
++            let session = alice.current_session().unwrap();
++            let (hanging_up, runtime) = (alice.clone(), tokio::runtime::Handle::current());
++            let closer = std::thread::spawn(move || {
++                let until = Instant::now() + Duration::from_secs(10);
++                let us = session.room().local_participant();
++                while us.track_publications().is_empty() {
++                    assert!(Instant::now() < until, "nothing was published");
++                    std::hint::spin_loop();
++                }
++                runtime.block_on(hanging_up.close()).unwrap();
++            });
++            // Whether it still went out doesn't matter.
++            let _ = alice.publish(PublishOptions::microphone()).await;
++            tokio::task::spawn_blocking(|| closer.join().unwrap())
++                .await
++                .unwrap();
++        }
++    }
+ }

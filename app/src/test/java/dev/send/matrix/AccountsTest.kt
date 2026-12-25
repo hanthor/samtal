@@ -315,4 +315,19 @@ class AccountsTest {
         writer.join()
         assertFalse(app.filesDir.resolve("matrix").exists())
     }
+
+    /** As the SDK's search index does for a room's first message, also when that comes after the client was closed. */
+    @Test
+    fun aStoreMadeAnewRightAfterItsDeletionIsDeletedAgain() {
+        val root = app.filesDir.resolve("matrix")
+        File(root, "data").mkdirs()
+        val indexer = kotlin.concurrent.thread {
+            while (root.exists()) Thread.sleep(1)
+            Thread.sleep(120)
+            File(root, "search/!a:x").mkdirs()
+        }
+        root.deleteStore()
+        indexer.join()
+        assertFalse(root.exists())
+    }
 }

@@ -35,10 +35,16 @@ internal fun effectiveServerInput(homeserver: String, user: String): String =
     homeserver.trim().ifBlank { serverNameFromMxid(user).orEmpty() }
 
 /** What a server lets people sign in with. */
-internal data class SignInWays(val browser: Boolean, val password: Boolean, val qr: Boolean) {
-    val any get() = browser || password || qr
+internal data class SignInWays(
+    val browser: Boolean,
+    val password: Boolean,
+    val qr: Boolean,
+    /** With a code that Beeper emails; its own accounts only ([BeeperSignIn]). */
+    val beeper: Boolean = false,
+) {
+    val any get() = browser || password || qr || beeper
     /** Nothing to choose between. */
-    val onlyPassword get() = password && !browser && !qr
+    val onlyPassword get() = password && !browser && !qr && !beeper
 }
 
 /** Whether [value] says which server is meant, so that it can be asked how it signs people in. */

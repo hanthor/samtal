@@ -1644,4 +1644,40 @@
     <string name="message_too_long_here">Too long for this chat’s network (at most %1$s characters)</string>
     <string name="file_type_not_supported_here">This chat’s network doesn’t take this kind of file</string>
     <string name="file_too_large_here">Too large for this chat’s network (at most %1$s)</string>
+    <string name="sign_in_with_beeper">Sign in with Beeper</string>
+    <string name="with_a_code_sent_to_your_email">With a code sent to your email</string>
+    <string name="enter_the_email_address_of_your_beeper">Enter the email address of your Beeper account. Beeper sends you a sign-in code.</string>
+    <string name="email_address">Email address</string>
+    <string name="send_code">Send code</string>
+    <string name="check_your_email">Check your email</string>
+    <string name="beeper_sent_a_code_to">Beeper sent a code to %1$s.</string>
+    <string name="sign_in_code">Sign-in code</string>
+    <string name="send_a_new_code">Send a new code</string>
+    <string name="samtal_isnt_made_by_beeper">Unofficial: Samtal isn’t made by Beeper. It signs in through Beeper’s own private service, which Beeper may change or close at any time.</string>
+    <string name="beeper_couldnt_start_the_sign_in">Beeper can’t sign you in right now. Try again later.</string>
+    <string name="no_beeper_account_with_this_email">There’s no Beeper account with this email address.</string>
+    <string name="that_code_cant_be_used_any_more">That code can’t be used any more. Send a new one.</string>
+    <string name="view_once_photo">View-once photo</string>
+    <string name="view_once_video">View-once video</string>
+    <string name="view_once_message">View-once message</string>
+    <string name="opened_already">Opened</string>
+    <string name="open_it_in_the_app_of">Open it in the %1$s app</string>
+    <string name="open_it_where_it_came_from">Open it in the app it was sent from</string>
+    <string name="load_photo">Load photo</string>
+    <string name="load_video">Load video</string>
+    <string name="load_media">Load media</string>
+    <string name="the_chats_bridge_isnt_available">The bridge that carries this chat isn’t available right now.</string>
+    <string name="the_chats_bridge_couldnt_do_that">The network didn’t allow that. It may have been opened or deleted already.</string>
+    <plurals name="that_code_isnt_right">
+        <item quantity="one">That code isn’t right. %1$d try left.</item>
+        <item quantity="other">That code isn’t right. %1$d tries left.</item>
+    </plurals>
+    <plurals name="can_be_opened_times">
+        <item quantity="one">Can be opened %1$d time</item>
+        <item quantity="other">Can be opened %1$d times</item>
+    </plurals>
+    <plurals name="seconds_to_see_it">
+        <item quantity="one">Closes %1$d second after opening</item>
+        <item quantity="other">Closes %1$d seconds after opening</item>
+    </plurals>
 </resources>
