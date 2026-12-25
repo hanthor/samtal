@@ -37,7 +37,7 @@ C_LIBRARIES = {
 def crates_io(path: str) -> dict:
     request = urllib.request.Request(
         f"https://crates.io/api/v1/crates/{path}",
-        headers={"User-Agent": "send-android third-party notices (https://github.com/hanthor/send-android)"},
+        headers={"User-Agent": "samtal third-party notices (https://github.com/hanthor/samtal)"},
     )
     for attempt in range(5):
         try:

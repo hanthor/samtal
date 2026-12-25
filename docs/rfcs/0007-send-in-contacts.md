@@ -7,7 +7,7 @@ see, the app says "Samtal" (**Show Samtal in your contacts**, **Message on
 Samtal**, and the account's name).
 
 ## The problem
-A contact can hold a Matrix ID since [#178](https://github.com/hanthor/send-android/pull/178):
+A contact can hold a Matrix ID since [#178](https://github.com/hanthor/samtal/pull/178):
 "Add to contacts" saves it as a chat address, and tapping that opens Send. But
 it is a plain field named "Matrix". The contacts app decides how to show it, or
 whether to. With WhatsApp, the contact card has rows of the app's own, with its

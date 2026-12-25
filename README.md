@@ -9,11 +9,11 @@
 Google Messages' look, feel and motion. End-to-end encrypted by default.<br>
 On an account and a server you choose.
 
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522io.github.hanthor.samtal%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsend-android%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Samtal%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium"></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522io.github.hanthor.samtal%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsamtal%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Samtal%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium"></a>
 
-[![Release](https://img.shields.io/github/v/release/hanthor/send-android?include_prereleases&label=release&color=415F91)](https://github.com/hanthor/send-android/releases)
-[![Android 14+](https://img.shields.io/badge/Android-14%2B-376934)](#get-send)
-[![Android CI](https://github.com/hanthor/send-android/actions/workflows/android.yml/badge.svg)](https://github.com/hanthor/send-android/actions/workflows/android.yml)
+[![Release](https://img.shields.io/github/v/release/hanthor/samtal?include_prereleases&label=release&color=415F91)](https://github.com/hanthor/samtal/releases)
+[![Android 14+](https://img.shields.io/badge/Android-14%2B-376934)](#get-samtal)
+[![Android CI](https://github.com/hanthor/samtal/actions/workflows/android.yml/badge.svg)](https://github.com/hanthor/samtal/actions/workflows/android.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-415F91)](LICENSE)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.webp"><img src="docs/screenshots/hero-light.webp" width="900" alt="Samtal's conversation list, an encrypted chat with a photo and reply, and a group with a transcribed voice message"></picture>
@@ -77,11 +77,11 @@ location, smart replies, search across every chat, archive, trash and swipe acti
 ## Get Samtal
 
 **With [Obtainium](https://obtainium.imranr.dev) (recommended):** install Obtainium, then
-[add Samtal](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522io.github.hanthor.samtal%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsend-android%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Samtal%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D).
+[add Samtal](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522io.github.hanthor.samtal%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fhanthor%252Fsamtal%2522%252C%2522author%2522%253A%2522hanthor%2522%252C%2522name%2522%253A%2522Samtal%2522%252C%2522preferredApkIndex%2522%253A0%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255ESend-%255B0-9.%255D%252B%2528-rc%255C%255C%255C%255C.%255B0-9%255D%252B%2529%253F-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Ev%2528.%252B%2529%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522about%255C%2522%253A%255C%2522End-to-end%2520encrypted%2520Matrix%2520messages%2520and%2520calls%2520that%2520look%2520at%2520home%2520on%2520Android.%255C%2522%257D%2522%257D).
 It picks the right file for your phone and offers every new release.
 
 **By hand:** take the APK from the
-[releases page](https://github.com/hanthor/send-android/releases). `arm64-v8a` fits almost
+[releases page](https://github.com/hanthor/samtal/releases). `arm64-v8a` fits almost
 every phone.
 
 You need Android 14 or newer and a Matrix account. Samtal is in active development, so
@@ -122,7 +122,7 @@ changes. Only the phone around them is added.
 | [Web trial](web/README.md) | Samtal in a browser: what works, how to build it |
 | [Accessibility](docs/accessibility.md) | What is checked, and contrast ratios |
 
-Found a bug or missing something? [Open an issue](https://github.com/hanthor/send-android/issues).
+Found a bug or missing something? [Open an issue](https://github.com/hanthor/samtal/issues).
 
 ## License
 

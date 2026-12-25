@@ -7,7 +7,7 @@ import org.matrix.rustcomponents.sdk.OAuthConfiguration
 internal const val SSO_REDIRECT_URI = "io.github.hanthor.samtal://sso/callback"
 
 /** Who Send says it is on an OAuth server; [OAUTH_REDIRECT_URI] has to belong to it. */
-internal const val OAUTH_CLIENT_URI = "https://hanthor.github.io/send-android/"
+internal const val OAUTH_CLIENT_URI = "https://hanthor.github.io/samtal/"
 
 /**
  * Where the browser returns to on an OAuth server. Matrix Authentication Service only registers an app whose redirect

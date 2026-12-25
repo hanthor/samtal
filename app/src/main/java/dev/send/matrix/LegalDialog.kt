@@ -42,7 +42,7 @@ fun LegalNoticesDialog(onDismiss: () -> Unit) {
                         "in the hope that it will be useful, but WITHOUT ANY WARRANTY. " +
                         "The full license ships with the app (LICENSE.txt) and at " +
                         "https://www.gnu.org/licenses/. " +
-                        "Corresponding source: https://github.com/hanthor/send-android",
+                        "Corresponding source: https://github.com/hanthor/samtal",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(

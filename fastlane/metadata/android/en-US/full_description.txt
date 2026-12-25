@@ -42,4 +42,4 @@ Security and privacy
 • No analytics, no crash reporting, no ads
 
 Free software
-Samtal is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). Source code, issues and the privacy policy: https://github.com/hanthor/send-android
+Samtal is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). Source code, issues and the privacy policy: https://github.com/hanthor/samtal
