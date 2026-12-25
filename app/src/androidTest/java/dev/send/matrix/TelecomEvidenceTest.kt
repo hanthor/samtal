@@ -20,7 +20,10 @@ import org.junit.runners.model.Statement
 class TelecomEvidenceTest {
     private val description = Description.createTestDescription(TelecomEvidenceTest::class.java, "made to fail")
 
-    private fun run(evidence: TelecomEvidence = TelecomEvidence(), body: () -> Unit): Throwable {
+    /** Reads [OTHER] for Telecom's tags: calls left over from earlier tests still log under those, at any moment. */
+    private fun evidence() = TelecomEvidence(listOf(OTHER))
+
+    private fun run(evidence: TelecomEvidence = evidence(), body: () -> Unit): Throwable {
         val test = object : Statement() {
             override fun evaluate() = body()
         }
@@ -65,8 +68,8 @@ class TelecomEvidenceTest {
         var latest = ""
         val thrown = run {
             logged = marker("logged")
-            repeat(40) { Log.i("CallSession", "endpoints changed $it") }
-            latest = "latest-${UUID.randomUUID()}".also { Log.i("CallSession", it) }
+            repeat(40) { Log.i(OTHER, "endpoints changed $it") }
+            latest = "latest-${UUID.randomUUID()}".also { Log.i(OTHER, it) }
             throw AssertionError("boom")
         }
         val annotation = annotation(traces(thrown).first())
@@ -87,7 +90,7 @@ class TelecomEvidenceTest {
 
     @Test
     fun whatTearDownLogsDoesNotPushOutWhatCameBefore() {
-        val evidence = TelecomEvidence()
+        val evidence = evidence()
         var before = ""
         val thrown = run(evidence) {
             before = marker("before")
@@ -128,5 +131,9 @@ class TelecomEvidenceTest {
             }
         }
         assertSame(skip, thrown)
+    }
+
+    private companion object {
+        const val OTHER = "EvidenceTest"
     }
 }
