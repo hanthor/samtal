@@ -1618,6 +1618,12 @@
     <string name="beeper_couldnt_start_the_sign_in">Beeper 暂时无法为你登录，请稍后再试。</string>
     <string name="no_beeper_account_with_this_email">没有使用此邮箱地址的 Beeper 账号。</string>
     <string name="that_code_cant_be_used_any_more">该验证码已无法使用，请重新发送。</string>
+    <string name="wasnt_found_on">在 %2$s 上找不到 %1$s。</string>
+    <string name="cant_start_a_chat_by_phone_number">%1$s 无法在此通过电话号码发起聊天。</string>
+    <string name="the_chat_on_couldnt_be_started">无法在 %1$s 上发起聊天。请稍后重试。</string>
+    <string name="message_number_on">在 %2$s 上给 %1$s 发消息</string>
+    <string name="starting_the_chat">正在发起聊天…</string>
+    <string name="the_chat_was_created_shortly">聊天已创建，稍后会显示在列表中。</string>
     <string name="view_once_photo">一次性查看的照片</string>
     <string name="view_once_video">一次性查看的视频</string>
     <string name="view_once_message">一次性查看的消息</string>

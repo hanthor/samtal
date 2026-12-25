@@ -4651,6 +4651,35 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private val bridgeRequests = BeeperBridgeRequests(::clientApi) { askBeeperForBridges(requireClient().session().accessToken) }
 
+    /** The bridges this account can write to a phone number through: only a Beeper account's. Empty when they can't be had. */
+    internal suspend fun phoneChatBridges(): List<PhoneBridge> = withContext(Dispatchers.IO) {
+        if (client?.let { needsClassicSync(it.homeserver()) } != true) return@withContext emptyList()
+        try {
+            phoneBridges(askBeeperForBridges(requireClient().session().accessToken))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w(TAG, "The bridges can't be listed: ${failure.message}")
+            emptyList()
+        }
+    }
+
+    /**
+     * Has [bridge] open the chat with [number], then waits a while for it to be among the conversations, joining it if
+     * this account is only invited. The second value is false when it hasn't arrived by then.
+     */
+    internal suspend fun startPhoneChat(bridge: PhoneBridge, number: String): Pair<PhoneChat, Boolean> = withContext(Dispatchers.IO) {
+        val chat = bridgeRequests.startChat(bridge, requireClient().userId(), number)
+        val arrived = withTimeoutOrNull(PHONE_CHAT_SYNC_MS) {
+            while (joinedRooms.value.none { it.id == chat.roomId }) {
+                if (requireClient().getRoom(chat.roomId)?.use { it.membership() == Membership.INVITED } == true) acceptRequest(chat.roomId)
+                delay(PHONE_CHAT_POLL_MS)
+            }
+        } != null
+        if (arrived && chat.roomId in _trashed.value) restoreFromTrash(listOf(chat.roomId))
+        chat to arrived
+    }
+
     /** What the bridge of [roomId] can be asked to do; null where there is none to believe. Only Beeper passes requests on to it. */
     internal fun bridgeActions(roomId: String, bridge: BridgedNetwork?): BridgeActions? {
         val botId = bridge?.trustedBot ?: return null
@@ -4818,6 +4847,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
         private const val ENCRYPTION_STATE_MS = 1_500L
+        /** How long a chat a bridge just opened may take to come through sync, and how often that is looked at. */
+        private const val PHONE_CHAT_SYNC_MS = 20_000L
+        private const val PHONE_CHAT_POLL_MS = 500L
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
         private const val PEOPLE_PER_ROOM = 500u

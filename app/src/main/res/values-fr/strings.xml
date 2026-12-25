@@ -1694,6 +1694,12 @@
     <string name="beeper_couldnt_start_the_sign_in">Beeper ne peut pas vous connecter pour le moment. Réessayez plus tard.</string>
     <string name="no_beeper_account_with_this_email">Aucun compte Beeper n’utilise cette adresse e-mail.</string>
     <string name="that_code_cant_be_used_any_more">Ce code n’est plus valable. Demandez-en un nouveau.</string>
+    <string name="wasnt_found_on">%1$s est introuvable sur %2$s.</string>
+    <string name="cant_start_a_chat_by_phone_number">%1$s ne peut pas démarrer ici une discussion par numéro de téléphone.</string>
+    <string name="the_chat_on_couldnt_be_started">Impossible de démarrer la discussion sur %1$s. Réessayez plus tard.</string>
+    <string name="message_number_on">Écrire à %1$s sur %2$s</string>
+    <string name="starting_the_chat">Démarrage de la discussion…</string>
+    <string name="the_chat_was_created_shortly">La discussion a été créée. Elle apparaîtra bientôt dans la liste.</string>
     <string name="view_once_photo">Photo à vue unique</string>
     <string name="view_once_video">Vidéo à vue unique</string>
     <string name="view_once_message">Message à vue unique</string>

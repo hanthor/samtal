@@ -1732,6 +1732,12 @@
     <string name="beeper_couldnt_start_the_sign_in">Beeper сейчас не может выполнить вход. Попробуйте позже.</string>
     <string name="no_beeper_account_with_this_email">Учётной записи Beeper с таким адресом нет.</string>
     <string name="that_code_cant_be_used_any_more">Этот код больше не действует. Запросите новый.</string>
+    <string name="wasnt_found_on">%1$s не найден в %2$s.</string>
+    <string name="cant_start_a_chat_by_phone_number">%1$s не может здесь начать чат по номеру телефона.</string>
+    <string name="the_chat_on_couldnt_be_started">Не удалось начать чат в %1$s. Повторите попытку позже.</string>
+    <string name="message_number_on">Написать %1$s в %2$s</string>
+    <string name="starting_the_chat">Начинаем чат…</string>
+    <string name="the_chat_was_created_shortly">Чат создан. Скоро он появится в списке.</string>
     <string name="view_once_photo">Фото для однократного просмотра</string>
     <string name="view_once_video">Видео для однократного просмотра</string>
     <string name="view_once_message">Сообщение для однократного просмотра</string>

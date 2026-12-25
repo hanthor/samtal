@@ -157,6 +157,27 @@ internal class BeeperBridgeRequests(
         check(answered in 200..299) { str(R.string.the_chats_bridge_couldnt_do_that) }
     }
 
+    /**
+     * Has [bridge] open the chat with [number] on its network (`create_dm` of mautrix's bridgev2 provisioning API),
+     * with whichever of the account's logins the bridge picks. Failures are for the user to read.
+     */
+    suspend fun startChat(bridge: PhoneBridge, userId: String, number: String): PhoneChat = withContext(Dispatchers.IO) {
+        fun failed() = str(R.string.the_chat_on_couldnt_be_started, bridge.label)
+        val (code, text) = try {
+            api("POST", "${path(bridge.name)}/v3/create_dm/${encode(number)}?user_id=${encode(userId)}", null)
+        } catch (failure: IOException) {
+            android.util.Log.w("Send", "The bridge can't be asked: ${failure.message}")
+            throw IllegalStateException(failed(), failure)
+        }
+        when (code) {
+            HttpURLConnection.HTTP_NOT_FOUND -> error(str(R.string.wasnt_found_on, number, bridge.label))
+            HttpURLConnection.HTTP_NOT_IMPLEMENTED -> error(str(R.string.cant_start_a_chat_by_phone_number, bridge.label))
+        }
+        val chat = if (code in 200..299) runCatching { JSONObject(text) }.getOrNull() else null
+        val roomId = (chat?.opt("dm_room_mxid") as? String)?.ifBlank { null } ?: error(failed())
+        PhoneChat(roomId, (chat.opt("name") as? String)?.ifBlank { null })
+    }
+
     private fun nameOf(botId: String, userId: String): String? {
         synchronized(byBot) { byBot[botId]?.let { return it } }
         for (name in likeliestFirst(names(), botId)) {
@@ -184,4 +205,26 @@ internal class BeeperBridgeRequests(
 internal fun likeliestFirst(names: List<String>, botId: String): List<String> {
     val bot = botId.removePrefix("@").substringBefore(':')
     return names.sortedByDescending { if (bot.startsWith(it)) it.length else 0 }
+}
+
+/** A bridge of the account that can be asked for a chat with a phone number: its [name] there, and what to call it. */
+internal data class PhoneBridge(val name: String, val label: String)
+
+/** The chat a bridge opened; it may not have reached this phone yet. */
+internal data class PhoneChat(val roomId: String, val name: String?)
+
+/** Networks whose people are known by their phone numbers. */
+private val PHONE_NETWORKS = listOf("whatsapp" to "WhatsApp", "signal" to "Signal", "telegram" to "Telegram")
+
+/** Which of the account's bridges, by their [names], a phone number can be written to. */
+internal fun phoneBridges(names: List<String>): List<PhoneBridge> {
+    val found = names.mapNotNull { name -> PHONE_NETWORKS.firstOrNull { it.first in name }?.let { PhoneBridge(name, it.second) } }
+    val twice = found.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys
+    return found.map { if (it.label in twice) it.copy(label = "${it.label} (${it.name})") else it }.sortedBy { it.label }
+}
+
+/** [typed] as a phone number in international form, such as `+31612345678`; no country is guessed for any other. */
+internal fun phoneNumber(typed: String): String? {
+    val number = typed.filterNot { it.isWhitespace() || it in "-.()" }
+    return number.takeIf { it.startsWith('+') && it.length in 8..16 && it.drop(1).all { digit -> digit in '0'..'9' } }
 }

@@ -1657,6 +1657,12 @@
     <string name="beeper_couldnt_start_the_sign_in">Beeper can’t sign you in right now. Try again later.</string>
     <string name="no_beeper_account_with_this_email">There’s no Beeper account with this email address.</string>
     <string name="that_code_cant_be_used_any_more">That code can’t be used any more. Send a new one.</string>
+    <string name="wasnt_found_on">%1$s wasn’t found on %2$s.</string>
+    <string name="cant_start_a_chat_by_phone_number">%1$s can’t start a chat by phone number here.</string>
+    <string name="the_chat_on_couldnt_be_started">The chat on %1$s couldn’t be started. Try again later.</string>
+    <string name="message_number_on">Message %1$s on %2$s</string>
+    <string name="starting_the_chat">Starting the chat…</string>
+    <string name="the_chat_was_created_shortly">The chat was created. It will show in the list shortly.</string>
     <string name="view_once_photo">View-once photo</string>
     <string name="view_once_video">View-once video</string>
     <string name="view_once_message">View-once message</string>

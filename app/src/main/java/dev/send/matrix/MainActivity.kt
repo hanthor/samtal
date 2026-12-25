@@ -1512,6 +1512,19 @@ private fun SendApp(
                         open = { accountId, roomId, name ->
                             openFromInbox(MatrixRoom(if (unified == null) roomId else accountKey(accountId, roomId), name, encrypted = true, direct = true))
                         },
+                        phone = PhoneChats(
+                            bridges = { accounts().associate { it.accountId to it.phoneChatBridges() }.filterValues { it.isNotEmpty() } },
+                            start = { accountId, bridge, number ->
+                                error = ""
+                                val (chat, arrived) = MatrixRepository.forAccount(activity, accountId).startPhoneChat(bridge, number)
+                                if (arrived) {
+                                    notice = ""
+                                    openFromInbox(MatrixRoom(if (unified == null) chat.roomId else accountKey(accountId, chat.roomId), chat.name ?: number, encrypted = true, direct = true))
+                                } else {
+                                    notice = str(R.string.the_chat_was_created_shortly)
+                                }
+                            },
+                        ),
                     )
                 },
                 onCreateDirectRoom = { matrixUserId, accountId ->
@@ -2794,6 +2807,38 @@ private fun NewConversationScreen(
     val anyAccount = accountChoice?.unified == true
     val accountIds = accountChoice?.entries.orEmpty().map { it.id }
     var asking by remember { mutableStateOf<Pair<List<String>, (String) -> Unit>?>(null) }
+    val number = if (groupMode || people?.phone == null) null else phoneNumber(typed)
+    /** What a number can be written to through, by account; asked for once a number is typed. */
+    var phoneBridges by remember(people) { mutableStateOf<Map<String, List<PhoneBridge>>>(emptyMap()) }
+    LaunchedEffect(number != null, people) {
+        if (number != null) phoneBridges = people?.phone?.bridges?.invoke().orEmpty()
+    }
+    var startingPhoneChat by remember { mutableStateOf(false) }
+    var phoneError by remember(typed) { mutableStateOf("") }
+    val phoneScope = rememberCoroutineScope()
+    fun startPhoneChat(bridge: PhoneBridge, number: String) {
+        fun from(accountId: String) {
+            if (startingPhoneChat) return
+            startingPhoneChat = true
+            phoneError = ""
+            phoneScope.launch {
+                try {
+                    people?.phone?.start?.invoke(accountId, bridge, number)
+                    onValue("")
+                    onBack()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    phoneError = failure.message ?: str(R.string.conversation_could_not_be_created)
+                } finally {
+                    startingPhoneChat = false
+                }
+            }
+        }
+        val ids = phoneBridges.filterValues { bridge in it }.keys.toList()
+        ids.singleOrNull()?.let { return from(it) }
+        asking = ids to ::from
+    }
     asking?.let { (ids, onPick) -> ChooseAccountDialog(ids, onPick = { asking = null; onPick(it) }, onDismiss = { asking = null }) }
     /** Not from the account that is this person. */
     fun accountsFor(userId: String) = if (anyAccount) accountChoice?.entries.orEmpty().filter { it.userId != userId }.map { it.id }.ifEmpty { accountIds } else listOf(accountChoice?.currentId ?: known.firstNotNullOfOrNull { it.pictureFrom }.orEmpty())
@@ -2992,7 +3037,7 @@ private fun NewConversationScreen(
                         )
                     }
                 }
-            } else if (left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
+            } else if ((number == null || phoneBridges.isEmpty()) && left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
                     text = if (searching) str(R.string.searching) else str(R.string.nobody_found_by_that_name_a_full),
                     style = MaterialTheme.typography.bodyMedium,
@@ -3002,6 +3047,21 @@ private fun NewConversationScreen(
             if (creating) {
                 Spacer(Modifier.height(12.dp))
                 Text(text = str(R.string.creating_encrypted_conversation), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            if (number != null) {
+                val offered = phoneBridges.values.flatten().distinct().sortedBy { it.label }
+                offered.forEach { bridge ->
+                    Text(
+                        text = str(R.string.message_number_on, number, bridge.label),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onSurface,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .clickable(enabled = !creating && !startingPhoneChat) { startPhoneChat(bridge, number) }
+                            .heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 16.dp),
+                    )
+                }
+                if (startingPhoneChat) Text(str(R.string.starting_the_chat), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                if (phoneError.isNotEmpty()) Text(phoneError, style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }
             fun pick(userId: String) {
                 if (!groupMode) return start(userId)
