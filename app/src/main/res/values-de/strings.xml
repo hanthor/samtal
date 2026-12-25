@@ -1643,4 +1643,40 @@
     <string name="message_too_long_here">Zu lang für das Netzwerk dieses Chats (höchstens %1$s Zeichen)</string>
     <string name="file_type_not_supported_here">Das Netzwerk dieses Chats nimmt diese Art von Datei nicht an</string>
     <string name="file_too_large_here">Zu groß für das Netzwerk dieses Chats (höchstens %1$s)</string>
+    <string name="sign_in_with_beeper">Mit Beeper anmelden</string>
+    <string name="with_a_code_sent_to_your_email">Mit einem Code, der per E-Mail kommt</string>
+    <string name="enter_the_email_address_of_your_beeper">Gib die E-Mail-Adresse deines Beeper-Kontos ein. Beeper schickt dir einen Anmeldecode.</string>
+    <string name="email_address">E-Mail-Adresse</string>
+    <string name="send_code">Code senden</string>
+    <string name="check_your_email">Sieh in deinen E-Mails nach</string>
+    <string name="beeper_sent_a_code_to">Beeper hat einen Code an %1$s geschickt.</string>
+    <string name="sign_in_code">Anmeldecode</string>
+    <string name="send_a_new_code">Neuen Code senden</string>
+    <string name="samtal_isnt_made_by_beeper">Inoffiziell: Samtal ist nicht von Beeper. Die Anmeldung läuft über einen privaten Dienst von Beeper, den Beeper jederzeit ändern oder schließen kann.</string>
+    <string name="beeper_couldnt_start_the_sign_in">Beeper kann dich gerade nicht anmelden. Versuche es später noch einmal.</string>
+    <string name="no_beeper_account_with_this_email">Es gibt kein Beeper-Konto mit dieser E-Mail-Adresse.</string>
+    <string name="that_code_cant_be_used_any_more">Dieser Code gilt nicht mehr. Lass dir einen neuen schicken.</string>
+    <string name="view_once_photo">Foto zum einmaligen Ansehen</string>
+    <string name="view_once_video">Video zum einmaligen Ansehen</string>
+    <string name="view_once_message">Nachricht zum einmaligen Ansehen</string>
+    <string name="opened_already">Geöffnet</string>
+    <string name="open_it_in_the_app_of">In der %1$s-App öffnen</string>
+    <string name="open_it_where_it_came_from">In der App öffnen, aus der sie kommt</string>
+    <string name="load_photo">Foto laden</string>
+    <string name="load_video">Video laden</string>
+    <string name="load_media">Medien laden</string>
+    <string name="the_chats_bridge_isnt_available">Die Bridge, die diesen Chat überträgt, ist gerade nicht erreichbar.</string>
+    <string name="the_chats_bridge_couldnt_do_that">Das Netzwerk hat das nicht zugelassen. Vielleicht wurde es schon geöffnet oder gelöscht.</string>
+    <plurals name="that_code_isnt_right">
+        <item quantity="one">Der Code stimmt nicht. Noch %1$d Versuch.</item>
+        <item quantity="other">Der Code stimmt nicht. Noch %1$d Versuche.</item>
+    </plurals>
+    <plurals name="can_be_opened_times">
+        <item quantity="one">Kann %1$d Mal geöffnet werden</item>
+        <item quantity="other">Kann %1$d Mal geöffnet werden</item>
+    </plurals>
+    <plurals name="seconds_to_see_it">
+        <item quantity="one">Schließt sich %1$d Sekunde nach dem Öffnen</item>
+        <item quantity="other">Schließt sich %1$d Sekunden nach dem Öffnen</item>
+    </plurals>
 </resources>

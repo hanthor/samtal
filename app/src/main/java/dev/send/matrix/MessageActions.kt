@@ -192,7 +192,7 @@ internal fun actionsFor(message: MatrixMessage, features: RoomFeatures? = null, 
             (!onServer || features?.canEdit(now - message.timestampMillis, message.edited) != false),
         // What never reached the server can be taken back whatever the network says.
         delete = message.own && !message.deleted && message.call == null && (!onServer || features?.canDelete(now - message.timestampMillis) != false),
-        forward = readable && onServer && message.poll == null && (message.text.isNotBlank() || message.attachment != null),
+        forward = readable && onServer && message.poll == null && message.viewOnce == null && (message.text.isNotBlank() || message.attachment != null),
         react = readable && onServer && features?.canReact != false,
         star = readable && onServer,
     )
@@ -485,6 +485,7 @@ internal fun messagePreviewText(message: MatrixMessage): String = when {
     message.deleted -> str(R.string.message_deleted)
     message.location != null -> str(R.string.location)
     message.poll != null -> pollSummary(message.poll.question)
+    message.viewOnce != null -> viewOnceTitle(message.viewOnce)
     message.text.isNotBlank() -> message.text
     message.attachment?.kind == AttachmentKind.Sticker -> str(R.string.sticker)
     message.attachment?.kind == AttachmentKind.Image -> if (message.attachment?.mimetype == "image/gif") "GIF" else str(R.string.photo)

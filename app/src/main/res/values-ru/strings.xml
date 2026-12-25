@@ -1719,4 +1719,46 @@
     <string name="message_too_long_here">Слишком длинно для сети этого чата (не более %1$s символов)</string>
     <string name="file_type_not_supported_here">Сеть этого чата не принимает файлы этого типа</string>
     <string name="file_too_large_here">Слишком большой файл для сети этого чата (не более %1$s)</string>
+    <string name="sign_in_with_beeper">Войти через Beeper</string>
+    <string name="with_a_code_sent_to_your_email">По коду из письма</string>
+    <string name="enter_the_email_address_of_your_beeper">Введите адрес почты вашей учётной записи Beeper. Beeper пришлёт код для входа.</string>
+    <string name="email_address">Адрес электронной почты</string>
+    <string name="send_code">Отправить код</string>
+    <string name="check_your_email">Проверьте почту</string>
+    <string name="beeper_sent_a_code_to">Beeper отправил код на адрес %1$s.</string>
+    <string name="sign_in_code">Код для входа</string>
+    <string name="send_a_new_code">Отправить новый код</string>
+    <string name="samtal_isnt_made_by_beeper">Неофициально: Samtal создан не Beeper. Вход идёт через закрытую службу Beeper, которую Beeper может изменить или отключить в любой момент.</string>
+    <string name="beeper_couldnt_start_the_sign_in">Beeper сейчас не может выполнить вход. Попробуйте позже.</string>
+    <string name="no_beeper_account_with_this_email">Учётной записи Beeper с таким адресом нет.</string>
+    <string name="that_code_cant_be_used_any_more">Этот код больше не действует. Запросите новый.</string>
+    <string name="view_once_photo">Фото для однократного просмотра</string>
+    <string name="view_once_video">Видео для однократного просмотра</string>
+    <string name="view_once_message">Сообщение для однократного просмотра</string>
+    <string name="opened_already">Просмотрено</string>
+    <string name="open_it_in_the_app_of">Откройте в приложении %1$s</string>
+    <string name="open_it_where_it_came_from">Откройте в исходном приложении</string>
+    <string name="load_photo">Загрузить фото</string>
+    <string name="load_video">Загрузить видео</string>
+    <string name="load_media">Загрузить вложение</string>
+    <string name="the_chats_bridge_isnt_available">Мост, через который идёт этот чат, сейчас недоступен.</string>
+    <string name="the_chats_bridge_couldnt_do_that">Сеть не разрешила это. Возможно, вложение уже открыто или удалено.</string>
+    <plurals name="that_code_isnt_right">
+        <item quantity="one">Неверный код. Осталась %1$d попытка.</item>
+        <item quantity="few">Неверный код. Осталось %1$d попытки.</item>
+        <item quantity="many">Неверный код. Осталось %1$d попыток.</item>
+        <item quantity="other">Неверный код. Осталось %1$d попытки.</item>
+    </plurals>
+    <plurals name="can_be_opened_times">
+        <item quantity="one">Можно открыть %1$d раз</item>
+        <item quantity="few">Можно открыть %1$d раза</item>
+        <item quantity="many">Можно открыть %1$d раз</item>
+        <item quantity="other">Можно открыть %1$d раза</item>
+    </plurals>
+    <plurals name="seconds_to_see_it">
+        <item quantity="one">Закроется через %1$d секунду после открытия</item>
+        <item quantity="few">Закроется через %1$d секунды после открытия</item>
+        <item quantity="many">Закроется через %1$d секунд после открытия</item>
+        <item quantity="other">Закроется через %1$d секунды после открытия</item>
+    </plurals>
 </resources>

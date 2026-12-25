@@ -1681,4 +1681,43 @@
     <string name="message_too_long_here">Trop long pour le réseau de cette discussion (%1$s caractères au maximum)</string>
     <string name="file_type_not_supported_here">Le réseau de cette discussion n’accepte pas ce type de fichier</string>
     <string name="file_too_large_here">Trop volumineux pour le réseau de cette discussion (%1$s au maximum)</string>
+    <string name="sign_in_with_beeper">Se connecter avec Beeper</string>
+    <string name="with_a_code_sent_to_your_email">Avec un code envoyé par e-mail</string>
+    <string name="enter_the_email_address_of_your_beeper">Saisissez l’adresse e-mail de votre compte Beeper. Beeper vous enverra un code de connexion.</string>
+    <string name="email_address">Adresse e-mail</string>
+    <string name="send_code">Envoyer le code</string>
+    <string name="check_your_email">Consultez vos e-mails</string>
+    <string name="beeper_sent_a_code_to">Beeper a envoyé un code à %1$s.</string>
+    <string name="sign_in_code">Code de connexion</string>
+    <string name="send_a_new_code">Envoyer un nouveau code</string>
+    <string name="samtal_isnt_made_by_beeper">Non officiel : Samtal n’est pas conçu par Beeper. La connexion passe par un service privé de Beeper, que Beeper peut modifier ou fermer à tout moment.</string>
+    <string name="beeper_couldnt_start_the_sign_in">Beeper ne peut pas vous connecter pour le moment. Réessayez plus tard.</string>
+    <string name="no_beeper_account_with_this_email">Aucun compte Beeper n’utilise cette adresse e-mail.</string>
+    <string name="that_code_cant_be_used_any_more">Ce code n’est plus valable. Demandez-en un nouveau.</string>
+    <string name="view_once_photo">Photo à vue unique</string>
+    <string name="view_once_video">Vidéo à vue unique</string>
+    <string name="view_once_message">Message à vue unique</string>
+    <string name="opened_already">Ouvert</string>
+    <string name="open_it_in_the_app_of">À ouvrir dans l’application %1$s</string>
+    <string name="open_it_where_it_came_from">À ouvrir dans l’application d’origine</string>
+    <string name="load_photo">Charger la photo</string>
+    <string name="load_video">Charger la vidéo</string>
+    <string name="load_media">Charger le média</string>
+    <string name="the_chats_bridge_isnt_available">Le pont qui relaie cette discussion n’est pas disponible pour le moment.</string>
+    <string name="the_chats_bridge_couldnt_do_that">Le réseau n’a pas permis cette action. L’élément a peut-être déjà été ouvert ou supprimé.</string>
+    <plurals name="that_code_isnt_right">
+        <item quantity="one">Ce code est incorrect. Il reste %1$d essai.</item>
+        <item quantity="many">Ce code est incorrect. Il reste %1$d essais.</item>
+        <item quantity="other">Ce code est incorrect. Il reste %1$d essais.</item>
+    </plurals>
+    <plurals name="can_be_opened_times">
+        <item quantity="one">Peut être ouvert %1$d fois</item>
+        <item quantity="many">Peut être ouvert %1$d fois</item>
+        <item quantity="other">Peut être ouvert %1$d fois</item>
+    </plurals>
+    <plurals name="seconds_to_see_it">
+        <item quantity="one">Se ferme %1$d seconde après l’ouverture</item>
+        <item quantity="many">Se ferme %1$d secondes après l’ouverture</item>
+        <item quantity="other">Se ferme %1$d secondes après l’ouverture</item>
+    </plurals>
 </resources>
