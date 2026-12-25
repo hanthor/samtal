@@ -58,17 +58,20 @@ class TelecomEvidenceTest {
         }
     }
 
-    /** Calls left over from earlier tests can log a screenful while this one fails. */
+    /**
+     * Calls left over from earlier tests can log a screenful while this one fails. The log is made up here:
+     * in the real one they can also log one after `latest`, before it is read.
+     */
     @Test
     fun whatTelecomLogsAfterwardsDoesNotPushOutSendsOwnLines() {
-        var logged = ""
-        var latest = ""
-        val thrown = run {
-            logged = marker("logged")
-            repeat(40) { Log.i("CallSession", "endpoints changed $it") }
-            latest = "latest-${UUID.randomUUID()}".also { Log.i("CallSession", it) }
-            throw AssertionError("boom")
-        }
+        val logged = "logged-${UUID.randomUUID()}"
+        val latest = "latest-${UUID.randomUUID()}"
+        val log = listOf("I/SendTelecom( 1): $logged") +
+            List(40) { "I/CallSession( 1): endpoints changed $it" } +
+            "I/CallSession( 1): $latest"
+        // Times after any test's start, as logcat writes them.
+        val evidence = TelecomEvidence { log.map { "9999999999.000 $it" } }
+        val thrown = run(evidence) { throw AssertionError("boom") }
         val annotation = annotation(traces(thrown).first())
         listOf(logged, latest).forEach { assertTrue("$it: $annotation", it in annotation) }
     }
