@@ -457,7 +457,7 @@ data class RoomDetails(
 internal val MatrixRoom.matrixDirect get() = direct && !directByBridge
 
 /** Which of several chats with one person comes first: one Matrix calls direct before a bridge's word, then the latest. */
-internal val CHAT_WITH_ORDER = compareBy<MatrixRoom> { it.directByBridge }.thenByDescending { it.lastTimestampMillis ?: 0 }
+internal val CHAT_WITH_ORDER = compareBy<MatrixRoom> { it.directByBridge }.thenByDescending { it.lastTimestampMillis ?: 0L }
 
 /** One of this account's sessions (devices) as the homeserver lists them. */
 data class SessionDevice(

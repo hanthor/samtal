@@ -32,6 +32,18 @@ class PeopleTest {
     }
 
     @Test
+    fun aChatWithNothingSaidInItComesAfterOneWithSomething() {
+        val empty = dm("!empty", "Maya", "@maya:x", 0).copy(lastTimestampMillis = null)
+        val spoken = dm("!spoken", "Maya", "@maya:x", 5)
+        for (byBridge in listOf(false, true)) {
+            val rooms = listOf(empty, spoken).map { it.copy(directByBridge = byBridge) }
+            for (order in listOf(rooms, rooms.reversed())) {
+                assertEquals(mapOf("a" to "!spoken"), peopleIn("a", "@me:x", order, emptyMap()).single().conversations)
+            }
+        }
+    }
+
+    @Test
     fun onePersonOfSeveralAccountsIsOneEntry() {
         val merged = mergePeople(
             listOf(
