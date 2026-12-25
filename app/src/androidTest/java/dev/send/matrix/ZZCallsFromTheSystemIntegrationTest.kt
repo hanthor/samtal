@@ -76,6 +76,7 @@ class ZZCallsFromTheSystemIntegrationTest {
 
     @After
     fun tearDown() {
+        evidence.tearingDown()
         instrumentation.runOnMainSync { repository.runningCallSession()?.takeIf { it.activeRoomId != null || it.starting.value != null }?.hangUp() }
         IncomingCalls.clearAll(context)
         runCatching { runBlocking { repository.setRoomMuted(dm, muted = false) } }

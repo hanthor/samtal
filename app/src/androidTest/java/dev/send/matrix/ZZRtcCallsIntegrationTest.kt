@@ -113,6 +113,7 @@ class ZZRtcCallsIntegrationTest {
 
     @After
     fun tearDown() {
+        evidence.tearingDown()
         repository.activeCallRoomId()?.let { instrumentation.runOnMainSync { repository.callSession().hangUp() } }
         IncomingCalls.ringing.value.keys.forEach { IncomingCalls.stop(context, it) }
         runCatching { bobLeavesCall() }

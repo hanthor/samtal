@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 /** [TelecomCalls] against the device's own Telecom service: calls are taken, routed and let go. */
 @RunWith(AndroidJUnit4::class)
 class TelecomCallsTest {
-    @get:Rule
+    @get:Rule(order = -1)
     val evidence = TelecomEvidence()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -46,6 +46,7 @@ class TelecomCallsTest {
     /** Telecom must hold none of these calls any more: one left behind would keep out every later call of this process. */
     @After
     fun tearDown() {
+        evidence.tearingDown()
         try {
             runBlocking { withTimeout(10_000) { while (!calls.idle) delay(50) } }
         } finally {
