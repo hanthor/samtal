@@ -19,6 +19,8 @@ if [ "$found" != "$wanted" ]; then
 fi
 
 target=$(realpath -m "${CARGO_TARGET_DIR:-target}")
+# For the call engine as well, which is a project of its own.
+export CARGO_TARGET_DIR=$target
 
 # Small, with only what browsers have: with --all-features the file is one that Chromium refuses to load.
 shrink() {
