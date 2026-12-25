@@ -485,8 +485,8 @@ internal fun BridgesPage(load: suspend () -> List<BridgeStatus>, onBack: () -> U
 
 private fun bridgeStateLabel(state: BridgeState): String = str(
     when (state) {
-        BridgeState.CONNECTED -> R.string.connected
-        BridgeState.CONNECTING -> R.string.connecting_2
+        BridgeState.CONNECTED -> R.string.bridge_connected
+        BridgeState.CONNECTING -> R.string.bridge_connecting
         BridgeState.RETRYING -> R.string.bridge_disconnected_retrying
         BridgeState.SIGNED_OUT -> R.string.bridge_signed_out
         BridgeState.NOT_WORKING -> R.string.bridge_not_working

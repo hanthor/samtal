@@ -1769,6 +1769,8 @@
         <item quantity="other">Закроется через %1$d секунды после открытия</item>
     </plurals>
     <string name="bridges">Мосты</string>
+    <string name="bridge_connected">Подключено</string>
+    <string name="bridge_connecting">Подключение</string>
     <string name="bridge_disconnected_retrying">Нет соединения, повторная попытка</string>
     <string name="bridge_signed_out">Выполнен выход. Войдите снова в приложении Beeper.</string>
     <string name="bridge_not_working">Не работает</string>

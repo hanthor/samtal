@@ -1687,6 +1687,8 @@
         <item quantity="other">Schließt sich %1$d Sekunden nach dem Öffnen</item>
     </plurals>
     <string name="bridges">Bridges</string>
+    <string name="bridge_connected">Verbunden</string>
+    <string name="bridge_connecting">Verbindung wird hergestellt</string>
     <string name="bridge_disconnected_retrying">Getrennt, neuer Versuch läuft</string>
     <string name="bridge_signed_out">Abgemeldet. Melde dich in der Beeper-App erneut an.</string>
     <string name="bridge_not_working">Funktioniert nicht</string>

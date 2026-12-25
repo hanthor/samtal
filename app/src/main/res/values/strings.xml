@@ -1688,6 +1688,8 @@
         <item quantity="other">Closes %1$d seconds after opening</item>
     </plurals>
     <string name="bridges">Bridges</string>
+    <string name="bridge_connected">Connected</string>
+    <string name="bridge_connecting">Connecting</string>
     <string name="bridge_disconnected_retrying">Disconnected, retrying</string>
     <string name="bridge_signed_out">Signed out. Sign in again in Beeper’s app.</string>
     <string name="bridge_not_working">Not working</string>

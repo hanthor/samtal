@@ -1646,6 +1646,8 @@
         <item quantity="other">打开后 %1$d 秒关闭</item>
     </plurals>
     <string name="bridges">桥接</string>
+    <string name="bridge_connected">已连接</string>
+    <string name="bridge_connecting">正在连接</string>
     <string name="bridge_disconnected_retrying">连接已断开，正在重试</string>
     <string name="bridge_signed_out">已退出登录。请在 Beeper 的应用中重新登录。</string>
     <string name="bridge_not_working">无法工作</string>

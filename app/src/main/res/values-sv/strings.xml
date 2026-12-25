@@ -1687,6 +1687,8 @@
         <item quantity="other">Stängs %1$d sekunder efter att det öppnats</item>
     </plurals>
     <string name="bridges">Bryggor</string>
+    <string name="bridge_connected">Ansluten</string>
+    <string name="bridge_connecting">Ansluter</string>
     <string name="bridge_disconnected_retrying">Frånkopplad, försöker igen</string>
     <string name="bridge_signed_out">Utloggad. Logga in igen i Beepers app.</string>
     <string name="bridge_not_working">Fungerar inte</string>
