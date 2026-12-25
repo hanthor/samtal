@@ -1,6 +1,7 @@
 name: Web
 
 # Builds the web version (web/README.md) and opens it once in a browser. The phone app's screens and texts are part of it.
+# From main it then goes to GitHub Pages, once that is on: Settings, Pages, Source: GitHub Actions.
 on:
   push:
     branches: [main]
@@ -19,7 +20,8 @@ permissions:
 
 concurrency:
   group: web-${{ github.ref }}
-  cancel-in-progress: true
+  # Not while it is being published.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   web:
@@ -34,7 +36,7 @@ jobs:
         id: core
         with:
           path: web/core/dist
-          key: web-core-${{ hashFiles('web/core/src/**', 'web/core/Cargo.*', 'web/core/*.sh', 'web/core/*.patch') }}
+          key: web-core-${{ hashFiles('web/core/src/**', 'web/core/Cargo.*', 'web/core/*.sh', 'web/core/*.patch', 'web/core/*.py') }}
       - name: Build the Matrix SDK
         if: steps.core.outputs.cache-hit != 'true'
         run: |
@@ -71,3 +73,36 @@ jobs:
           path: ${{ runner.temp }}/web.png
           if-no-files-found: ignore
           retention-days: 14
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: web/app/build/dist/wasmJs/productionExecutable
+
+  publish:
+    needs: web
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: See whether GitHub Pages is on
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if answer=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>&1); then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$answer" == *"HTTP 404"* ]]; then
+            echo "::notice::Not published: turn on GitHub Pages under Settings, Pages, Source: GitHub Actions."
+          else
+            echo "$answer" >&2
+            exit 1
+          fi
+      - id: deploy
+        if: steps.pages.outputs.on == 'true'
+        uses: actions/deploy-pages@v4

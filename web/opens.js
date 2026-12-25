@@ -5,18 +5,21 @@ const { chromium } = require('playwright-core');
 const { execSync } = require('child_process');
 const http = require('http'), fs = require('fs'), path = require('path');
 
+// Not at the top of its host, as on GitHub Pages.
+const BASE = '/samtal/';
 const [folder, picture] = process.argv.slice(2);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const site = http.createServer((request, answer) => {
-    const file = path.join(folder, path.normalize(decodeURIComponent(new URL(request.url, 'http://site').pathname)).replace(/\/$/, '/index.html'));
-    if (!fs.existsSync(file)) return answer.writeHead(404).end();
+    const asked = path.normalize(decodeURIComponent(new URL(request.url, 'http://site').pathname));
+    const file = path.join(folder, asked.slice(BASE.length).replace(/^$|\/$/, '/index.html'));
+    if (!asked.startsWith(BASE) || !fs.existsSync(file)) return answer.writeHead(404).end();
     answer.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' });
     fs.createReadStream(file).pipe(answer);
 });
 
 (async () => {
     await new Promise(ready => site.listen(0, '127.0.0.1', ready));
-    const home = `http://127.0.0.1:${site.address().port}/`;
+    const home = `http://127.0.0.1:${site.address().port}${BASE}`;
     const browser = await chromium.launch({
         executablePath: process.env.CHROME ? execSync(`command -v ${process.env.CHROME}`).toString().trim() : undefined,
         // Compose draws with WebGL, which Chrome no longer does without a graphics card unless told to.
@@ -39,6 +42,7 @@ const site = http.createServer((request, answer) => {
     if (picture) await page.screenshot({ path: picture });
     await browser.close();
     site.close();
+    for (const file of ['notices.txt', 'LICENSE.txt']) if (!fs.existsSync(path.join(folder, file))) problems.push(`${file} is missing`);
     if (problems.length > 0) {
         console.error(problems.join('\n'));
         process.exit(1);

@@ -1,6 +1,7 @@
 # Samtal privacy policy
 
-Last updated: 2026-12-25. Applies to Samtal for Android (`io.github.hanthor.samtal`).
+Last updated: 2026-12-25. Applies to Samtal for Android (`io.github.hanthor.samtal`)
+and, as far as "Samtal in the browser" below says, to its web version.
 
 Samtal is a Matrix client. It has no servers of its own and no account system of
 its own: you sign in to a Matrix homeserver that you choose, and almost all of
@@ -349,6 +350,24 @@ isn't sent anywhere. Which color or drawn wallpaper you chose is kept in your
 account on your homeserver, so that your other devices show it. A GIF or sticker
 from your keyboard's own search comes from your keyboard, under its maker's
 privacy policy, and goes out as a picture like any other.
+
+## Samtal in the browser
+
+The web version at `https://hanthor.github.io/samtal/` is a trial. What is said
+above about your homeserver, messages, media and calls is true of it too; what
+needs Android, such as contacts, push and translation, it doesn't have.
+
+- **Where it comes from.** GitHub Pages serves the site, fonts included, so
+  GitHub sees your IP address and which browser you use when it loads. GitHub
+  doesn't see your account or messages. The site asks nobody else for its files,
+  and has no analytics or cookies.
+- **What stays in the browser.** Your sign-in, encryption keys and messages are
+  kept in this browser's storage for the site until you sign out, and choices
+  such as the theme until you clear the site's data. Samtal doesn't lock or encrypt them, so anyone who can
+  use your browser's profile can read them: don't stay signed in on a shared
+  computer.
+- **Microphone, camera, screen and notifications** are used only after the
+  browser has asked you.
 
 ## Children
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Matrix Rust SDK for the browser into web/core/dist, where the web app picks it up (web/README.md), and
 # beside it what calls need: Element's call engine, the one the phone app has, and LiveKit's client.
-# Needs git, curl, Rust with the wasm32-unknown-unknown target, and wasm-bindgen of the version in Cargo.lock. With wasm-opt
+# Needs git, curl, Python, Rust with the wasm32-unknown-unknown target, and wasm-bindgen of the version in Cargo.lock. With wasm-opt
 # (Binaryen) the result is smaller; without it, it works the same.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -54,4 +54,5 @@ package=$target/livekit-client-$livekit.tgz
 echo "$livekit_sha512  $package" | sha512sum --check --quiet
 tar -xzf "$package" -O package/dist/livekit-client.umd.js | sed '/^\/\/# sourceMappingURL/d' > dist/livekit-client.js
 tar -xzf "$package" -O package/dist/livekit-client.e2ee.worker.js | sed '/^\/\/# sourceMappingURL/d' > dist/livekit-e2ee-worker.js
+python3 notices.py "$engine" "$package" dist/notices.txt
 ls -l dist

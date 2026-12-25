@@ -73,6 +73,8 @@ kotlin {
 
 tasks.named<Copy>("wasmJsProcessResources") {
     from(phone.resolve("res/font")) { into("font") }
+    // Beside notices.txt, which web/core/build.sh makes.
+    from(rootDir.resolve("../LICENSE")) { rename { "LICENSE.txt" } }
     from(rootDir.resolve("../docs/brand/send-icon-rounded.svg")) { rename { "icon.svg" } }
 }
 
