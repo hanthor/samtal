@@ -1,6 +1,8 @@
 // Opens the built web app and sees that the welcome screen comes up without an error:
 // node web/opens.js <folder of the built site> [screenshot]. Needs Playwright.
-const { chromium } = require('playwright');
+// With CHROME set, in that browser instead of Playwright's own.
+const { chromium } = require('playwright-core');
+const { execSync } = require('child_process');
 const http = require('http'), fs = require('fs'), path = require('path');
 
 const [folder, picture] = process.argv.slice(2);
@@ -15,7 +17,7 @@ const site = http.createServer((request, answer) => {
 (async () => {
     await new Promise(ready => site.listen(0, '127.0.0.1', ready));
     const home = `http://127.0.0.1:${site.address().port}/`;
-    const browser = await chromium.launch();
+    const browser = await chromium.launch(process.env.CHROME ? { executablePath: execSync(`command -v ${process.env.CHROME}`).toString().trim() } : {});
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, locale: 'en-US' });
     const problems = [];
     page.on('pageerror', error => problems.push(`${error.stack ?? error}`));

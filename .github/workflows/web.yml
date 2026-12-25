@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
       # The Matrix SDK and the call engine take long to build and seldom change.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: core
         with:
           path: web/core/dist
@@ -43,6 +43,12 @@ jobs:
           name=wasm-bindgen-$version-x86_64-unknown-linux-musl
           curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar -xz -C "$RUNNER_TEMP"
           PATH="$RUNNER_TEMP/$name:$PATH" web/core/build.sh
+      # Kept at once, also when something after it fails.
+      - uses: actions/cache/save@v4
+        if: steps.core.outputs.cache-hit != 'true'
+        with:
+          path: web/core/dist
+          key: ${{ steps.core.outputs.cache-primary-key }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,10 +56,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build the web app
         run: ./gradlew -p web :app:wasmJsBrowserDistribution
+      # In the Chrome that the runner comes with.
       - name: Open it in a browser
+        env:
+          CHROME: google-chrome
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright@1.56.1
-          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          google-chrome --version
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright-core@1.56.1
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node web/opens.js web/app/build/dist/wasmJs/productionExecutable "$RUNNER_TEMP/web.png"
       - uses: actions/upload-artifact@v4
         if: always()
