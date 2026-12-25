@@ -158,6 +158,8 @@ internal class SdkSharedContent private constructor(
         val eventId = (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId ?: return null
         // A deleted message has no message content any more.
         val type = ((event.content as? TimelineItemContent.MsgLike)?.content?.kind as? MsgLikeKind.Message)?.content?.msgType ?: return null
+        // What may be opened once isn't for browsing.
+        if (type !is MessageType.Text && event.lazyProvider.latestJson()?.contains("\"$VIEW_LIMITED\"") == true) return null
         val text = when (type) {
             is MessageType.Text -> type.content.body
             is MessageType.Notice -> type.content.body

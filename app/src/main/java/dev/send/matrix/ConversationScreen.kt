@@ -147,6 +147,7 @@ import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -214,6 +215,8 @@ internal fun ConversationScreen(
     typingUsers: List<String> = emptyList(),
     /** Homeserver URL preview for a link in a message; null disables previews. */
     loadLinkPreview: (suspend (String) -> LinkPreview?)? = null,
+    /** What the conversation's bridge can be asked to do. */
+    bridge: BridgeActions? = null,
     /** Voice recorder for the composer; the microphone recorder when null. */
     voiceCapture: VoiceCapture? = null,
     /** Transcribes voice messages; the phone's own speech recognition when null. */
@@ -324,6 +327,7 @@ internal fun ConversationScreen(
     var confirmDelete by remember { mutableStateOf<MatrixMessage?>(null) }
     var infoFor by remember { mutableStateOf<MatrixMessage?>(null) }
     var viewing by remember { mutableStateOf<MatrixMessage?>(null) }
+    var viewingOnce by remember { mutableStateOf<MatrixMessage?>(null) }
     var reactionPickerFor by remember { mutableStateOf<String?>(null) }
     /** What is open under the composer in place of the keyboard. */
     var panel by remember { mutableStateOf<ComposerPane?>(null) }
@@ -1580,7 +1584,7 @@ internal fun ConversationScreen(
                                     call = call,
                                     timestampMillis = message.timestampMillis,
                                     onJoin = onJoinCall,
-                                    onCallBack = if (isDirect && encrypted) ({ onCall(call.video) }) else null,
+                                    onCallBack = if (isDirect && encrypted && call.note == null) ({ onCall(call.video) }) else null,
                                 )
                             } else {
                                 val selecting = multiSelected.isNotEmpty()
@@ -1610,6 +1614,14 @@ internal fun ConversationScreen(
                                             translations = translations,
                                             offerTranslation = chatSettings.translate == TranslateOffer.Always,
                                             loadLinkPreview = loadLinkPreview,
+                                            network = bridge?.network,
+                                            openOnce = bridge?.view?.let { view ->
+                                                { shown ->
+                                                    // Not in the bubble's own scope: its button goes away as soon as the bridge has counted the view.
+                                                    scope.async { runCatching { view(shown) }.onSuccess { viewingOnce = shown } }.await().getOrThrow()
+                                                }
+                                            },
+                                            fetchMedia = bridge?.fetch,
                                             decryptionActionLabel = decryptionActionLabel,
                                             onDecryptionAction = onDecryptionAction,
                                             onTap = {
@@ -1901,7 +1913,7 @@ internal fun ConversationScreen(
     pollOpen?.let { (id, tap) ->
         val message = messages.firstOrNull { it.id == id }
         if (message?.poll == null) pollOpen = null else {
-            val names = remember(messages) { messages.filter { it.senderName != null }.associate { it.sender to senderLabel(it) } }
+            val names = remember(messages) { messages.filter { it.senderName != null && it.relayedFrom == null }.associate { it.sender to senderLabel(it) } }
             PollDialogs(
                 message, tap, ownUserId,
                 nameOf = { user -> names[user] ?: if (user == dmUserId) title else user.removePrefix("@").substringBefore(':') },
@@ -1916,7 +1928,7 @@ internal fun ConversationScreen(
     reactionsFor?.let { id ->
         val reacted = messages.firstOrNull { it.id == id }
         if (reacted == null) reactionsFor = null else {
-            val names = remember(messages) { messages.filter { it.senderName != null }.associate { it.sender to senderLabel(it) } }
+            val names = remember(messages) { messages.filter { it.senderName != null && it.relayedFrom == null }.associate { it.sender to senderLabel(it) } }
             ReactionsSheet(
                 message = reacted,
                 ownUserId = ownUserId,
@@ -1944,6 +1956,22 @@ internal fun ConversationScreen(
             isDirect = isDirect,
             encrypted = encrypted,
             onDismiss = { infoFor = null },
+        )
+    }
+    viewingOnce?.let { message ->
+        val media = message.viewOnce ?: return@let
+        fun close() {
+            viewingOnce = null
+            bridge?.viewed?.invoke(message)
+        }
+        MediaViewer(
+            attachment = media.attachment,
+            senderName = message.senderName ?: if (isDirect) title else message.sender,
+            timestampMillis = message.timestampMillis,
+            loadMedia = loadMedia,
+            onDismiss = ::close,
+            once = true,
+            closesAfterMillis = media.limit.millis,
         )
     }
     viewing?.let { message ->
@@ -2068,6 +2096,12 @@ private fun MessageItem(
     /** Offers to translate under the message, not only on a long press. */
     offerTranslation: Boolean,
     loadLinkPreview: (suspend (String) -> LinkPreview?)?,
+    /** Where a bridge brought it from. */
+    network: String?,
+    /** Shows media that can't be opened as often as one likes. */
+    openOnce: (suspend (MatrixMessage) -> Unit)?,
+    /** Has the bridge fetch media it left on its network. */
+    fetchMedia: (suspend (MatrixMessage) -> Unit)?,
     decryptionActionLabel: String?,
     onDecryptionAction: () -> Unit,
     onTap: () -> Unit,
@@ -2138,7 +2172,20 @@ private fun MessageItem(
                                     onLongPress = onLongPress,
                                     onOpenVisual = onOpenVisual.takeIf { attachment.kind == AttachmentKind.Image || attachment.kind == AttachmentKind.Video || attachment.kind == AttachmentKind.Sticker },
                                     modifier = a11yActions,
+                                    transcript = message.transcript,
                                 ) }
+                            }
+                        }
+                        val once = message.viewOnce
+                        if (once != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                ViewOnceBubble(
+                                    message, once, network, openOnce, shape, onTap, onLongPress,
+                                    Modifier.part(1).onSizeChanged { if (message.text.isBlank()) onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
+                                )
                             }
                         }
                         val location = message.location
@@ -2165,7 +2212,7 @@ private fun MessageItem(
                                     me = me,
                                 )
                             }
-                        } else if (attachment == null || message.text.isNotBlank()) {
+                        } else if ((attachment == null && once == null) || message.text.isNotBlank()) {
                             // A search looks through, and marks, what was written.
                             val translated = translations?.shown(message)?.takeIf { query.isBlank() }
                             MessageBubble(
@@ -2181,12 +2228,19 @@ private fun MessageItem(
                                 onQuoteClick = onQuote,
                                 query = query,
                                 loadLinkPreview = loadLinkPreview,
+                                sentPreviews = message.sentPreviews,
+                                sentCard = { sent, withImage ->
+                                    val image = sent.imageSource?.takeIf { withImage }?.let { source -> runCatching { loadMedia(source, "link-preview") }.getOrNull() }
+                                    // The site under it is the link's own; the sender could have written anything there.
+                                    LinkPreview(sent.url, sent.title, sent.description, siteName = null, image = image)
+                                },
                                 faded = message.status == DeliveryStatus.Failed,
                                 mentions = message.mentions,
                                 bubbleModifier = Modifier.part(2).onSizeChanged { onBubbleWidth(with(density) { it.width.toDp() }) }.then(a11yActions),
                             )
                             if (translations != null && !message.own) TranslationPart(translations, message, offerTranslation)
                         }
+                        if (message.unfetched != null && fetchMedia != null) UnfetchedMediaPart(message, message.unfetched, fetchMedia)
                     }
                 }
             }

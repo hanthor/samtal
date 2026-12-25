@@ -1643,4 +1643,40 @@
     <string name="message_too_long_here">För långt för chattens nätverk (högst %1$s tecken)</string>
     <string name="file_type_not_supported_here">Chattens nätverk tar inte emot den här filtypen</string>
     <string name="file_too_large_here">För stort för chattens nätverk (högst %1$s)</string>
+    <string name="sign_in_with_beeper">Logga in med Beeper</string>
+    <string name="with_a_code_sent_to_your_email">Med en kod som skickas till din e-post</string>
+    <string name="enter_the_email_address_of_your_beeper">Ange e-postadressen för ditt Beeper-konto. Beeper skickar en inloggningskod till dig.</string>
+    <string name="email_address">E-postadress</string>
+    <string name="send_code">Skicka kod</string>
+    <string name="check_your_email">Kolla din e-post</string>
+    <string name="beeper_sent_a_code_to">Beeper har skickat en kod till %1$s.</string>
+    <string name="sign_in_code">Inloggningskod</string>
+    <string name="send_a_new_code">Skicka en ny kod</string>
+    <string name="samtal_isnt_made_by_beeper">Inofficiellt: Samtal är inte gjort av Beeper. Inloggningen går via Beepers egen privata tjänst, som Beeper kan ändra eller stänga när som helst.</string>
+    <string name="beeper_couldnt_start_the_sign_in">Beeper kan inte logga in dig just nu. Försök igen senare.</string>
+    <string name="no_beeper_account_with_this_email">Det finns inget Beeper-konto med den e-postadressen.</string>
+    <string name="that_code_cant_be_used_any_more">Koden går inte längre att använda. Skicka en ny.</string>
+    <string name="view_once_photo">Bild som visas en gång</string>
+    <string name="view_once_video">Video som visas en gång</string>
+    <string name="view_once_message">Meddelande som visas en gång</string>
+    <string name="opened_already">Öppnat</string>
+    <string name="open_it_in_the_app_of">Öppna det i appen %1$s</string>
+    <string name="open_it_where_it_came_from">Öppna det i appen det skickades från</string>
+    <string name="load_photo">Läs in bilden</string>
+    <string name="load_video">Läs in videon</string>
+    <string name="load_media">Läs in mediet</string>
+    <string name="the_chats_bridge_isnt_available">Bryggan som förmedlar chatten är inte tillgänglig just nu.</string>
+    <string name="the_chats_bridge_couldnt_do_that">Nätverket tillät inte det. Det kan redan ha öppnats eller raderats.</string>
+    <plurals name="that_code_isnt_right">
+        <item quantity="one">Koden stämmer inte. %1$d försök kvar.</item>
+        <item quantity="other">Koden stämmer inte. %1$d försök kvar.</item>
+    </plurals>
+    <plurals name="can_be_opened_times">
+        <item quantity="one">Kan öppnas %1$d gång</item>
+        <item quantity="other">Kan öppnas %1$d gånger</item>
+    </plurals>
+    <plurals name="seconds_to_see_it">
+        <item quantity="one">Stängs %1$d sekund efter att det öppnats</item>
+        <item quantity="other">Stängs %1$d sekunder efter att det öppnats</item>
+    </plurals>
 </resources>

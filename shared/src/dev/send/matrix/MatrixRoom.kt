@@ -82,7 +82,12 @@ data class BridgedNetwork(
     val picture: String? = null,
     /** The bot named here said all this itself; whoever may change a room's settings can write it too. */
     val fromBot: Boolean = false,
-)
+    /** The account on the network that this conversation belongs to, for someone with several; bridges want it told. */
+    val login: String? = null,
+) {
+    /** The bot, where it is certain that it is one: what it adds to messages is believed. */
+    val trustedBot: String? get() = botId?.takeIf { fromBot }
+}
 
 /** A question left open for days, brought up on its row in the list, as Messages and Gmail do. */
 data class Nudge(val kind: Kind, val days: Int) {

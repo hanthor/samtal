@@ -1,6 +1,6 @@
 # Samtal privacy policy
 
-Last updated: 2026-12-24. Applies to Samtal for Android (`dev.send.matrix`).
+Last updated: 2026-12-25. Applies to Samtal for Android (`dev.send.matrix`).
 
 Samtal is a Matrix client. It has no servers of its own and no account system of
 its own: you sign in to a Matrix homeserver that you choose, and almost all of
@@ -68,12 +68,22 @@ can remain.
   previews; on by default), Samtal asks your homeserver for a preview of the
   first link in a message. Your homeserver then fetches that web page, so it
   learns the links in your messages, including in encrypted rooms. Turn the
-  setting off to stop this.
+  setting off to stop this. Some messages, such as those from bridges, bring
+  their previews along; then nothing is asked for.
 - **Devices.** The Devices page lists your sessions and signs other sessions
   out through your homeserver; the password you type to confirm goes only to
   your homeserver.
 - **Background sync.** Without push notifications Samtal checks your homeserver
   for new messages about every 15 minutes.
+
+### Beeper
+
+Only if you choose "Sign in with Beeper": Samtal sends your email address and
+the code you type to Beeper (`api.beeper.com`), which emails you the code and
+signs you in. Samtal keeps neither. On a Beeper account, opening view-once
+media or loading media that a network held back also asks Beeper which bridges
+your account has, with your account's access token, and passes the request to
+the bridge through Beeper's Matrix server. Beeper's own privacy policy applies.
 
 ### Street maps
 

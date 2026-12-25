@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Person
@@ -78,10 +79,12 @@ private const val WELCOME = 0
 private const val WHO = 1
 private const val METHOD = 2
 private const val PASSWORD = 3
+private const val BEEPER_EMAIL = 4
+private const val BEEPER_CODE = 5
 
 private val SignInWaysSaver = listSaver<SignInWays?, Boolean>(
-    save = { ways -> ways?.let { listOf(it.browser, it.password, it.qr) }.orEmpty() },
-    restore = { if (it.size == 3) SignInWays(browser = it[0], password = it[1], qr = it[2]) else null },
+    save = { ways -> ways?.let { listOf(it.browser, it.password, it.qr, it.beeper) }.orEmpty() },
+    restore = { if (it.size == 4) SignInWays(browser = it[0], password = it[1], qr = it[2], beeper = it[3]) else null },
 )
 
 /**
@@ -113,6 +116,9 @@ internal fun SignInScreen(
     onSavedKeyUsed: (String) -> Unit = {},
     /** Asks a server how it signs people in; its failures are for the user to read. */
     findWays: suspend (String) -> SignInWays = { SignInWays(browser = true, password = true, qr = true) },
+    beeper: BeeperSignIn = remember { BeeperSignIn() },
+    /** Signs in with the token Beeper gave for the code. */
+    onBeeperLogin: (String) -> Unit = {},
 ) {
     val firstStep = if (onLeave != null) WHO else WELCOME
     var step by rememberSaveable { mutableIntStateOf(if (homeserver.isNotBlank() || error.isNotBlank() || busy || ssoPending) WHO else firstStep) }
@@ -123,25 +129,23 @@ internal fun SignInScreen(
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf<Job?>(null) }
     var askingFailed by rememberSaveable { mutableStateOf("") }
+    var beeperEmail by rememberSaveable { mutableStateOf("") }
+    var beeperCode by remember { mutableStateOf("") }
+    // Which code Beeper is waiting for; kept while the mail app is in front. Empty once nothing can be done with it.
+    var beeperRequest by rememberSaveable { mutableStateOf("") }
 
-    fun ask(typed: String) {
-        val server = typed.trim()
-        onHomeserver(server)
-        // Whoever was typed for another server isn't on this one.
-        val mxid = typedMxid(server)
-        if (mxid != null) onUser(mxid) else if (serverNameFromMxid(user) != null) onUser("")
+    /** Has something answered while the page waits; [work] says by itself or by failing what is wrong. */
+    fun wait(name: String, work: suspend () -> Unit) {
         askingFailed = ""
         asking?.cancel()
         // Held before it runs: the answer may be there at once.
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val found = findWays(server)
-                ways = found
-                step = if (found.onlyPassword) PASSWORD else METHOD
+                work()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                askingFailed = failure.message ?: str(R.string.couldnt_be_reached, serverLabel(server))
+                askingFailed = failure.message ?: str(R.string.couldnt_be_reached, name)
             } finally {
                 if (asking === coroutineContext[Job]) asking = null
             }
@@ -149,11 +153,45 @@ internal fun SignInScreen(
         asking = job
         job.start()
     }
+    fun ask(typed: String) {
+        val server = typed.trim()
+        onHomeserver(server)
+        // Whoever was typed for another server isn't on this one.
+        val mxid = typedMxid(server)
+        if (mxid != null) onUser(mxid) else if (serverNameFromMxid(user) != null) onUser("")
+        wait(serverLabel(server)) {
+            val found = findWays(server)
+            ways = found
+            step = if (found.onlyPassword) PASSWORD else METHOD
+        }
+    }
+    fun sendBeeperCode() = wait("Beeper") {
+        beeperRequest = beeper.sendCode(beeperEmail)
+        beeperCode = ""
+        step = BEEPER_CODE
+    }
+    fun answerBeeper() = wait("Beeper") {
+        when (val answer = beeper.answer(beeperRequest, beeperCode)) {
+            is BeeperAnswer.SignedIn -> {
+                beeperRequest = ""
+                beeperCode = ""
+                onBeeperLogin(answer.token)
+            }
+            is BeeperAnswer.WrongCode -> askingFailed = plural(R.plurals.that_code_isnt_right, answer.triesLeft)
+            BeeperAnswer.Spent -> {
+                beeperRequest = ""
+                beeperCode = ""
+                askingFailed = str(R.string.that_code_cant_be_used_any_more)
+            }
+        }
+    }
     fun back() {
         when (step) {
             WHO -> if (onLeave != null) onLeave() else step = WELCOME
             METHOD -> step = WHO
             PASSWORD -> step = if (ways?.onlyPassword != false) WHO else METHOD
+            BEEPER_EMAIL -> { askingFailed = ""; step = if (ways?.beeper == true && isBeeper(homeserver)) METHOD else WHO }
+            BEEPER_CODE -> { askingFailed = ""; step = BEEPER_EMAIL }
         }
     }
     val waiting = busy || ssoPending || asking != null
@@ -203,7 +241,8 @@ internal fun SignInScreen(
                     Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         // The code says which server it is for.
                         SetupAction(Icons.Outlined.QrCodeScanner, str(R.string.scan_qr_code), str(R.string.from_a_device_thats_already_signed_in), enabled = !waiting, first = true, onClick = onQrLogin)
-                        SetupAction(Icons.Outlined.Dns, str(R.string.use, DEFAULT_SERVER), str(R.string.the_largest_public_server), enabled = !waiting, last = true) { ask(DEFAULT_SERVER) }
+                        SetupAction(Icons.Outlined.Dns, str(R.string.use, DEFAULT_SERVER), str(R.string.the_largest_public_server), enabled = !waiting) { ask(DEFAULT_SERVER) }
+                        SetupAction(Icons.Outlined.MailOutline, str(R.string.sign_in_with_beeper), str(R.string.with_a_code_sent_to_your_email), enabled = !waiting, last = true) { askingFailed = ""; step = BEEPER_EMAIL }
                     }
                 }
             }
@@ -218,21 +257,81 @@ internal fun SignInScreen(
             ) {
                 val found = ways ?: SignInWays(browser = true, password = true, qr = true)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (found.beeper) SetupAction(
+                        Icons.Outlined.MailOutline, str(R.string.sign_in_with_beeper), str(R.string.with_a_code_sent_to_your_email),
+                        enabled = !waiting, first = true, last = !found.browser && !found.qr && !found.password,
+                    ) { step = BEEPER_EMAIL }
                     if (found.browser) SetupAction(
                         Icons.Outlined.OpenInBrowser, str(R.string.continue_with_sso), str(R.string.sign_in_or_make_an_account_in),
-                        enabled = !waiting, first = true, last = !found.qr && !found.password, onClick = onSsoLogin,
+                        enabled = !waiting, first = !found.beeper, last = !found.qr && !found.password, onClick = onSsoLogin,
                     )
                     if (found.qr) SetupAction(
                         Icons.Outlined.QrCodeScanner, str(R.string.scan_qr_code), str(R.string.from_a_device_thats_already_signed_in),
-                        enabled = !waiting, first = !found.browser, last = !found.password, onClick = onQrLogin,
+                        enabled = !waiting, first = !found.browser && !found.beeper, last = !found.password, onClick = onQrLogin,
                     )
                     if (found.password) SetupAction(
                         Icons.Outlined.Password, str(R.string.use_username_and_password), null,
-                        enabled = !waiting, first = !found.browser && !found.qr, last = true,
+                        enabled = !waiting, first = !found.browser && !found.qr && !found.beeper, last = true,
                     ) { step = PASSWORD }
                 }
                 // The browser comes back with the account only; a code brings the keys along.
                 if (found.browser) GivenRecoveryKey(recoveryKey, onRecoveryKey, onSavedKeyUsed, enabled = !waiting, Modifier.padding(top = 24.dp))
+            }
+            BEEPER_EMAIL -> {
+                val ready = !waiting && EMAIL.matches(beeperEmail.trim())
+                SetupPage(
+                    icon = Icons.Outlined.MailOutline,
+                    title = str(R.string.sign_in_with_beeper),
+                    description = str(R.string.enter_the_email_address_of_your_beeper),
+                    busy = waiting,
+                    error = askingFailed,
+                    primary = SetupButton(str(R.string.send_code), enabled = ready) { sendBeeperCode() },
+                    secondary = stop,
+                    onBack = if (waiting) null else ({ back() }),
+                ) {
+                    OutlinedTextField(
+                        value = beeperEmail,
+                        onValueChange = { askingFailed = ""; beeperEmail = it },
+                        label = { Text(str(R.string.email_address)) },
+                        singleLine = true,
+                        enabled = !waiting,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { if (ready) sendBeeperCode() }),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+                    )
+                    BeeperNotice(Modifier.padding(top = 24.dp))
+                }
+            }
+            BEEPER_CODE -> {
+                // Nothing to type a code for once Beeper is done with it.
+                val open = beeperRequest.isNotEmpty()
+                val ready = !waiting && beeperCode.isNotBlank()
+                SetupPage(
+                    icon = Icons.Outlined.MailOutline,
+                    title = str(R.string.check_your_email),
+                    description = str(R.string.beeper_sent_a_code_to, beeperEmail.trim()),
+                    busy = waiting,
+                    error = askingFailed.ifBlank { error },
+                    primary = if (open) SetupButton(str(R.string.sign_in), enabled = ready) { answerBeeper() }
+                    else SetupButton(str(R.string.send_a_new_code), enabled = !waiting) { sendBeeperCode() },
+                    secondary = stop ?: if (open) SetupButton(str(R.string.send_a_new_code)) { sendBeeperCode() } else null,
+                    onBack = if (waiting) null else ({ back() }),
+                ) {
+                    OutlinedTextField(
+                        value = beeperCode,
+                        onValueChange = { askingFailed = ""; beeperCode = it },
+                        label = { Text(str(R.string.sign_in_code)) },
+                        singleLine = true,
+                        enabled = !waiting && open,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (ready) answerBeeper() }),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
+                    )
+                    GivenRecoveryKey(recoveryKey, onRecoveryKey, onSavedKeyUsed, enabled = !waiting, Modifier.padding(top = 12.dp))
+                    BeeperNotice(Modifier.padding(top = 24.dp))
+                }
             }
             else -> {
                 val ready = !waiting && user.isNotBlank() && password.isNotBlank() && effectiveServerInput(homeserver, user).isNotBlank()
@@ -282,6 +381,17 @@ internal fun SignInScreen(
         }
     }
     if (showLegal) LegalNoticesDialog(onDismiss = { showLegal = false })
+}
+
+private val EMAIL = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")
+
+/** Beeper has no part in this and may put an end to it. */
+@Composable
+private fun BeeperNotice(modifier: Modifier) {
+    Text(
+        str(R.string.samtal_isnt_made_by_beeper), modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The recovery key, for whoever has it at hand: signing in then unlocks the earlier messages as well. */

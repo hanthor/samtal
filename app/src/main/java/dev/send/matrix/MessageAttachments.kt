@@ -74,6 +74,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -227,6 +228,8 @@ internal fun AttachmentBubble(
     onOpenVisual: (() -> Unit)? = null,
     /** Applied to the clickable media element itself (TalkBack custom actions). */
     modifier: Modifier = Modifier,
+    /** What is said in a voice message, when that came with it. */
+    transcript: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -278,6 +281,7 @@ internal fun AttachmentBubble(
             transcripts = transcripts,
             onLongPress = onLongPress,
             modifier = modifier,
+            transcript = transcript,
         )
         AttachmentKind.File -> FileRow(
             attachment = attachment,
@@ -529,6 +533,7 @@ private fun AudioRow(
     transcripts: Transcripts?,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    transcript: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -603,9 +608,25 @@ private fun AudioRow(
                 val shown = if (playing) playback.positionMillis else attachment.durationMillis ?: 0L
                 Text(formatDuration(shown), style = MaterialTheme.typography.labelLarge)
             }
-            if (transcripts != null && attachment.kind == AttachmentKind.Voice) {
+            if (transcript != null) {
+                SentTranscript(messageId, transcript, content)
+            } else if (transcripts != null && attachment.kind == AttachmentKind.Voice) {
                 TranscriptPart(transcripts, messageId, content) { loadMedia(attachment.sourceJson, attachment.filename) }
             }
+        }
+    }
+}
+
+/** The words that came with a voice message; hidden at first, like those the phone makes itself. */
+@Composable
+private fun SentTranscript(messageId: String, words: String, content: Color) {
+    var shown by rememberSaveable(messageId) { mutableStateOf(false) }
+    Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp).animateContentSize()) {
+        if (shown) SelectionContainer {
+            Text(words, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        }
+        TextButton(onClick = { shown = !shown }, colors = ButtonDefaults.textButtonColors(contentColor = content)) {
+            Text(if (shown) str(R.string.hide_transcript) else str(R.string.view_transcript))
         }
     }
 }

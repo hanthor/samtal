@@ -60,6 +60,11 @@ The short version is in the [README](../README.md); what is still missing is in 
 - Bridged conversations carry the picture their bridge gives the network
   (WhatsApp, Signal, Telegram and so on), each network has a chip, and Details says that messages
   are encrypted to the bridge and not all the way to the person.
+- Messages from bridges show who really wrote them, missed calls, the link
+  previews they came with, transcripts of voice messages where the network has
+  them, and view-once photos and videos (opening those needs a Beeper account).
+- Sign in to an existing Beeper account with a code sent to your email. This is
+  unofficial: Beeper doesn't make or support Samtal.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - A conversation that moved to a new room says so, and "Go to the new one" joins

@@ -45,6 +45,9 @@ data class ReplyQuote(
     val text: String?,
 )
 
+/** A preview the message was sent with (MSC4095). The [title] and the rest are the sender's word, not the page's. */
+data class SentLinkPreview(val url: String, val title: String?, val description: String?, val imageSource: String?)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBubble(
@@ -60,6 +63,10 @@ fun MessageBubble(
     /** In-conversation search query to highlight. */
     query: String = "",
     loadLinkPreview: (suspend (String) -> LinkPreview?)? = null,
+    /** The previews the message was sent with; null when it says nothing about them, and they are looked up. */
+    sentPreviews: List<SentLinkPreview>? = null,
+    /** The card for one of [sentPreviews], first without its picture and then with it. */
+    sentCard: (suspend (SentLinkPreview, withImage: Boolean) -> LinkPreview?)? = null,
     /** Not sent: Messages greys the text of a failed message. */
     faded: Boolean = false,
     /** Names in [text] that mention someone, in bold. */
@@ -98,8 +105,18 @@ fun MessageBubble(
         return
     }
     val previewUrl = links.firstOrNull { it.url.startsWith("http://") || it.url.startsWith("https://") }?.url
-    val preview by produceState<LinkPreview?>(null, previewUrl, loadLinkPreview) {
-        value = if (previewUrl != null && loadLinkPreview != null) runCatching { loadLinkPreview(previewUrl) }.getOrNull() else null
+    val sent = sentPreviews?.firstOrNull()
+    val preview by produceState<LinkPreview?>(null, previewUrl, loadLinkPreview, sentPreviews) {
+        value = when {
+            // Off in the settings: then none of any kind.
+            loadLinkPreview == null -> null
+            sent != null -> {
+                value = sentCard?.invoke(sent, false)
+                sentCard?.invoke(sent, true)
+            }
+            sentPreviews != null || previewUrl == null -> null
+            else -> runCatching { loadLinkPreview(previewUrl) }.getOrNull()
+        }
     }
     Box(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),

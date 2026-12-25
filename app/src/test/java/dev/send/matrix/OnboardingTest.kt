@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertArrayEquals
@@ -43,6 +44,8 @@ class OnboardingTest {
     private val asked = mutableListOf<String>()
     private var answer: suspend () -> SignInWays = { SignInWays(browser = true, password = true, qr = true) }
     private val done = mutableListOf<String>()
+    private val beeperAsked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    private val beeperAnswers = java.util.concurrent.ConcurrentLinkedDeque<Pair<Int, String>>()
 
     private fun setup(theme: ThemeChoice = ThemeChoice.Light) {
         // The typing dots, and the line while waiting, never stop by themselves.
@@ -53,6 +56,7 @@ class OnboardingTest {
                     homeserver, { homeserver = it }, user, { user = it }, password, { password = it }, busy, error, { done += "cancel" },
                     ssoPending = false, onCancelSso = {}, onQrLogin = { done += "qr" }, onSsoLogin = { done += "sso" }, onLogin = { done += "login" },
                     recoveryKey = recoveryKey, onRecoveryKey = { recoveryKey = it }, findWays = { asked += it; answer() },
+                    beeper = BeeperSignIn { path, body -> beeperAsked += path to body.optString("response"); beeperAnswers.removeFirst() }, onBeeperLogin = { done += "beeper:$it" },
                 )
             }
         }
@@ -165,6 +169,69 @@ class OnboardingTest {
         assertEquals("@alice:matrix.example.org", user)
         back()
         next.assertIsEnabled()
+    }
+
+    /** The service is asked on another thread. */
+    private fun waitForText(text: String) {
+        compose.waitUntil(10_000) { compose.mainClock.advanceTimeByFrame(); compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        settle()
+    }
+
+    private fun codeGoesOut() {
+        beeperAnswers += 200 to "{\"request\":\"r1\"}"
+        beeperAnswers += 200 to "{}"
+    }
+
+    @Test
+    fun beeperSignsInWithACodeFromTheEmail() {
+        setup()
+        press("Get started")
+        compose.onNodeWithText("Sign in with Beeper").performScrollTo()
+        press("Sign in with Beeper")
+        compose.onNodeWithText("Unofficial: Samtal isn’t made by Beeper.", substring = true).assertExists()
+        compose.onNodeWithText("Send code").assertIsNotEnabled()
+        type("Email address", "maya@example.org")
+        saveScreenshot(compose, "setup-beeper-email")
+        codeGoesOut()
+        press("Send code")
+        waitForText("Beeper sent a code to maya@example.org.")
+        saveScreenshot(compose, "setup-beeper-code")
+        beeperAnswers += 403 to "{\"retries\":1}"
+        type("Sign-in code", "111111")
+        press("Sign in")
+        waitForText("That code isn’t right. 1 try left.")
+        // The last try used up: only a new code helps.
+        beeperAnswers += 403 to "{\"retries\":0}"
+        press("Sign in")
+        waitForText("That code can’t be used any more. Send a new one.")
+        compose.onNode(hasText("Sign in") and hasClickAction()).assertDoesNotExist()
+        codeGoesOut()
+        press("Send a new code")
+        waitForText("Sign in")
+        beeperAnswers += 200 to "{\"token\":\"t1\"}"
+        type("Sign-in code", "222222")
+        press("Sign in")
+        compose.waitUntil(10_000) { compose.mainClock.advanceTimeByFrame(); done.isNotEmpty() }
+        assertEquals(listOf("beeper:t1"), done)
+        assertEquals(listOf("111111", "111111", "222222"), beeperAsked.filter { it.first.endsWith("/response") }.map { it.second })
+        settle()
+        back()
+        back()
+        compose.onNodeWithText("Matrix ID or server").assertExists()
+    }
+
+    @Test
+    fun beepersOwnServerOffersTheCode() {
+        answer = { SignInWays(browser = false, password = true, qr = false, beeper = true) }
+        setup()
+        press("Get started")
+        type("Matrix ID or server", "@maya:beeper.com")
+        press("Next")
+        compose.onNodeWithText("Use username and password").assertIsDisplayed()
+        compose.onNodeWithText("Continue with SSO").assertDoesNotExist()
+        press("Sign in with Beeper")
+        back()
+        compose.onNodeWithText("Signing in to beeper.com").assertIsDisplayed()
     }
 
     @Test
