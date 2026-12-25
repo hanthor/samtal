@@ -111,7 +111,7 @@ class ZLocalSynapseIntegrationTest {
             composeRule.onAllNodesWithText("Message").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Message").performTextInput(message)
-        composeRule.onNodeWithContentDescription("Send").performClick()
+        composeRule.sendDraft()
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
         }

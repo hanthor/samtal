@@ -6,6 +6,9 @@ import android.content.Context
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -155,6 +158,18 @@ internal fun waitUntil(what: String, state: () -> String, timeoutMillis: Long = 
     while (!condition()) {
         if (System.currentTimeMillis() > deadline) throw AssertionError("Timed out waiting for $what; ${state()}")
         Thread.sleep(250)
+    }
+}
+
+/**
+ * Sends what is in the composer, and sees it leave. The keyboard opens while a test types, and with animations off it
+ * moves the composer at once: a tap aimed just before that lands beside Send. So this presses the button wherever it is;
+ * [ConversationActionsUiTest] taps it.
+ */
+internal fun ComposeTestRule.sendDraft() {
+    onNodeWithContentDescription("Send").performSemanticsAction(SemanticsActions.OnClick)
+    waitUntilShown("the composer empty again", { "Send is still there" }, 30_000) {
+        onAllNodesWithContentDescription("Send").fetchSemanticsNodes().isEmpty()
     }
 }
 
