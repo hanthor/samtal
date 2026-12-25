@@ -65,7 +65,7 @@ internal fun SignIn(account: Account) {
     val host = typed.substringAfter(':', typed).takeIf { typed.startsWith("@") } ?: typed
     fun next() = attempt({ note("SignIn", it.words()); str(R.string.couldnt_be_reached, host) }) { ways = account.ways(written()) }
     if (!started) {
-        WelcomePage(greeted, onGreeted = { greeted = true }, onStart = { started = true }, onAbout = { links.openUri("https://github.com/hanthor/send-android") })
+        WelcomePage(greeted, onGreeted = { greeted = true }, onStart = { started = true }, onAbout = { links.openUri("https://github.com/hanthor/samtal") })
         return
     }
     val offered = ways
