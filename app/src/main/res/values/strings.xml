@@ -1687,4 +1687,15 @@
         <item quantity="one">Closes %1$d second after opening</item>
         <item quantity="other">Closes %1$d seconds after opening</item>
     </plurals>
+    <string name="bridges">Bridges</string>
+    <string name="bridge_connected">Connected</string>
+    <string name="bridge_connecting">Connecting</string>
+    <string name="bridge_disconnected_retrying">Disconnected, retrying</string>
+    <string name="bridge_signed_out">Signed out. Sign in again in Beeper’s app.</string>
+    <string name="bridge_not_working">Not working</string>
+    <string name="bridge_status_unknown">Status unknown</string>
+    <string name="bridge_not_signed_in">Not signed in</string>
+    <string name="bridge_unavailable">Unavailable</string>
+    <string name="this_account_has_no_bridges">This account has no bridges.</string>
+    <string name="the_bridges_couldnt_be_listed">The bridges couldn’t be listed.</string>
 </resources>

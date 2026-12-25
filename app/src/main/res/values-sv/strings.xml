@@ -1686,4 +1686,15 @@
         <item quantity="one">Stängs %1$d sekund efter att det öppnats</item>
         <item quantity="other">Stängs %1$d sekunder efter att det öppnats</item>
     </plurals>
+    <string name="bridges">Bryggor</string>
+    <string name="bridge_connected">Ansluten</string>
+    <string name="bridge_connecting">Ansluter</string>
+    <string name="bridge_disconnected_retrying">Frånkopplad, försöker igen</string>
+    <string name="bridge_signed_out">Utloggad. Logga in igen i Beepers app.</string>
+    <string name="bridge_not_working">Fungerar inte</string>
+    <string name="bridge_status_unknown">Okänd status</string>
+    <string name="bridge_not_signed_in">Inte inloggad</string>
+    <string name="bridge_unavailable">Inte tillgänglig</string>
+    <string name="this_account_has_no_bridges">Det här kontot har inga bryggor.</string>
+    <string name="the_bridges_couldnt_be_listed">Det gick inte att lista bryggorna.</string>
 </resources>

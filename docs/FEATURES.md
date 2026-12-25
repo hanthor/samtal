@@ -68,6 +68,9 @@ The short version is in the [README](../README.md); what is still missing is in 
 - On a Beeper account, New chat can start a chat by phone number on WhatsApp,
   Signal or Telegram, through your bridges. Type the number with `+` and the
   country code.
+- On a Beeper account, Settings → Bridges shows each of your bridges and whether
+  its logins are connected. It only reads: you sign in, sign out and reconnect
+  in Beeper's app.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - A conversation that moved to a new room says so, and "Go to the new one" joins
