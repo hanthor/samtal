@@ -82,7 +82,11 @@ internal class ClassicSync(
     }
 }
 
-/** What [RoomMarkStore] asks of the classic sync: labels, their settings and the networks, and as little else as can be. */
+/** Beeper's room account data for its archive: `{updated_ts, at_ts}`, in milliseconds. */
+internal const val INBOX_DONE_EVENT_TYPE = "com.beeper.inbox.done"
+private val ROOM_ACCOUNT_DATA_TYPES = listOf("m.tag", INBOX_DONE_EVENT_TYPE)
+
+/** What [RoomMarkStore] asks of the classic sync: labels, their settings, the networks and Beeper's done markers, and as little else as can be. */
 internal fun classicMarksFilter(): JSONObject {
     fun none() = JSONObject().put("not_types", JSONArray().put("*"))
     fun only(types: List<String>) = JSONObject().put("types", JSONArray(types))
@@ -91,7 +95,7 @@ internal fun classicMarksFilter(): JSONObject {
         .put("account_data", only(listOf(LABELS_EVENT_TYPE)))
         .put(
             "room",
-            JSONObject().put("ephemeral", none()).put("account_data", only(listOf("m.tag"))).put("state", only(BRIDGE_EVENT_TYPES))
+            JSONObject().put("ephemeral", none()).put("account_data", only(ROOM_ACCOUNT_DATA_TYPES)).put("state", only(BRIDGE_EVENT_TYPES))
                 // A change of state since the last time can come here instead.
                 .put("timeline", only(BRIDGE_EVENT_TYPES).put("limit", 10)),
         )
@@ -101,13 +105,13 @@ internal fun classicMarksFilter(): JSONObject {
 internal class ClassicMarks(val marks: JSONObject, val nextBatch: String)
 
 /**
- * Reads a classic sync's [answer] as it arrives and keeps only labels, their settings and the networks; [first] when it
+ * Reads a classic sync's [answer] as it arrives and keeps only labels, their settings, the networks and done markers; [first] when it
  * holds everything. For an account with many conversations the first one runs to tens of megabytes: parsed whole it
  * doesn't fit in the memory Android gives an app, so no more than one event of it is held at a time.
  */
 internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
     val rooms = JSONObject()
-    val tags = JSONObject()
+    val accountData = JSONObject()
     val global = JSONArray()
     var nextBatch: String? = null
     JsonReader(answer).use { json ->
@@ -118,17 +122,17 @@ internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
                 "rooms" -> json.fields { membership ->
                     if (membership != "join") json.skipValue() else json.fields { roomId ->
                         val state = JSONArray()
-                        val tagged = JSONArray()
+                        val data = JSONArray()
                         json.fields { field ->
                             when (field) {
                                 // A change of state since the last time can come in the timeline instead.
                                 "state", "timeline" -> json.events { if (it.optString("type") in BRIDGE_EVENT_TYPES) state.put(it) }
-                                "account_data" -> json.events { if (it.optString("type") == "m.tag") tagged.put(it) }
+                                "account_data" -> json.events { if (it.optString("type") in ROOM_ACCOUNT_DATA_TYPES) data.put(it) }
                                 else -> json.skipValue()
                             }
                         }
                         if (state.length() > 0) rooms.put(roomId, JSONObject().put("initial", first).put("required_state", state))
-                        if (tagged.length() > 0) tags.put(roomId, tagged)
+                        if (data.length() > 0) accountData.put(roomId, data)
                     }
                 }
                 else -> json.skipValue()
@@ -136,7 +140,7 @@ internal fun readClassicMarks(answer: Reader, first: Boolean): ClassicMarks {
         }
     }
     return ClassicMarks(
-        JSONObject().put("rooms", rooms).put("extensions", JSONObject().put("account_data", JSONObject().put("global", global).put("rooms", tags))),
+        JSONObject().put("rooms", rooms).put("extensions", JSONObject().put("account_data", JSONObject().put("global", global).put("rooms", accountData))),
         nextBatch ?: throw IOException("The classic sync's answer has no next_batch"),
     )
 }

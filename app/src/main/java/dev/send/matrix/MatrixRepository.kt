@@ -163,7 +163,7 @@ data class MatrixRoom(
     val callVideo: Boolean = false,
     /** Pinned to the top of the list: the room's `m.favourite` tag. */
     val pinned: Boolean = false,
-    /** Archived out of the main list: the room's `m.lowpriority` tag. */
+    /** Archived out of the main list: the room's `m.lowpriority` tag, or on Beeper its done marker. */
     val archived: Boolean = false,
     /** Marked unread by the user (`m.marked_unread`), or a thread has unread replies; independent of [unreadCount]. */
     val markedUnread: Boolean = false,
@@ -555,6 +555,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { client?.let(::usesClassicSync) == true },
+        beeper = { client?.let { needsClassicSync(it.homeserver()) } == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             renamed.forEach(::refreshRoom)
@@ -2271,13 +2272,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
         val marks = roomMarks.current()
-        _joinedRooms.value = merged.mapNotNull { room ->
-            if (room.id in pendingRemovals) return@mapNotNull null
+        _joinedRooms.value = merged.mapNotNull { listed ->
+            if (listed.id in pendingRemovals) return@mapNotNull null
+            val room = marks.applyTo(listed)
             val pending = pendingRoomFlags[room.id] ?: return@mapNotNull room
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.map(marks::applyTo).let(::withReplaced)
+        }.let(::withReplaced)
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -2309,17 +2311,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * Archives conversations (the `m.lowpriority` tag) out of the main list, or brings them back. New messages
      * keep an archived conversation archived; its notifications follow its push rules as before. The SDK drops
      * the `m.favourite` tag when it sets `m.lowpriority`, so archiving unpins.
+     *
+     * On Beeper it is Beeper's own archive instead, where there is one: a newer message brings the conversation back,
+     * with the pin it had; see [RoomMarkStore.setArchived].
      */
     suspend fun setArchived(roomIds: List<String>, archived: Boolean) =
         updateRooms(roomIds, { it.copy(archived = archived, pinned = if (archived) false else it.pinned, sinceMillis = now()) }) { room ->
-            room.setIsLowPriority(archived, null)
+            roomMarks.setArchived(
+                room.id(), archived, latest = _joinedRooms.value.find { it.id == room.id() }?.lastTimestampMillis,
+                lowPriority = { room.roomInfo().isLowPriority }, setLowPriority = { room.setIsLowPriority(it, null) },
+            )
         }
 
     /** Pins conversations to the top of the list (the `m.favourite` tag, which replaces `m.lowpriority`), or unpins them. */
-    suspend fun setPinned(roomIds: List<String>, pinned: Boolean) =
+    suspend fun setPinned(roomIds: List<String>, pinned: Boolean) {
+        // Read before the change is shown: a pinned conversation no longer counts as archived.
+        val archived = _joinedRooms.value.filter { it.archived }.mapTo(HashSet()) { it.id }
         updateRooms(roomIds, { it.copy(pinned = pinned, archived = if (pinned) false else it.archived, sinceMillis = now()) }) { room ->
+            if (pinned && room.id() in archived) roomMarks.setDone(room.id(), false, latest = null)
             room.setIsFavourite(pinned, null)
         }
+    }
 
     /** Marks conversations unread (`m.marked_unread`), or read: flag cleared and a read receipt on the newest event. */
     suspend fun setMarkedUnread(roomIds: List<String>, unread: Boolean) =
