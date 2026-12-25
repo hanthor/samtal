@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** Rows of one Messages-style segmented group, collected by [SettingsGroup]. */
 internal class SettingsGroupScope {
@@ -217,4 +220,37 @@ enum class ThemeChoice(private val labelRes: Int) {
     ;
 
     val label: String get() = str(labelRes)
+}
+
+@Composable
+internal fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 4.dp),
+    )
+}
+
+/** Runs [action] in [scope] with busy/error state, reporting the failure message. */
+internal fun launchGuarded(
+    scope: CoroutineScope,
+    setBusy: (Boolean) -> Unit,
+    setError: (String) -> Unit,
+    failure: String,
+    action: suspend () -> Unit,
+) {
+    scope.launch {
+        setBusy(true)
+        setError("")
+        try {
+            action()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (problem: Exception) {
+            setError(problem.message ?: failure)
+        } finally {
+            setBusy(false)
+        }
+    }
 }

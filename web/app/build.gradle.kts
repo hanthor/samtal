@@ -1,5 +1,12 @@
 @file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.concurrent.Executors
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
@@ -24,6 +31,14 @@ val emoji = tasks.register<Emoji>("emoji") {
     picker.from(emojiLists)
     files.set(layout.buildDirectory.dir("emoji"))
 }
+/** Compose's own sources name the fonts it fetches for emoji and for scripts that the app's font lacks. */
+val composeSources = configurations.create("composeSources")
+dependencies { composeSources("org.jetbrains.compose.ui:ui-wasm-js:1.13.0:sources@jar") { isTransitive = false } }
+val noto = tasks.register<Noto>("noto") {
+    compose.from(composeSources)
+    checksum.set("98ce81983a2a8df15596c4af2efb9f0a47651deaf040e245d00b8caa2355eefc")
+    files.set(layout.buildDirectory.dir("noto"))
+}
 val core = rootDir.resolve("core/dist")
 
 kotlin {
@@ -39,6 +54,7 @@ kotlin {
             kotlin.srcDir(texts.flatMap { it.code })
             resources.srcDir(texts.flatMap { it.files })
             resources.srcDir(emoji.flatMap { it.files })
+            resources.srcDir(noto.flatMap { it.files })
             resources.srcDir(core)
             dependencies {
                 val compose = "1.13.0"
@@ -176,4 +192,50 @@ abstract class Emoji : DefaultTask() {
         if (region.length >= 2) name.append(" flag ").append(region, 0, 2)
         return name.toString().lowercase().split(' ', '-', ',', '(', ')', '.').filter { it.isNotEmpty() }.distinct().joinToString(" ")
     }
+}
+
+/**
+ * The fonts Compose would fetch from Google's server when a text needs one, for the site to serve itself (Main.kt). About
+ * a thousand small files, 24 MB in all, of which a browser only takes what it has to draw.
+ */
+@CacheableTask
+abstract class Noto : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val compose: ConfigurableFileCollection
+    /** Of all of them together; another version of Compose may want others, and then the task says what it found. */
+    @get:Input abstract val checksum: Property<String>
+    @get:OutputDirectory abstract val files: DirectoryProperty
+
+    @TaskAction
+    fun make() {
+        val list = ZipFile(compose.singleFile).use { zip ->
+            val entry = zip.entries().asSequence().single { it.name.endsWith("/NotoFontFallbackData.web.kt") }
+            Regex("url = \"([a-z0-9]+/v[0-9]+/[A-Za-z0-9._-]+)\"").findAll(zip.getInputStream(entry).bufferedReader().readText()).map { it.groupValues[1] }.toList()
+        }
+        val folder = files.get().dir("noto").asFile.apply { deleteRecursively() }
+        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build()
+        val pool = Executors.newFixedThreadPool(16)
+        val sums = try {
+            list.map { path -> pool.submit<String> { "$path ${sha256(fetch(client, path).also { folder.resolve(path).apply { parentFile.mkdirs() }.writeBytes(it) })}\n" } }.map { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+        val found = sha256(sums.joinToString("").toByteArray())
+        check(found == checksum.get()) { "The ${list.size} fonts aren't the ones expected: their checksum is $found." }
+    }
+
+    private fun fetch(client: HttpClient, path: String): ByteArray {
+        val request = HttpRequest.newBuilder(URI("https://fonts.gstatic.com/s/$path")).timeout(Duration.ofSeconds(60)).build()
+        repeat(3) { attempt ->
+            try {
+                val answer = client.send(request, HttpResponse.BodyHandlers.ofByteArray())
+                if (answer.statusCode() == 200) return answer.body()
+            } catch (failure: java.io.IOException) {
+                logger.info("$path: ${failure.message}")
+            }
+            Thread.sleep(1000L * (attempt + 1))
+        }
+        error("https://fonts.gstatic.com/s/$path couldn't be fetched")
+    }
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

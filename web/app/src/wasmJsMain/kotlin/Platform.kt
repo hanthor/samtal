@@ -2,6 +2,8 @@
 
 package dev.send.matrix
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,6 +88,18 @@ internal fun listTimestamp(timestampMillis: Long): String {
     }
 }
 
+private fun ago(language: String, count: Double, unit: String): String = js("new Intl.RelativeTimeFormat(language, {style: 'short'}).format(-count, unit)")
+
+internal fun howLongAgo(timestampMillis: Long): String {
+    val age = (now().toLong() - timestampMillis).coerceAtLeast(0)
+    return when {
+        age < HOUR -> ago(language, (age / MINUTE).toDouble(), "minute")
+        age < DAY -> ago(language, (age / HOUR).toDouble(), "hour")
+        age < 7 * DAY -> ago(language, (age / DAY).toDouble(), "day")
+        else -> date(language, timestampMillis.toDouble(), year = !sameYear(timestampMillis.toDouble(), now()))
+    }
+}
+
 internal fun clockTime(timestampMillis: Long): String = time(language, timestampMillis.toDouble())
 
 private fun sinceOpened(): Double = js("performance.now()")
@@ -136,6 +150,13 @@ internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
 
 @Composable
 internal fun CallTheme(content: @Composable () -> Unit) = MaterialTheme(PlumDarkColors, typography = SendTypography, content = content)
+
+private fun openTab(address: String): Unit = js("window.open(address, '_blank', 'noopener')")
+
+@Composable
+internal fun rememberPageOpener(): (String) -> Unit = ::openTab
+
+internal val ThisDeviceIcon = Icons.Outlined.Computer
 
 private fun onEscape(act: () -> Boolean): Unit = js("addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing && act()) { event.preventDefault(); event.stopImmediatePropagation(); } }, true)")
 private val backwards = mutableListOf<() -> Unit>()

@@ -13,9 +13,14 @@ import android.os.SystemClock
 import android.text.format.DateUtils
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.net.toUri
 import androidx.emoji2.emojipicker.R as EmojiLists
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
@@ -37,11 +42,24 @@ internal fun note(tag: String, message: String) {
 /** When a conversation's last message came, for its row. */
 internal fun listTimestamp(timestampMillis: Long): String = conversationTimestamp(AppText.context, timestampMillis)
 
+/** How long ago that was, in words. */
+internal fun howLongAgo(timestampMillis: Long): String =
+    DateUtils.getRelativeTimeSpanString(timestampMillis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+
 /** The time of day alone. */
 internal fun clockTime(timestampMillis: Long): String = DateUtils.formatDateTime(AppText.context, timestampMillis, DateUtils.FORMAT_SHOW_TIME)
 
 /** Milliseconds on a clock that nobody sets, for measuring how long something has been on. */
 internal fun sinceBoot(): Long = SystemClock.elapsedRealtime()
+
+/** Opens a web page over the app. */
+@Composable
+internal fun rememberPageOpener(): (String) -> Unit {
+    val context = LocalContext.current
+    return { address -> CustomTabsIntent.Builder().build().launchUrl(context, address.toUri()) }
+}
+
+internal val ThisDeviceIcon: ImageVector = Icons.Outlined.PhoneAndroid
 
 @Composable
 internal fun OnBack(enabled: Boolean = true, onBack: () -> Unit) = BackHandler(enabled, onBack)

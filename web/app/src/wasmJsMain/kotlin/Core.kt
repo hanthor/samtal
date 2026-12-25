@@ -20,7 +20,7 @@ internal external interface CoreSession : JsAny {
     fun saved(store: String): String?
     fun onTokens(changed: (signedOut: Boolean) -> Unit)
     fun onRooms(changed: (String) -> Unit)
-    fun openRoom(id: String, changed: (String) -> Unit): Promise<JsAny?>
+    fun openRoom(id: String, changed: (String) -> Unit, typing: (String) -> Unit): Promise<JsAny?>
     fun closeRoom()
     fun older(room: String): Promise<JsBoolean>
     fun send(room: String, text: String, replyTo: String?): Promise<JsAny?>
@@ -57,6 +57,9 @@ internal external interface CoreSession : JsAny {
     fun blocked(): Promise<JsString>
     fun unblock(person: String): Promise<JsAny?>
     fun showRead(on: Boolean)
+    fun setTyping(room: String, on: Boolean): Promise<JsAny?>
+    fun devices(): Promise<JsString>
+    fun signOutDevice(id: String, password: String?, session: String?): Promise<JsString>
     fun openSearch(changed: (String) -> Unit)
     fun search(words: String)
     fun closeSearch()
@@ -82,6 +85,13 @@ internal class CorePerson(val id: String, val name: String? = null, val avatar: 
 /** How others see this account. */
 @Serializable
 internal class CoreProfile(val name: String? = null, val avatar: String? = null)
+
+@Serializable
+internal class CoreDevice(val id: String, val name: String? = null, val seen: Double? = null, val ip: String? = null, val current: Boolean)
+
+/** Where signing a device out stands: "done", or "password" or "page" to confirm it with. */
+@Serializable
+internal class CoreSignOut(val step: String, val session: String? = null, val wrong: Boolean = false, val page: String? = null)
 
 /** A message to tell of. */
 @Serializable

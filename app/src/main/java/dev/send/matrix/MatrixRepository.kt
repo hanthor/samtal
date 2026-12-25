@@ -380,24 +380,6 @@ data class RoomDetails(
     val bridge: BridgedNetwork? = null,
 )
 
-/** One of this account's sessions (devices) as the homeserver lists them. */
-data class SessionDevice(
-    val id: String,
-    val name: String?,
-    val lastSeenMillis: Long?,
-    val lastSeenIp: String?,
-    val current: Boolean,
-)
-
-/** Where signing another session out stands. */
-sealed interface DeviceSignOut {
-    data object Done : DeviceSignOut
-    /** Confirm with the account password; [wrongPassword] when the last one was rejected. */
-    data class Password(val session: String, val wrongPassword: Boolean) : DeviceSignOut
-    /** Confirm in a browser at [url], then try again with [session] (null: the account page finishes it). */
-    data class Browser(val url: String, val session: String?) : DeviceSignOut
-}
-
 data class VerificationEmoji(val symbol: String, val description: String)
 
 /** Progress of the SAS (emoji) device verification driven by the SDK's SessionVerificationController. */

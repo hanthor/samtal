@@ -1,0 +1,64 @@
+name: Web
+
+# Builds the web version (web/README.md) and opens it once in a browser. The phone app's screens and texts are part of it.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'web/**'
+      - 'shared/src/**'
+      - 'app/src/main/res/**'
+      - 'gradle/libs.versions.toml'
+      - '.github/workflows/web.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The Matrix SDK and the call engine take long to build and seldom change.
+      - uses: actions/cache@v4
+        id: core
+        with:
+          path: web/core/dist
+          key: web-core-${{ hashFiles('web/core/src/**', 'web/core/Cargo.*', 'web/core/*.sh', 'web/core/*.patch') }}
+      - name: Build the Matrix SDK
+        if: steps.core.outputs.cache-hit != 'true'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p}' web/core/Cargo.lock)
+          name=wasm-bindgen-$version-x86_64-unknown-linux-musl
+          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/$name:$PATH" web/core/build.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the web app
+        run: ./gradlew -p web :app:wasmJsBrowserDistribution
+      - name: Open it in a browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node web/opens.js web/app/build/dist/wasmJs/productionExecutable "$RUNNER_TEMP/web.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Samtal-web-screenshot
+          path: ${{ runner.temp }}/web.png
+          if-no-files-found: ignore
+          retention-days: 14

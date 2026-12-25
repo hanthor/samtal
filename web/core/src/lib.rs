@@ -6,6 +6,7 @@
 
 mod calls;
 mod classic;
+mod devices;
 mod profile;
 mod rooms;
 mod search;
@@ -16,7 +17,7 @@ use futures_util::{FutureExt, StreamExt, pin_mut};
 use imbl::Vector;
 use js_sys::Function;
 use matrix_sdk::{
-    Client, Room as SdkRoom,
+    Client, Room as SdkRoom, event_handler::EventHandlerDropGuard,
     authentication::matrix::MatrixSession,
     encryption::{BackupDownloadStrategy, EncryptionSettings},
     notification_settings::RoomNotificationMode,
@@ -464,6 +465,8 @@ fn ask_for_answers(items: &Vector<Arc<TimelineItem>>, timeline: &Weak<Timeline>,
 struct Open {
     room: String,
     timeline: Arc<Timeline>,
+    /// Following who types ends with it.
+    _typing: EventHandlerDropGuard,
 }
 
 /// One signed-in account.
@@ -630,9 +633,10 @@ impl Session {
         });
     }
 
-    /// Opens a conversation; `changed` gets its messages, oldest first, until another one is opened.
+    /// Opens a conversation; `changed` gets its messages, oldest first, and `typing` the names of who is writing, until
+    /// another one is opened.
     #[wasm_bindgen(js_name = openRoom)]
-    pub async fn open_room(&self, id: String, changed: Function) -> Result<(), JsError> {
+    pub async fn open_room(&self, id: String, changed: Function, typing: Function) -> Result<(), JsError> {
         let room_id = RoomId::parse(&id).map_err(fail)?;
         let room = self.client.get_room(&room_id).ok_or_else(|| JsError::new("no such conversation"))?;
         // Opening takes a while during the first sync; the last one asked for is the one that opens.
@@ -643,7 +647,20 @@ impl Session {
         if self.wanted.borrow().as_deref() != Some(id.as_str()) {
             return Ok(());
         }
-        *self.open.borrow_mut() = Some(Open { room: id, timeline: timeline.clone() });
+        let (following, mut writers) = room.subscribe_to_typing_notifications();
+        *self.open.borrow_mut() = Some(Open { room: id, timeline: timeline.clone(), _typing: following });
+        let writers_room = room.clone();
+        spawn_local(async move {
+            // Ends once `following` is dropped.
+            while let Ok(ids) = writers.recv().await {
+                let mut names = Vec::new();
+                for id in ids {
+                    let member = writers_room.get_member_no_sync(&id).await.ok().flatten();
+                    names.push(member.and_then(|member| member.display_name().map(ToOwned::to_owned)).unwrap_or_else(|| id.localpart().to_owned()));
+                }
+                hand(&typing, &names);
+            }
+        });
         let (mut items, stream) = timeline.subscribe().await;
         let me = self.client.user_id().map(ToOwned::to_owned);
         let list = move |items: &Vector<Arc<TimelineItem>>| Messages {
@@ -693,6 +710,13 @@ impl Session {
         }
         let room = self.client.get_room(&RoomId::parse(room).map_err(fail)?).ok_or_else(|| JsError::new("no such conversation"))?;
         Ok(Arc::new(room.timeline().await.map_err(fail)?))
+    }
+
+    /// Tells the others that this account is writing, or that it stopped; the SDK leaves out what they know already.
+    #[wasm_bindgen(js_name = setTyping)]
+    pub async fn set_typing(&self, room: String, on: bool) -> Result<(), JsError> {
+        let room = self.client.get_room(&RoomId::parse(room).map_err(fail)?).ok_or_else(|| JsError::new("no such conversation"))?;
+        room.typing_notice(on).await.map_err(fail)
     }
 
     #[wasm_bindgen(js_name = openRoomId)]

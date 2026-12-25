@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlin.js.Promise
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
@@ -27,6 +28,7 @@ private fun byteCount(bytes: JsAny): Int = js("bytes.length")
 private fun byteAt(bytes: JsAny, at: Int): Byte = js("bytes[at]")
 
 private const val HIDE_READ = "samtal.read.hide"
+private const val HIDE_TYPING = "samtal.typing.hide"
 private const val SESSION = "samtal.session"
 private const val STORE = "samtal.store"
 private const val SERVER = "samtal.server"
@@ -66,6 +68,9 @@ internal class Account {
     var openId by mutableStateOf<String?>(null)
         private set
     var messages by mutableStateOf<List<CoreMessage>>(emptyList())
+        private set
+    /** Who is writing in the open conversation. */
+    var typing by mutableStateOf<List<String>>(emptyList())
         private set
     /** What became of the calls in the open conversation, by message. */
     var callEvents by mutableStateOf<Map<String, CallEvent>>(emptyMap())
@@ -202,12 +207,15 @@ internal class Account {
         val session = session ?: return
         openId = id
         messages = emptyList()
+        typing = emptyList()
         previews.clear()
         reachedStart = false
         try {
-            session.openRoom(id) { json ->
-                if (openId == id) lenient.decodeFromString<CoreMessages>(json).let { messages = it.messages; callEvents = it.calls(session.userId()) }
-            }.await<JsAny?>()
+            session.openRoom(
+                id,
+                changed = { json -> if (openId == id) lenient.decodeFromString<CoreMessages>(json).let { messages = it.messages; callEvents = it.calls(session.userId()) } },
+                typing = { json -> if (openId == id) typing = lenient.decodeFromString<List<String>>(json) },
+            ).await<JsAny?>()
             // The newest page may hold nothing to show, such as who joined; a conversation can also be empty.
             for (page in 1..PAGES_TO_SEARCH) if (openId == id && messages.isEmpty() && !reachedStart) older()
         } catch (cancelled: CancellationException) {
@@ -220,6 +228,7 @@ internal class Account {
     fun close() {
         openId = null
         messages = emptyList()
+        typing = emptyList()
         session?.closeRoom()
     }
 
@@ -296,6 +305,49 @@ internal class Account {
         showRead = on
         if (on) forget(HIDE_READ) else keep(HIDE_READ, "1")
         session?.showRead(on)
+    }
+
+    var showTyping by mutableStateOf(kept(HIDE_TYPING) == null)
+        private set
+
+    fun showTyping(on: Boolean) {
+        showTyping = on
+        if (on) forget(HIDE_TYPING) else keep(HIDE_TYPING, "1")
+    }
+
+    /** Tells the others that this account is writing, or that it stopped. */
+    fun setTyping(room: String, on: Boolean) {
+        if (on && !showTyping) return
+        sending.launch {
+            try {
+                session?.setTyping(room, on)?.await<JsAny?>()
+            } catch (failure: Throwable) {
+                // It lapses by itself.
+                note("Account", "Typing notice failed: ${failure.message}")
+            }
+        }
+    }
+
+    /** What the devices page asks for; it shows the words of an [IllegalStateException]. */
+    private suspend fun ask(what: (CoreSession) -> Promise<JsString>): String = try {
+        what(session ?: error(str(R.string.something_went_wrong_try_again))).await<JsString>().toString()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        throw IllegalStateException(failure.words())
+    }
+
+    suspend fun devices(): List<SessionDevice> = lenient.decodeFromString<List<CoreDevice>>(ask { it.devices() })
+        .map { SessionDevice(it.id, it.name, it.seen?.toLong(), it.ip, it.current) }
+        .sortedWith(compareBy({ !it.current }, { -(it.lastSeenMillis ?: 0L) }))
+
+    suspend fun signOutDevice(id: String, password: String?, session: String?): DeviceSignOut {
+        val now = lenient.decodeFromString<CoreSignOut>(ask { it.signOutDevice(id, password, session) })
+        return when (now.step) {
+            "done" -> DeviceSignOut.Done
+            "password" -> DeviceSignOut.Password(now.session.orEmpty(), now.wrong)
+            else -> DeviceSignOut.Browser(now.page.orEmpty(), now.session)
+        }
     }
 
     suspend fun retry(room: String, id: String) = attempt { it.retry(room, id).await<JsAny?>() }

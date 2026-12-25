@@ -94,8 +94,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.await
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+private const val TYPING = "typing"
+
+/** A typing notice lapses after this long without a change, as on the phone. */
+private const val TYPING_IDLE_MILLIS = 5_000L
 
 private val canRecord by lazy { VoiceScript.possible() }
 
@@ -181,7 +189,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     val scope = rememberCoroutineScope()
     val messages = account.messages
     val newestFirst = remember(messages) { messages.asReversed() }
-    val list = rememberTopAnchoredListState(newestFirst.firstOrNull()?.key)
+    val list = rememberTopAnchoredListState(if (account.typing.isNotEmpty()) TYPING else newestFirst.firstOrNull()?.key)
     val writing = remember(room.id) { Writing() }
     val me = account.session?.userId().orEmpty()
     var timeShown by remember { mutableStateOf<String?>(null) }
@@ -195,9 +203,20 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
     val recording = remember(room.id) { Recording() }
     DisposableEffect(room.id) {
         Alerts.take(room.id)
-        onDispose { player.stop(); recording.leave() }
+        onDispose { player.stop(); recording.leave(); account.setTyping(room.id, false) }
     }
     DroppedFiles(writing::add)
+    LaunchedEffect(room.id) {
+        snapshotFlow { writing.draft.text.toString() }.drop(1).collectLatest { text ->
+            // What an edit puts there wasn't typed.
+            val typed = text.isNotBlank() && text != writing.editing?.words
+            account.setTyping(room.id, typed)
+            if (typed) {
+                delay(TYPING_IDLE_MILLIS)
+                account.setTyping(room.id, false)
+            }
+        }
+    }
     LaunchedEffect(newestFirst.firstOrNull()?.key) {
         if (newestFirst.isEmpty()) return@LaunchedEffect
         // What one writes oneself comes into view from anywhere.
@@ -216,7 +235,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
             snapshotFlow { (account.messages.isNotEmpty() || account.reachedStart) && !account.loadingOlder }.first { it }
             val at = account.messages.asReversed().indexOfFirst { it.id == id }
             if (at >= 0) {
-                list.animateScrollToItem(at)
+                list.animateScrollToItem(if (account.typing.isNotEmpty()) at + 1 else at)
                 return true
             }
             account.older()
@@ -258,6 +277,7 @@ internal fun Conversation(account: Account, room: MatrixRoom, onBack: (() -> Uni
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (messages.isEmpty() && !account.reachedStart) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingShapes() }
                     LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(vertical = 12.dp)) {
+                        if (account.typing.isNotEmpty()) item(key = TYPING) { TypingBubble(account.typing, Modifier.animateItem(placementSpec = SendMotion.placement())) }
                         itemsIndexed(newestFirst, key = { _, message -> message.key }) { at, message ->
                             val older = newestFirst.getOrNull(at + 1)
                             val newer = newestFirst.getOrNull(at - 1)

@@ -37,6 +37,7 @@ fun main() {
         )
         ready()
         listenForFiles()
-        ComposeViewport { App() }
+        // The site's own copies, not Google's server.
+        ComposeViewport(configure = { fontFallbackUrl = "noto/" }) { App() }
     }
 }

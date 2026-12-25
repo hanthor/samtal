@@ -58,7 +58,7 @@ internal object Look {
     private const val THEME = "samtal.theme"
 }
 
-private enum class SettingsPlace { All, Profile, Blocked }
+private enum class SettingsPlace { All, Profile, Devices, Blocked }
 
 /** Account menu → Settings, with the phone's rows for what the browser has. */
 @Composable
@@ -68,6 +68,7 @@ internal fun Settings(account: Account, onArchived: () -> Unit, onBack: () -> Un
     val toAll = { place = SettingsPlace.All }
     when (place) {
         SettingsPlace.Profile -> ProfilePage(account, onBack = toAll)
+        SettingsPlace.Devices -> DevicesScreen(account::devices, account::signOutDevice, onBack = toAll)
         SettingsPlace.Blocked -> {
             LaunchedEffect(Unit) { account.loadBlocked() }
             BlockedContactsScreen(account.blocked, onUnblock = { scope.launch { account.unblock(it) } }, onBack = toAll)
@@ -79,8 +80,10 @@ internal fun Settings(account: Account, onArchived: () -> Unit, onBack: () -> Un
                     row { SettingsRow(str(R.string.profile), account.shownName(), onClick = { place = SettingsPlace.Profile }) }
                     row { SettingsRow(str(R.string.choose_theme), Look.theme.label, onClick = { choosing = true }) }
                     row { SettingsSwitchRow(str(R.string.send_read_receipts), account.showRead, account::showRead) }
+                    row { SettingsSwitchRow(str(R.string.show_typing_indicators), account.showTyping, account::showTyping) }
                 }
                 SettingsGroup {
+                    row { SettingsRow(str(R.string.devices), str(R.string.sessions_signed_in_to_your_account), onClick = { place = SettingsPlace.Devices }) }
                     row { SettingsRow(str(R.string.spam_blocked), onClick = { place = SettingsPlace.Blocked }) }
                     row { SettingsRow(str(R.string.archived), onClick = onArchived) }
                 }

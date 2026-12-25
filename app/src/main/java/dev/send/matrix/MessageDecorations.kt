@@ -5,18 +5,11 @@ import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,11 +52,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupPositionProvider
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -99,46 +87,6 @@ internal fun DeletedBubble(isFromMe: Boolean, shape: Shape, isLastInGroup: Boole
                 Icon(Icons.Outlined.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(str(R.string.message_deleted), style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
-            }
-        }
-    }
-}
-
-/** Messages' incoming "typing" bubble: three dots pulsing in sequence. */
-@Composable
-internal fun TypingBubble(names: List<String>, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "typing")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(tween(1_200, easing = LinearEasing), RepeatMode.Restart),
-        label = "typingPhase",
-    )
-    val description = when (names.size) {
-        0 -> str(R.string.typing)
-        1 -> str(R.string.is_typing, names[0])
-        2 -> str(R.string.and_are_typing, names[0], names[1])
-        else -> plural(R.plurals.people_are_typing, names.size)
-    }
-    Box(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surfaceContainer,
-            modifier = Modifier.semantics { contentDescription = description },
-        ) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(3) { dot ->
-                    // Each dot rises and brightens in turn.
-                    val distance = ((phase - dot + 3f) % 3f)
-                    val lift = if (distance < 1f) kotlin.math.sin(distance * Math.PI).toFloat() else 0f
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .graphicsLayer { translationY = -lift * 4.dp.toPx() }
-                            .background(colors.onSurfaceVariant.copy(alpha = 0.4f + 0.5f * lift), CircleShape),
-                    )
-                }
             }
         }
     }

@@ -39,3 +39,25 @@ const room = node => node.nodeType === Node.TEXT_NODE ? node.length : node.child
 Selection.prototype.setBaseAndExtent = function (from, start, to, end) {
     return select.call(this, from, Math.min(start, room(from)), to, Math.min(end, room(to)));
 };
+
+// And it hears of Enter before it has put in the letters typed just before, so a message could go out without its end.
+// Enter waits those few frames.
+const FRAMES = 3;
+let settling = 0, held;
+const settle = () => {
+    if (--settling > 0) return requestAnimationFrame(settle);
+    const enter = held;
+    held = undefined;
+    if (enter?.target.isConnected) enter.target.dispatchEvent(new KeyboardEvent('keydown', enter.init));
+};
+addEventListener('beforeinput', () => {
+    if (settling === 0) requestAnimationFrame(settle);
+    settling = FRAMES;
+}, true);
+addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || settling === 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const { key, code, keyCode, location, shiftKey, ctrlKey, altKey, metaKey } = event;
+    held = { target: event.composedPath()[0], init: { key, code, keyCode, which: keyCode, location, shiftKey, ctrlKey, altKey, metaKey, bubbles: true, cancelable: true, composed: true } };
+}, true);

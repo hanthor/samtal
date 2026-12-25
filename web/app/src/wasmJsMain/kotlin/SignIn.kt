@@ -40,7 +40,9 @@ internal fun SignIn(account: Account) {
     var started by remember { mutableStateOf(account.error.isNotBlank()) }
     val server = rememberTextFieldState()
     val password = rememberTextFieldState()
-    val typed = server.text.trim().toString()
+    // Asked anew each time: what was on screen last can lack the letters typed just before Enter.
+    fun written() = server.text.trim().toString()
+    val typed = written()
     var visible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var ways by remember { mutableStateOf<SignInWays?>(null) }
@@ -61,7 +63,7 @@ internal fun SignIn(account: Account) {
     }
 
     val host = typed.substringAfter(':', typed).takeIf { typed.startsWith("@") } ?: typed
-    fun next() = attempt({ note("SignIn", it.words()); str(R.string.couldnt_be_reached, host) }) { ways = account.ways(typed) }
+    fun next() = attempt({ note("SignIn", it.words()); str(R.string.couldnt_be_reached, host) }) { ways = account.ways(written()) }
     if (!started) {
         WelcomePage(greeted, onGreeted = { greeted = true }, onStart = { started = true }, onAbout = { links.openUri("https://github.com/hanthor/send-android") })
         return
@@ -78,18 +80,18 @@ internal fun SignIn(account: Account) {
                 label = { Text(str(R.string.matrix_id_or_server)) }, placeholder = { Text("@maya:example.org") },
                 supportingText = { Text(str(R.string.or_just_your_server_such_as_example)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                onKeyboardAction = { if (typed.isNotEmpty()) next() },
+                onKeyboardAction = { if (written().isNotEmpty()) next() },
             )
         }
         return
     }
     val hasUser = typed.startsWith("@")
     val name = rememberTextFieldState()
-    val user = if (hasUser) typed else name.text.trim().toString()
-    fun signIn() = attempt({ if ("M_FORBIDDEN" in it.words()) str(R.string.that_password_isnt_right) else it.words() }) { account.signIn(offered, user, password.text.toString()) }
+    fun user() = if (hasUser) typed else name.text.trim().toString()
+    fun signIn() = attempt({ if ("M_FORBIDDEN" in it.words()) str(R.string.that_password_isnt_right) else it.words() }) { account.signIn(offered, user(), password.text.toString()) }
     SetupPage(
         title = str(R.string.sign_in), description = host, icon = Icons.Outlined.Dns,
-        primary = if (offered.password) SetupButton(str(R.string.sign_in), enabled = user.isNotEmpty() && password.text.isNotEmpty() && !busy, onClick = ::signIn) else null,
+        primary = if (offered.password) SetupButton(str(R.string.sign_in), enabled = user().isNotEmpty() && password.text.isNotEmpty() && !busy, onClick = ::signIn) else null,
         onBack = { ways = null; password.clearText(); account.error = "" },
         busy = busy, error = account.error,
     ) {
@@ -100,7 +102,7 @@ internal fun SignIn(account: Account) {
                 label = { Text(str(R.string.password)) },
                 textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                onKeyboardAction = { if (user.isNotEmpty() && password.text.isNotEmpty()) signIn() },
+                onKeyboardAction = { if (user().isNotEmpty() && password.text.isNotEmpty()) signIn() },
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
                         Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = str(if (visible) R.string.hide_password else R.string.show_password))

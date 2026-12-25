@@ -8,7 +8,8 @@ The phone app's own screens, drawn by Compose Multiplatform, on the Matrix Rust 
 | `app/` | The web app: sign-in, the list of chats and a conversation. |
 | [`../shared/`](../shared/README.md) | The screens and looks both apps compile. |
 
-The texts come from the phone app's `strings.xml` files, in every language it has.
+The texts come from the phone app's `strings.xml` files, in every language it has. The fonts for emoji and for scripts that
+the app's own font lacks come with the site (`noto/`): the build fetches them, so that visitors' browsers don't ask Google.
 
 ## Build and run
 
@@ -41,23 +42,23 @@ what the encryption and the one-tab-at-a-time lock need to pages that are.
   against Synapse only, not with a Beeper account.
 - Accounts with hundreds of chats: tried with 700, over both kinds of sync. The newest show their messages first; the
   rest fill in over the first minute or two after signing in.
-- Settings: name and picture, light or dark theme, whether others see what was read, and unblocking people.
+- Shows who is typing, and tells others so.
+- Settings: name and picture, light or dark theme, whether others see what was read or that one types, the account's
+  devices and signing them out, and unblocking people.
 - Dark theme, wide and phone-sized windows, the phone app's languages.
 
 ## What it doesn't do yet
 
 - Finding encrypted messages from before this browser signed in that haven't been scrolled to yet; the phone fetches them
   while it searches.
-- More than one account, and the phone's other settings, such as devices and typing indicators.
+- More than one account, linking a device with a QR code, and the phone's other settings.
   Muting is on or off, not for a while.
 - Notifications need the page open: there is no push. Chrome on Android shows none for a site that isn't installed.
 - Ringing needs the page open; a page opened or reloaded while it rings shows the running call instead. Leaving a message
   after an unanswered call is the phone's alone, and so is choosing where a call plays.
 - Password managers find nothing to fill in: Compose draws its text fields itself, with no form field on the page.
 - Two tabs at once: a second one only says that Samtal is already open.
-- Fonts of its own for Chinese and emoji: Compose fetches those from Google's font server (`fonts.gstatic.com`) when a
-  text needs them, so Google sees the visitor's address and roughly which characters. They should come with the site.
-- Nothing here is built or tested by CI, and it isn't published anywhere.
+- CI builds it and sees that it opens (`.github/workflows/web.yml`), no more; it isn't published anywhere.
 
 ## Calls
 
@@ -77,4 +78,4 @@ home server needs a LiveKit service, as for the phone app; `dev/matrix/` sets on
 
 Compose reads keys from a hidden field and writes its text back into it a frame or two later, so letters typed quickly
 came out in the wrong order, and deleting everything at once could leave the field dead. `resources/typing.js` corrects
-what Compose is told (seen with Compose Multiplatform 1.13.0; try without it after an update).
+what Compose is told, and holds Enter back until what was typed before it is there (seen with Compose Multiplatform 1.13.0; try without it after an update).
