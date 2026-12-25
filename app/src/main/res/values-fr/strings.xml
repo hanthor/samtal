@@ -1023,6 +1023,7 @@
 
     <!-- PhoneContacts -->
     <string name="find_people_in_your_contacts">Trouver des personnes dans vos contacts</string>
+    <string name="show_their_name_from_your_contacts">Afficher son nom depuis vos contacts</string>
     <string name="shows_contacts_with_a_matrix_address_your">Affiche les contacts ayant une adresse Matrix. Vos contacts restent sur ce téléphone.</string>
     <string name="none_of_your_contacts_has_a_matrix">Aucun de vos contacts n’a encore d’adresse Matrix. Appuyez sur la photo d’une personne dans une discussion pour l’ajouter.</string>
 

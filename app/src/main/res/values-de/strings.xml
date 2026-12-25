@@ -1000,6 +1000,7 @@
 
     <!-- PhoneContacts -->
     <string name="find_people_in_your_contacts">Personen in deinen Kontakten finden</string>
+    <string name="show_their_name_from_your_contacts">Namen aus deinen Kontakten anzeigen</string>
     <string name="shows_contacts_with_a_matrix_address_your">Zeigt Kontakte mit einer Matrix-Adresse. Deine Kontakte bleiben auf diesem Smartphone.</string>
     <string name="none_of_your_contacts_has_a_matrix">Noch keiner deiner Kontakte hat eine Matrix-Adresse. Tippe in einem Chat auf das Bild einer Person, um sie hinzuzufügen.</string>
 

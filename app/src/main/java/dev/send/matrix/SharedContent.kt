@@ -179,7 +179,7 @@ internal class SdkSharedContent private constructor(
                 timestampMillis = event.timestamp.toLong(),
                 reactions = emptyList(),
                 attachment = attachmentOf(type),
-                senderName = (event.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() },
+                senderName = BridgedContacts.name(event.sender, (event.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() }),
             ),
         )
     }

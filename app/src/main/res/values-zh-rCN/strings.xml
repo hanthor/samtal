@@ -977,6 +977,7 @@
 
     <!-- PhoneContacts -->
     <string name="find_people_in_your_contacts">在联系人中查找</string>
+    <string name="show_their_name_from_your_contacts">显示联系人中的姓名</string>
     <string name="shows_contacts_with_a_matrix_address_your">显示拥有 Matrix 地址的联系人。你的联系人信息只会保留在此手机上。</string>
     <string name="none_of_your_contacts_has_a_matrix">你的联系人都还没有 Matrix 地址。在聊天中点按某人的头像即可添加。</string>
 

@@ -1000,6 +1000,7 @@
 
     <!-- PhoneContacts -->
     <string name="find_people_in_your_contacts">Hitta personer bland dina kontakter</string>
+    <string name="show_their_name_from_your_contacts">Visa namnet från dina kontakter</string>
     <string name="shows_contacts_with_a_matrix_address_your">Visar kontakter med en Matrix-adress. Dina kontakter stannar på den här telefonen.</string>
     <string name="none_of_your_contacts_has_a_matrix">Ingen av dina kontakter har en Matrix-adress än. Tryck på någons bild i en chatt för att lägga till personen.</string>
 

@@ -1046,6 +1046,7 @@
 
     <!-- PhoneContacts -->
     <string name="find_people_in_your_contacts">Найти людей в ваших контактах</string>
+    <string name="show_their_name_from_your_contacts">Показать имя из ваших контактов</string>
     <string name="shows_contacts_with_a_matrix_address_your">Показывает контакты с адресом Matrix. Ваши контакты остаются на этом телефоне.</string>
     <string name="none_of_your_contacts_has_a_matrix">Ни у одного из ваших контактов пока нет адреса Matrix. Чтобы добавить человека, нажмите на его фото в чате.</string>
 

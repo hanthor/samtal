@@ -334,7 +334,7 @@ internal fun ConversationDetailsScreen(
                         shown.dmUserId?.let { other ->
                             row {
                                 val context = LocalContext.current
-                                val contact = PhoneContacts.people.collectAsState().value?.get(other)
+                                val contact = PhoneContacts.shown(other)
                                 var missing by remember { mutableStateOf(false) }
                                 SettingsRow(
                                     if (contact != null) str(R.string.view_contact) else str(R.string.add_to_contacts),
@@ -466,7 +466,8 @@ internal fun ConversationDetailsScreen(
         )
         DetailsDialog.Rename -> TextEntryDialog(
             title = str(R.string.group_name),
-            initial = current?.name.orEmpty(),
+            // Made of the names of its people it may have some from the phone's contacts, which are nobody else's business.
+            initial = current?.takeIf { it.hasOwnName }?.name.orEmpty(),
             label = str(R.string.name),
             confirm = str(R.string.save),
             busy = busy,
@@ -702,8 +703,8 @@ internal fun PersonPopup(person: RoomPerson, onMessage: () -> Unit, onBlock: () 
 internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val contacts by PhoneContacts.people.collectAsState()
-    val contact = contacts?.get(person.userId)
+    val contact = PhoneContacts.shown(person.userId)
+    val findContacts = rememberContactsAccess(person.userId)
     var noContactsApp by remember { mutableStateOf(false) }
     Column(modifier.width(240.dp).testTag(PERSON_SHEET_TAG), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surface) {
@@ -716,8 +717,9 @@ internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
-                    val note = if (noContactsApp) str(R.string.no_contacts_app_is_available) else contact?.let { str(R.string.in_your_contacts_as, it.name) }
+                    val note = if (noContactsApp) str(R.string.no_contacts_app_is_available) else if (person.contactName != null) person.displayName else contact?.let { str(R.string.in_your_contacts_as, it.name) }
                     if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    if (findContacts != null) TextButton(onClick = findContacts, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(str(R.string.show_their_name_from_your_contacts)) }
                 }
             }
         }

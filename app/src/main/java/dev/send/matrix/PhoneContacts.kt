@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,13 +69,22 @@ internal object PhoneContacts {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** Reads them again: contacts may have changed, or the permission been taken back. */
-    suspend fun refresh(context: Context) = withContext(Dispatchers.IO) { readNow(context) }
+    suspend fun refresh(context: Context) = withContext(Dispatchers.IO) { readNow(context).also { BridgedContacts.refresh(context) } }
 
     /** [refresh] for a thread that may wait: what it found, or null when Send may not look or couldn't. */
     fun readNow(context: Context): Map<String, PhoneContact>? = read(context).also { _people.value = it }
 
     /** The contact with [userId], also in a process that has only just started. Not for the main thread. */
-    fun find(context: Context, userId: String): PhoneContact? = (_people.value ?: readNow(context))?.get(userId)
+    fun find(context: Context, userId: String): PhoneContact? =
+        (_people.value ?: readNow(context))?.get(userId) ?: BridgedContacts.find(context, userId)?.let { PhoneContact(userId, it.name, it.lookupUri) }
+
+    /** The contact with [userId], as far as contacts have been read; followed while it is on screen. */
+    @Composable
+    fun shown(userId: String): PhoneContact? {
+        val people by people.collectAsState()
+        val bridged by BridgedContacts.byAddress.collectAsState()
+        return people?.get(userId) ?: remember(bridged, userId) { BridgedContacts.of(userId)?.let { PhoneContact(userId, it.name, it.lookupUri) } }
+    }
 
     private fun read(context: Context): Map<String, PhoneContact>? {
         if (!allowed(context)) return null
@@ -104,8 +114,17 @@ internal object PhoneContacts {
     }
 
     /** Opens the contacts app to add [userId] to a new contact or one that is there already. */
+    fun addIntent(userId: String, name: String): Intent {
+        // Someone on iMessage is found again by their number or email address; their Matrix ID says nothing to anybody else.
+        val address = contactAddress(userId) ?: return addMatrixIntent(userId, name)
+        return Intent(Intent.ACTION_INSERT_OR_EDIT)
+            .setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+            .putExtra(ContactsContract.Intents.Insert.NAME, name.takeIf { it != userId && !it.equals(address, ignoreCase = true) && phoneNumber(it) != address })
+            .putExtra(if (address.startsWith("+")) ContactsContract.Intents.Insert.PHONE else ContactsContract.Intents.Insert.EMAIL, address)
+    }
+
     @Suppress("DEPRECATION") // Contacts have no other field for a chat address.
-    fun addIntent(userId: String, name: String): Intent =
+    private fun addMatrixIntent(userId: String, name: String): Intent =
         Intent(Intent.ACTION_INSERT_OR_EDIT)
             .setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
             .putExtra(ContactsContract.Intents.Insert.NAME, name.takeIf { it != userId })
@@ -146,6 +165,19 @@ internal fun openContact(context: Context, userId: String, name: String, known: 
     true
 } catch (_: ActivityNotFoundException) {
     false
+}
+
+/** Asks to see the contacts, where [userId] may be one of them and Send may not look; null otherwise. */
+@Composable
+internal fun rememberContactsAccess(userId: String): (() -> Unit)? {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val bridged by BridgedContacts.byAddress.collectAsState()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch { PhoneContacts.refresh(context.applicationContext) }
+    }
+    if (bridged != null || contactAddress(userId) == null || PhoneContacts.allowed(context)) return null
+    return { ask.launch(Manifest.permission.READ_CONTACTS) }
 }
 
 /** New chat: contacts with a Matrix address, or the offer to look for them; [others] come below. */

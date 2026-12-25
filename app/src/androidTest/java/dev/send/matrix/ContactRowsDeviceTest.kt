@@ -3,8 +3,12 @@ package dev.send.matrix
 import android.accounts.AccountManager
 import android.content.ContentProviderOperation
 import android.content.ContentUris
+import android.graphics.Bitmap
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Im
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
@@ -49,6 +53,33 @@ class ContactRowsDeviceTest {
             ),
         )
         return ContentUris.parseId(results[0].uri!!).also { added += it }
+    }
+
+    /** A contact kept only on the phone, with whatever [fields] say it has: type, value and, for a picture, its bytes. */
+    private fun known(name: String, vararg fields: Pair<String, Any>) {
+        fun field(type: String) = ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID, 0).withValue(Data.MIMETYPE, type)
+        val results = resolver.applyBatch(
+            ContactsContract.AUTHORITY,
+            arrayListOf(
+                ContentProviderOperation.newInsert(RawContacts.CONTENT_URI).withValue(RawContacts.ACCOUNT_TYPE, null).withValue(RawContacts.ACCOUNT_NAME, null).build(),
+                field(StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, name).build(),
+            ).apply { fields.forEach { (type, value) -> add(field(type).withValue(if (value is ByteArray) Photo.PHOTO else Data.DATA1, value).build()) } },
+        )
+        added += ContentUris.parseId(results[0].uri!!)
+    }
+
+    @Test
+    fun peopleOnIMessageAreFoundByNumberAndEmailAddress() {
+        val picture = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        known("Ana Numbertest", Phone.CONTENT_ITEM_TYPE to "+1 202-555-0143", Photo.CONTENT_ITEM_TYPE to picture)
+        known("Ben Mailtest", Email.CONTENT_ITEM_TYPE to "Ben@Example.org")
+        val ana = "@sh-imessage_12025550143:beeper.local"
+        BridgedContacts.find(context, ana)
+        runBlocking { PhoneContacts.refresh(context) }
+        assertEquals("Ana Numbertest", BridgedContacts.name(ana, "+12025550143"))
+        assertEquals("Ben Mailtest", BridgedContacts.name("@sh-imessage_ben=40example.org:beeper.local", null))
+        val photo = checkNotNull(BridgedContacts.picture(ana, null))
+        assertTrue(checkNotNull(BridgedContacts.photo(context, photo, 96)).width >= 90)
     }
 
     private fun rows(uri: android.net.Uri, columns: List<String>, where: String, vararg args: String): List<List<String?>> =

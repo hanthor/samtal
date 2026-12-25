@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -429,8 +430,12 @@ data class RoomPerson(
     val invited: Boolean = false,
     val role: PersonRole = PersonRole.Member,
     val isMe: Boolean = false,
+    /** Theirs in the phone's contacts, which stands in for [displayName] here and is never sent. */
+    val contactName: String? = null,
 ) {
-    val name: String get() = displayName ?: userId
+    val name: String get() = contactName ?: sentName
+    /** What they are called in what is sent from here. */
+    val sentName: String get() = displayName ?: userId
 }
 
 /** Cross-signing state of the other person in a DM, as this device's crypto store sees it. */
@@ -465,6 +470,8 @@ data class RoomDetails(
     val bridge: BridgedNetwork? = null,
     /** [direct] only because its bridge says so. */
     val directByBridge: Boolean = false,
+    /** Whether [name] is the conversation's own, not made of the names of who is in it. */
+    val hasOwnName: Boolean = true,
 )
 
 /** A chat of two to Matrix itself, not only to its bridge; only such a one offers what needs the other person there. */
@@ -589,6 +596,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             if (notificationSettings != null) refreshMutedRooms()
         },
     )
+    init {
+        // The phone's contacts were read, or changed: bridged people may go by other names now.
+        repositoryScope.launch {
+            BridgedContacts.byAddress.drop(1).collect {
+                refreshRooms(synchronized(roomEntries) { roomEntries.filter { it.bridge != null }.mapTo(HashSet()) { it.id } })
+                rebuildMessages(always = true)
+            }
+        }
+    }
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
     private val pendingRoomFlags = HashMap<String, PendingRoomFlags>()
     /** Conversations being left and forgotten, hidden until the SDK list drops them (guarded by [roomEntries]). */
@@ -2256,7 +2272,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             archived = info?.isLowPriority == true,
             markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
             dmUserId = if (direct) contact?.userId ?: person?.userId else null,
-            avatarUrl = info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(room.id(), it.userId) },
+            avatarUrl = contactPictureOf(contact) ?: info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(room.id(), it.userId) },
             movedTo = info?.successorRoom?.roomId,
             people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
@@ -2268,13 +2284,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** The one person a bridged conversation is with, as it is shown. */
     private class Contact(val userId: String, val title: String, val avatarUrl: String?, val direct: Boolean)
 
+    /** Bridges give a conversation with one person their picture, too; the one in the phone's contacts comes first. */
+    private fun contactPictureOf(contact: Contact?): String? = contact?.let { BridgedContacts.of(it.userId)?.photo }
+
     /** [bridgedContact] of a room, with a name and a picture for them; [sdkName] is what the SDK calls the room. */
     private suspend fun contactOf(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, sdkName: String): Contact? {
         if (info == null || bridge == null) return null
         val found = bridgedPerson(info, bridge) ?: return null
         val hero = info.heroes.first { it.userId == found.userId }
+        val known = BridgedContacts.of(hero.userId)
         // A summary often names people by their ID alone; who is in the room is kept here, without asking the server.
-        val member = if (hero.displayName.isNullOrBlank() || hero.avatarUrl == null) {
+        val member = if ((known == null && hero.displayName.isNullOrBlank()) || (known?.photo == null && hero.avatarUrl == null)) {
             try {
                 room.membersNoSync().use { it.nextChunk(CONTACT_MEMBERS) }.orEmpty().firstOrNull { it.userId == hero.userId }
             } catch (error: Exception) {
@@ -2284,11 +2304,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } else {
             null
         }
-        val title = contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
+        val title = known?.name ?: contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
             // Only for one who would otherwise be shown by their ID: this asks the server.
             ?: withTimeoutOrNull(ENCRYPTION_STATE_MS) { runCatching { room.memberDisplayName(hero.userId) }.getOrNull() }?.takeIf { it.isNotBlank() }
             ?: hero.userId
-        return Contact(hero.userId, title, hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, client?.let { needsClassicSync(it.homeserver()) } == true))
+        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, client?.let { needsClassicSync(it.homeserver()) } == true))
     }
 
     private fun bridgedPerson(info: org.matrix.rustcomponents.sdk.RoomInfo, bridge: BridgedNetwork): NamedMember? = bridgedContact(
@@ -2300,12 +2320,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** What a room is called: the SDK's [name], unless the room has none of its own and is bridged. */
     private fun titleOf(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, contact: Contact?): String {
-        if (info == null || bridge == null || !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank()) return name
+        if (info == null || bridge == null) return name
+        // Some bridges name a conversation after the person in it: with their number, as long as they know no more.
+        if (contact != null && info.rawName?.let(::phoneNumber)?.let { it == contactAddress(contact.userId) } == true) return contact.title
+        if (!info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank()) return name
         if (contact != null) return contact.title
         return nameWithoutBot(
             name,
             hasOwnName = false,
-            members = info.heroes.map { NamedMember(it.userId, it.displayName) },
+            members = info.heroes.map { NamedMember(it.userId, BridgedContacts.name(it.userId, it.displayName)) },
             others = (info.joinedMembersCount + info.invitedMembersCount).toInt() - 2,
             botId = bridge.botId,
         )
@@ -2839,7 +2862,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         val content = (event.content() as? TimelineEventContent.MessageLike)?.content
                         StarredMessage(
                             eventId = id,
-                            sender = event.senderId(),
+                            sender = BridgedContacts.name(event.senderId(), event.senderId()).orEmpty(),
                             own = event.senderId() == ownUserId,
                             text = (content as? MessageLikeEventContent.RoomMessage)?.let { messageSummary(it.messageType) }
                                 ?: (content as? MessageLikeEventContent.Poll)?.let { pollSummary(it.question) },
@@ -3129,9 +3152,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private fun trustedBot(timeline: Timeline?): String? = timeline?.let(timelineRooms::get)?.let { roomMarks.marks.value.bridge(it)?.trustedBot }
 
     /** Which bridge a room belongs to can come in after its messages. */
-    private fun rebuildMessages() {
+    private fun rebuildMessages(always: Boolean = false) {
         val bot = trustedBot(observedTimeline)
-        if (bot == observedBot) return
+        if (bot == observedBot && !always) return
         synchronized(timelineItems) {
             observedBot = bot
             _messages.value = buildMessages()
@@ -3179,7 +3202,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 repositoryScope.launch {
                     val names = others.map { userId ->
                         try {
-                            room.memberDisplayName(userId)?.takeIf { it.isNotBlank() } ?: userId
+                            BridgedContacts.name(userId, null) ?: room.memberDisplayName(userId)?.takeIf { it.isNotBlank() } ?: userId
                         } catch (error: Exception) {
                             userId
                         }
@@ -3314,8 +3337,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is EventSendState.SendingFailed -> DeliveryStatus.Failed
             else -> DeliveryStatus.Sent
         }
-        val senderName = (event.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() }
-        val senderAvatarUrl = (event.senderProfile as? ProfileDetails.Ready)?.avatarUrl
+        val senderName = BridgedContacts.name(event.sender, (event.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() })
+        val senderAvatarUrl = BridgedContacts.picture(event.sender, (event.senderProfile as? ProfileDetails.Ready)?.avatarUrl)
         // Receipts the SDK placed on this event; the sender's own (implicit) one isn't a "read".
         val readBy = event.readReceipts
             .filterKeys { it != ownUserId && it != event.sender }
@@ -3455,7 +3478,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return when (val quoted = details.event()) {
             is EmbeddedEventDetails.Ready -> ReplyQuote(
                 eventId = quotedId,
-                sender = (quoted.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() } ?: quoted.sender,
+                sender = BridgedContacts.name(quoted.sender, (quoted.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() }) ?: quoted.sender,
                 own = quoted.sender == ownUserId,
                 text = describe(quoted.content, own = false),
             )
@@ -4308,8 +4331,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Avatars being fetched; the SDK keeps those it has, encrypted and over restarts, but fetches one twice for two who ask at once. */
     private val avatarFetches = SharedFetches<String, Bitmap?>()
 
-    /** An avatar (`mxc://`) as a homeserver thumbnail about [sizePx] square, decoded for display. */
+    /** An avatar (`mxc://`) as a homeserver thumbnail about [sizePx] square, decoded for display; also a contact's picture ([BridgedContacts]). */
     suspend fun avatarBitmap(url: String, sizePx: Int): Bitmap? {
+        if (url.startsWith("content:")) return withContext(Dispatchers.IO) { BridgedContacts.photo(appContext, url, sizePx) }
         val side = sizePx.coerceIn(32, 512).toULong()
         return avatarFetches.get("$url@$side") {
             // An encrypted picture comes with its key.
@@ -4355,7 +4379,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     RoomPerson(
                         userId = member.userId,
                         displayName = member.displayName?.takeIf { it.isNotBlank() },
-                        avatarUrl = member.avatarUrl,
+                        contactName = BridgedContacts.of(member.userId)?.name,
+                        avatarUrl = BridgedContacts.picture(member.userId, member.avatarUrl),
                         invited = member.membership is MembershipState.Invite,
                         role = when (member.suggestedRoleForPowerLevel) {
                             RoomMemberRole.CREATOR, RoomMemberRole.ADMINISTRATOR -> PersonRole.Admin
@@ -4394,7 +4419,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     roomId = roomId,
                     name = titleOf(sdkName, info, bridge, contact),
                     topic = room.topic()?.takeIf { it.isNotBlank() },
-                    avatarUrl = info.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl,
+                    avatarUrl = contactPictureOf(contact) ?: info.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl,
                     direct = direct,
                     directByBridge = direct && !matrixDirect,
                     encrypted = room.isEncrypted(),
@@ -4407,6 +4432,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     dmUserId = dmUserId,
                     dmIdentity = identity,
                     bridge = bridge,
+                    hasOwnName = !info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank(),
                 )
             }
         }
@@ -4475,7 +4501,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 if (ask && room.roomInfo().activeMembersCount > PEOPLE_ASKED_FOR) return@use emptyList()
                 (if (ask) room.members() else room.membersNoSync()).use { it.nextChunk(PEOPLE_PER_ROOM) }.orEmpty()
                     .filter { it.membership == MembershipState.Join || it.membership == MembershipState.Invite }
-                    .map { MetPerson(it.userId, it.displayName, it.avatarUrl) }
+                    .map { MetPerson(it.userId, BridgedContacts.name(it.userId, it.displayName), BridgedContacts.picture(it.userId, it.avatarUrl)) }
             }.orEmpty()
         } catch (cancelled: CancellationException) {
             throw cancelled

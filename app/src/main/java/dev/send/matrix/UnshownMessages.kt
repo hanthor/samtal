@@ -96,8 +96,8 @@ internal fun messageFrame(item: TimelineItem, event: EventTimelineItem, ownUserI
             is EventSendState.SendingFailed -> DeliveryStatus.Failed
             else -> DeliveryStatus.Sent
         },
-        senderName = profile?.displayName?.takeIf { it.isNotBlank() },
-        senderAvatarUrl = profile?.avatarUrl,
+        senderName = BridgedContacts.name(event.sender, profile?.displayName?.takeIf { it.isNotBlank() }),
+        senderAvatarUrl = BridgedContacts.picture(event.sender, profile?.avatarUrl),
         readBy = event.readReceipts.filterKeys { it != ownUserId && it != event.sender }.mapValues { (_, receipt) -> receipt.timestamp?.toLong() ?: 0L },
         key = item.uniqueId().id,
     )
