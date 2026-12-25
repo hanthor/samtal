@@ -83,7 +83,17 @@ the code you type to Beeper (`api.beeper.com`), which emails you the code and
 signs you in. Samtal keeps neither. On a Beeper account, opening view-once
 media or loading media that a network held back also asks Beeper which bridges
 your account has, with your account's access token, and passes the request to
-the bridge through Beeper's Matrix server. Beeper's own privacy policy applies.
+the bridge through Beeper's Matrix server.
+
+Typing a phone number in international form in New chat (not while making a
+group) asks Beeper which bridges your accounts there have, with each one's
+access token, before you tap anything. The number isn't part of that request,
+but like other text typed there it is searched for in your homeserver's user
+directory. Tapping "Message … on WhatsApp" (or Signal or Telegram) sends the
+number through Beeper's Matrix server to that bridge, and so to that network,
+also if it belongs to someone who doesn't use it.
+
+Beeper's own privacy policy applies.
 
 ### Street maps
 
