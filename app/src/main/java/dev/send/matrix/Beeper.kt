@@ -3,9 +3,18 @@ package dev.send.matrix
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /*
@@ -157,6 +166,31 @@ internal class BeeperBridgeRequests(
         check(answered in 200..299) { str(R.string.the_chats_bridge_couldnt_do_that) }
     }
 
+    /**
+     * Has [bridge] open the chat with [number] on its network (`create_dm` of mautrix's bridgev2 provisioning API),
+     * with whichever of the account's logins the bridge picks. Failures are for the user to read.
+     */
+    suspend fun startChat(bridge: PhoneBridge, userId: String, number: String): PhoneChat = withContext(Dispatchers.IO) {
+        fun failed() = str(R.string.the_chat_on_couldnt_be_started, bridge.label)
+        val (code, text) = try {
+            api("POST", "${path(bridge.name)}/v3/create_dm/${encode(number)}?user_id=${encode(userId)}", null)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "The bridge can't be asked: ${failure.message}")
+            throw IllegalStateException(failed(), failure)
+        }
+        // A 404 alone doesn't say what is unknown: the number, the endpoint or the bridge itself.
+        val errcode = if (code in 200..299) null else runCatching { JSONObject(text).optString("errcode") }.getOrNull()
+        when {
+            code == HttpURLConnection.HTTP_NOT_IMPLEMENTED || errcode == "M_UNRECOGNIZED" -> error(str(R.string.cant_start_a_chat_by_phone_number, bridge.label))
+            code == HttpURLConnection.HTTP_NOT_FOUND && errcode == "M_NOT_FOUND" -> error(str(R.string.wasnt_found_on, number, bridge.label))
+        }
+        val chat = if (code in 200..299) runCatching { JSONObject(text) }.getOrNull() else null
+        val roomId = (chat?.opt("dm_room_mxid") as? String)?.ifBlank { null } ?: error(failed())
+        PhoneChat(roomId, (chat.opt("name") as? String)?.ifBlank { null })
+    }
+
     private fun nameOf(botId: String, userId: String): String? {
         synchronized(byBot) { byBot[botId]?.let { return it } }
         for (name in likeliestFirst(names(), botId)) {
@@ -184,4 +218,117 @@ internal class BeeperBridgeRequests(
 internal fun likeliestFirst(names: List<String>, botId: String): List<String> {
     val bot = botId.removePrefix("@").substringBefore(':')
     return names.sortedByDescending { if (bot.startsWith(it)) it.length else 0 }
+}
+
+/** A bridge of the account that can be asked for a chat with a phone number: its [name] there, and what to call it. */
+internal data class PhoneBridge(val name: String, val label: String)
+
+/** The chat a bridge opened; it may not have reached this phone yet. */
+internal data class PhoneChat(val roomId: String, val name: String?)
+
+/** Networks whose people are known by their phone numbers. */
+private val PHONE_NETWORKS = listOf("whatsapp" to "WhatsApp", "signal" to "Signal", "telegram" to "Telegram")
+
+/** Which of the account's bridges, by their [names], a phone number can be written to. */
+internal fun phoneBridges(names: List<String>): List<PhoneBridge> {
+    val found = names.mapNotNull { name -> PHONE_NETWORKS.firstOrNull { it.first in name }?.let { PhoneBridge(name, it.second) } }
+    val twice = found.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys
+    return found.map { if (it.label in twice) it.copy(label = "${it.label} (${it.name})") else it }.sortedBy { it.label }
+}
+
+/** The bridges a number can be written to, by the accounts that have any; [failed] when not every account could say. */
+internal data class PhoneLookup(val byAccount: Map<String, List<PhoneBridge>>, val failed: Boolean)
+
+/** Asks each of [accounts] for its bridges. */
+internal suspend fun lookUpPhoneBridges(accounts: List<String>, bridgesOf: suspend (String) -> List<PhoneBridge>): PhoneLookup {
+    var failed = false
+    val found = accounts.associateWith { account ->
+        try {
+            bridgesOf(account)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "The bridges can't be listed: ${failure.message}")
+            failed = true
+            emptyList()
+        }
+    }
+    return PhoneLookup(found.filterValues { it.isNotEmpty() }, failed)
+}
+
+/** Each bridge once, by its name, with the accounts that have it. Bridges of one network are told apart across all accounts. */
+internal fun phoneChoices(byAccount: Map<String, List<PhoneBridge>>): List<Pair<PhoneBridge, List<String>>> =
+    phoneBridges(byAccount.values.flatten().map { it.name }.distinct()).map { bridge ->
+        bridge to byAccount.filterValues { own -> own.any { it.name == bridge.name } }.keys.toList()
+    }
+
+/** [typed] as a phone number in international form, such as `+31612345678`; no country is guessed for any other. */
+internal fun phoneNumber(typed: String): String? {
+    // "(0)" after the country code is the prefix for calls within the country, and is not dialled from abroad.
+    val spaced = typed.filterNot { it.isWhitespace() || it in "-." }.replace(TRUNK_PREFIX, "$1")
+    // Any other zero that opens a bracket may or may not belong to the number.
+    if ("(0" in spaced) return null
+    val number = spaced.filterNot { it in "()" }
+    return number.takeIf { it.startsWith('+') && it.length in 8..16 && it[1] != '0' && it.drop(1).all { digit -> digit in '0'..'9' } }
+}
+
+private val TRUNK_PREFIX = Regex("""^(\(?\+[1-9][0-9]{0,2}\)?)\(0\)""")
+
+/** How long a chat a bridge just opened is waited for, how much longer it is joined afterwards, and how often that is looked at. */
+private const val PHONE_CHAT_WAIT_MS = 20_000L
+private const val PHONE_CHAT_LATE_MS = 10 * 60_000L
+private const val PHONE_CHAT_POLL_MS = 500L
+
+/**
+ * Has [create] open a chat and waits a while for it to be among the conversations ([isThere]), joining it if this
+ * account is only invited. The second value is false when it hasn't arrived by then. All of it runs in [scope], so
+ * a caller that gives up doesn't leave the invitation unanswered, and one that comes late is still joined. Only a
+ * failure to [create] is thrown.
+ */
+internal suspend fun awaitPhoneChat(
+    scope: CoroutineScope,
+    create: suspend () -> PhoneChat,
+    isThere: (roomId: String) -> Boolean,
+    joinIfInvited: suspend (roomId: String) -> Unit,
+    onArrival: suspend (roomId: String) -> Unit,
+    signedIn: () -> Boolean,
+    waitMillis: Long = PHONE_CHAT_WAIT_MS,
+    lateMillis: Long = PHONE_CHAT_LATE_MS,
+    pollMillis: Long = PHONE_CHAT_POLL_MS,
+): Pair<PhoneChat, Boolean> {
+    /** A step whose failure changes nothing about the chat having been created. */
+    suspend fun attempt(step: suspend () -> Unit): Boolean = try {
+        step()
+        true
+    } catch (failure: Exception) {
+        currentCoroutineContext().ensureActive()
+        android.util.Log.w("Send", "The new chat: ${failure.message}")
+        false
+    }
+    val created = CompletableDeferred<PhoneChat>()
+    val arrived = CompletableDeferred<Unit>()
+    scope.launch {
+        val chat = try {
+            create()
+        } catch (failure: Throwable) {
+            created.completeExceptionally(failure)
+            return@launch
+        }
+        created.complete(chat)
+        val started = TimeSource.Monotonic.markNow()
+        withTimeoutOrNull(waitMillis + lateMillis) {
+            while (signedIn()) {
+                if (isThere(chat.roomId)) {
+                    attempt { onArrival(chat.roomId) }
+                    arrived.complete(Unit)
+                    break
+                }
+                val refused = !attempt { joinIfInvited(chat.roomId) }
+                // Less often after a failure, which may be a rate limit, and once nobody waits any more.
+                delay(if (refused || started.elapsedNow() >= waitMillis.milliseconds) pollMillis * 10 else pollMillis)
+            }
+        }
+    }
+    val chat = created.await()
+    return chat to (withTimeoutOrNull(waitMillis) { arrived.await() } != null)
 }

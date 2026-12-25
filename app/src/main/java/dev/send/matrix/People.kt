@@ -68,6 +68,16 @@ internal class PeopleSource(
     /** Asks the homeservers' directories for a name. */
     val search: suspend (typed: String) -> List<KnownPerson>,
     val open: (accountId: String, roomId: String, name: String) -> Unit,
+    /** Writing to a phone number; null where that isn't offered. */
+    val phone: PhoneChats? = null,
+)
+
+/** Chats with phone numbers, through the bridges of Beeper accounts. */
+internal class PhoneChats(
+    /** The bridges a number can be written to. */
+    val bridges: suspend () -> PhoneLookup,
+    /** Has the chat opened and shows it; a failure is for the user to read. */
+    val start: suspend (accountId: String, bridge: PhoneBridge, number: String) -> Unit,
 )
 
 /** How a chat with someone starts. */

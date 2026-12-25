@@ -65,6 +65,9 @@ The short version is in the [README](../README.md); what is still missing is in 
   them, and view-once photos and videos (opening those needs a Beeper account).
 - Sign in to an existing Beeper account with a code sent to your email. This is
   unofficial: Beeper doesn't make or support Samtal.
+- On a Beeper account, New chat can start a chat by phone number on WhatsApp,
+  Signal or Telegram, through your bridges. Type the number with `+` and the
+  country code.
 - Type @ in a group to mention someone: they are notified by name, and mentions
   show in bold.
 - A conversation that moved to a new room says so, and "Go to the new one" joins
