@@ -76,6 +76,13 @@ class UnifiedInboxTest {
     }
 
     @Test
+    fun aBridgedAccountsConversationsWithoutATimeComeAfterAllOthers() {
+        val bridged = listOf(room("!alder", "Alder", null), room("!b", "B", 50), room("!birch", "Birch", null)).map { it.copy(bridgedAccount = true) }
+        val merged = mergeInboxes(listOf(AccountInbox(FIRST_ACCOUNT, bridged), AccountInbox(WORK, listOf(room("!c", "C", 60), room("!d", "D", 10)))))
+        assertEquals(listOf("$WORK|!c", "!b", "$WORK|!d", "!alder", "!birch"), merged.rooms.map { it.id })
+    }
+
+    @Test
     fun whatEachAccountMarkedStaysItsOwn() {
         val maya = "@maya:x"
         val merged = mergeInboxes(

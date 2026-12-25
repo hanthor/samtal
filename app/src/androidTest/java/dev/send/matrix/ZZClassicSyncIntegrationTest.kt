@@ -7,6 +7,7 @@ import androidx.test.rule.GrantPermissionRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +50,10 @@ class ZZClassicSyncIntegrationTest {
                 bob.join(room)
                 bob.send(room, "From Bob $stamp")
                 waitFor("Bob's message") { repository.joinedRooms.value.any { it.id == room && it.lastMessage.orEmpty().contains("From Bob $stamp") } }
+                // Read without the SDK's help too, which gives up on a large account.
+                val newest = runBlocking(Dispatchers.IO) { repository.newestStored(room) }
+                assertEquals("From Bob $stamp", newest?.text?.text)
+                assertEquals(repository.joinedRooms.value.first { it.id == room }.lastTimestampMillis, newest?.timeMillis)
                 runBlocking(Dispatchers.IO) { repository.roomMarks.refresh() }
                 waitFor("the network") { repository.joinedRooms.value.any { it.id == room && it.bridge?.id == "whatsapp" } }
                 runBlocking(Dispatchers.IO) {

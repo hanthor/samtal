@@ -89,8 +89,8 @@ internal fun mergeInboxes(accounts: List<AccountInbox>, lockedRooms: Set<String>
     for (account in accounts) {
         var time = Long.MAX_VALUE
         for (room in account.rooms) {
-            // Without a time it stays below the one its account has it under.
-            time = room.lastTimestampMillis ?: time
+            // Without a time it stays below the one its account has it under, or at the end where that place means nothing.
+            time = room.lastTimestampMillis ?: if (room.bridgedAccount) Long.MIN_VALUE else time
             // Blocked by this account only: another one may talk to them.
             if (room.dmUserId in account.blocked && room.id !in account.trashed) continue
             rooms += time to room.copy(id = accountKey(account.accountId, room.id))

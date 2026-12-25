@@ -39,6 +39,10 @@ import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.PushRegistration
+import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
+import org.matrix.rustcomponents.sdk.TimelineFilter
+import org.matrix.rustcomponents.sdk.TimelineConfiguration
+import org.matrix.rustcomponents.sdk.DateDividerMode
 import org.matrix.rustcomponents.sdk.HttpPusherData
 import org.matrix.rustcomponents.sdk.NotificationClient
 import org.matrix.rustcomponents.sdk.NotificationItem
@@ -1006,6 +1010,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         closeSyncRestarts()
         classicSync?.cancel()
         classicSync = null
+        newestSearch?.cancel()
+        newestSearch = null
+        latestEventsLost = false
+        newestRead.clear()
         syncService?.close()
         syncService = null
         syncStarted = false
@@ -1051,7 +1059,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomList?.close()
         roomList = null
         backfill?.cancel()
-        synchronized(followedRooms) { shownRooms = emptyList(); emptyRows = emptyList() }
+        synchronized(followedRooms) { shownRooms = emptyList(); emptyRows = emptyList(); silentRooms = emptyList() }
         synchronized(backfilled) { backfilled.clear() }
         roomListService?.close()
         roomListService = null
@@ -1130,8 +1138,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
         repositoryScope, now = android.os.SystemClock::elapsedRealtime,
-        request = { timeout -> refreshSynced(sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)).rooms.joined) },
-        arrived = { _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING },
+        request = { timeout ->
+            val joined = sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)).rooms.joined
+            if (joined.size >= LATEST_EVENTS_AT_ONCE) latestEventsLost = true
+            refreshSynced(joined)
+        },
+        arrived = {
+            _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING
+            if (newestSearch == null) newestSearch = repositoryScope.launch(Dispatchers.IO) { findNewestMessages() }
+        },
         failed = { error ->
             android.util.Log.w(TAG, "The classic sync stopped", error)
             _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.ERROR
@@ -1877,6 +1892,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** The rows of the conversation list on screen, and those of them with nothing to show yet; guarded by [followedRooms]. */
     private var shownRooms = emptyList<String>()
     private var emptyRows = emptyList<String>()
+    /** With the classic sync, all conversations without a time: following one has the SDK work out its latest message. */
+    private var silentRooms = emptyList<String>()
     private val backfilled = HashSet<String>()
     private var backfill: Job? = null
 
@@ -1908,7 +1925,97 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     android.util.Log.w(TAG, "No preview could be loaded", error)
                 }
             }
+            if (classicSync == null) return@launch
+            // What was loaded just now, and what couldn't be decrypted before.
+            val undated = _joinedRooms.value.filter { it.lastTimestampMillis == null }.mapTo(HashSet()) { it.id }
+            val unclear = roomIds.filterTo(HashSet()) { it in undated || newestRead[it]?.encrypted == true }
+            if (unclear.isNotEmpty()) {
+                readNewest(unclear)
+                refreshRooms(unclear)
+            }
         }
+    }
+
+    // ---- Newest messages the SDK doesn't tell ----------------------------------------------------------------------
+
+    /** Newest messages read from this phone's store, by room; see [readNewest]. */
+    private val newestRead = java.util.concurrent.ConcurrentHashMap<String, NewestMessage>()
+
+    /**
+     * The SDK no longer works out latest messages: it stops for the rest of the session when more than 500
+     * conversations change at once, as they do in the first classic sync of a large account.
+     */
+    @Volatile private var latestEventsLost = false
+    @Volatile private var newestSearch: Job? = null
+
+    /**
+     * Gives the conversations without a time theirs. The SDK works out the latest message of a conversation only when
+     * something new arrives in it or it is followed, so one that had none when the app was last closed would stay so.
+     */
+    private suspend fun findNewestMessages() {
+        fun undated() = synchronized(roomEntries) { roomEntries.filter { it.lastTimestampMillis == null }.map { it.id } }
+        val tried = HashSet<String>()
+        // Again a little later: a large account's list takes a while to fill.
+        for (wait in NEWEST_SEARCHES_MS) {
+            delay(wait)
+            if (!latestEventsLost) {
+                val silent = undated()
+                if (synchronized(followedRooms) { (silent != silentRooms).also { silentRooms = silent } }) sendFollowedRooms()
+                delay(PREVIEW_WAIT_MS)
+            }
+            while (true) {
+                val next = undated().filterNot { it in tried }.take(SYNCED_AT_ONCE).toSet()
+                if (next.isEmpty()) break
+                tried += next
+                readNewest(next)
+                refreshRooms(next).join()
+            }
+        }
+    }
+
+    /** Reads the newest message of each of [roomIds] from what is stored here, without asking the server; [toMatrixRoom] shows it. */
+    private suspend fun readNewest(roomIds: Collection<String>) = kotlinx.coroutines.coroutineScope {
+        for (some in roomIds.chunked(NEWEST_AT_ONCE)) {
+            some.map { id ->
+                launch {
+                    try {
+                        val newest = withTimeoutOrNull(NEWEST_READ_MS) { newestStored(id) }
+                        if (newest != null) newestRead[id] = newest else newestRead -= id
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        android.util.Log.w(TAG, "The newest message of a conversation could not be read", error)
+                    }
+                }
+            }.forEach { it.join() }
+        }
+    }
+
+    internal suspend fun newestStored(roomId: String): NewestMessage? = client?.getRoom(roomId)?.use { newestStored(it) }
+
+    private suspend fun newestStored(room: Room): NewestMessage? {
+        val configuration = TimelineConfiguration(
+            TimelineFocus.Live(hideThreadedEvents = false), TimelineFilter.All, "newest-", DateDividerMode.MONTHLY, TimelineReadReceiptTracking.DISABLED, reportUtds = false,
+        )
+        return room.timelineWithConfiguration(configuration).use { timeline ->
+            // The first call brings all there is.
+            val stored = CompletableDeferred<List<TimelineDiff>>()
+            val handle = timeline.addListener(object : TimelineListener {
+                override fun onUpdate(diffs: List<TimelineDiff>) { stored.complete(diffs) }
+            })
+            handle.use {
+                stored.await().flatMap(::timelineDiffItems).asReversed().firstNotNullOfOrNull { item -> item.asEvent()?.let(::newestMessage) }
+            }
+        }
+    }
+
+    /** [event] as the list would show it; null for what says nothing there, such as a change of the room's settings. */
+    private fun newestMessage(event: org.matrix.rustcomponents.sdk.EventTimelineItem): NewestMessage? {
+        val content = event.content
+        val kind = (content as? TimelineItemContent.MsgLike)?.content?.kind
+        if (kind is MsgLikeKind.Redacted) return null
+        val text = describeFormatted(content, event.isOwn) ?: return null
+        return NewestMessage(text, event.timestamp.toLong(), event.isOwn, encrypted = kind is MsgLikeKind.UnableToDecrypt)
     }
 
     private fun sendFollowedRooms() {
@@ -1917,7 +2024,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             followedRoomsLock.withLock {
                 val service = roomListService ?: return@withLock
                 try {
-                    service.setRoomSubscriptions(synchronized(followedRooms) { (followedRooms.keys + emptyRows).distinct() })
+                    service.setRoomSubscriptions(synchronized(followedRooms) { (followedRooms.keys + emptyRows + silentRooms).distinct() })
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -2150,7 +2257,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val matrixDirect = room.isDirect()
         val direct = matrixDirect || contact?.direct == true
         val latest = room.latestEvent()
-        val (snippet, timestamp) = summarize(latest)
+        val told = summarize(latest)
+        val read = newestRead[room.id()]?.takeIf { latest !is LatestEventValue.Local && it.timeMillis > (told.second ?: Long.MIN_VALUE) }
+        val snippet = if (read != null) read.text else told.first
+        val timestamp = read?.timeMillis ?: told.second
         val person = if (direct && contact == null) info?.heroes?.singleOrNull { it.userId != bridge?.botId } else null
         val matrixRoom = MatrixRoom(
             id = room.id(),
@@ -2167,7 +2277,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             lastMessage = snippet?.text,
             lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
-            lastMessageOwn = latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
+            lastMessageOwn = if (read != null) read.own else latest is LatestEventValue.Local || (latest as? LatestEventValue.Remote)?.isOwn == true,
             lastMessageSending = latest is LatestEventValue.Local,
             lastTimestampMillis = timestamp,
             unreadCount = unread.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
@@ -2314,6 +2424,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     some
                 }
                 if (next.isEmpty()) break
+                val undated = synchronized(roomEntries) { roomEntries.filter { it.lastTimestampMillis == null }.mapTo(HashSet()) { it.id } }
+                readNewest(next.filter { latestEventsLost || it in undated || newestRead.containsKey(it) })
                 refreshRooms(next).join()
             }
         }
@@ -4806,6 +4918,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private val CONTACT_MEMBERS = 20u
         private const val SYNCED_SETTLE_MS = 1_500L
         private const val SYNCED_AT_ONCE = 50
+        /** Well below the 500 changes the SDK holds: a conversation may bring more than one. */
+        private const val LATEST_EVENTS_AT_ONCE = 200
+        private val NEWEST_SEARCHES_MS = listOf(3_000L, 30_000L)
+        private const val NEWEST_AT_ONCE = 4
+        private const val NEWEST_READ_MS = 5_000L
         /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
         private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
         private const val ROOM_LIST_PAGE = 20

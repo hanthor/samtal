@@ -13,7 +13,13 @@ class RoomOrderTest {
     @Test
     fun aConversationWhoseNoticeWasDroppedMovesToItsTime() {
         val listed = listOf(room("a", 30), room("b", 20), room("new", 40), room("undated", null), room("c", 10), room("mine", 5, sending = true))
-        assertEquals(listOf("mine", "new", "undated", "a", "b", "c"), newestFirst(listed).map { it.id })
+        assertEquals(listOf("mine", "new", "a", "b", "c", "undated"), newestFirst(listed).map { it.id })
+    }
+
+    @Test
+    fun conversationsWithoutATimeComeLastInTheOrderTheyHad() {
+        val listed = listOf(room("alder", null), room("b", 20), room("birch", null), room("cedar", null), room("a", 30))
+        assertEquals(listOf("a", "b", "alder", "birch", "cedar"), newestFirst(listed).map { it.id })
     }
 
     @Test
