@@ -792,7 +792,8 @@ private fun SendApp(
         activity.gate.showing(activeRoomId.ifBlank { opening.orEmpty() }.takeIf { it.isNotBlank() }?.let { accountKey(repository.accountId, it) }, lockedListOpen)
         if (!lock.conversationsOpen) showLockedList = false
     }
-    val messages by repository.messages.collectAsState()
+    val timelineMessages by repository.messages.collectAsState()
+    val messages = rememberSendStatuses(repository, activeRoomId, timelineMessages, lifecycleState.isAtLeast(Lifecycle.State.RESUMED))
     var liveShares by remember { mutableStateOf(emptyList<LiveShare>()) }
     var canShareLive by remember { mutableStateOf(false) }
     LaunchedEffect(room) {
@@ -1886,6 +1887,7 @@ private fun SendApp(
                 onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
                 live = LiveLocationActions(
                     shares = liveShares,
                     onShare = if (!canShareLive) null else ({ place, duration ->
@@ -1962,6 +1964,7 @@ private fun SendApp(
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
                 scheduled = scheduledMessages,
                 holdSeconds = undoSendSeconds,
                 onClose = { openThread = null },

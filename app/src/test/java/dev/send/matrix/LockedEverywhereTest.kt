@@ -243,6 +243,8 @@ class LockedEverywhereTest {
     @Test
     fun noPageOfTheLockingAccountShowsThem() {
         fillBoth()
+        // The list of the locking account alone; all accounts together is the default.
+        registry.setUnified(false)
         withSend { activity ->
             assertKept("The list")
             walkThePages(activity, "One account")

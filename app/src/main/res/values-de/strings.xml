@@ -726,6 +726,7 @@
     <string name="muted">Stummgeschaltet</string>
     <string name="call_in_progress">Laufender Anruf</string>
     <string name="not_sent">Nicht gesendet</string>
+    <string name="not_delivered">Nicht zugestellt</string>
     <string name="marked_unread">Als ungelesen markiert</string>
     <string name="dismiss_suggestion">Vorschlag schließen</string>
     <string name="now">Jetzt</string>
@@ -842,6 +843,7 @@
     <string name="type">Typ</string>
     <string name="from_sender">Von</string>
     <string name="sent">Gesendet</string>
+    <string name="delivered">Zugestellt</string>
     <string name="received">Empfangen</string>
     <string name="status">Status</string>
     <string name="encryption">Verschlüsselung</string>

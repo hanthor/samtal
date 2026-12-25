@@ -267,6 +267,8 @@ internal fun ConversationScreen(
     expressive: Boolean = false,
     /** Suggested answers to the newest message (Settings). */
     suggestReplies: Boolean = false,
+    /** So many people are here ([isLargeRoom]) that only what is meant for this account gets suggested answers. */
+    largeRoom: Boolean = false,
     /** Sends this device's place; null leaves Location out of the attachments. */
     onSendLocation: ((SharedLocation) -> Unit)? = null,
     /** Live locations here; null leaves them out. */
@@ -1155,8 +1157,8 @@ internal fun ConversationScreen(
                             ComposerContextBar(str(R.string.replying_to, name), messagePreviewText(replyTarget), str(R.string.cancel_reply)) { replyingTo = null }
                         }
                         val newest = messages.lastOrNull()
-                        val suggested = remember(newest, suggestReplies) {
-                            if (suggestReplies) smartReplies(newest, System.currentTimeMillis()) else emptyList()
+                        val suggested = remember(newest, suggestReplies, largeRoom) {
+                            if (suggestReplies) smartReplies(newest, System.currentTimeMillis(), largeRoom) else emptyList()
                         }
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
@@ -1692,19 +1694,24 @@ internal fun ConversationScreen(
                                 val showTime = isLastInGroup || expandedTimeId == message.id
                                 if (message.own && message.status == DeliveryStatus.Failed) {
                                     NotSentLabel(onClick = { if (selecting) toggleMulti(message) else notSent = message }, modifier = labelPadding)
-                                } else if (showTime || message.edited) {
-                                    val time = DateUtils.formatDateTime(context, message.timestampMillis, DateUtils.FORMAT_SHOW_TIME)
-                                    val label = if (message.own && message.status == DeliveryStatus.Sending) {
-                                        str(R.string.sending)
-                                    } else {
-                                        val readers = if (chronoIndex == newestOwnIndex) newestOwnReaders.size else 0
-                                        listOfNotNull(
-                                            time.takeIf { showTime },
-                                            str(R.string.edited).takeIf { message.edited },
-                                            deliveryLabel(message, readers, isDirect).takeIf { message.own && showTime && !message.deleted },
-                                        ).joinToString(" · ")
+                                } else {
+                                    // A message the bridge gave up on says so wherever it is; sending it again isn't ours to do.
+                                    val undelivered = message.own && message.bridged == BridgeDelivery.Failed &&
+                                        message.status == DeliveryStatus.Sent && !message.deleted
+                                    if (showTime || message.edited || undelivered) {
+                                        val time = DateUtils.formatDateTime(context, message.timestampMillis, DateUtils.FORMAT_SHOW_TIME)
+                                        val label = if (message.own && message.status == DeliveryStatus.Sending) {
+                                            str(R.string.sending)
+                                        } else {
+                                            val readers = if (chronoIndex == newestOwnIndex) newestOwnReaders.size else 0
+                                            listOfNotNull(
+                                                time.takeIf { showTime },
+                                                str(R.string.edited).takeIf { message.edited },
+                                                deliveryLabel(message, readers, isDirect).takeIf { message.own && (showTime || undelivered) && !message.deleted },
+                                            ).joinToString(" · ")
+                                        }
+                                        Text(label, style = MaterialTheme.typography.bodySmall, color = if (undelivered) colors.error else colors.onSurfaceVariant, modifier = labelPadding)
                                     }
-                                    Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = labelPadding)
                                 }
                             }
                         }

@@ -163,7 +163,7 @@ data class MatrixRoom(
     val callVideo: Boolean = false,
     /** Pinned to the top of the list: the room's `m.favourite` tag. */
     val pinned: Boolean = false,
-    /** Archived out of the main list: the room's `m.lowpriority` tag. */
+    /** Archived out of the main list: the room's `m.lowpriority` tag, or on Beeper its done marker. */
     val archived: Boolean = false,
     /** Marked unread by the user (`m.marked_unread`), or a thread has unread replies; independent of [unreadCount]. */
     val markedUnread: Boolean = false,
@@ -197,6 +197,8 @@ data class MatrixRoom(
     val movedFrom: String? = null,
     /** The list shows the room it moved to instead ([withReplaced]). */
     val replaced: Boolean = false,
+    /** How many have joined, this account included; 0 while that isn't known. */
+    val people: Int = 0,
     /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
     val alsoIn: List<MatrixRoom> = emptyList(),
 )
@@ -324,6 +326,8 @@ data class MatrixMessage(
     val attachment: MatrixAttachment? = null,
     /** Local echoes are [DeliveryStatus.Sending] until the homeserver acknowledges them; their [id] is then a transaction id. */
     val status: DeliveryStatus = DeliveryStatus.Sent,
+    /** What the room's bridge last reported about passing an own message on; [status] only covers the homeserver. */
+    val bridged: BridgeDelivery = BridgeDelivery.Unconfirmed,
     /** Set when the event is still encrypted for this device; [text] is empty then. */
     val decryptionFailure: DecryptionFailure? = null,
     /** Set for a MatrixRTC call notification, which renders as a call row rather than a bubble. */
@@ -359,6 +363,8 @@ data class MatrixMessage(
     val typed: String? = null,
     /** Names in [text] that mention someone, shown bold. */
     val mentions: List<String> = emptyList(),
+    /** One of them is this account. */
+    val mentionsMe: Boolean = false,
     /** Set for a shared location (`m.location`). */
     val location: SharedLocation? = null,
     /** Set for a live location: [location] is then the latest place, null until the first one arrives. */
@@ -551,6 +557,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { client?.let(::usesClassicSync) == true },
+        beeper = { client?.let { needsClassicSync(it.homeserver()) } == true },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             refreshRooms(renamed)
@@ -747,9 +754,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Reopens the session saved at sign-in (or on the last token refresh) on the existing store, as on a
-     * cold start. Returns false when there is nothing to restore.
+     * cold start. Returns false when there is nothing to restore. When there is a client to build, [beside] gets the
+     * session's homeserver before the session is restored; it mustn't wait or throw.
      */
-    suspend fun restore(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restore(beside: (homeserver: String) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         restoreLock.withLock {
             if (client != null) return@withLock true
             if (hasUnencryptedLegacyStore()) {
@@ -761,6 +769,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val session = savedSession() ?: return@withLock false
             val sdk = createClient(session.homeserverUrl)
             try {
+                beside(session.homeserverUrl)
                 sdk.restoreSession(session)
                 client = sdk
                 attachNotificationHandler(sdk)
@@ -1384,7 +1393,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         eventId = eventId,
                         callerId = callerId,
                         callerName = callerName,
-                    callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl() ?: _joinedRooms.value.firstOrNull { it.id == room.id() }?.avatarUrl,
+                        callerAvatarUrl = caller.avatarUrl ?: room.avatarUrl() ?: _joinedRooms.value.firstOrNull { it.id == room.id() }?.avatarUrl,
                         roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: callerName,
                         ring = true,
                         video = ring.callIntent == RtcCallIntent.VIDEO,
@@ -2203,6 +2212,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             dmUserId = contact?.userId ?: person?.userId,
             avatarUrl = info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(room.id(), it.userId) },
             movedTo = info?.successorRoom?.roomId,
+            people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }
@@ -2292,11 +2302,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return if (own) str(R.string.you_2, body) else body
     }
 
-    /**
-     * Re-reads one room's summary (e.g. after a read receipt) without waiting for the next list diff. The summary is
-     * read under [roomEntriesLock], like list diffs are: read outside it, a summary taken just before sync applied
-     * the receipt could be published after (and over) the diff carrying the cleared count, leaving the badge stuck.
-     */
     private val syncedRooms = LinkedHashSet<String>()
     private var syncedRefresh: Job? = null
 
@@ -2333,6 +2338,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         client?.getRoom(roomId)?.use { it.memberAvatarUrl(userId) }
     }, arrived = { refreshRoom(it) })
 
+    /**
+     * Re-reads one room's summary (e.g. after a read receipt) without waiting for the next list diff. The summary is
+     * read under [roomEntriesLock], like list diffs are: read outside it, a summary taken just before sync applied
+     * the receipt could be published after (and over) the diff carrying the cleared count, leaving the badge stuck.
+     */
     private fun refreshRoom(roomId: String) { refreshRooms(setOf(roomId)) }
 
     /** [refreshRoom] for many at once: the list is put together once, not once for every room of a large account. */
@@ -2378,13 +2388,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
         val marks = roomMarks.current()
-        _joinedRooms.value = merged.mapNotNull { room ->
-            if (room.id in pendingRemovals) return@mapNotNull null
+        _joinedRooms.value = merged.mapNotNull { listed ->
+            if (listed.id in pendingRemovals) return@mapNotNull null
+            val room = marks.applyTo(listed)
             val pending = pendingRoomFlags[room.id] ?: return@mapNotNull room
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.map(marks::applyTo).let(::withReplaced).let { if (classicSync != null) newestFirst(it) else it }
+        }.let(::withReplaced).let { if (classicSync != null) newestFirst(it) else it }
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -2416,17 +2427,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * Archives conversations (the `m.lowpriority` tag) out of the main list, or brings them back. New messages
      * keep an archived conversation archived; its notifications follow its push rules as before. The SDK drops
      * the `m.favourite` tag when it sets `m.lowpriority`, so archiving unpins.
+     *
+     * On Beeper it is Beeper's own archive instead, where there is one: a newer message brings the conversation back,
+     * with the pin it had; see [RoomMarkStore.setArchived].
      */
     suspend fun setArchived(roomIds: List<String>, archived: Boolean) =
         updateRooms(roomIds, { it.copy(archived = archived, pinned = if (archived) false else it.pinned, sinceMillis = now()) }) { room ->
-            room.setIsLowPriority(archived, null)
+            roomMarks.setArchived(
+                room.id(), archived, latest = _joinedRooms.value.find { it.id == room.id() }?.lastTimestampMillis,
+                lowPriority = { room.roomInfo().isLowPriority }, setLowPriority = { room.setIsLowPriority(it, null) },
+            )
         }
 
     /** Pins conversations to the top of the list (the `m.favourite` tag, which replaces `m.lowpriority`), or unpins them. */
-    suspend fun setPinned(roomIds: List<String>, pinned: Boolean) =
+    suspend fun setPinned(roomIds: List<String>, pinned: Boolean) {
+        // Read before the change is shown: a pinned conversation no longer counts as archived.
+        val archived = _joinedRooms.value.filter { it.archived }.mapTo(HashSet()) { it.id }
         updateRooms(roomIds, { it.copy(pinned = pinned, archived = if (pinned) false else it.archived, sinceMillis = now()) }) { room ->
+            if (pinned && room.id() in archived) roomMarks.setDone(room.id(), false, latest = null)
             room.setIsFavourite(pinned, null)
         }
+    }
 
     /** Marks conversations unread (`m.marked_unread`), or read: flag cleared and a read receipt on the newest event. */
     suspend fun setMarkedUnread(roomIds: List<String>, unread: Boolean) =
@@ -2606,7 +2627,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** One conversation as the list shows it, also while there is no list; null when this account isn't in it. */
     internal suspend fun conversation(roomId: String): MatrixRoom? = withContext(Dispatchers.IO) {
-        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) toMatrixRoom(room) else null }
+        requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) roomMarks.shown(toMatrixRoom(room)) else null }
     }
 
     /** Follows what other devices change, while Send is on screen: sync brings it into the store without saying so. */
@@ -2895,7 +2916,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         carry("mute") { if (isRoomMuted(from)) setRoomMuted(to, true) }
         carry("labels") { roomMarks.current().labels[from]?.takeIf { it.isNotEmpty() }?.let { roomMarks.setLabels(listOf(to), it, emptySet()) } }
-        carry("pin") { if (_joinedRooms.value.any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
+        // The list's own entries too: the pin of a conversation done on Beeper doesn't show in what is published.
+        val entries = synchronized(roomEntries) { roomEntries.toList() }
+        carry("pin") { if ((_joinedRooms.value + entries).any { it.id == from && it.pinned }) setPinned(listOf(to), true) }
         carry("look") {
             val chat = _chatSettings.value?.get(from)?.copy(snooze = null)
             if (chat != null && chat != ChatSettings()) updateChatSettings(listOf(to)) { _, kept -> chat.copy(snooze = kept.snooze) }
@@ -3276,6 +3299,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             is MessageType.File -> type.content.caption.orEmpty()
             else -> message.body
         }
+        val html = when (val type = message.msgType) {
+            is MessageType.Text -> type.content.formatted?.body
+            is MessageType.Image -> type.content.formattedCaption?.body
+            is MessageType.Video -> type.content.formattedCaption?.body
+            else -> null
+        }
         val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
         return MatrixMessage(
             id = id,
@@ -3289,14 +3318,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             reactions = event.reactions.map { it.key },
                 reactionSenders = reactionSendersOf(event),
             attachment = attachment,
-            mentions = mentionedNames(
-                when (val type = message.msgType) {
-                    is MessageType.Text -> type.content.formatted?.body
-                    is MessageType.Image -> type.content.formattedCaption?.body
-                    is MessageType.Video -> type.content.formattedCaption?.body
-                    else -> null
-                },
-            ),
+            mentions = mentionedNames(html),
+            mentionsMe = ownUserId != null && mentionsPerson(html, message.body, ownUserId),
             location = location,
             unshown = unshownAlbumLine(message.msgType),
             status = status,
@@ -4476,6 +4499,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 DeviceSignOut.Browser("$base/_matrix/client/v3/auth/${encodePath(stage)}/fallback/web?session=${encodePath(authSession)}", authSession)
             }
             else -> error(apiError(text) ?: str(R.string.your_homeserver_didnt_say_how_to_confirm))
+        }
+    }
+
+    /** What the bridge's [botId] last reported in [roomId], from the newest reports; null when they can't be had. */
+    internal suspend fun sendStatuses(roomId: String, botId: String): Map<String, SendStatusReport>? = withContext(Dispatchers.IO) {
+        try {
+            val filter = org.json.JSONObject().put("types", org.json.JSONArray().put(SEND_STATUS_TYPE)).put("senders", org.json.JSONArray().put(botId))
+            val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
+            if (code !in 200..299) null else org.json.JSONObject(text).optJSONArray("chunk")?.let { parseSendStatuses(it, botId) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "Send statuses are unavailable: ${error.message}")
+            null
         }
     }
 

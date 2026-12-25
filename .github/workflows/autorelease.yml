@@ -4,7 +4,8 @@ name: Autorelease
 # `vMAJOR.MINOR.PATCH-rc.N` (the next N after the newest tag, or `-rc.1` of the next patch after a final release)
 # and starts release.yml on the tag, which builds, signs, re-tests on the R8 build and publishes a GitHub
 # pre-release. A failed test or release run gets one more try; if that fails too, an issue says so, and the next
-# release that comes out closes it. A commit that already carries a v* tag is left alone. Run by hand it always cuts one, and with
+# release that comes out closes it. A commit that already carries a v* tag is left alone. The number is never below
+# the one in dev/release/next-at-least. Run by hand it always cuts one, and with
 # "final" it cuts vMAJOR.MINOR.PATCH itself, which needs the release key (DEVELOPMENT.md, "Releases").
 on:
   workflow_run:
@@ -120,6 +121,15 @@ jobs:
           else
             echo "::error::The newest tag '$latest' is not vMAJOR.MINOR.PATCH[-rc.N]."
             exit 1
+          fi
+          # Numbers a phone may already have from a test build are skipped: it can't go back to a lower one.
+          if [ -s dev/release/next-at-least ]; then
+            floor="$(tr -d '[:space:]' < dev/release/next-at-least)"
+            if ! [[ "$floor" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.([1-9]|[1-8][0-9]|9[0-8])$ ]]; then
+              echo "::error::dev/release/next-at-least says '$floor', which is not vMAJOR.MINOR.PATCH-rc.N with N up to 98."
+              exit 1
+            fi
+            next="$(printf '%s\n' "$next" "$floor" | sort -V | tail -n1)"
           fi
           echo "Newest tag: ${latest:-none}; next: $next"
           {

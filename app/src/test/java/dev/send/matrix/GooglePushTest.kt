@@ -192,6 +192,34 @@ class GooglePushTest {
         assertEquals(asked, registrations().size)
     }
 
+    private fun googleRegistrations() = registrations().count { it.`package` == own }
+
+    @Test
+    fun comingBackFromAnotherDistributorWaitsToo() {
+        installPlayServices()
+        installNtfy()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useDistributor(app, NTFY)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.retry(app)
+        assertEquals("Google hasn't answered yet", asked, googleRegistrations())
+        answerUnregistrations()
+        await("registered once Google answered") { googleRegistrations() == asked + 1 }
+    }
+
+    @Test
+    fun anUnsubscriptionThatIsNeverConfirmedDoesNotHoldPushForGood() {
+        GoogleUnregistrations.timeoutMs = 1_000L
+        installPlayServices()
+        PushRegistration.useDistributor(app, own)
+        PushRegistration.useBackgroundSync(app)
+        val asked = googleRegistrations()
+        PushRegistration.useDistributor(app, own)
+        assertEquals(asked, googleRegistrations())
+        await("registered without an answer") { googleRegistrations() == asked + 1 }
+    }
+
     @Test
     fun registeringIsTriedAgainUntilThereIsPush() {
         installPlayServices()
@@ -218,6 +246,7 @@ class GooglePushTest {
         val asked = registrations().size
         PushRegistration.start(app)
         // Not before Google has dropped the old one: it would drop the new one with it.
+        await("asked to drop the old subscription") { GoogleUnregistrations.busy }
         shadowOf(android.os.Looper.getMainLooper()).idle()
         Thread.sleep(200)
         assertEquals(asked, registrations().size)
@@ -238,7 +267,8 @@ class GooglePushTest {
         prefs().edit().remove("subscription").commit()
         val asked = registrations().size
         PushRegistration.start(app)
-        await("given up") { prefs().getString("endpoint", null) == null }
+        // The homeserver is asked about the pusher first, off this thread: an answer before the question is lost.
+        await("asked to drop the old subscription") { GoogleUnregistrations.busy }
         answerUnregistrations()
         await("registered anew") { registrations().size > asked }
         assertTrue(registrations().last().getStringExtra("token") != first)

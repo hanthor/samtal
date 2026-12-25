@@ -203,6 +203,7 @@ internal fun ThreadOverlay(
     sounds: Boolean,
     expressive: Boolean,
     suggestReplies: Boolean,
+    largeRoom: Boolean,
     /** What waits on this device; of it the thread shows its own held messages. */
     scheduled: List<ScheduledMessage>,
     /** Undo send's wait; 0 when it is off. */
@@ -383,6 +384,7 @@ internal fun ThreadOverlay(
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
+                largeRoom = largeRoom,
                 undoSend = threadUndoSend(ScheduledMessages.get(context), scheduled, roomId, root, holdSeconds) { keep("") },
             )
         }

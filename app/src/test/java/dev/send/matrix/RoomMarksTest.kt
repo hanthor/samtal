@@ -121,7 +121,7 @@ class RoomMarksTest {
                 200 to """{"next_batch":"s2","rooms":{"join":{"!b":{"timeline":{"events":[${bridged("telegram")}]}}}}}""",
             ),
         )
-        saved = JSONObject().put("version", 5).put("pos", "classic s0").put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "classic s0").put("marks", RoomMarks(labels = mapOf("!gone" to family)).toJson()).toString()
         val store = RoomMarkStore({ user }, { method, path, _ -> asked += "$method ${java.net.URLDecoder.decode(path, "UTF-8")}"; answers.removeFirst() }, { saved }, { saved = it }, classic = { true })
         store.refresh()
         assertTrue(asked[0].startsWith("GET /_matrix/client/v3/sync?") && asked[0].endsWith("&since=s0"))
@@ -146,7 +146,7 @@ class RoomMarksTest {
     @Test
     fun aPositionInTheClassicSyncIsNotUsedForTheOtherOne() = runBlocking {
         // Synapse answers such a position with 400 and another code than for one it forgot.
-        saved = JSONObject().put("version", 5).put("pos", "classic s1").put("marks", JSONObject()).toString()
+        saved = JSONObject().put("version", 6).put("pos", "classic s1").put("marks", JSONObject()).toString()
         val store = RoomMarkStore({ user }, { method, path, body -> if ("classic" in path) 400 to """{"errcode":"M_INVALID_PARAM"}""" else server.api(method, path, body) }, { saved }, { saved = it })
         store.refresh()
         assertEquals(setOf("!a", "!c"), store.current().labels.keys)

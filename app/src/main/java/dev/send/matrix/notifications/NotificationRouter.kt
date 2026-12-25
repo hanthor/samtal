@@ -4,6 +4,7 @@ import kotlinx.coroutines.sync.withLock
 import dev.send.matrix.AccountRegistry
 import dev.send.matrix.SendSettings
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import dev.send.matrix.AccountContext
 import dev.send.matrix.FIRST_ACCOUNT
@@ -11,6 +12,8 @@ import dev.send.matrix.MatrixRepository
 import dev.send.matrix.QuietHoursStore
 import dev.send.matrix.accountId
 import dev.send.matrix.calls.CallTimings
+import dev.send.matrix.calls.probeBeside
+import dev.send.matrix.calls.probeConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +69,12 @@ internal object NotificationRouter {
      */
     suspend fun fetchAndRoute(context: Context, roomId: String, eventId: String): Boolean {
         val repository = MatrixRepository.get(context)
-        if (!repository.restore()) return false
+        val restored = repository.restore { homeserver ->
+            scope.probeBeside(CallTimings.isDetailed) {
+                probeConnection(homeserver, SystemClock::elapsedRealtime) { Log.i(CallTimings.TAG, it) }
+            }
+        }
+        if (!restored) return false
         CallTimings.shared.arrival(eventId, "session open")
         if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
