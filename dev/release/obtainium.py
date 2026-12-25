@@ -22,7 +22,7 @@ def app():
         "about": "End-to-end encrypted Matrix messages and calls that look at home on Android.",
     }
     return {
-        "id": "dev.send.matrix",
+        "id": "io.github.hanthor.samtal",
         "url": "https://github.com/hanthor/send-android",
         "author": "hanthor",
         "name": "Samtal",

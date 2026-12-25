@@ -51,7 +51,9 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "dev.send.matrix"
+        // The code keeps its old package, dev.send.matrix. Anything a phone knows by one name for all apps, such as the address
+        // the browser returns to, has to go by this one.
+        applicationId = "io.github.hanthor.samtal"
         minSdk = 34
         // Before this goes to Android 18: WRITE_CONTACTS stops working for apps that target it, so the rows in the
         // phone's contacts (ContactRows.kt) have to move to People Directory or be removed (docs/rfcs/0007).

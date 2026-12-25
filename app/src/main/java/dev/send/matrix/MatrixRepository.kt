@@ -4801,7 +4801,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         /** Extra wait per attachment of a scheduled message (upload and send). */
         private const val ATTACHMENT_SEND_TIMEOUT_MS = 120_000L
         /** Pusher app ID registered with the homeserver for this app's UnifiedPush endpoint. */
-        const val PUSHER_APP_ID = "dev.send.matrix"
+        const val PUSHER_APP_ID = "io.github.hanthor.samtal"
         const val VOICE_MIMETYPE = "audio/ogg"
         /** Global account data holding this account's starred messages: `{"rooms": {roomId: [eventId, …]}}`. */
         const val STARRED_EVENT_TYPE = "dev.send.starred"

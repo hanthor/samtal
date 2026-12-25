@@ -227,6 +227,8 @@ jobs:
               echo
               echo "[Add Samtal to Obtainium]($(dev/release/obtainium.py)) and it installs this and every later release."
               echo
+              echo 'Coming from an older Samtal or Send with the app ID `dev.send.matrix`? Android takes this for another app: [how to move](https://github.com/hanthor/send-android#get-samtal).'
+              echo
             fi
             echo '## Which file?'
             echo

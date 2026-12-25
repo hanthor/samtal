@@ -123,7 +123,7 @@ Two phones plugged into a computer compare Send with Element X, Signal, WhatsApp
 and others, on several networks and servers: [dev/calls/README.md](dev/calls/README.md).
 
 Sharing into Send can be tried without another app:
-`adb shell am start -n dev.send.matrix/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.
+`adb shell am start -n io.github.hanthor.samtal/dev.send.matrix.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Hello"`.
 Conversations appear as direct-share targets in the system share sheet once
 their shortcut exists (after a message notification, or after sending there).
 

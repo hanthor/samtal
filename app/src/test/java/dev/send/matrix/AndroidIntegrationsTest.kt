@@ -205,9 +205,24 @@ class AndroidIntegrationsTest {
             }
         }
         fun link(uri: String) = handlers(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE))
-        assertEquals(listOf(MainActivity::class.java.name), link("dev.send.matrix://sso/callback?loginToken=x"))
+        assertEquals(listOf(MainActivity::class.java.name), link("io.github.hanthor.samtal://sso/callback?loginToken=x"))
         // A conversation's own address is for Send's intents, not for links on the web.
         assertTrue(link("dev.send.matrix://conversation/$ROOM").isEmpty())
+    }
+
+    /** Android keeps these for all apps together: with another app's names, one of the two wouldn't work. */
+    @Test
+    fun whatThePhoneKnowsByOneNameGoesByTheAppsId() {
+        val own = context.packageName
+        assertEquals("io.github.hanthor.samtal", own)
+        for (redirect in listOf(SSO_REDIRECT_URI, OAUTH_REDIRECT_URI)) assertEquals(own, Uri.parse(redirect).scheme)
+        assertEquals("$own.contacts", ContactRows.ACCOUNT_TYPE)
+        assertEquals("vnd.android.cursor.item/vnd.$own.message", ContactRows.ROW_TYPE)
+        assertEquals(own, MatrixRepository.PUSHER_APP_ID)
+        // Links to an older Samtal, which may still be installed, aren't for this one.
+        assertTrue(packages.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("dev.send.matrix://sso/callback")).addCategory(Intent.CATEGORY_BROWSABLE), 0).isEmpty())
+        val providers = packages.getPackageInfo(own, PackageManager.GET_PROVIDERS).providers.orEmpty().flatMap { it.authority.split(";") }
+        assertTrue("$providers", providers.isNotEmpty() && providers.all { it.startsWith("$own.") })
     }
 
     @Test

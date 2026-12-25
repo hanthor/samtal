@@ -4,7 +4,7 @@ import android.net.Uri
 import org.matrix.rustcomponents.sdk.OAuthConfiguration
 
 /** Where the browser returns to after signing in by SSO (`m.login.sso`). */
-internal const val SSO_REDIRECT_URI = "dev.send.matrix://sso/callback"
+internal const val SSO_REDIRECT_URI = "io.github.hanthor.samtal://sso/callback"
 
 /** Who Send says it is on an OAuth server; [OAUTH_REDIRECT_URI] has to belong to it. */
 internal const val OAUTH_CLIENT_URI = "https://hanthor.github.io/send-android/"
@@ -13,7 +13,7 @@ internal const val OAUTH_CLIENT_URI = "https://hanthor.github.io/send-android/"
  * Where the browser returns to on an OAuth server. Matrix Authentication Service only registers an app whose redirect
  * has the reversed host of its [OAUTH_CLIENT_URI] as scheme, followed by a path and no host (RFC 8252).
  */
-internal const val OAUTH_REDIRECT_URI = "io.github.hanthor.send:/oauth"
+internal const val OAUTH_REDIRECT_URI = "io.github.hanthor.samtal:/oauth"
 
 internal fun oauthConfiguration() = OAuthConfiguration(
     clientName = "Samtal",

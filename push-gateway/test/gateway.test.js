@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 const device = (pushkey = TOKEN, keys = { p256dh: toBase64Url(p256dh), auth: toBase64Url(auth) }) =>
-  ({ app_id: "dev.send.matrix", pushkey, data: { format: "event_id_only", default_payload: keys } });
+  ({ app_id: "io.github.hanthor.samtal", pushkey, data: { format: "event_id_only", default_payload: keys } });
 const post = (notification) => gateway.fetch(new Request(URL_, { method: "POST", body: JSON.stringify({ notification }) }), env);
 const event = (...devices) => ({ event_id: "$event", room_id: "!room:example.org", counts: { unread: 2 }, sender: "@bob:example.org", content: { body: "secret" }, devices });
 

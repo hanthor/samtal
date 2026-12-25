@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The phone account that Send's rows in contacts belong to (ContactRows.ACCOUNT_TYPE). It holds nothing else. -->
 <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accountType="dev.send.matrix.contacts"
+    android:accountType="io.github.hanthor.samtal.contacts"
     android:icon="@mipmap/ic_launcher"
     android:smallIcon="@mipmap/ic_launcher"
     android:label="@string/contacts_account" />

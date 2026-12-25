@@ -25,7 +25,7 @@ if ./gradlew --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :
   adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; then
   for test_class in "${send_tests[@]}"; do
     echo "::group::$test_class"
-    adb shell am instrument -w -e class "$test_class" dev.send.matrix.test/androidx.test.runner.AndroidJUnitRunner |
+    adb shell am instrument -w -e class "$test_class" io.github.hanthor.samtal.test/androidx.test.runner.AndroidJUnitRunner |
       tee "$out/Send/instrument-${test_class##*.}.txt" || true
     echo "::endgroup::"
   done
