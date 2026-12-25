@@ -18,6 +18,9 @@ silent. 0003 asks again, 0002 is its test. Reported as
 **0004, hanging up while it connects.** Closing the call's room at the very instant its microphone or camera was being
 published on it crashed the app. The patch keeps the two apart, and brings a test.
 
+**0005, answering right after the ring.** The core could join before it had read who is in the call, find nobody there
+and hang up at once. It now waits for the room's call members. Brings a test.
+
 A build without this copy works too, without these changes. `MediaAhead` notices, and calls connect after Answer as before; so an ordinary
 `./gradlew assembleDebug` needs no Rust.
 

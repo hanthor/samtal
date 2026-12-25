@@ -95,7 +95,8 @@ test("rejects pushers that can't work, and only those", async () => {
   const response = await post(event(device(), ...strangers.map((key) => device(key)), device(`${TOKEN}2`, undefined), device(`${TOKEN}3`, null), device(`${TOKEN}4`, { p256dh: toBase64Url(new Uint8Array(65).fill(4)), auth: toBase64Url(auth) })));
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).rejected, [...strangers, `${TOKEN}3`, `${TOKEN}4`]);
-  assert.deepEqual(sent.map((each) => each.url), [TOKEN, `${TOKEN}2`]);
+  // All are sent at once, so either may go out first.
+  assert.deepEqual(sent.map((each) => each.url).sort(), [TOKEN, `${TOKEN}2`]);
 });
 
 test("a token Google has dropped is rejected", async () => {
