@@ -358,4 +358,4 @@ Samtal is a general-purpose messenger and is not directed at children.
 
 Changes to this policy are made in the open in the Samtal repository and ship
 with the app. Questions or concerns: open an issue at
-https://github.com/hanthor/send-android/issues
+https://github.com/hanthor/samtal/issues

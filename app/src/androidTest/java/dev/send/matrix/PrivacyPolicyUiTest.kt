@@ -58,7 +58,7 @@ class PrivacyPolicyUiTest {
         val text = privacyPolicyText(markdown).text
         assertTrue(text.startsWith("Samtal privacy policy\n\n"))
         assertTrue(text.contains("• Internet: to talk to your homeserver and the servers above."))
-        assertTrue(text.contains("open an issue at https://github.com/hanthor/send-android/issues"))
+        assertTrue(text.contains("open an issue at https://github.com/hanthor/samtal/issues"))
         assertTrue("No Markdown markers may remain", "`" !in text && "**" !in text && "\n#" !in text)
     }
 }

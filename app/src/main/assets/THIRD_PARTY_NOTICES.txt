@@ -1,7 +1,7 @@
 Send is licensed under the GNU Affero General Public License v3.0 only.
 See the LICENSE file at the repository root and the in-app "About & licenses"
 dialog for the full terms. Corresponding source:
-https://github.com/hanthor/send-android
+https://github.com/hanthor/samtal
 
 This app bundles the third-party components below. Every Maven artifact in the
 release build and every native library in the APK is attributed to one of these
@@ -30,7 +30,7 @@ The core version is selected by the published Element Call module metadata.
 License: AGPL-3.0-or-later (upstream: AGPL-3.0-or-later OR LicenseRef-Element-Commercial)
 Send uses it under the AGPL option.
 Send's releases carry libmatrix_rtc_ffi.so with changes by the Send project (December 2026):
-https://github.com/hanthor/send-android/tree/main/dev/rtc-core
+https://github.com/hanthor/samtal/tree/main/dev/rtc-core
 libmatrix_rtc_ffi.so is built from the matrix-rtc crates of that repository and
 statically links the following, as recorded in the library itself
 (dev/notices/native-crates.py):

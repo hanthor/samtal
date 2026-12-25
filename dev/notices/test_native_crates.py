@@ -187,7 +187,7 @@ class CratesIoTest(unittest.TestCase):
             self.assertEqual(nc.crates_io("tokio/1.40.0"), {"ok": 1})
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "https://crates.io/api/v1/crates/tokio/1.40.0")
-        self.assertIn("send-android", request.get_header("User-agent"))
+        self.assertIn("samtal", request.get_header("User-agent"))
 
     def test_retries_then_succeeds(self):
         with mock.patch.object(nc.urllib.request, "urlopen", side_effect=[OSError("boom"), self.response({"ok": 2})]) as urlopen, \

@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 
 /** The repository copy of the policy; the app bundles the same file as the `PRIVACY.md` asset. */
-internal const val PRIVACY_POLICY_URL = "https://github.com/hanthor/send-android/blob/main/PRIVACY.md"
+internal const val PRIVACY_POLICY_URL = "https://github.com/hanthor/samtal/blob/main/PRIVACY.md"
 
 /** The bundled privacy policy (`assets/PRIVACY.md`, identical to the repository's `PRIVACY.md`). */
 @Composable
