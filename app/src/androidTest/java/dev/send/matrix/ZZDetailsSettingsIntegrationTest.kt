@@ -343,7 +343,7 @@ class ZZDetailsSettingsIntegrationTest {
         }
         bobClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send details test", null)
+            client.signInToSynapse(BOB, "Send details test")
             val sync = client.syncService().finish()
             bobSync = sync
             sync.start()

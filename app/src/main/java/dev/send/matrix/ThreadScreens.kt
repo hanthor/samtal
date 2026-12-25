@@ -325,7 +325,7 @@ internal fun ThreadOverlay(
                 polls = PollActions(
                     create = null,
                     vote = { pollId, answers -> act(str(R.string.your_vote_could_not_be_sent)) { it.timeline.vote(openRoom, pollId, answers) } },
-                    end = { pollId -> act(str(R.string.the_poll_could_not_be_ended)) { it.timeline.finishPoll(openRoom, pollId) } },
+                    end = { pollId -> act(str(R.string.the_poll_could_not_be_ended)) { openRoom.finishPoll(pollId) } },
                 ),
                 onSendLocation = { place -> act(str(R.string.your_location_could_not_be_sent)) { repository.sendLocation(it.timeline, openRoom, place) } },
                 stickers = remember(repository, roomId) {

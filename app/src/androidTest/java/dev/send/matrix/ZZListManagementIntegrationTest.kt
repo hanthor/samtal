@@ -489,7 +489,7 @@ class ZZListManagementIntegrationTest {
         }
         bobClient = client
         runBlocking(Dispatchers.IO) {
-            client.login(BOB, DEMO_PASSWORD, "Send list management test", null)
+            client.signInToSynapse(BOB, "Send list management test")
             val sync = client.syncService().finish()
             bobSync = sync
             sync.start()
