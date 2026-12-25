@@ -299,6 +299,8 @@ internal fun SettingsScreen(
     accountId: String? = null,
     /** What Developer options says about this account; null leaves the row out. */
     status: (suspend () -> List<StatusLine>)? = null,
+    /** How a Beeper account's bridges are connected; null, for any other account, leaves the row out. */
+    bridges: (suspend () -> List<BridgeStatus>)? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -323,6 +325,11 @@ internal fun SettingsScreen(
     var showingDeveloper by rememberSaveable { mutableStateOf(false) }
     if (showingDeveloper && status != null) {
         DeveloperOptionsPage(status, onBack = { showingDeveloper = false })
+        return
+    }
+    var showingBridges by rememberSaveable { mutableStateOf(false) }
+    if (showingBridges && bridges != null) {
+        BridgesPage(bridges, onBack = { showingBridges = false })
         return
     }
     if (choosingPreviews) {
@@ -392,6 +399,7 @@ internal fun SettingsScreen(
             row { SettingsRow(str(R.string.security), securitySummary, onClick = onSecurity) }
             if (onPrivacy != null) row { SettingsRow(str(R.string.privacy), privacySummary, onClick = onPrivacy) }
             row { SettingsRow(str(R.string.devices), str(R.string.sessions_signed_in_to_your_account), onClick = onDevices) }
+            if (bridges != null) row { SettingsRow(str(R.string.bridges), onClick = { showingBridges = true }) }
             row { SettingsRow(str(R.string.spam_blocked), onClick = onBlocked) }
             row { SettingsRow(str(R.string.archived), onClick = onArchived) }
             row { SettingsRow(str(R.string.trash), str(R.string.deleted_conversations_kept_for_30_days), onClick = onTrash) }
@@ -433,6 +441,58 @@ internal fun SettingsScreen(
         )
     }
 }
+
+/** A Beeper account's bridges and how their logins are connected; asked when opened, and nothing can be done to them. */
+@Composable
+internal fun BridgesPage(load: suspend () -> List<BridgeStatus>, onBack: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var bridges by remember { mutableStateOf<List<BridgeStatus>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt) {
+        failed = false
+        try {
+            bridges = load()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (problem: Exception) {
+            android.util.Log.w("Send", "The bridges can't be listed: ${problem.javaClass.simpleName}")
+            failed = true
+        }
+    }
+    SettingsPage(str(R.string.bridges), onBack) {
+        val list = bridges
+        when {
+            failed -> Column(Modifier.padding(horizontal = 28.dp)) {
+                Text(str(R.string.the_bridges_couldnt_be_listed), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text(str(R.string.try_again)) }
+            }
+            list == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingShapes() }
+            list.isEmpty() -> Text(str(R.string.this_account_has_no_bridges), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 28.dp))
+            else -> list.forEach { bridge ->
+                SectionLabel(bridge.label)
+                SettingsGroup {
+                    val logins = bridge.logins
+                    when {
+                        logins == null -> row { SettingsRow(str(R.string.bridge_unavailable)) }
+                        logins.isEmpty() -> row { SettingsRow(str(R.string.bridge_not_signed_in)) }
+                        else -> logins.forEach { login -> row { SettingsRow(login.name, bridgeStateLabel(login.state)) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun bridgeStateLabel(state: BridgeState): String = str(
+    when (state) {
+        BridgeState.CONNECTED -> R.string.connected
+        BridgeState.CONNECTING -> R.string.connecting_2
+        BridgeState.RETRYING -> R.string.bridge_disconnected_retrying
+        BridgeState.SIGNED_OUT -> R.string.bridge_signed_out
+        BridgeState.NOT_WORKING -> R.string.bridge_not_working
+        BridgeState.UNKNOWN -> R.string.bridge_status_unknown
+    },
+)
 
 /** Android's settings for whether this app's conversations may open as bubbles. */
 internal fun openBubbleSettings(context: android.content.Context) {

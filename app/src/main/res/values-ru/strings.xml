@@ -1768,4 +1768,13 @@
         <item quantity="many">Закроется через %1$d секунд после открытия</item>
         <item quantity="other">Закроется через %1$d секунды после открытия</item>
     </plurals>
+    <string name="bridges">Мосты</string>
+    <string name="bridge_disconnected_retrying">Нет соединения, повторная попытка</string>
+    <string name="bridge_signed_out">Выполнен выход. Войдите снова в приложении Beeper.</string>
+    <string name="bridge_not_working">Не работает</string>
+    <string name="bridge_status_unknown">Состояние неизвестно</string>
+    <string name="bridge_not_signed_in">Вход не выполнен</string>
+    <string name="bridge_unavailable">Недоступно</string>
+    <string name="this_account_has_no_bridges">У этой учётной записи нет мостов.</string>
+    <string name="the_bridges_couldnt_be_listed">Не удалось получить список мостов.</string>
 </resources>

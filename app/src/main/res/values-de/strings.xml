@@ -1686,4 +1686,13 @@
         <item quantity="one">Schließt sich %1$d Sekunde nach dem Öffnen</item>
         <item quantity="other">Schließt sich %1$d Sekunden nach dem Öffnen</item>
     </plurals>
+    <string name="bridges">Bridges</string>
+    <string name="bridge_disconnected_retrying">Getrennt, neuer Versuch läuft</string>
+    <string name="bridge_signed_out">Abgemeldet. Melde dich in der Beeper-App erneut an.</string>
+    <string name="bridge_not_working">Funktioniert nicht</string>
+    <string name="bridge_status_unknown">Status unbekannt</string>
+    <string name="bridge_not_signed_in">Nicht angemeldet</string>
+    <string name="bridge_unavailable">Nicht verfügbar</string>
+    <string name="this_account_has_no_bridges">Dieses Konto hat keine Bridges.</string>
+    <string name="the_bridges_couldnt_be_listed">Die Bridges konnten nicht aufgelistet werden.</string>
 </resources>

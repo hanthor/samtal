@@ -1727,4 +1727,13 @@
         <item quantity="many">Se ferme %1$d secondes après l’ouverture</item>
         <item quantity="other">Se ferme %1$d secondes après l’ouverture</item>
     </plurals>
+    <string name="bridges">Passerelles</string>
+    <string name="bridge_disconnected_retrying">Déconnecté, nouvelle tentative en cours</string>
+    <string name="bridge_signed_out">Session fermée. Reconnectez-vous dans l’application de Beeper.</string>
+    <string name="bridge_not_working">Ne fonctionne pas</string>
+    <string name="bridge_status_unknown">État inconnu</string>
+    <string name="bridge_not_signed_in">Non connecté</string>
+    <string name="bridge_unavailable">Indisponible</string>
+    <string name="this_account_has_no_bridges">Ce compte n’a aucune passerelle.</string>
+    <string name="the_bridges_couldnt_be_listed">Impossible d’afficher la liste des passerelles.</string>
 </resources>

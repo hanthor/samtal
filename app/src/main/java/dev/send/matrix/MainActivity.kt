@@ -2128,6 +2128,7 @@ private fun SendApp(
                     conversations = ownRooms,
                     accountId = account?.userId,
                     status = repository::status,
+                    bridges = if (repository.isBeeperAccount) repository::bridgeStatuses else null,
                     onBack = { showSettings = false },
                 )
             }
