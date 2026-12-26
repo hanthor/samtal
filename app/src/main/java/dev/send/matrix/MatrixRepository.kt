@@ -1095,7 +1095,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
             StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
             StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
-            StatusLine("Loaded into the list", "${listed.size}"),
+            StatusLine("Loaded into the list", "${listed.size}" + (listFilledMs?.let { ", the first after ${listFirstMs ?: it} ms and all there were after $it ms" } ?: ", not all yet")),
             StatusLine("Shown in the list", "${inbox.size}"),
             StatusLine("Kept out of the list", "${listed.count { it.archived }} archived, ${trashed.value.size} in the trash, ${listed.count { it.hiddenByLabel }} by labels"),
             StatusLine("Message requests", "${_messageRequests.value.size}"),
@@ -1958,9 +1958,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         // Again a little later: a large account's list takes a while to fill.
         for (wait in NEWEST_SEARCHES_MS) {
             delay(wait)
-            if (!latestEventsLost) {
-                val silent = undated()
-                if (synchronized(followedRooms) { (silent != silentRooms).also { silentRooms = silent } }) sendFollowedRooms()
+            // Until what the list is being filled with is all there.
+            roomEntriesLock.withLock { }
+            // Some at a time: each brings a change, and too many at once is what makes the SDK stop. It goes on with those no longer followed.
+            if (!latestEventsLost) for (silent in undated().filterNot { it in tried }.chunked(LATEST_EVENTS_AT_ONCE)) {
+                synchronized(followedRooms) { silentRooms = silent }
+                sendFollowedRooms()
                 delay(PREVIEW_WAIT_MS)
             }
             while (true) {
@@ -2049,6 +2052,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val list = service.allRooms()
         roomList = list
         val generation = synchronized(roomEntries) { roomListGeneration }
+        val began = android.os.SystemClock.elapsedRealtime()
+        listFirstMs = null
+        listFilledMs = null
         val result = list.entriesWithDynamicAdapters(
             // Further pages come once the server has said how many conversations there are, which the classic sync never does.
             if (classicSync != null) UInt.MAX_VALUE else ROOM_LIST_PAGE.toUInt(),
@@ -2062,12 +2068,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 if (generation != roomListGeneration) return@withLock
                                 roomEntries.toMutableList()
                             }
-                            current.applyUpdates(updates) { toMatrixRoom(it) }
+                            // A large account's list takes a while: what is ready is shown meanwhile, the newest first.
+                            fun showSoFar() = synchronized(roomEntries) {
+                                if (generation != roomListGeneration || current.size <= roomEntries.size) return
+                                roomEntries.clear()
+                                roomEntries.addAll(current)
+                                publishRooms(current)
+                                if (listFirstMs == null) listFirstMs = android.os.SystemClock.elapsedRealtime() - began
+                            }
+                            current.applyUpdates(updates, ::showSoFar) { toMatrixRoom(it) }
                             synchronized(roomEntries) {
                                 if (generation != roomListGeneration) return@withLock
                                 roomEntries.clear()
                                 roomEntries.addAll(current)
                                 publishRooms(current)
+                                if (listFilledMs == null && current.isNotEmpty()) listFilledMs = android.os.SystemClock.elapsedRealtime() - began
                             }
                             if (current.size >= ROOM_LIST_PAGE) askForMoreRooms()
                         }
@@ -2089,8 +2104,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         startMessageRequests(list, generation)
     }
 
-    /** Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. */
     private var moreRooms: Job? = null
+
+    /** How long it took from the start of the list to its first conversations, and to all that were on the phone. */
+    @Volatile private var listFirstMs: Long? = null
+    @Volatile private var listFilledMs: Long? = null
 
     /**
      * The SDK hands out no more than the pages asked for: the newest conversations first, then the rest, or filters and
@@ -2112,36 +2130,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             if (synchronized(roomEntries) { generation != roomListGeneration }) return@launch
             roomsOnServer = count
             askForMoreRooms()
-        }
-    }
-
-    private suspend fun <T> MutableList<T>.applyUpdates(updates: List<RoomListEntriesUpdate>, convert: suspend (Room) -> T) {
-        for (update in updates) {
-            when (update) {
-                is RoomListEntriesUpdate.Reset -> {
-                    clear()
-                    for (room in update.values) add(convert(room))
-                }
-                is RoomListEntriesUpdate.Append -> for (room in update.values) add(convert(room))
-                is RoomListEntriesUpdate.PushBack -> add(convert(update.value))
-                is RoomListEntriesUpdate.PushFront -> add(0, convert(update.value))
-                is RoomListEntriesUpdate.Insert -> add(update.index.toInt().coerceIn(0, size), convert(update.value))
-                is RoomListEntriesUpdate.Set -> {
-                    val index = update.index.toInt()
-                    if (index in indices) this[index] = convert(update.value)
-                }
-                is RoomListEntriesUpdate.Remove -> {
-                    val index = update.index.toInt()
-                    if (index in indices) removeAt(index)
-                }
-                is RoomListEntriesUpdate.PopBack -> if (isNotEmpty()) removeAt(lastIndex)
-                is RoomListEntriesUpdate.PopFront -> if (isNotEmpty()) removeAt(0)
-                is RoomListEntriesUpdate.Truncate -> {
-                    val length = update.length.toInt().coerceAtLeast(0)
-                    if (length < size) subList(length, size).clear()
-                }
-                RoomListEntriesUpdate.Clear -> clear()
-            }
         }
     }
 
@@ -2265,11 +2253,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val matrixRoom = MatrixRoom(
             id = room.id(),
             name = titleOf(sdkName, info, bridge, contact),
-            // Asking the server, as isEncrypted() does, for one conversation after another would hold up the whole list.
+            // Not isEncrypted(), which asks the server: one conversation after another, that would hold up the whole list.
             encrypted = when (info?.encryptionState) {
                 uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
                 uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED -> false
-                else -> withTimeoutOrNull(ENCRYPTION_STATE_MS) { room.isEncrypted() } ?: false
+                else -> askedEncryption.of(room.id(), "") != null
             },
             direct = direct,
             directByBridge = direct && !matrixDirect,
@@ -2325,8 +2313,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val title = known?.name ?: contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
-            // Only for one who would otherwise be shown by their ID: this asks the server.
-            ?: withTimeoutOrNull(ENCRYPTION_STATE_MS) { runCatching { room.memberDisplayName(hero.userId) }.getOrNull() }?.takeIf { it.isNotBlank() }
+            // Only for one who would otherwise be shown by their ID: this asks the server, and the name comes later.
+            ?: memberNames.of(room.id(), hero.userId)
             ?: hero.userId
         return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, client?.let { needsClassicSync(it.homeserver()) } == true))
     }
@@ -2432,9 +2420,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** The other person's own picture, asked of the server where the room's summary and the store have none. */
-    private val memberPictures = MemberPictures(repositoryScope, { roomId, userId ->
+    private val memberPictures = MemberDetails(repositoryScope, { roomId, userId ->
         client?.getRoom(roomId)?.use { it.memberAvatarUrl(userId) }
-    }, arrived = { refreshRoom(it) })
+    }, arrived = ::refreshSoon)
+
+    /** The same for their name. */
+    private val memberNames = MemberDetails(repositoryScope, { roomId, userId ->
+        client?.getRoom(roomId)?.use { it.memberDisplayName(userId) }?.takeIf { it.isNotBlank() }
+    }, arrived = ::refreshSoon)
+
+    /** Something for the encrypted ones of the rooms that sync didn't say it of. */
+    private val askedEncryption = MemberDetails(repositoryScope, { roomId, _ ->
+        client?.getRoom(roomId)?.use { room -> "encrypted".takeIf { room.isEncrypted() } }
+    }, arrived = ::refreshSoon)
+
+    private val refreshWanted = LinkedHashSet<String>()
+
+    /** [refreshRoom], together with others that ask for it at about the same time. */
+    private fun refreshSoon(roomId: String) = synchronized(refreshWanted) {
+        refreshWanted += roomId
+        if (refreshWanted.size > 1) return@synchronized
+        repositoryScope.launch {
+            delay(REFRESH_SOON_MS)
+            refreshRooms(synchronized(refreshWanted) { refreshWanted.toSet().also { refreshWanted.clear() } })
+        }
+    }
 
     /**
      * Re-reads one room's summary (e.g. after a read receipt) without waiting for the next list diff. The summary is
@@ -2448,13 +2458,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return repositoryScope.launch {
             roomEntriesLock.withLock {
                 val updated = HashMap<String, MatrixRoom>()
-                for (roomId in roomIds) {
+                roomIds.toList().convertInSteps(convert = { roomId ->
                     try {
-                        client?.getRoom(roomId)?.use { updated[roomId] = toMatrixRoom(it) }
+                        client?.getRoom(roomId)?.use { toMatrixRoom(it) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (error: Exception) {
                         android.util.Log.w(TAG, "Could not refresh $roomId", error)
+                        null
                     }
-                }
+                }) { rooms, _ -> for (room in rooms) if (room != null) updated[room.id] = room }
                 synchronized(roomEntries) {
                     var changed = false
                     for (index in roomEntries.indices) {
@@ -4928,7 +4941,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val ROOM_LIST_PAGE = 20
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
-        private const val ENCRYPTION_STATE_MS = 1_500L
+        private const val REFRESH_SOON_MS = 500L
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
         private const val PEOPLE_PER_ROOM = 500u

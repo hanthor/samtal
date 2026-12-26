@@ -6,10 +6,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Members' pictures that have to be asked for, one after another so a long list doesn't ask hundreds at once. [of]
- * answers with what is known and asks for the rest; [arrived] is told the room once there is a picture to show.
+ * What the list shows of a member and has to ask the server for, such as a picture: one after another, so a long list
+ * doesn't ask hundreds at once, and without waiting for it. [of] answers with what is known and asks for the rest;
+ * [arrived] is told the room once there is something to show.
  */
-internal class MemberPictures(
+internal class MemberDetails(
     private val scope: CoroutineScope,
     private val fetch: suspend (roomId: String, userId: String) -> String?,
     private val arrived: (roomId: String) -> Unit,
