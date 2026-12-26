@@ -26,7 +26,7 @@ class RoomOrderTest {
     fun aPictureIsAskedForOnceAndShownWhenItArrives() {
         var asked = 0
         val arrived = mutableListOf<String>()
-        val pictures = MemberPictures(CoroutineScope(Dispatchers.Unconfined), { _, user -> asked++; "mxc://s/$user".takeIf { user == "@a:s" } }, arrived::add)
+        val pictures = MemberDetails(CoroutineScope(Dispatchers.Unconfined), { _, user -> asked++; "mxc://s/$user".takeIf { user == "@a:s" } }, arrived::add)
         assertNull(pictures.of("!one", "@a:s"))
         assertNull(pictures.of("!two", "@none:s"))
         assertEquals("mxc://s/@a:s", pictures.of("!one", "@a:s"))

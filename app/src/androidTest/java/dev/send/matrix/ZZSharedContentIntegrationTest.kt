@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,6 +78,7 @@ class ZZSharedContentIntegrationTest {
             val status = repository.status().associate { it.label to it.value }
             assertEquals("running", status["Sync"])
             assertEquals(repository.joinedRooms.value.size.toString(), status["Loaded into the list"])
+            assertTrue(status["Time to fill the list"], status["Time to fill the list"].orEmpty().startsWith("the first after "))
             assertEquals(true, status.getValue("Conversations and spaces on the server").toInt() >= 1)
             // Nor does what the SDK keeps on this device bring them back.
             repository.openSharedContent(roomId).use { again ->
