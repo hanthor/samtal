@@ -4,7 +4,7 @@ name: Autorelease
 # `vMAJOR.MINOR.PATCH-rc.N` (the next N after the newest tag, or `-rc.1` of the next patch after a final release)
 # and starts release.yml on the tag, which builds, signs, re-tests on the R8 build and publishes a GitHub
 # pre-release. A failed test or release run gets one more try; if that fails too, an issue says so, and the next
-# release that comes out closes it. A commit that already carries a v* tag is left alone. The number is never below
+# release that comes out closes it. A commit that a v* tag already has is left alone. The number is never below
 # the one in dev/release/next-at-least. Run by hand it always cuts one, and with
 # "final" it cuts vMAJOR.MINOR.PATCH itself, which needs the release key (DEVELOPMENT.md, "Releases").
 on:
@@ -77,8 +77,9 @@ jobs:
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && existing="$(git tag --points-at HEAD --list 'v*' | head -n1)" && [ -n "$existing" ]; then
-            echo "::notice::$(git rev-parse --short HEAD) is already $existing; nothing to release."
+          # A tag further on has this commit too: the tests of two merges can finish in the other order.
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && existing="$(git tag --contains HEAD --list 'v*' --sort=creatordate | sed -n 1p)" && [ -n "$existing" ]; then
+            echo "::notice::$(git rev-parse --short HEAD) is already in $existing; nothing to release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -205,11 +206,12 @@ jobs:
     steps:
       - run: |
           set -euo pipefail
-          open="$(gh issue list --state open --app github-actions --limit 100 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')"
+          # Not `gh issue list --app github-actions`: that finds none of them.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[] | select(.title == env.TITLE) | .number')"
           if [ "$OK" = true ]; then
-            if [ -n "$open" ]; then gh issue close "$open" --comment "$TAG is out."; fi
+            for issue in $open; do gh issue close "$issue" --comment "$TAG is out."; done
             exit 0
           fi
           text="No release came out${TAG:+ for $TAG}, also after a second try: $THIS"
           if [ -z "$TAG" ] && [ -n "$TESTS" ]; then text="$text"$'\n\n'"The tests on main failed: $TESTS"; fi
-          if [ -n "$open" ]; then gh issue comment "$open" --body "$text"; else gh issue create --title "$TITLE" --body "$text"; fi
+          if [ -n "$open" ]; then gh issue comment "${open%%$'\n'*}" --body "$text"; else gh issue create --title "$TITLE" --body "$text"; fi

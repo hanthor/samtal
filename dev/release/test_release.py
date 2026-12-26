@@ -122,7 +122,7 @@ class FollowRunTest(unittest.TestCase):
 class NextTagTest(unittest.TestCase):
     """The step of autorelease.yml that chooses the next tag, run as it is there."""
 
-    def next_tag(self, *tags, floor=None, final=False):
+    def next_tag(self, *tags, floor=None, final=False, at="main"):
         folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
         subprocess.run(["git", "init", "-q", "--bare", folder / "origin"], check=True)
@@ -138,6 +138,7 @@ class NextTagTest(unittest.TestCase):
             (work / "dev/release").mkdir(parents=True)
             (work / "dev/release/next-at-least").write_text(floor)
         workflow = (ROOT / ".github/workflows/autorelease.yml").read_text()
+        subprocess.run(["git", "checkout", "-q", at], cwd=work, check=True)
         script = re.search(r"- name: Choose the next tag\n.*?run: \|\n(.*?)\n      - name:", workflow, re.S)[1]
         output = folder / "output"
         output.touch()
@@ -150,6 +151,11 @@ class NextTagTest(unittest.TestCase):
         self.assertEqual("v0.1.0-rc.1", self.next_tag())
         self.assertEqual("v0.1.0-rc.10", self.next_tag("v0.1.0-rc.8", "v0.1.0-rc.9"))
         self.assertEqual("v0.1.1-rc.1", self.next_tag("v0.1.0-rc.9", "v0.1.0"))
+
+    def test_a_commit_that_is_already_released_is_left_alone(self):
+        # The tests of an older commit can end after those of a newer one.
+        for at in ("v0.1.0-rc.9", "v0.1.0-rc.9~1"):
+            self.assertEqual("", self.next_tag("v0.1.0-rc.7", "v0.1.0-rc.9", at=at))
 
     def test_numbers_can_be_skipped(self):
         self.assertEqual("v0.1.0-rc.56", self.next_tag("v0.1.0-rc.50", floor="v0.1.0-rc.56\n"))
@@ -166,6 +172,34 @@ class NextTagTest(unittest.TestCase):
 
     def test_the_file_here_is_valid(self):
         self.assertIsNotNone(self.next_tag("v0.1.0-rc.1", floor=(ROOT / "dev/release/next-at-least").read_text()))
+
+
+class ReportTest(unittest.TestCase):
+    """The last step of autorelease.yml, run as it is there with a stand-in for gh."""
+
+    def report(self, *issues, ok):
+        folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        gh = folder / "gh"
+        gh.write_text('#!/bin/bash\nif [ "$1" = api ]; then printf "%s" "$ISSUES"; else echo "$2 $3" >> "$CALLS"; fi\n')
+        gh.chmod(0o755)
+        calls = folder / "calls"
+        calls.touch()
+        workflow = (ROOT / ".github/workflows/autorelease.yml").read_text()
+        script = textwrap.dedent(workflow.rsplit("- run: |\n", 1)[1])
+        env = {
+            **os.environ, "PATH": f"{folder}:{os.environ['PATH']}", "ISSUES": "\n".join(issues), "CALLS": str(calls),
+            "OK": str(ok).lower(), "TAG": "v0.1.0-rc.2", "TITLE": "Automatic release failed", "TESTS": "", "THIS": "run", "GH_REPO": "o/r",
+        }
+        subprocess.run(["bash", "-c", script], env=env, check=True)
+        return calls.read_text().splitlines()
+
+    def test_a_release_closes_every_open_report(self):
+        self.assertEqual(["close 9", "close 4"], self.report("9", "4", ok=True))
+        self.assertEqual([], self.report(ok=True))
+
+    def test_a_failure_goes_to_the_open_report(self):
+        self.assertEqual(["comment 9"], self.report("9", "4", ok=False))
+        self.assertEqual(["create --title"], self.report(ok=False))
 
 
 if __name__ == "__main__":
