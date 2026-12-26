@@ -240,6 +240,19 @@ class GooglePushTest {
     }
 
     @Test
+    fun aFailedReregistrationDoesNotLeavePushActive() {
+        subscribed()
+        PushRegistration.onRegistrationFailed(app, FailedReason.NETWORK)
+        assertNull(prefs().getString("endpoint", null))
+        assertEquals(ENDPOINT, prefs().getString("stale_endpoint", null))
+        assertFalse(PushRegistration.status.value.pushActive)
+        assertTrue(PushRegistration.status.value.error != null)
+        val asked = registrations().size
+        PushRegistration.retry(app)
+        assertEquals(asked + 1, registrations().size)
+    }
+
+    @Test
     fun anotherGatewayKeyMeansAnotherEndpoint() {
         val first = subscribed()
         val other = VAPID.dropLast(1) + if (VAPID.last() == 'A') 'B' else 'A'

@@ -179,21 +179,23 @@ internal object PushRegistration {
             val google = GooglePush.handles(endpoint)
             val gateway = if (google) checkNotNull(GooglePush.gateway?.url) { str(R.string.this_version_of_samtal_has_no_gateway) } else discoverMatrixGateway(endpoint)
             val payload = if (google) GooglePush.payload(checkNotNull(keys) { str(R.string.the_push_registration_came_without_keys) }) else null
+            repository.setHttpPusher(endpoint, gateway, payload)
+            prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).remove(KEY_STALE).commit()
+            updateBackgroundSync(context)
             if (previous != null && previous != endpoint) {
                 try {
                     repository.deletePusher(previous)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     Log.w(TAG, "Previous pusher could not be removed", error)
                 }
             }
-            repository.setHttpPusher(endpoint, gateway, payload)
-            prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).remove(KEY_STALE).commit()
-            updateBackgroundSync(context)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Pusher registration failed", error)
-            prefs.edit().putString(KEY_ERROR, error.message ?: str(R.string.the_homeserver_didnt_accept_the_push_endpoint)).commit()
+            markRegistrationFailed(context, error.message ?: str(R.string.the_homeserver_didnt_accept_the_push_endpoint))
             updateBackgroundSync(context)
         } finally {
             refreshStatus(context)
@@ -222,9 +224,20 @@ internal object PushRegistration {
             FailedReason.ACTION_REQUIRED -> str(R.string.open_your_push_distributor_to_finish_setting)
             FailedReason.VAPID_REQUIRED, FailedReason.INTERNAL_ERROR -> str(R.string.the_push_distributor_refused_the_registration)
         }
-        prefs(context).edit().putString(KEY_ERROR, message).commit()
+        markRegistrationFailed(context, message)
         updateBackgroundSync(context)
         refreshStatus(context)
+    }
+
+    private fun markRegistrationFailed(context: Context, message: String) {
+        val prefs = prefs(context)
+        val previous = pusherOf(prefs)
+        prefs.edit().apply {
+            if (previous != null) putString(KEY_STALE, previous)
+            remove(KEY_ENDPOINT)
+            remove(KEY_GATEWAY)
+            putString(KEY_ERROR, message)
+        }.commit()
     }
 
     /** Before a server-side sign-out: deletes this device's pusher while the session still works. */
