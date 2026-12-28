@@ -146,12 +146,27 @@ private class PeopleRooms(val ownId: String?, val rooms: List<MatrixRoom>, val h
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<KnownPerson>> =
     combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, AppLock.get(context).rules) { session, rooms, blocked, trashed, _ ->
-        // A locked conversation isn't named here either, nor the person it is with.
+        // A locked conversation isn't named here either, nor the person it is with. One pass: this runs on
+        // every publish of the list, and the answer is nearly always the same as last time (below).
         val locked = AppLock.rules(repository.accountContext).lockedRooms
-        PeopleRooms(session?.userId, rooms.filter { it.id !in locked && it.id !in trashed && !it.replaced }, blocked + rooms.filter { it.id in locked }.mapNotNull { it.dmUserId })
+        val kept = ArrayList<MatrixRoom>(rooms.size)
+        var lockedPeople: MutableSet<String>? = null
+        for (room in rooms) {
+            if (room.id in locked) room.dmUserId?.let { (lockedPeople ?: HashSet<String>().also { people -> lockedPeople = people }) += it }
+            else if (room.id !in trashed && !room.replaced) kept += room
+        }
+        val hidden = lockedPeople?.let { blocked + it } ?: blocked
+        PeopleRooms(session?.userId, kept, hidden)
     }
-        // Not again for every message.
-        .distinctUntilChangedBy { found -> Triple(found.ownId, found.hidden, found.rooms.mapTo(HashSet()) { Triple(it.id, it.dmUserId, it.directByBridge) }) }
+        // Not again for every message. The key is the count and the xor of what each conversation contributes,
+        // not a set of triples of every conversation built on every publish to learn nothing changed; the
+        // order of the list doesn't enter it, as a new message only moves a conversation up. A collision
+        // leaves the people as they were until the next change that doesn't cancel out.
+        .distinctUntilChangedBy { found ->
+            var key = found.rooms.size
+            for (room in found.rooms) key = key xor room.id.hashCode() xor (room.dmUserId?.hashCode() ?: 0) xor if (room.directByBridge) 1 else 0
+            Triple(found.ownId, found.hidden, key)
+        }
         .transformLatest { found ->
             val members = HashMap<String, List<MetPerson>>()
             suspend fun show() = emit(peopleIn(repository.accountId, found.ownId, found.rooms, members, found.hidden))

@@ -239,4 +239,30 @@ class AccountsUiTest {
         assertEquals(listOf("leave"), calls)
         assertEquals(0, compose.onAllNodesWithText("Welcome to Samtal").fetchSemanticsNodes().size)
     }
+
+    @Test
+    fun unreadCountIsWhatTheListWouldShow() {
+        val now = 1_000_000L
+        fun room(id: String, unread: Int = 1, dm: String? = null) =
+            MatrixRoom(id, id, encrypted = true, direct = dm != null, dmUserId = dm, lastTimestampMillis = now - 10_000, unreadCount = unread)
+        val rooms = listOf(
+            room("!plain"), room("!marked", unread = 0).copy(markedUnread = true), room("!read", unread = 0),
+            room("!archived").copy(archived = true), room("!replaced").copy(replaced = true),
+            room("!hidden").copy(hiddenByLabel = true), room("!locked"), room("!trashed"),
+            room("!blocked", dm = "@spam:example.org"), room("!snoozed").copy(lastTimestampMillis = now - 30_000), room("!back"),
+            room("!ended").copy(lastTimestampMillis = now - 1_000),
+        )
+        val chats = mapOf(
+            "!snoozed" to ChatSettings(snooze = Snooze(now + 60_000, now - 20_000)),
+            // Its time came while nothing new arrived: back in the list, unread and all.
+            "!back" to ChatSettings(snooze = Snooze(now - 5_000, now - 20_000)),
+            // A newer message ended this one early.
+            "!ended" to ChatSettings(snooze = Snooze(now + 60_000, now - 5_000)),
+        )
+        val locked = setOf("!locked"); val blocked = setOf("@spam:example.org"); val trashed = setOf("!trashed")
+        val counted = unreadConversations(rooms, locked, chats, blocked, trashed, now)
+        val listed = inboxConversations(withSnoozes(unlockedConversations(rooms, locked), chats, now), blocked, trashed).count { it.isUnread }
+        assertEquals(listed, counted)
+        assertEquals(4, counted)
+    }
 }

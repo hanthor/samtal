@@ -94,19 +94,37 @@ internal fun screenEffectFor(text: String): ScreenEffect? {
 internal const val SCREEN_EFFECT_TAG = "screenEffect"
 private const val EFFECT_MS = 3_200
 
+/**
+ * Watches the newest message for one that sets an effect off. Only the tail is looked at, and only whether
+ * it has been the tail before: building a set of every loaded message's key on every diff (a reaction, a
+ * receipt) was the conversation's tax for a party trick. Older history paged in never becomes the tail, and
+ * a message that was the tail when it arrived doesn't play again when the one after it is deleted. A festive
+ * message that lands in the middle of the list (a gap filled) is missed, where it used to play.
+ */
+internal class ScreenEffectWatcher(private val openedAt: Long) {
+    private val seenTails = HashSet<String>()
+    private var started = false
+
+    /** The effect [messages]' newest message sets off, as its key and effect; null where it sets off none. */
+    fun onMessages(messages: List<MatrixMessage>): Pair<String, ScreenEffect>? {
+        val tail = messages.lastOrNull() ?: return null
+        val fresh = started && tail.key !in seenTails
+        seenTails += tail.key
+        started = true
+        if (!fresh || tail.timestampMillis < openedAt || tail.call != null || tail.deleted) return null
+        return screenEffectFor(tail.text)?.let { tail.key to it }
+    }
+}
+
 /** Plays the newest message's effect over the conversation as it is sent or arrives; what was there before stays still. */
 @Composable
 internal fun ScreenEffects(messages: List<MatrixMessage>, enabled: Boolean, modifier: Modifier = Modifier) {
-    var seen by remember { mutableStateOf<Set<String>?>(null) }
+    val watcher = remember { ScreenEffectWatcher(System.currentTimeMillis()) }
     var playing by remember { mutableStateOf<Pair<String, ScreenEffect>?>(null) }
-    val openedAt = remember { System.currentTimeMillis() }
     LaunchedEffect(messages, enabled) {
-        val before = seen
-        seen = messages.mapTo(HashSet()) { it.key }
-        if (before == null || !enabled) return@LaunchedEffect
-        // Older history paged in is new to the list too, but was sent before the conversation opened.
-        val fresh = messages.lastOrNull { it.key !in before && it.timestampMillis >= openedAt && it.call == null && !it.deleted } ?: return@LaunchedEffect
-        screenEffectFor(fresh.text)?.let { playing = fresh.key to it }
+        // Watched even while off, so turning it on doesn't play what arrived meanwhile.
+        val effect = watcher.onMessages(messages)
+        if (enabled && effect != null) playing = effect
     }
     val (key, effect) = playing ?: return
     androidx.compose.runtime.key(key) {

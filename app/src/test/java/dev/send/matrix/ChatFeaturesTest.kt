@@ -94,6 +94,26 @@ class ChatFeaturesTest {
     }
 
     @Test
+    fun onlyANewestMessageThatJustArrivedHasAnEffect() {
+        fun message(id: String, text: String, at: Long) =
+            MatrixMessage(id = id, sender = "@maya:example.org", text = text, own = false, timestampMillis = at, reactions = emptyList())
+        val watcher = ScreenEffectWatcher(openedAt = 1_000)
+        val old = message("\$1", "Happy Birthday!", at = 500)
+        // What was there when the conversation opened stays still, however festive.
+        assertNull(watcher.onMessages(listOf(old)))
+        // Older history paged in above it is not the newest message.
+        assertNull(watcher.onMessages(listOf(message("\$0", "Happy Birthday!", at = 400), old)))
+        val fresh = message("\$2", "Happy Birthday!", at = 1_500)
+        assertEquals("\$2" to ScreenEffect.Balloons, watcher.onMessages(listOf(old, fresh)))
+        // The same list again (a reaction, a receipt) doesn't play it twice.
+        assertNull(watcher.onMessages(listOf(old, fresh)))
+        // Nor does deleting what came after it.
+        val after = message("\$3", "thanks", at = 1_600)
+        assertNull(watcher.onMessages(listOf(old, fresh, after)))
+        assertNull(watcher.onMessages(listOf(old, fresh)))
+    }
+
+    @Test
     fun zoomChangesOnlyText() {
         with(ZoomedTextDensity(Density(2f, 1f), 1.5f)) {
             assertEquals(30f, 10.sp.toPx(), 0.01f)
