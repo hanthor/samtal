@@ -142,6 +142,8 @@ internal object PhoneContacts {
             )
 }
 
+private val MATRIX_TO_LINK = Regex("^(https?://)?(www\\.)?matrix\\.to/#/")
+
 /** The Matrix ID that a contact's field or a link holds: plain, or as a matrix.to, matrix: or imto://matrix/ address. */
 internal fun matrixIdIn(text: String?): String? {
     val value = text?.trim().orEmpty()
@@ -150,7 +152,7 @@ internal fun matrixIdIn(text: String?): String? {
         value.startsWith("@") -> value
         lower.startsWith("matrix:u/") -> "@" + Uri.decode(value.substring("matrix:u/".length).substringBefore('?').substringBefore('/'))
         lower.startsWith("imto://matrix/") -> Uri.decode(value.substring("imto://matrix/".length).substringBefore('?'))
-        else -> Regex("^(https?://)?(www\\.)?matrix\\.to/#/").find(lower)?.let { Uri.decode(value.substring(it.range.last + 1).substringBefore('?')) }
+        else -> MATRIX_TO_LINK.find(lower)?.let { Uri.decode(value.substring(it.range.last + 1).substringBefore('?')) }
     }
     return id?.takeIf(::isMatrixUserId)
 }

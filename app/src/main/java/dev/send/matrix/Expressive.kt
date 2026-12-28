@@ -70,24 +70,28 @@ internal fun jumboEmoji(text: String): Int {
 
 internal enum class ScreenEffect { Confetti, Hearts, Balloons, Snow, Fireworks }
 
+/** A festive phrase: words, matched whole in lower-case text, or an emoji a message of just emoji may carry. */
+private class EffectPhrase(val text: String) {
+    val words: Regex? = if (text.none { it.isLetter() }) null
+        else Regex("(^|[^\\p{L}])${Regex.escape(text)}($|[^\\p{L}]|s\\b)")
+}
+
 private val EFFECT_PHRASES = listOf(
     ScreenEffect.Fireworks to listOf("happy new year"),
     ScreenEffect.Balloons to listOf("happy birthday", "🎈"),
     ScreenEffect.Confetti to listOf("congratulations", "congrats", "🎉", "🎊"),
     ScreenEffect.Hearts to listOf("i love you", "love you", "happy valentine", "❤️", "😍", "🥰"),
     ScreenEffect.Snow to listOf("merry christmas", "happy holidays", "let it snow", "❄️"),
-)
+).map { (effect, phrases) -> effect to phrases.map(::EffectPhrase) }
 
 /** The effect a message sets off: a festive phrase in a short message, or a message of just such an emoji. */
 internal fun screenEffectFor(text: String): ScreenEffect? {
     if (text.length > 120) return null
     val lower = text.lowercase()
     val emojiOnly = jumboEmoji(text) > 0
+    // The phrases' patterns are compiled once, above: compiling them per message was most of this's cost.
     return EFFECT_PHRASES.firstOrNull { (_, phrases) ->
-        phrases.any { phrase ->
-            if (phrase.none { it.isLetter() }) emojiOnly && phrase in text
-            else Regex("(^|[^\\p{L}])${Regex.escape(phrase)}($|[^\\p{L}]|s\\b)").containsMatchIn(lower)
-        }
+        phrases.any { phrase -> phrase.words?.containsMatchIn(lower) ?: (emojiOnly && phrase.text in text) }
     }?.first
 }
 

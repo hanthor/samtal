@@ -108,6 +108,18 @@ class MentionsAndRemindersTest {
     }
 
     @Test
+    fun aMessageIsAddressedToTheWholeIdOnly() {
+        val me = "@sam:example.org"
+        for (text in listOf("@sam:example.org hi", "hi @sam:example.org", "hi @sam:example.org.", "hi @sam:example.org-", "hi @sam:example.org...", "@sam:example.org2 @sam:example.org"))
+            assertTrue(text, mentionsPerson(null, text, me))
+        for (text in listOf("hi @sam:example.org2", "hi @sam:example.org.uk", "hi @sam:example.org-x", "hi @sam:example.org_x", "hi @sam:example.or", "hi Sam"))
+            assertFalse(text, mentionsPerson(null, text, me))
+        assertTrue(mentionsPerson("<a href=\"https://matrix.to/#/%40sam%3Aexample.org\">Sam</a>", "hi", me))
+        assertFalse(mentionsPerson("<a href=\"https://matrix.to/#/@samlee:example.org\">Sam</a>", "hi", me))
+        assertFalse(mentionsPerson("<p>hi</p>", "hi", me))
+    }
+
+    @Test
     fun aMentionIsBoldInItsMessage() {
         val styled = messageText("hi @Sam", emptyList(), "", Color.Black, Color.Yellow, listOf("@Sam"))
         val span = styled.spanStyles.single()

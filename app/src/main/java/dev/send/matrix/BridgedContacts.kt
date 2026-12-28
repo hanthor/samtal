@@ -29,6 +29,9 @@ internal data class AddressContact(val name: String, val photo: String?, val loo
  * `@sh-imessage_31612345678:beeper.local`, `…_maya=40example.org:…`, and `…_tel=3a=2b31612345678:…` by newer bridges.
  */
 internal fun contactAddress(userId: String): String? {
+    // Asked of every sender, hero and member converted, nearly none of them bridged: the suffix and the
+    // network's name settle those without the regex.
+    if (!userId.endsWith(":beeper.local") || "imessage" !in userId) return null
     val written = IMESSAGE_USER.matchEntire(userId)?.groupValues?.get(1) ?: return null
     val address = decodeLocalpart(written).removePrefix("tel:").removePrefix("mailto:")
     val digits = address.removePrefix("+")
@@ -43,8 +46,10 @@ internal fun contactAddress(userId: String): String? {
 private val IMESSAGE_USER = Regex("""@[a-z0-9-]*imessage[a-z0-9-]*_(.+):beeper\.local""")
 
 /** Undoes how bridges put other characters into a Matrix ID: `=40` for "@", `_a` for "A", `__` for "_". */
+private val ESCAPED_LOCALPART = Regex("=([0-9a-fA-F]{2})|_([a-z_])")
+
 private fun decodeLocalpart(text: String): String =
-    Regex("=([0-9a-fA-F]{2})|_([a-z_])").replace(text) { found ->
+    ESCAPED_LOCALPART.replace(text) { found ->
         val (hex, letter) = found.destructured
         if (hex.isNotEmpty()) hex.toInt(16).toChar().toString() else letter.uppercase(Locale.ROOT)
     }
@@ -57,6 +62,8 @@ private fun decodeLocalpart(text: String): String =
 internal object BridgedContacts {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val _byAddress = MutableStateFlow<Map<String, AddressContact>?>(null)
+    /** The pictures among [_byAddress], for [photo] to ask without walking every contact per picture. */
+    @Volatile private var photoUrls: Set<String> = emptySet()
     /** By phone number or email address; null while they haven't been read, or may not be. */
     val byAddress: StateFlow<Map<String, AddressContact>?> = _byAddress.asStateFlow()
     /** Someone who may be in the contacts was seen. Before that, there is no reason to read them. */
@@ -88,7 +95,10 @@ internal object BridgedContacts {
     /** Reads them again where they are needed: contacts may have changed, or the permission been given or taken back. */
     fun refresh(context: Context) { if (wanted) read(context) }
 
-    private fun read(context: Context): Map<String, AddressContact>? = query(context).also { _byAddress.value = it }
+    private fun read(context: Context): Map<String, AddressContact>? = query(context).also { found ->
+        photoUrls = found?.values?.mapNotNullTo(HashSet()) { it.photo }.orEmpty()
+        _byAddress.value = found
+    }
 
     private fun query(context: Context): Map<String, AddressContact>? {
         if (!PhoneContacts.allowed(context)) return null
@@ -131,7 +141,7 @@ internal object BridgedContacts {
      * address can come from the network too, and must not make Send open anything else on the phone.
      */
     fun photo(context: Context, url: String, sizePx: Int): Bitmap? {
-        if (_byAddress.value?.values?.any { it.photo == url } != true) return null
+        if (url !in photoUrls) return null
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, Uri.parse(url))) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val shorter = minOf(info.size.width, info.size.height)
