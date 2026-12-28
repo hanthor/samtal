@@ -22,6 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +35,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1891,6 +1896,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private fun wipeLocalSession() {
         appContext.filesDir.resolve(STORE_DIR).deleteStore()
         mediaFiles.clear()
+        // The signed-out account's packs must not be shown to the next one.
+        imagePackCache.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
         ScheduledMessages.get(appContext).clear()
         MessageReminders.get(appContext).clear()
@@ -3907,38 +3914,65 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     // ---- Stickers and GIFs: MSC2545 image packs (im.ponies.*), sent as m.sticker / m.image with the pack's mxc URL ----
 
+    /** Packs as last fetched per room, so re-opening the panel isn't another round trip per pack. */
+    private val imagePackCache = ImagePackCache()
+
+    /** Pack fetches already running, by room: two panels opening together share the one fetch. */
+    private val imagePackRequests = InFlight<String?, List<ImagePack>>()
+
     /**
      * Every image pack available in [roomId]: the user's own pack (`im.ponies.user_emotes`), the room's packs
      * (`im.ponies.room_emotes` state, the default key and any key the user enabled) and the packs enabled from
      * other rooms (`im.ponies.emote_rooms`). Room state isn't in the sliding-sync window, so packs are read with
-     * the client-server API. The user's pack comes first, named "Your stickers" when it has no name.
+     * the client-server API. The user's pack comes first, named "Your stickers" when it has no name. Answered
+     * from [imagePackCache] while it is fresh; a fetch reads the two account-data values together and the room
+     * packs a few at a time, instead of every read waiting for the one before it.
      */
-    suspend fun imagePacks(roomId: String?): List<ImagePack> = withContext(Dispatchers.IO) {
+    suspend fun imagePacks(roomId: String?): List<ImagePack> {
+        imagePackCache.get(roomId)?.let { return it }
+        return imagePackRequests.get(roomId) { imagePackCache.get(roomId) ?: fetchImagePacks(roomId) }
+    }
+
+    private suspend fun fetchImagePacks(roomId: String?): List<ImagePack> = withContext(Dispatchers.IO) {
+        val generation = imagePackCache.currentGeneration()
         val client = requireClient()
-        val packs = mutableListOf<ImagePack>()
-        val seen = HashSet<String>()
-        fun add(id: String, fallbackName: String, json: org.json.JSONObject?) {
-            val pack = json?.let { parseImagePack(id, fallbackName, it, ::mediaSourceJson) } ?: return
-            if (pack.images.isNotEmpty() && seen.add(pack.id)) packs += pack
-        }
-        add(USER_PACK_ID, str(R.string.your_stickers), accountDataJson(USER_EMOTES_TYPE))
-        val enabled = accountDataJson(EMOTE_ROOMS_TYPE)?.optJSONObject("rooms")
-        val wanted = linkedMapOf<String, MutableSet<String>>()
-        if (roomId != null) wanted.getOrPut(roomId) { linkedSetOf() }.add("")
-        enabled?.keys()?.forEach { enabledRoom ->
-            val keys = enabled.optJSONObject(enabledRoom) ?: return@forEach
-            val set = wanted.getOrPut(enabledRoom) { linkedSetOf() }
-            keys.keys().forEach { set.add(it) }
-        }
-        for ((packRoom, keys) in wanted) {
-            val roomName = client.getRoom(packRoom)?.use { it.displayName() }.orEmpty()
-            for (key in keys) {
-                val (code, body) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(packRoom)}/state/$ROOM_EMOTES_TYPE/${encodePath(key)}", null)
-                if (code !in 200..299) continue
-                add("$packRoom/$key", roomName.ifBlank { str(R.string.room_pack) }, runCatching { org.json.JSONObject(body) }.getOrNull())
+        coroutineScope {
+            val userPack = async { accountDataJson(USER_EMOTES_TYPE) }
+            val enabledRooms = async { accountDataJson(EMOTE_ROOMS_TYPE) }
+            val enabled = enabledRooms.await()?.optJSONObject("rooms")
+            val wanted = linkedMapOf<String, MutableSet<String>>()
+            if (roomId != null) wanted.getOrPut(roomId) { linkedSetOf() }.add("")
+            enabled?.keys()?.forEach { enabledRoom ->
+                val keys = enabled.optJSONObject(enabledRoom) ?: return@forEach
+                val set = wanted.getOrPut(enabledRoom) { linkedSetOf() }
+                keys.keys().forEach { set.add(it) }
             }
+            // Room packs together, a few at a time; awaitAll keeps the wanted order, so the list (and which
+            // copy of a pack seen twice wins) is the one the sequential reads produced.
+            val few = Semaphore(IMAGE_PACK_REQUESTS_AT_ONCE)
+            val roomPacks = wanted.flatMap { (packRoom, keys) ->
+                val roomName = client.getRoom(packRoom)?.use { it.displayName() }.orEmpty()
+                keys.map { key ->
+                    async {
+                        few.withPermit {
+                            val (code, body) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(packRoom)}/state/$ROOM_EMOTES_TYPE/${encodePath(key)}", null)
+                            if (code !in 200..299) null
+                            else runCatching { org.json.JSONObject(body) }.getOrNull()
+                                ?.let { parseImagePack("$packRoom/$key", roomName.ifBlank { str(R.string.room_pack) }, it, ::mediaSourceJson) }
+                        }
+                    }
+                }
+            }
+            val packs = mutableListOf<ImagePack>()
+            val seen = HashSet<String>()
+            fun add(pack: ImagePack?) {
+                if (pack != null && pack.images.isNotEmpty() && seen.add(pack.id)) packs += pack
+            }
+            add(userPack.await()?.let { parseImagePack(USER_PACK_ID, str(R.string.your_stickers), it, ::mediaSourceJson) })
+            roomPacks.awaitAll().forEach { add(it) }
+            imagePackCache.put(roomId, packs, generation)
+            packs
         }
-        packs
     }
 
     private fun mediaSourceJson(url: String): String? = runCatching { MediaSource.fromUrl(url).use { it.toJson() } }.getOrNull()
@@ -3999,6 +4033,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 pack.put("pack", org.json.JSONObject().put("display_name", "Your stickers").put("usage", org.json.JSONArray().put("sticker")))
             }
             client.setAccountData(USER_EMOTES_TYPE, pack.toString())
+            imagePackCache.clear()
             PackImage(
                 shortcode = shortcode,
                 body = body,
@@ -4024,6 +4059,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (!images.has(shortcode)) return@withContext
         images.remove(shortcode)
         client.setAccountData(USER_EMOTES_TYPE, pack.toString())
+        imagePackCache.clear()
     }
 
     private fun isAnimatedImage(file: File): Boolean = runCatching {
@@ -5254,6 +5290,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         internal const val EMOTE_ROOMS_TYPE = "im.ponies.emote_rooms"
         internal const val USER_PACK_ID = "user"
         private const val MAX_STICKER_BYTES = 4_000_000L
+        /** Room-pack state reads at once when the panel loads: parallel, without opening a connection per pack. */
+        private const val IMAGE_PACK_REQUESTS_AT_ONCE = 8
         internal const val PREFS = "matrix_session_locator"
         private const val KEY_STORE_KEY = "sdk_store_key"
         internal const val KEY_SESSION = "sdk_session"

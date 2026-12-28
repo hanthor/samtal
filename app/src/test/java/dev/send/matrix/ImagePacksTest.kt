@@ -68,6 +68,37 @@ class ImagePacksTest {
     }
 
     @Test
+    fun cacheAnswersWhileFreshAndExpires() {
+        var now = 1_000L
+        val cache = ImagePackCache(ttlMillis = 300_000) { now }
+        val packs = listOf(ImagePack("user", "Your stickers", emptyList()))
+        assertNull(cache.get("!room:s"))
+        cache.put("!room:s", packs, cache.currentGeneration())
+        assertEquals(packs, cache.get("!room:s"))
+        assertNull("another room has its own entry", cache.get("!other:s"))
+        assertNull(cache.get(null))
+        now += 299_999
+        assertEquals(packs, cache.get("!room:s"))
+        now += 1
+        assertNull("expired at the TTL", cache.get("!room:s"))
+    }
+
+    @Test
+    fun cacheClearDropsEntriesAndStaleFetches() {
+        val cache = ImagePackCache { 0L }
+        val packs = listOf(ImagePack("user", "Your stickers", emptyList()))
+        val startedBeforeClear = cache.currentGeneration()
+        cache.put("!room:s", packs, startedBeforeClear)
+        cache.clear()
+        assertNull(cache.get("!room:s"))
+        // A fetch that started before the clear (an add/remove landed meanwhile) must not put its answer back.
+        cache.put("!room:s", packs, startedBeforeClear)
+        assertNull(cache.get("!room:s"))
+        cache.put("!room:s", packs, cache.currentGeneration())
+        assertEquals(packs, cache.get("!room:s"))
+    }
+
+    @Test
     fun stickerContentOmitsMissingInfo() {
         val content = stickerContent("hi", "mxc://s/a", null, null, null, null)
         assertEquals("hi", content.getString("body"))
