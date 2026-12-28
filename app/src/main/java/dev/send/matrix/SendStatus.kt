@@ -21,6 +21,16 @@ internal const val SEND_STATUS_TYPE = "com.beeper.message_send_status"
 private const val FIRST_LOOK_MILLIS = 2_000L
 private const val LAST_LOOK_MILLIS = 30_000L
 
+/** Looks after one message before giving up until the next: a bridge that hasn't said by then isn't asked all day. */
+internal const val SEND_STATUS_LOOKS = 12
+
+/**
+ * Whether the reports are worth asking for again after [looks] looks: not once the newest own message is delivered,
+ * and not for ever. A failure is asked about again, since a bridge that failed once may yet deliver.
+ */
+internal fun sendStatusesWorthAsking(reports: Map<String, SendStatusReport>, newestOwn: String?, looks: Int): Boolean =
+    newestOwn != null && looks in 0 until SEND_STATUS_LOOKS && reports[newestOwn]?.delivery != BridgeDelivery.Delivered
+
 /** The latest report of [botId] on each message among [events]. `internal_error` is for bug reports and isn't read. */
 internal fun parseSendStatuses(events: JSONArray, botId: String): Map<String, SendStatusReport> {
     var reports = emptyMap<String, SendStatusReport>()
@@ -68,8 +78,11 @@ internal fun rememberSendStatuses(
     LaunchedEffect(roomId, botId, newestOwn, inFront) {
         if (botId == null || newestOwn == null || !inFront) return@LaunchedEffect
         var wait = FIRST_LOOK_MILLIS
-        while (true) {
+        var looks = 0
+        while (sendStatusesWorthAsking(reports, newestOwn, looks)) {
             repository.sendStatuses(roomId, botId)?.let { reports = mergeSendStatuses(reports, it) }
+            looks++
+            if (!sendStatusesWorthAsking(reports, newestOwn, looks)) break
             delay(wait)
             wait = (wait * 2).coerceAtMost(LAST_LOOK_MILLIS)
         }

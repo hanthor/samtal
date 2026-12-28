@@ -3,6 +3,8 @@ package dev.send.matrix
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -82,6 +84,23 @@ class SendStatusTest {
         val reports = parseSendStatuses(JSONArray(listOf(status("\$a", "FAIL_PERMANENT", 1), status("\$b", "FAIL_PERMANENT", 1))), bot)
         val theirs = own("\$b").copy(own = false)
         assertEquals(listOf(own("\$a", bridged = BridgeDelivery.Failed), theirs, own("\$c")), withSendStatuses(listOf(own("\$a"), theirs, own("\$c")), reports))
+    }
+
+    @Test
+    fun askingStopsOnceDeliveredAndDoesNotGoOnForEver() {
+        fun reports(delivery: BridgeDelivery) = mapOf("\$a" to SendStatusReport(delivery, 1))
+        assertTrue(sendStatusesWorthAsking(emptyMap(), "\$a", looks = 0))
+        // A bridge that failed once may yet deliver.
+        assertTrue(sendStatusesWorthAsking(reports(BridgeDelivery.Failed), "\$a", looks = 1))
+        assertTrue(sendStatusesWorthAsking(reports(BridgeDelivery.Unconfirmed), "\$a", looks = SEND_STATUS_LOOKS - 1))
+        assertFalse(sendStatusesWorthAsking(reports(BridgeDelivery.Delivered), "\$a", looks = 0))
+        assertFalse(sendStatusesWorthAsking(reports(BridgeDelivery.Delivered), "\$a", looks = 1))
+        // Looks that found nothing — a slow or dropped connection among them — still run out.
+        assertFalse(sendStatusesWorthAsking(emptyMap(), "\$a", looks = SEND_STATUS_LOOKS))
+        // A count of looks gone wrong stops asking rather than asking for ever.
+        assertFalse(sendStatusesWorthAsking(emptyMap(), "\$a", looks = -1))
+        // Nothing of ours to ask about, nothing asked.
+        assertFalse(sendStatusesWorthAsking(emptyMap(), null, looks = 0))
     }
 
     @Test
