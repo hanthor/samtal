@@ -454,7 +454,9 @@ internal object MessageNotifier {
         synchronized(publishedShortcuts) {
             val published = publishedShortcuts[key]
             if (published != null && published.roomName == roomName && published.personKey == person?.key &&
-                published.personName == person?.name?.toString() && now - published.atMillis < SHORTCUT_REPUBLISH_MS
+                published.personName == person?.name?.toString() && now - published.atMillis < SHORTCUT_REPUBLISH_MS &&
+                // Unless it went away since (sign-out, the system trimming them): then it goes out again.
+                ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == key }
             ) return
             publishedShortcuts[key] = PublishedShortcut(roomName, person?.key, person?.name?.toString(), now)
         }
