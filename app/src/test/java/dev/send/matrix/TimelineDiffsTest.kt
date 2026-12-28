@@ -120,6 +120,7 @@ class TimelineDiffsTest {
         }
         assertEquals("both items landed, so later indices still line up", 3, mirror.items.size)
         assertEquals(3, mirror.slots.size)
+        assertEquals("what came after the unreadable item still converted", listOf("a", "<pending>", "c"), mirror.slots.toList())
 
         failing = null
         mirror.apply(listOf(TimelineDiff.PushBack(item("d"))))
