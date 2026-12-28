@@ -1014,6 +1014,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         newestSearch = null
         latestEventsLost = false
         newestRead.clear()
+        newestSuspect.clear()
         syncService?.close()
         syncService = null
         syncStarted = false
@@ -1906,7 +1907,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal fun showRooms(roomIds: List<String>) {
         val empty = roomsToBackfill(roomIds, _joinedRooms.value, emptySet())
         val asks = synchronized(followedRooms) {
-            if (roomIds == shownRooms) return
+            // The same rows again still want a look where a change since may have left one of them stale.
+            if (roomIds == shownRooms && roomIds.none { it in newestSuspect }) return
             shownRooms = roomIds
             (empty != emptyRows).also { emptyRows = empty }
         }
@@ -1927,9 +1929,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
             }
             if (classicSync == null) return@launch
-            // What was loaded just now, and what couldn't be decrypted before.
+            // What was loaded just now, what couldn't be decrypted before, and what a change may have left stale.
             val undated = _joinedRooms.value.filter { it.lastTimestampMillis == null }.mapTo(HashSet()) { it.id }
-            val unclear = roomIds.filterTo(HashSet()) { it in undated || newestRead[it]?.encrypted == true }
+            val unclear = roomIds.filterTo(HashSet()) { it in undated || it in newestSuspect || newestRead[it]?.encrypted == true }
             if (unclear.isNotEmpty()) {
                 readNewest(unclear)
                 refreshRooms(unclear)
@@ -1943,8 +1945,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val newestRead = java.util.concurrent.ConcurrentHashMap<String, NewestMessage>()
 
     /**
-     * The SDK no longer works out latest messages: it stops for the rest of the session when more than 500
-     * conversations change at once, as they do in the first classic sync of a large account.
+     * Conversations a classic sync changed without their summary explaining it, while the SDK may not be working
+     * out latest messages: their newest message was not read then (see [needsNewestRead]), and is read when the
+     * row is shown instead, so a message of one's own from elsewhere is not left stale where it can be seen.
+     */
+    private val newestSuspect = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * The SDK may no longer work out latest messages: it stops for the rest of the session when more than 500
+     * conversations change at once, as they do in the first classic sync of a large account. That alone no longer
+     * has every changed conversation's timeline read again; see [refreshSynced].
      */
     @Volatile private var latestEventsLost = false
     @Volatile private var newestSearch: Job? = null
@@ -1993,6 +2003,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
             }.forEach { it.join() }
         }
+        newestSuspect -= roomIds.toSet()
     }
 
     internal suspend fun newestStored(roomId: String): NewestMessage? = client?.getRoom(roomId)?.use { newestStored(it) }
@@ -2413,9 +2424,32 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     some
                 }
                 if (next.isEmpty()) break
-                val undated = synchronized(roomEntries) { roomEntries.filter { it.lastTimestampMillis == null }.mapTo(HashSet()) { it.id } }
-                readNewest(next.filter { latestEventsLost || it in undated || newestRead.containsKey(it) })
-                refreshRooms(next).join()
+                // The summaries first: they say which conversations, if any, still need a timeline read for
+                // their newest message. Reading every changed one, as a lost latest-events queue once made
+                // this do for the rest of the session, is a timeline per typing notice and receipt.
+                val shown = synchronized(roomEntries) { roomEntries.filter { it.id in next }.associateBy { it.id } }
+                refreshRooms(next, publish = false).join()
+                val refreshed = synchronized(roomEntries) { roomEntries.filter { it.id in next }.associateBy { it.id } }
+                val toRead = mutableSetOf<String>()
+                for (id in next) {
+                    val now = refreshed[id] ?: continue
+                    val before = shown[id]
+                    // The SDK's own newest message has passed the one read here: that one is no longer kept.
+                    if (now.lastTimestampMillis != null && newestRead[id]?.let { now.lastTimestampMillis > it.timeMillis } == true) newestRead -= id
+                    when {
+                        needsNewestRead(before?.lastTimestampMillis, before?.unreadCount, now.lastTimestampMillis, now.unreadCount) -> toRead += id
+                        // Unexplained, but not worth a timeline until the row is shown; see [newestSuspect].
+                        (latestEventsLost || newestRead[id]?.encrypted == true) && now.lastTimestampMillis == before?.lastTimestampMillis -> newestSuspect += id
+                        else -> newestSuspect -= id
+                    }
+                }
+                if (toRead.isNotEmpty()) {
+                    readNewest(toRead)
+                    refreshRooms(toRead, publish = false).join()
+                }
+                if (toRead.isNotEmpty() || refreshed.any { (id, now) -> now != shown[id] }) {
+                    synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
+                }
             }
         }
     }
@@ -2454,8 +2488,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     private fun refreshRoom(roomId: String) { refreshRooms(setOf(roomId)) }
 
-    /** [refreshRoom] for many at once: the list is put together once, not once for every room of a large account. */
-    private fun refreshRooms(roomIds: Set<String>): Job {
+    /**
+     * [refreshRoom] for many at once: the list is put together once, not once for every room of a large account.
+     * Without [publish] the caller puts the list together itself, once it has done whatever else the batch needs.
+     */
+    private fun refreshRooms(roomIds: Set<String>, publish: Boolean = true): Job {
         return repositoryScope.launch {
             roomEntriesLock.withLock {
                 val updated = HashMap<String, MatrixRoom>()
@@ -2474,7 +2511,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     for (index in roomEntries.indices) {
                         roomEntries[index] = updated[roomEntries[index].id]?.also { changed = true } ?: continue
                     }
-                    if (changed) publishRooms(roomEntries.toList())
+                    if (changed && publish) publishRooms(roomEntries.toList())
                 }
             }
         }
