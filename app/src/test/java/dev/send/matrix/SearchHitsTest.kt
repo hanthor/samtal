@@ -31,14 +31,15 @@ class SearchHitsTest {
     }
 
     @Test
-    fun mergingAccountsKeepsNewestFirstAndShowsASharedMessageOnce() {
+    fun mergingAccountsKeepsNewestFirstAndBothCopiesOfASharedMessage() {
         val first = MessageSearchState(listOf(hit("!shared", "\$s", 90), hit("!a", "\$a", 50)), complete = true)
         val second = MessageSearchState(listOf(hit("!shared", "\$s", 90), hit("!b", "\$b", 80), hit("!c", "\$c", 10)), complete = true)
         val merged = mergeHits(listOf(FIRST_ACCOUNT to first, "work" to second))
-        assertEquals(listOf("\$s", "\$b", "\$a", "\$c"), merged.hits.map { it.eventId })
+        assertEquals(listOf("\$s", "\$s", "\$b", "\$a", "\$c"), merged.hits.map { it.eventId })
         // The shared message keeps the first account's room; the other's rows are keyed by their account.
         assertEquals("!shared", merged.hits[0].roomId)
-        assertEquals("work|!b", merged.hits[1].roomId)
+        assertEquals("work|!shared", merged.hits[1].roomId)
+        assertEquals("work|!b", merged.hits[2].roomId)
     }
 
     @Test

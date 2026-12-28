@@ -110,8 +110,9 @@ internal fun LazyListScope.messageHitRows(
     onMore: () -> Unit,
     onOpen: (MatrixRoom, MessageHit) -> Unit,
 ) {
-    // Hits arrive deduped (the SDK mirror, and the merge of several accounts); only the rooms filter is left.
-    val hits = state.hits.filter { it.roomId in rooms }
+    // Two accounts in one room find the same message; the copy whose room shows here is the one kept,
+    // which is why this dedupes after the rooms filter and not where the accounts' hits merge.
+    val hits = state.hits.filter { it.roomId in rooms }.distinctBy { splitAccountKey(it.roomId).second to it.eventId }
     if (hits.isNotEmpty()) item(key = "message-hits-title") { SearchSectionTitle(str(R.string.messages)) }
     items(hits, key = { "hit-${it.roomId}-${it.eventId}" }) { hit ->
         val room = rooms.getValue(hit.roomId)

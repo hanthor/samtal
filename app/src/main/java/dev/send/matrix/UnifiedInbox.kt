@@ -312,8 +312,8 @@ private fun MessageSearchState.horizon(): Long? = if (complete) null else hits.l
 internal fun mergeHits(states: List<Pair<String, MessageSearchState>>): MessageSearchState {
     val horizon = states.mapNotNull { it.second.horizon() }.maxOrNull() ?: Long.MIN_VALUE
     // Each account's hits are already newest first, so merging them is one pass, not a sort of all of them
-    // on every page any account loads. Two accounts in one room find the same message: it shows once.
-    val seen = HashSet<Pair<String, String>>()
+    // on every page any account loads. A message two accounts share stays twice here: which copy shows
+    // depends on which account has the room locked, and only the list knows that.
     val merged = ArrayList<MessageHit>()
     val at = IntArray(states.size)
     while (true) {
@@ -327,10 +327,8 @@ internal fun mergeHits(states: List<Pair<String, MessageSearchState>>): MessageS
         if (newest < 0) break
         val (id, state) = states[newest]
         val hit = state.hits[at[newest]++]
-        if (seen.add(hit.roomId to hit.eventId)) {
-            val roomId = accountKey(id, hit.roomId)
-            merged.add(if (roomId == hit.roomId) hit else hit.copy(roomId = roomId))
-        }
+        val roomId = accountKey(id, hit.roomId)
+        merged.add(if (roomId == hit.roomId) hit else hit.copy(roomId = roomId))
     }
     return MessageSearchState(
         hits = merged,
