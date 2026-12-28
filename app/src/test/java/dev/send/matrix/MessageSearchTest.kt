@@ -66,12 +66,12 @@ class MessageSearchTest {
         override fun close() { closed = true }
     }
 
-    private fun home(search: FakeSearch, onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { _, _ -> }) = compose.setContent {
+    private fun home(search: FakeSearch, onOpenSearch: () -> Unit = {}, onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { _, _ -> }) = compose.setContent {
         SendTheme(ThemeChoice.Light) {
             HomeScreen(
                 rooms = rooms, onOpen = {}, error = "", notice = "", creatingDirectRoom = false, onCreateDirectRoom = { _, _ -> }, onCreateGroup = { _, _, _ -> },
                 onAccount = {}, onVerifyDevice = null, trashedRoomIds = setOf("!gone"), blockedUserIds = setOf("@spam:example.org"),
-                openMessageSearch = { search }, onOpenMessage = onOpenMessage,
+                openMessageSearch = { onOpenSearch(); search }, onOpenMessage = onOpenMessage,
             )
         }
     }
@@ -101,6 +101,40 @@ class MessageSearchTest {
         compose.onNodeWithContentDescription("Close search").performClick()
         compose.waitForIdle()
         assertTrue("the index closes with the search", search.closed)
+    }
+
+    @Test
+    fun theIndexOnlyOpensOnceMessagesAreSearchedFor() {
+        // Opening it starts a backfill per account, so a search by name alone must not open it.
+        val search = FakeSearch(listOf(hit("!maya", "Let's meet by the river")))
+        var opens = 0
+        home(search, onOpenSearch = { opens++ })
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.waitForIdle()
+        assertEquals("opening the search page opens nothing", 0, opens)
+        compose.onNode(hasSetTextAction()).performTextInput("M")
+        compose.waitForIdle()
+        assertEquals("one letter is a search by name", 0, opens)
+        compose.onNode(hasSetTextAction()).performTextReplacement("Ma")
+        compose.waitUntil { opens == 1 }
+        // Latched for the rest of this search: deleting back and typing again doesn't reopen it.
+        compose.onNode(hasSetTextAction()).performTextReplacement("M")
+        compose.waitForIdle()
+        assertEquals(1, opens)
+        assertTrue("still open below the length messages are searched at", !search.closed)
+        compose.onNode(hasSetTextAction()).performTextReplacement("river")
+        compose.waitUntil { compose.onAllNodesWithText("Let's meet by the river").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, opens)
+        // Closing resets the latch, so the next search by name opens nothing either.
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.waitForIdle()
+        assertTrue("the index closes with the search", search.closed)
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("M")
+        compose.waitForIdle()
+        assertEquals(1, opens)
+        compose.onNode(hasSetTextAction()).performTextReplacement("ri")
+        compose.waitUntil { opens == 2 }
     }
 
     @Test

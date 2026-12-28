@@ -136,6 +136,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -2424,9 +2425,17 @@ internal fun HomeScreen(
     }
     PruneSelection(listState, visibleRooms)
     val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
+    // Opening message search starts a foreground backfill of older history into the index, for every
+    // account at once. That is only worth it once messages are actually being searched for, so it
+    // waits for a query long enough to search messages with, then stays open for the rest of the
+    // search (deleting back below that length doesn't restart it); closing the search resets it.
+    var messageSearchWanted by remember { mutableStateOf(false) }
+    val messageQuery = query.trim().takeIf { it.length >= MIN_MESSAGE_QUERY && searching }.orEmpty()
+    LaunchedEffect(messageQuery) { if (messageQuery.isNotEmpty()) messageSearchWanted = true }
     fun closeSearch() {
         searching = false
         query = ""
+        messageSearchWanted = false
     }
     BackHandler(enabled = searching && !listState.selecting) { closeSearch() }
     BackHandler(enabled = !searching && !filter.isEmpty && !listState.selecting) { listSelection = FilterSelection() }
@@ -2449,12 +2458,14 @@ internal fun HomeScreen(
         searching = true
         onSearchShown()
     }
-    // The index opens with the search page and follows the typing.
+    // The index opens once messages are searched for (above) and follows the typing.
     var messageSearch by remember { mutableStateOf<MessageSearch?>(null) }
-    if (searching && openMessageSearch != null) DisposableEffect(Unit) {
+    if (searching && messageSearchWanted && openMessageSearch != null) DisposableEffect(Unit) {
         val opening = searchScope.launch {
             try {
-                messageSearch = openMessageSearch()
+                val opened = openMessageSearch()
+                // Closed again while it was opening: nothing is left to close it.
+                if (isActive) messageSearch = opened else opened.close()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -2467,7 +2478,6 @@ internal fun HomeScreen(
             messageSearch = null
         }
     }
-    val messageQuery = query.trim().takeIf { it.length >= MIN_MESSAGE_QUERY && searching }.orEmpty()
     LaunchedEffect(messageSearch, messageQuery) {
         val search = messageSearch ?: return@LaunchedEffect
         kotlinx.coroutines.delay(200)
