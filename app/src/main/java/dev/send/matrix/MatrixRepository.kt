@@ -4115,6 +4115,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return try {
             mediaFiles.get("preview:$sourceJson", "preview-$filename") {
                 MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, PREVIEW_THUMBNAIL_PX, PREVIEW_THUMBNAIL_PX) }
+                    // An empty thumbnail is no thumbnail: fail here so it isn't cached and the original is fetched.
+                    .also { check(it.isNotEmpty()) { "Empty thumbnail" } }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -5100,7 +5102,11 @@ internal fun safeFileName(name: String): String =
 internal fun plainMediaUrl(sourceJson: String): String? =
     runCatching { org.json.JSONObject(sourceJson) }.getOrNull()
         ?.takeIf { !it.has("file") }
-        ?.optString("url")?.takeIf { it.startsWith("mxc://") }
+        ?.optString("url")?.takeIf { url ->
+            // mxc://<server>/<media id>, both present and nothing a URL parser would have to guess at.
+            url.startsWith("mxc://") && url.none { it.isWhitespace() || it.isISOControl() } &&
+                url.removePrefix("mxc://").split('/').let { it.size >= 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }
+        }
 
 private const val PREVIEW_THUMBNAIL_PX = 720uL
 

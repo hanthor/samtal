@@ -6,8 +6,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +35,33 @@ class BeeperFilesTest {
         assertNull(plainMediaUrl(JSONObject().put("file", file(samples.first())).toString()))
         assertNull(plainMediaUrl("not json"))
         assertNull(plainMediaUrl("""{"url":"https://example.org/photo"}"""))
+        // Nothing a thumbnail could be asked for: no server, no media id, or whitespace to guess at.
+        assertNull(plainMediaUrl("""{"url":"mxc://"}"""))
+        assertNull(plainMediaUrl("""{"url":"mxc://example.org"}"""))
+        assertNull(plainMediaUrl("""{"url":"mxc://example.org/"}"""))
+        assertNull(plainMediaUrl("""{"url":"mxc:///photo"}"""))
+        assertNull(plainMediaUrl("""{"url":"mxc://example.org/ph oto"}"""))
+    }
+
+    @Test
+    fun onlyAStillPhotoWithoutItsOwnThumbnailIsPreviewedFromTheServer() {
+        fun attachment(
+            kind: AttachmentKind = AttachmentKind.Image,
+            mimetype: String? = "image/jpeg",
+            sizeBytes: Long? = 3_000_000,
+            thumbnailSourceJson: String? = null,
+        ) = MatrixAttachment(kind, "photo.jpg", mimetype, sizeBytes, null, 4000, 3000, """{"url":"mxc://example.org/photo"}""", thumbnailSourceJson)
+        assertTrue(useServerThumbnail(attachment()))
+        assertTrue(useServerThumbnail(attachment(sizeBytes = null)))
+        // Small enough that opening it reuses the original, or a thumbnail already came with it.
+        assertFalse(useServerThumbnail(attachment(sizeBytes = 200_000)))
+        assertFalse(useServerThumbnail(attachment(thumbnailSourceJson = """{"url":"mxc://example.org/thumb"}""")))
+        // Animated pictures play from the original; a sticker's transparency may not survive a thumbnail.
+        assertFalse(useServerThumbnail(attachment(mimetype = "image/gif")))
+        assertFalse(useServerThumbnail(attachment(mimetype = "image/webp")))
+        assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.Sticker, mimetype = "image/png")))
+        assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.Video, mimetype = "video/mp4")))
+        assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.File, mimetype = "image/jpeg")))
     }
 
     @Test
