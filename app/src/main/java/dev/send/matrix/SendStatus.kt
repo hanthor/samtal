@@ -29,7 +29,7 @@ internal const val SEND_STATUS_LOOKS = 12
  * and not for ever. A failure is asked about again, since a bridge that failed once may yet deliver.
  */
 internal fun sendStatusesWorthAsking(reports: Map<String, SendStatusReport>, newestOwn: String?, looks: Int): Boolean =
-    looks < SEND_STATUS_LOOKS && newestOwn?.let { reports[it] }?.delivery != BridgeDelivery.Delivered
+    newestOwn != null && looks < SEND_STATUS_LOOKS && reports[newestOwn]?.delivery != BridgeDelivery.Delivered
 
 /** The latest report of [botId] on each message among [events]. `internal_error` is for bug reports and isn't read. */
 internal fun parseSendStatuses(events: JSONArray, botId: String): Map<String, SendStatusReport> {

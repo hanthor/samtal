@@ -2123,7 +2123,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     private fun askForMoreRooms(shown: Int) {
         fun ask() {
-            val pages = (roomListTarget(shown, roomsOnServer, ROOM_LIST_PAGE) - roomListLimit) / ROOM_LIST_PAGE
+            val pages = roomListPagesToAsk(roomListTarget(shown, roomsOnServer, ROOM_LIST_PAGE), roomListLimit, ROOM_LIST_PAGE)
             if (pages <= 0) return
             repeat(pages) { runCatching { roomEntriesController?.addOnePage() } }
             roomListLimit += pages * ROOM_LIST_PAGE
@@ -2137,7 +2137,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun onRoomsLoading(state: org.matrix.rustcomponents.sdk.RoomListLoadingState, generation: Int) {
-        val count = (state as? org.matrix.rustcomponents.sdk.RoomListLoadingState.Loaded)?.maximumNumberOfRooms?.toInt() ?: return
+        val count = (state as? org.matrix.rustcomponents.sdk.RoomListLoadingState.Loaded)?.maximumNumberOfRooms
+            ?.coerceAtMost(Int.MAX_VALUE.toUInt())?.toInt() ?: return
         repositoryScope.launch {
             if (synchronized(roomEntries) { generation != roomListGeneration }) return@launch
             roomsOnServer = count

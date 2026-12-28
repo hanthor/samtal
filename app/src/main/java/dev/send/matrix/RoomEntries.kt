@@ -12,16 +12,33 @@ private const val AT_ONCE = 8
 /** Pages of conversations asked for beyond the ones shown, while the homeserver hasn't said how many there are. */
 private const val PAGES_AHEAD = 9
 
+/** Most pages asked for in one go, so a huge account (or a homeserver claiming one) can't tie up the list asking. */
+private const val PAGES_AT_ONCE = 50
+
 /**
  * How many conversations the list should be allowed to hold: all of them once the homeserver has said how many there
  * are ([roomsOnServer], spaces included), and well ahead of the [shown] ones until then. Asking one page at a time
  * instead made a large account's list arrive in page-sized pieces, each shown and laid out anew, long after the SDK
- * already had the conversations on the phone.
+ * already had the conversations on the phone. A count of none (or less, if the SDK's unsigned count overflowed on its
+ * way here) is taken as not known yet, so the list keeps asking ahead rather than stopping short.
  */
 internal fun roomListTarget(shown: Int, roomsOnServer: Int?, pageSize: Int): Int {
-    fun pagesFor(count: Int) = (count + pageSize - 1) / pageSize * pageSize
-    return roomsOnServer?.let(::pagesFor) ?: (pagesFor(shown + 1) + PAGES_AHEAD * pageSize)
+    fun pagesFor(count: Int): Int {
+        val rounded = (count.toLong().coerceAtLeast(0) + pageSize - 1) / pageSize * pageSize
+        return rounded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+    val known = roomsOnServer?.takeIf { it > 0 }
+    if (known != null) return pagesFor(known)
+    val ahead = pagesFor(shown.coerceAtLeast(1)).toLong() + PAGES_AHEAD.toLong() * pageSize
+    return ahead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
+
+/**
+ * Pages still to ask for to reach [target] from [limit], at most [PAGES_AT_ONCE] of them: the rest are asked for as
+ * those conversations arrive and the list grows, or a little later if they are slow coming.
+ */
+internal fun roomListPagesToAsk(target: Int, limit: Int, pageSize: Int): Int =
+    ((target.toLong() - limit) / pageSize).coerceIn(0, PAGES_AT_ONCE.toLong()).toInt()
 
 /**
  * Turns the elements into what [convert] makes of them, a few at a time, and hands them to [step] in their order: few
