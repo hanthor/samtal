@@ -45,6 +45,16 @@ class RoomEntriesTest {
     }
 
     @Test
+    fun everyPageIsAskedForAtOnce() {
+        // Once the homeserver has said how many there are, the list may hold all of them.
+        assertEquals(2_800, roomListTarget(shown = 200, roomsOnServer = 2_775, pageSize = 200))
+        assertEquals(200, roomListTarget(shown = 0, roomsOnServer = 12, pageSize = 200))
+        // Until then it stays well ahead of what is shown, rather than a page at a time.
+        assertEquals(2_000, roomListTarget(shown = 200, roomsOnServer = null, pageSize = 200))
+        assertEquals(2_200, roomListTarget(shown = 201, roomsOnServer = null, pageSize = 200))
+    }
+
+    @Test
     fun nothingNeedsNoStep() = runBlocking {
         emptyList<Int>().convertInSteps({ it }) { _, _ -> error("Nothing to show") }
     }

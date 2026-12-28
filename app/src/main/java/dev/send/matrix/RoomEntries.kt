@@ -9,6 +9,20 @@ import org.matrix.rustcomponents.sdk.RoomListEntriesUpdate
 private const val FIRST_STEP = 40
 private const val AT_ONCE = 8
 
+/** Pages of conversations asked for beyond the ones shown, while the homeserver hasn't said how many there are. */
+private const val PAGES_AHEAD = 9
+
+/**
+ * How many conversations the list should be allowed to hold: all of them once the homeserver has said how many there
+ * are ([roomsOnServer], spaces included), and well ahead of the [shown] ones until then. Asking one page at a time
+ * instead made a large account's list arrive in page-sized pieces, each shown and laid out anew, long after the SDK
+ * already had the conversations on the phone.
+ */
+internal fun roomListTarget(shown: Int, roomsOnServer: Int?, pageSize: Int): Int {
+    fun pagesFor(count: Int) = (count + pageSize - 1) / pageSize * pageSize
+    return roomsOnServer?.let(::pagesFor) ?: (pagesFor(shown + 1) + PAGES_AHEAD * pageSize)
+}
+
 /**
  * Turns the elements into what [convert] makes of them, a few at a time, and hands them to [step] in their order: few
  * first, so that there is something to show at once, then twice as many each time. [step] is told whether more follow.

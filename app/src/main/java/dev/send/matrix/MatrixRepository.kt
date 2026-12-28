@@ -2056,6 +2056,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val began = android.os.SystemClock.elapsedRealtime()
         listFirstMs = null
         listFilledMs = null
+        roomListLimit = ROOM_LIST_PAGE
         val result = list.entriesWithDynamicAdapters(
             // Further pages come once the server has said how many conversations there are, which the classic sync never does.
             if (classicSync != null) UInt.MAX_VALUE else ROOM_LIST_PAGE.toUInt(),
@@ -2085,7 +2086,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 publishRooms(current)
                                 if (listFilledMs == null && current.isNotEmpty()) listFilledMs = android.os.SystemClock.elapsedRealtime() - began
                             }
-                            if (current.size >= ROOM_LIST_PAGE) askForMoreRooms()
+                            if (current.size >= ROOM_LIST_PAGE) askForMoreRooms(current.size)
                         }
                     }
                 }
@@ -2107,21 +2108,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private var moreRooms: Job? = null
 
+    /** How many conversations the list may hold so far. */
+    @Volatile private var roomListLimit = ROOM_LIST_PAGE
+
     /** How long it took from the start of the list to its first conversations, and to all that were on the phone. */
     @Volatile private var listFirstMs: Long? = null
     @Volatile private var listFilledMs: Long? = null
 
     /**
      * The SDK hands out no more than the pages asked for: the newest conversations first, then the rest, or filters and
-     * search would miss what is further down. It ignores this once every room it knows of has its place, and may learn of
-     * more only after it has told of the newest: hence once more, a little later.
+     * search would miss what is further down. All the pages are asked for at once ([roomListTarget]): one at a time, a
+     * large account's list was shown and laid out anew for every page of it, though the conversations were already on
+     * the phone. The SDK may learn of more only after it has told of the newest: hence once more, a little later.
      */
-    private fun askForMoreRooms() {
-        runCatching { roomEntriesController?.addOnePage() }
+    private fun askForMoreRooms(shown: Int) {
+        fun ask() {
+            val pages = (roomListTarget(shown, roomsOnServer, ROOM_LIST_PAGE) - roomListLimit) / ROOM_LIST_PAGE
+            if (pages <= 0) return
+            repeat(pages) { runCatching { roomEntriesController?.addOnePage() } }
+            roomListLimit += pages * ROOM_LIST_PAGE
+        }
+        ask()
         moreRooms?.cancel()
         moreRooms = repositoryScope.launch {
             delay(MORE_ROOMS_MS)
-            runCatching { roomEntriesController?.addOnePage() }
+            ask()
         }
     }
 
@@ -2130,7 +2141,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         repositoryScope.launch {
             if (synchronized(roomEntries) { generation != roomListGeneration }) return@launch
             roomsOnServer = count
-            askForMoreRooms()
+            askForMoreRooms(synchronized(roomEntries) { roomEntries.size })
         }
     }
 
@@ -4786,7 +4797,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         )
     }
 
-    /** A client-server API call with this session's access token; returns the status code and body. */
+    /**
+     * A client-server API call with this session's access token; returns the status code and body. The answer is read
+     * to its end and the connection left open for the next call: disconnecting instead made every call — the marks
+     * asked for each minute, and every label put on or taken off — pay for a new connection and its handshake.
+     */
     private fun clientApi(method: String, path: String, body: String?): Pair<Int, String> {
         val session = requireClient().session()
         val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
@@ -4802,13 +4817,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            if (stream == null) connection.disconnect()
             return code to (stream?.bufferedReader()?.use { it.readText() }.orEmpty())
-        } finally {
+        } catch (error: Throwable) {
             connection.disconnect()
+            throw error
         }
     }
 
-    /** A GET whose body is read as it arrives; closing the reader ends the connection. */
+    /** A GET whose body is read as it arrives; the caller closes the reader. */
     private fun clientStream(path: String): Pair<Int, java.io.Reader> {
         val session = requireClient().session()
         val connection = java.net.URL(session.homeserverUrl.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
@@ -4818,15 +4835,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             connection.setRequestProperty("Authorization", "Bearer ${session.accessToken}")
             val code = connection.responseCode
             val stream = (if (code in 200..299) connection.inputStream else connection.errorStream) ?: "".byteInputStream()
-            return code to object : java.io.FilterReader(stream.bufferedReader()) {
-                override fun close() {
-                    try {
-                        super.close()
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
-            }
+            // Closing the reader is enough: read to its end, the connection serves the next call too.
+            return code to stream.bufferedReader()
         } catch (error: Throwable) {
             connection.disconnect()
             throw error
@@ -4939,7 +4949,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val NEWEST_READ_MS = 5_000L
         /** A homeserver puts a first classic sync of hundreds of conversations together for minutes. */
         private const val LARGE_ANSWER_TIMEOUT_MS = 300_000
-        private const val ROOM_LIST_PAGE = 20
+        /**
+         * Conversations handed out at a time. The SDK syncs its own growing window regardless; this only bounds what
+         * the list is shown, so a small page bought nothing and cost a showing of the whole list per page.
+         */
+        private const val ROOM_LIST_PAGE = 200
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
         private const val REFRESH_SOON_MS = 500L

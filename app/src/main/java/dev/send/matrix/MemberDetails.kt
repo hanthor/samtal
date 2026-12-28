@@ -6,9 +6,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * What the list shows of a member and has to ask the server for, such as a picture: one after another, so a long list
- * doesn't ask hundreds at once, and without waiting for it. [of] answers with what is known and asks for the rest;
- * [arrived] is told the room once there is something to show.
+ * What the list shows of a member and has to ask the server for, such as a picture: a few at a time, so a long list
+ * doesn't ask hundreds at once, and without waiting for it. One after another, hundreds of them took minutes to arrive
+ * and each arrival showed the whole list anew. [of] answers with what is known and asks for the rest; [arrived] is
+ * told the room once there is something to show.
  */
 internal class MemberDetails(
     private val scope: CoroutineScope,
@@ -17,7 +18,7 @@ internal class MemberDetails(
 ) {
     private val known = HashMap<Pair<String, String>, String?>()
     private val wanted = ArrayDeque<Pair<String, String>>()
-    private var asking = false
+    private var asking = 0
 
     @Synchronized
     fun of(roomId: String, userId: String): String? {
@@ -25,29 +26,51 @@ internal class MemberDetails(
         if (key in known) return known[key]
         known[key] = null
         wanted += key
-        if (!asking) {
-            asking = true
+        if (asking < AT_ONCE) {
+            asking++
             scope.launch { ask() }
         }
         return null
     }
 
     private suspend fun ask() {
-        while (true) {
-            val key = synchronized(this) { wanted.removeFirstOrNull().also { if (it == null) asking = false } } ?: return
-            val url = try {
-                withTimeoutOrNull(FETCH_MS) { fetch(key.first, key.second) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                null
-            } ?: continue
-            synchronized(this) { known[key] = url }
-            arrived(key.first)
+        var counted = true
+        try {
+            while (true) {
+                val key = synchronized(this) {
+                    wanted.removeFirstOrNull().also {
+                        if (it == null) {
+                            asking--
+                            counted = false
+                        }
+                    }
+                } ?: return
+                val url = try {
+                    withTimeoutOrNull(FETCH_MS) { fetch(key.first, key.second) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    null
+                } ?: continue
+                synchronized(this) { known[key] = url }
+                arrived(key.first)
+            }
+        } finally {
+            if (counted) {
+                // Stopped while others still wait: one of them is asked for by whoever comes next.
+                val restart = synchronized(this) {
+                    asking--
+                    (wanted.isNotEmpty() && asking < AT_ONCE).also { if (it) asking++ }
+                }
+                if (restart) scope.launch { ask() }
+            }
         }
     }
 
     private companion object {
         const val FETCH_MS = 10_000L
+
+        /** As many as the conversation list itself makes at a time; see `convertInSteps`. */
+        const val AT_ONCE = 8
     }
 }
