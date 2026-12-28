@@ -64,6 +64,20 @@ internal object MessageNotifier {
     /** With [conversationIntent]: "voice" or "video", the message to leave there after a call nobody answered. */
     const val EXTRA_LEAVE_MESSAGE = "dev.send.matrix.extra.LEAVE_MESSAGE"
     private const val EXTRA_LAST_EVENT_ID = "dev.send.matrix.extra.LAST_EVENT_ID"
+    private const val EXTRA_MESSAGE_COUNT = "dev.send.matrix.extra.MESSAGE_COUNT"
+    /** The newest messages a notification carries; Android's shade shows no more, and each re-post parcels all of them. */
+    internal const val MAX_STYLE_MESSAGES = 10
+    /** An unchanged shortcut is pushed again at most this often, however busy the conversation. */
+    private const val SHORTCUT_REPUBLISH_MS = 10 * 60_000L
+    /** Letter avatars by name and shape, and contact pictures by their URL: a burst reuses them instead of redrawing. */
+    private val avatarBitmaps = object : LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 24
+    }
+    private val contactPictures = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 16
+    }
+    private class PublishedShortcut(val roomName: String, val personKey: String?, val personName: String?, val atMillis: Long)
+    private val publishedShortcuts = HashMap<String, PublishedShortcut>()
     internal const val ACCENT = 0xFF7A3158.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
 
@@ -94,13 +108,15 @@ internal object MessageNotifier {
         val rules = AppLock.rules(context)
         val message = rules.apply(received.withContactName(context))
         val sender = person(context, message.senderId, message.senderName)
-        val style = activeNotification(context, tag(message.roomId, message.threadRoot))?.let { messagingStyle(it) }
+        val active = activeNotification(context, tag(message.roomId, message.threadRoot))
+        val style = active?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName(str(R.string.you)).setKey(ownUserId ?: "self").build())
+        val messageCount = messageCount(active, style) + 1
         style.addMessage(NotificationCompat.MessagingStyle.Message(message.body, message.timestampMillis, sender))
         style.setConversationTitle(if (message.isGroup) message.roomName else null)
         style.setGroupConversation(message.isGroup)
         if (rules.allowsShortcut(message.roomId)) publishShortcut(context, message.roomId, message.roomName, if (message.isGroup) null else sender)
-        post(context, message.roomId, style, lastEventId = message.eventId, alert = true, status = null, threadRoot = message.threadRoot, silent = silent)
+        post(context, message.roomId, capped(style), messageCount, lastEventId = message.eventId, alert = true, status = null, threadRoot = message.threadRoot, silent = silent)
     }
 
     /** Adds the user's sent inline reply to the conversation and stops the reply spinner, silently. */
@@ -108,14 +124,14 @@ internal object MessageNotifier {
         val active = activeNotification(context, tag(roomId, threadRoot)) ?: return
         val style = messagingStyle(active) ?: return
         style.addMessage(NotificationCompat.MessagingStyle.Message(AppLock.rules(context).ownText(roomId, text), System.currentTimeMillis(), null as Person?))
-        post(context, roomId, style, lastEventId(active), alert = false, status = null, threadRoot = threadRoot)
+        post(context, roomId, capped(style), messageCount(active, style), lastEventId(active), alert = false, status = null, threadRoot = threadRoot)
     }
 
     /** Re-posts the conversation (ending the reply spinner) with why the action didn't go through. */
     fun showActionFailed(context: Context, roomId: String, status: String, threadRoot: String? = null) {
         val active = activeNotification(context, tag(roomId, threadRoot)) ?: return
         val style = messagingStyle(active) ?: return
-        post(context, roomId, style, lastEventId(active), alert = false, status = status, threadRoot = threadRoot)
+        post(context, roomId, capped(style), messageCount(active, style), lastEventId(active), alert = false, status = status, threadRoot = threadRoot)
     }
 
     /** For what was asked to come up at a time: reminders, and snoozed conversations. */
@@ -245,6 +261,7 @@ internal object MessageNotifier {
         // A reminder's notification doesn't say which conversation it is from.
         manager.activeNotifications.filter { it.id == REMINDER_ID && it.tag != null && splitAccountKey(it.tag).first == context.accountId() }.forEach { manager.cancel(it.tag, it.id) }
         val shortcut = listOf(context.accountKey(roomId))
+        synchronized(publishedShortcuts) { publishedShortcuts.remove(context.accountKey(roomId)) }
         ShortcutManagerCompat.removeDynamicShortcuts(context, shortcut)
         ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcut)
     }
@@ -266,6 +283,7 @@ internal object MessageNotifier {
             // Android keeps those with a notification or a bubble also after newer ones took their place.
             ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
         ).map { it.id }.filter { splitAccountKey(it).first == account }
+        synchronized(publishedShortcuts) { ids.forEach { publishedShortcuts.remove(it) } }
         if (ids.isEmpty()) return
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
         ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
@@ -275,6 +293,7 @@ internal object MessageNotifier {
         context: Context,
         roomId: String,
         style: NotificationCompat.MessagingStyle,
+        messageCount: Int,
         lastEventId: String?,
         alert: Boolean,
         status: String?,
@@ -282,7 +301,6 @@ internal object MessageNotifier {
         silent: Boolean = false,
     ) {
         ensureChannel(context)
-        val messageCount = style.messages.count { it.person != null && it.person?.key != style.user.key }
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setColor(ACCENT)
@@ -312,7 +330,7 @@ internal object MessageNotifier {
             .setPublicVersion(publicVersion)
             .setWhen(style.messages.lastOrNull()?.timestamp ?: System.currentTimeMillis())
             .setShowWhen(true)
-            .addExtras(android.os.Bundle().apply { putString(EXTRA_LAST_EVENT_ID, lastEventId) })
+            .addExtras(android.os.Bundle().apply { putString(EXTRA_LAST_EVENT_ID, lastEventId); putInt(EXTRA_MESSAGE_COUNT, messageCount) })
         // Messages orders the actions "Mark as read", then "Reply"; Send adds Snooze. Nobody answers someone they can't see.
         if (rules.allowsActions) builder.addAction(markReadAction(context, roomId, lastEventId, threadRoot))
         // Android shows three, so a code to copy takes Snooze's place.
@@ -410,14 +428,43 @@ internal object MessageNotifier {
         if (AppLock.rules(context).allowsShortcut(roomId)) publishShortcut(context, roomId, roomName, dmUserId?.let { person(context, it, roomName) })
     }
 
+    /**
+     * [style] with only its newest [MAX_STYLE_MESSAGES] messages. Without this a conversation nobody has opened
+     * re-parcels every unread message on each new one: k messages cost O(k²) bytes through the notification
+     * service, on the process a push just woke. The full count rides in the extras for the lock-screen text.
+     */
+    internal fun capped(style: NotificationCompat.MessagingStyle): NotificationCompat.MessagingStyle {
+        if (style.messages.size <= MAX_STYLE_MESSAGES) return style
+        return NotificationCompat.MessagingStyle(style.user).also { kept ->
+            kept.setConversationTitle(style.conversationTitle)
+            kept.setGroupConversation(style.isGroupConversation)
+            style.messages.takeLast(MAX_STYLE_MESSAGES).forEach { kept.addMessage(it) }
+        }
+    }
+
+    /** How many messages from other people [active] stands for, counted before the style was capped. */
+    private fun messageCount(active: StatusBarNotification?, style: NotificationCompat.MessagingStyle): Int =
+        active?.notification?.extras?.getInt(EXTRA_MESSAGE_COUNT, -1)?.takeIf { it >= 0 }
+            ?: style.messages.count { it.person != null && it.person?.key != style.user.key }
+
     private fun publishShortcut(context: Context, roomId: String, roomName: String, person: Person?) {
-        val shortcut = ShortcutInfoCompat.Builder(context, context.accountKey(roomId))
+        // Pushing a shortcut is an IPC and a 216px icon; in a burst the same one went out per message.
+        val key = context.accountKey(roomId)
+        val now = System.currentTimeMillis()
+        synchronized(publishedShortcuts) {
+            val published = publishedShortcuts[key]
+            if (published != null && published.roomName == roomName && published.personKey == person?.key &&
+                published.personName == person?.name?.toString() && now - published.atMillis < SHORTCUT_REPUBLISH_MS
+            ) return
+            publishedShortcuts[key] = PublishedShortcut(roomName, person?.key, person?.name?.toString(), now)
+        }
+        val shortcut = ShortcutInfoCompat.Builder(context, key)
             .setShortLabel(roomName)
             .setLongLabel(listOfNotNull(roomName, context.accountLabel()).joinToString(" · "))
             .setIcon(IconCompat.createWithAdaptiveBitmap(avatarBitmap(roomName, adaptive = true)))
             .setIntent(conversationIntent(context, roomId))
             .setLongLived(true)
-            .setLocusId(LocusIdCompat(context.accountKey(roomId)))
+            .setLocusId(LocusIdCompat(key))
             // Conversation shortcut, and a direct-share target (res/xml/shortcuts.xml) for the same room.
             .setCategories(setOf(ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION, ShareTarget.CATEGORY_SHARE_TARGET))
             .setIsConversation()
@@ -436,13 +483,25 @@ internal object MessageNotifier {
             .build()
 
     private fun contactPicture(context: Context, userId: String): Bitmap? =
-        BridgedContacts.find(context, userId)?.photo?.let { url -> runCatching { BridgedContacts.photo(context, url, 128) }.getOrNull() }
+        BridgedContacts.find(context, userId)?.photo?.let { url ->
+            synchronized(contactPictures) { contactPictures[url] }
+                ?: runCatching { BridgedContacts.photo(context, url, 128) }.getOrNull()
+                    ?.also { synchronized(contactPictures) { contactPictures[url] = it } }
+        }
 
     /**
      * Send's conversation-list avatar as a bitmap: the same palette colour for [name] with its white initial —
      * a circle for people in the notification, a full-bleed square for the launcher-masked shortcut icon.
      */
     internal fun avatarBitmap(name: String, adaptive: Boolean): Bitmap {
+        val cacheKey = "$adaptive\u0000$name"
+        synchronized(avatarBitmaps) { avatarBitmaps[cacheKey]?.let { return it } }
+        val drawn = drawAvatarBitmap(name, adaptive)
+        synchronized(avatarBitmaps) { avatarBitmaps[cacheKey] = drawn }
+        return drawn
+    }
+
+    private fun drawAvatarBitmap(name: String, adaptive: Boolean): Bitmap {
         val size = if (adaptive) 216 else 128
         // Adaptive icons keep their content inside the middle 72 of 108 units.
         val glyphBox = if (adaptive) size * 72f / 108f else size.toFloat()
