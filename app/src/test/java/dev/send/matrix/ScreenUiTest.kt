@@ -132,6 +132,7 @@ class ScreenUiTest {
         roomDetails: ConversationDetailsActions = details,
         onSendMentioning: ((String, List<RoomPerson>) -> Unit)? = null,
         onKeepDraft: ((String) -> Unit)? = null,
+        shown: () -> Boolean = { true },
         reminded: () -> Set<String> = { emptySet() },
         onRemind: ((MatrixMessage, Long?) -> Unit)? = null,
         transcriber: Transcriber? = null,
@@ -140,7 +141,7 @@ class ScreenUiTest {
         callsReach: Boolean = true,
     ) = show(dark) { ChatThemed(ChatTheme.of(settings.theme)) {
         var draft by remember { mutableStateOf(text) }
-        ConversationScreen(
+        if (shown()) ConversationScreen(
             title = if (direct) "Maya" else "Camping",
             isDirect = direct,
             directByBridge = directByBridge,
@@ -748,6 +749,30 @@ class ScreenUiTest {
         compose.onNodeWithText("Edit").performClick()
         compose.waitForIdle()
         assertEquals(setOf("half a thought"), kept.toSet())
+    }
+
+    @Test
+    fun aDraftIsKeptOnAPauseAndOnLeavingNotPerKeystroke() {
+        compose.mainClock.autoAdvance = false
+        val kept = mutableListOf<String>()
+        var shown by mutableStateOf(true)
+        showChat(onKeepDraft = { kept += it }, shown = { shown })
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals("a blank draft is kept at once", listOf(""), kept)
+        val composer = compose.onNode(hasSetTextAction())
+        composer.performTextInput("hello")
+        compose.mainClock.advanceTimeBy(100)
+        composer.performTextInput(" there")
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals("typing keeps nothing yet", listOf(""), kept)
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals("a pause keeps the draft", listOf("", "hello there"), kept)
+        composer.performTextInput("!")
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(listOf("", "hello there"), kept)
+        shown = false
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals("leaving keeps it at once", listOf("", "hello there", "hello there!"), kept)
     }
 
     @Test

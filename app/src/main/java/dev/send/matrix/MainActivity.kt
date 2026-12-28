@@ -540,9 +540,14 @@ class BubbleActivity : MainActivity() {
     override val bubble: Boolean get() = true
 }
 
-/** The list with "Draft: …" in place of a conversation's newest message where something unsent waits, as in Messages. */
+/**
+ * The list with "Draft: …" in place of a conversation's newest message where something unsent waits, as in Messages.
+ * The open conversation's own draft never shows, so while only it is drafted — the typing case — the list is
+ * returned as it is: checking the few drafts instead of mapping every conversation, and the same list, so
+ * nothing downstream sees a new one.
+ */
 internal fun withDrafts(rooms: List<MatrixRoom>, drafts: Map<String, String>, openRoomId: String): List<MatrixRoom> =
-    if (drafts.isEmpty()) rooms else rooms.map { room ->
+    if (drafts.none { (roomId, draft) -> roomId != openRoomId && draft.isNotBlank() }) rooms else rooms.map { room ->
         val draft = drafts[room.id]
         if (draft.isNullOrBlank() || room.id == openRoomId) room
         else room.copy(lastMessage = str(R.string.draft, draft.trim().replace('\n', ' ')), lastMessageSpans = emptyList(), lastMessageFailed = false, hasDraft = true)
@@ -1646,7 +1651,9 @@ private fun SendApp(
                     }
                 },
             )
-            // Keyed by room: beside the list another conversation can open in place of this one.
+            // Keyed by room: beside the list another conversation can open in place of this one. The draft is the
+            // shown room's, not the active one's: closing clears the active room first, and the leaving
+            // conversation keeps its text (and can still keep its draft) through the close transition.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
                 features = repository.roomMarks.marks.collectAsState().value.features(shownRoomId.orEmpty()),
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
@@ -1669,9 +1676,9 @@ private fun SendApp(
                 leaveMessage = activity.pendingLeaveMessage.value?.takeIf { it.first == shownRoomId && shownRoomId == activeRoomId }?.second,
                 onLeavingMessage = { activity.pendingLeaveMessage.value = null },
                 onEarlier = rooms.firstOrNull { it.id == shownRoomId }?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } }?.let { old -> { openFromList(old) } },
-                draft = drafts[activeRoomId].orEmpty(),
-                onDraft = { value -> drafts = drafts + (activeRoomId to value) },
-                onKeepDraft = { value -> if (shownRoomId == activeRoomId) repository.setDraft(shownRoomId, value) },
+                draft = drafts[shownRoomId].orEmpty(),
+                onDraft = { value -> drafts = drafts + (shownRoomId to value) },
+                onKeepDraft = { value -> repository.setDraft(shownRoomId, value) },
                 messages = messages,
                 onBack = { closeConversation() },
                 onSend = {},
