@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationActionReceiver
@@ -75,6 +76,28 @@ class NotificationsTest {
         MessageNotifier.cancelRequest(context, room)
         assertNull(shown())
         assertNotNull(shown("!b:example.org"))
+    }
+
+    @Test
+    fun aBusyConversationCarriesOnlyItsNewestMessages() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        // Nobody opens it: 25 messages arrive, each re-posting the conversation's notification.
+        repeat(25) { n ->
+            MessageNotifier.showMessage(
+                context,
+                ParsedNotification.Message(room, "\$e$n", "@maya:example.org", "Maya", "Maya", false, "message $n", 1_000L + n),
+                ownUserId = "@me:example.org",
+            )
+        }
+        val shown = checkNotNull(manager.activeNotifications.singleOrNull { it.id == MessageNotifier.NOTIFICATION_ID && it.tag == room }).notification
+        val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown))
+        assertEquals(MessageNotifier.MAX_STYLE_MESSAGES, style.messages.size)
+        assertEquals("message 24", style.messages.last().text.toString())
+        assertEquals("message 15", style.messages.first().text.toString())
+        // The lock screen still counts all of them.
+        assertEquals("25 new messages", checkNotNull(shown.publicVersion).says(Notification.EXTRA_TEXT))
+        // The letter avatar is drawn once and reused.
+        assertTrue(MessageNotifier.avatarBitmap("Maya", adaptive = true) === MessageNotifier.avatarBitmap("Maya", adaptive = true))
     }
 
     @Test
