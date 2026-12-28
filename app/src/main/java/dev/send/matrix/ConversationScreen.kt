@@ -164,6 +164,8 @@ private const val OLDER_PREFETCH_ROWS = 8
 private const val OLDER_RETRY_MILLIS = 4_000L
 /** How long an open conversation may stay empty before older messages are asked for. */
 private const val FIRST_MESSAGES_MILLIS = 500L
+/** A pause in typing this long keeps the draft; leaving or editing keeps it at once. As the draft's own save waits. */
+private const val DRAFT_KEEP_MILLIS = 500L
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -279,7 +281,11 @@ internal fun ConversationScreen(
     onSendMentioning: ((replyTo: MatrixMessage?, mentions: List<RoomPerson>) -> Unit)? = null,
     /** Sends a photo or video with the text as its caption; null sends the text on its own after it. */
     onSendCaptioned: ((photo: SharedFile, replyTo: MatrixMessage?, mentions: List<RoomPerson>) -> Unit)? = null,
-    /** Gets the text to keep for next time; not a text that is there only to be edited. */
+    /**
+     * Gets the text to keep for next time, on a pause in typing and at once on leaving or editing; not a text
+     * that is there only to be edited. Taken as this conversation's own: the screen is keyed by conversation,
+     * and a keeper handed in later may already be the next conversation's.
+     */
     onKeepDraft: ((String) -> Unit)? = null,
     /** Messages with a reminder set, and [onRemind] to set one, or with null to remove it. */
     remindedIds: Set<String> = emptySet(),
@@ -370,9 +376,31 @@ internal fun ConversationScreen(
     /** A scheduled message whose text is back in the composer (Update message); Send re-schedules it. */
     var updatingScheduled by remember { mutableStateOf<ScheduledMessage?>(null) }
     var draftBeforeUpdate by remember { mutableStateOf("") }
-    if (onKeepDraft != null) LaunchedEffect(draft, editing, updatingScheduled) {
-        if (editing == null && updatingScheduled == null) onKeepDraft(draft)
+    // Keeping the draft publishes it to the whole app — the conversation list and, with several accounts, the
+    // merged inbox — so it waits for a pause in typing instead of following every keystroke. Leaving keeps
+    // what was written at once, as does putting an edit or a scheduled text in the composer's place; what
+    // waits then is the draft from before, never the text being edited. A blank draft is kept at once too:
+    // clearing is not typing, and a sent or moved draft must not come back.
+    val keepDraft = remember { onKeepDraft }
+    /** The draft waiting to be kept, and the last one kept, so keeping the same text twice asks nothing. */
+    val draftKeeping = remember { arrayOfNulls<String>(2) }
+    fun keepPendingDraft() {
+        val pending = draftKeeping[0] ?: return
+        if (pending == draftKeeping[1]) return
+        draftKeeping[1] = pending
+        keepDraft?.invoke(pending)
     }
+    val keepingDraft = editing == null && updatingScheduled == null
+    if (keepDraft != null && keepingDraft) draftKeeping[0] = draft
+    LaunchedEffect(draft, keepingDraft) {
+        val pending = draftKeeping[0] ?: return@LaunchedEffect
+        if (!keepingDraft || pending.isBlank()) keepPendingDraft()
+        else {
+            delay(DRAFT_KEEP_MILLIS)
+            keepPendingDraft()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { keepPendingDraft() } }
     /** The composer's text with its cursor; text put there from outside ends with the cursor behind it. */
     var composed by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
     val field = if (composed.text == draft) composed else TextFieldValue(draft, TextRange(draft.length))

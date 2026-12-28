@@ -32,14 +32,21 @@ import androidx.compose.ui.unit.dp
 /** An "@…" being typed: where its @ is in the text, and what follows it so far. */
 internal data class MentionQuery(val start: Int, val typed: String)
 
-/** The mention being typed at [cursor]: an @ at the start of a word with no space after it yet. */
+/**
+ * The mention being typed at [cursor]: an @ at the start of a word with no space after it yet. Asked on every
+ * keystroke, so it looks backwards from the cursor: the first space or @ met decides, and a long draft before
+ * either is neither scanned nor copied.
+ */
 internal fun mentionQuery(text: String, cursor: Int): MentionQuery? {
     if (cursor !in 0..text.length) return null
-    val at = text.lastIndexOf('@', startIndex = (cursor - 1).coerceAtLeast(0))
-    if (at < 0 || at >= cursor) return null
+    var at = cursor - 1
+    while (at >= 0 && text[at] != '@') {
+        if (text[at].isWhitespace()) return null
+        at -= 1
+    }
+    if (at < 0) return null
     if (at > 0 && !text[at - 1].isWhitespace()) return null
-    val typed = text.substring(at + 1, cursor)
-    return if (typed.any { it.isWhitespace() }) null else MentionQuery(at, typed)
+    return MentionQuery(at, text.substring(at + 1, cursor))
 }
 
 /** Who [typed] may mean: a word of their name, or their Matrix ID, starts with it. */

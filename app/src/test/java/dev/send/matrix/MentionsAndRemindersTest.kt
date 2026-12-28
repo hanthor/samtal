@@ -14,7 +14,9 @@ import dev.send.matrix.notifications.MessageNotifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,6 +50,11 @@ class MentionsAndRemindersTest {
         assertNull("finished", mentionQuery("@sam hello", 10))
         assertNull(mentionQuery("", 0))
         assertNull(mentionQuery("@", 0))
+        assertNull("a second @ is not at a word's start", mentionQuery("@@sa", 4))
+        assertEquals("the last @ wins", MentionQuery(8, "le"), mentionQuery("hi @sam @le", 11))
+        // A long draft is not scanned or copied per keystroke: only the word at the cursor matters.
+        assertNull("finished long ago", mentionQuery("@hi " + "x".repeat(10_000), 10_004))
+        assertEquals(MentionQuery(10_000, "sa"), mentionQuery("x ".repeat(5_000) + "@sa", 10_003))
     }
 
     @Test
@@ -144,6 +151,16 @@ class MentionsAndRemindersTest {
         val rooms = listOf(room("!a", "Hello"), room("!b", "Hello"))
         val drafts = mapOf("!a" to " on my\nway", "!b" to "x")
         assertEquals(listOf("Draft: on my way", "Hello"), withDrafts(rooms, drafts, openRoomId = "!b").map { it.lastMessage })
+    }
+
+    @Test
+    fun onlyTheOpenConversationsDraftLeavesTheListAsItIs() {
+        val rooms = listOf(room("!a", "Hello"), room("!b", "Hello"))
+        // Typing in the open conversation must not rebuild (or replace) the whole list.
+        assertSame(rooms, withDrafts(rooms, mapOf("!b" to "typing"), openRoomId = "!b"))
+        assertSame(rooms, withDrafts(rooms, mapOf("!a" to "  ", "!b" to "typing"), openRoomId = "!b"))
+        assertSame(rooms, withDrafts(rooms, emptyMap(), openRoomId = "!b"))
+        assertNotSame(rooms, withDrafts(rooms, mapOf("!a" to "waiting"), openRoomId = "!b"))
     }
 
     @Test
