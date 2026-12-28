@@ -170,6 +170,11 @@ class ContactsAndKeyboardTest {
         val image = PackImage(shortcode = "party_cat", body = "Dancing cat", url = "mxc://x/y", sourceJson = "", mimetype = "image/gif", width = 1, height = 1, sizeBytes = 1, animated = true, sticker = true)
         for (query in listOf("", "cat", "PARTY", "office cat")) assertTrue(query, matchesSearch(image, "Office pets", query))
         assertFalse(matchesSearch(image, "Office pets", "dog"))
+        // The grid splits the search once and matches every image against the same words.
+        assertEquals(emptyList<String>(), searchWords("  "))
+        assertEquals(listOf("office", "cat"), searchWords(" office\tcat "))
+        assertTrue(matchesSearch(image, "Office pets", searchWords("office cat")))
+        assertFalse(matchesSearch(image, "Office pets", searchWords("office dog")))
     }
 
     @Test

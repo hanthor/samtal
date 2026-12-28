@@ -66,8 +66,9 @@ internal enum class ComposerTab(@StringRes private val labelRes: Int) { Emoji(R.
 }
 
 /**
- * What the composer panel's GIF and sticker tabs work with: the image packs available here (loaded when a tab
- * opens, re-read after a change), sending a pack image, and adding or removing pictures in the user's own pack.
+ * What the composer panel's GIF and sticker tabs work with: the image packs available here (loaded once when a
+ * pack tab first opens, shared by both tabs, re-read after a change), sending a pack image, and adding or
+ * removing pictures in the user's own pack.
  */
 internal class StickerActions(
     /** Packs available in this conversation (the user's own first). */
@@ -102,12 +103,41 @@ internal fun ComposerPanel(
         return
     }
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    // The packs are the panel's, not a tab's: both pack tabs show the same packs filtered differently, and
+    // loading them is a round trip per pack, so switching between GIFs and Stickers must not fetch them again.
+    // They load when a pack tab is first shown (opening on Emoji fetches nothing), again after a picture is
+    // added or removed, and again on returning to a pack tab after a failed load.
+    var packs by remember { mutableStateOf<List<ImagePack>?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var wanted by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(tab) {
+        if (tab != ComposerTab.Emoji) {
+            if (failed) {
+                failed = false
+                reload += 1
+            } else wanted = true
+        }
+    }
+    LaunchedEffect(wanted, reload) {
+        if (!wanted) return@LaunchedEffect
+        try {
+            packs = stickers.loadPacks()
+            failed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            packs = emptyList()
+            failed = true
+            onError(failure.message ?: str(R.string.stickers_could_not_be_loaded))
+        }
+    }
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
         ComposerTabs(tab, onSelect = { tab = it })
         when (tab) {
             ComposerTab.Emoji -> EmojiPickerPanel(onEmoji = onEmoji, modifier = Modifier.weight(1f).fillMaxWidth(), onBackspace = onBackspace)
-            ComposerTab.Gifs -> PackImageGrid(gifs = true, actions = stickers, loadMedia = loadMedia, onError = onError, modifier = Modifier.weight(1f).fillMaxWidth())
-            ComposerTab.Stickers -> PackImageGrid(gifs = false, actions = stickers, loadMedia = loadMedia, onError = onError, modifier = Modifier.weight(1f).fillMaxWidth())
+            ComposerTab.Gifs -> PackImageGrid(gifs = true, packs = packs, actions = stickers, onReload = { reload += 1 }, loadMedia = loadMedia, onError = onError, modifier = Modifier.weight(1f).fillMaxWidth())
+            ComposerTab.Stickers -> PackImageGrid(gifs = false, packs = packs, actions = stickers, onReload = { reload += 1 }, loadMedia = loadMedia, onError = onError, modifier = Modifier.weight(1f).fillMaxWidth())
         }
     }
 }
@@ -139,32 +169,20 @@ private fun ComposerTabs(selected: ComposerTab, onSelect: (ComposerTab) -> Unit)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: MediaLoader, onError: (String) -> Unit, modifier: Modifier) {
+private fun PackImageGrid(gifs: Boolean, packs: List<ImagePack>?, actions: StickerActions, onReload: () -> Unit, loadMedia: MediaLoader, onError: (String) -> Unit, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    var packs by remember { mutableStateOf<List<ImagePack>?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf<PackImage?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(reload) {
-        try {
-            packs = actions.loadPacks()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            packs = emptyList()
-            onError(failure.message ?: str(R.string.stickers_could_not_be_loaded))
-        }
-    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             adding = true
             scope.launch {
                 try {
                     actions.add(uri)
-                    reload += 1
+                    onReload()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -199,8 +217,16 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
         }
     }
     val loaded = packs
-    val shown = loaded?.map { pack -> pack.copy(images = pack.images.filter { if (gifs) it.animated else it.sticker }) }?.filter { it.images.isNotEmpty() }
-    val found = shown?.map { pack -> pack.copy(images = pack.images.filter { matchesSearch(it, pack.name, query) }) }?.filter { it.images.isNotEmpty() }.orEmpty()
+    // Filtering every pack is the tab's whole list work; it only changes with the packs, the tab or the search,
+    // not with the sending/adding spinners that recompose this grid. The search is split once, not per image.
+    val shown = remember(loaded, gifs) {
+        loaded?.map { pack -> pack.copy(images = pack.images.filter { if (gifs) it.animated else it.sticker }) }?.filter { it.images.isNotEmpty() }
+    }
+    val words = remember(query) { searchWords(query) }
+    val found = remember(shown, words) {
+        if (words.isEmpty()) shown.orEmpty()
+        else shown?.map { pack -> pack.copy(images = pack.images.filter { matchesSearch(it, pack.name, words) }) }?.filter { it.images.isNotEmpty() }.orEmpty()
+    }
     val addLabel = if (gifs) str(R.string.add_a_gif_from_your_photos) else str(R.string.add_a_sticker_from_your_photos)
     when {
         loaded == null -> Box(modifier, contentAlignment = Alignment.Center) { LoadingShapes(size = 40.dp) }
@@ -307,7 +333,7 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                     scope.launch {
                         try {
                             actions.remove(image.shortcode)
-                            reload += 1
+                            onReload()
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -321,9 +347,19 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
     }
 }
 
+/** The words of a pack search, split once for the whole grid; empty when nothing is searched for. */
+internal fun searchWords(query: String): List<String> =
+    if (query.isBlank()) emptyList() else query.trim().split(SEARCH_WHITESPACE)
+
+private val SEARCH_WHITESPACE = Regex("\\s+")
+
 /** Whether a pack image answers a search: by what it is called, or by its pack's name. */
 internal fun matchesSearch(image: PackImage, packName: String, query: String): Boolean =
-    query.isBlank() || query.trim().split(Regex("\\s+")).all { word ->
+    matchesSearch(image, packName, searchWords(query))
+
+/** The same, with the search already split into [words] (see [searchWords]). */
+internal fun matchesSearch(image: PackImage, packName: String, words: List<String>): Boolean =
+    words.all { word ->
         image.body.contains(word, ignoreCase = true) || image.shortcode.contains(word, ignoreCase = true) || packName.contains(word, ignoreCase = true)
     }
 

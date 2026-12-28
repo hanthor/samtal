@@ -52,6 +52,26 @@ class FormattedTextTest {
     }
 
     @Test
+    fun unmatchedMarkdownDoesNotStallOrFormat() {
+        // Every opener here searches for a closing pair that never comes; bounded, it stays plain text.
+        for (signs in listOf("**a ", "~~a ")) {
+            val text = signs.repeat(5_000).trim()
+            assertNull(formattedMessage(text, null, own = false))
+            assertEquals(text, formattedPreview(text, null, own = false).text)
+        }
+        // A span up to the bound is still read as bold; a longer one is left as typed.
+        val longest = "a".repeat(2_000)
+        assertEquals(listOf(longest), formattedMessage("**$longest**", null, own = false)!!.look(TextLook.Bold))
+        assertNull(formattedMessage("**${longest}a**", null, own = false))
+        // A pair inside a span ends the outer one; the inner pair still formats, and a single sign is fine.
+        assertEquals(listOf("b"), formattedMessage("**a **b** c**", null, own = false)!!.look(TextLook.Bold))
+        assertEquals(listOf("a * b"), formattedMessage("**a * b**", null, own = false)!!.look(TextLook.Bold))
+        // Plain text with none of Markdown's signs, and text with signs but no Markdown, stay as they are.
+        assertNull(formattedMessage("plain ".repeat(1_000).trim(), null, own = false))
+        assertNull(formattedMessage("a # b [c] * d ~ e", null, own = false))
+    }
+
+    @Test
     fun markdownCodeKeepsItsSigns() {
         val message = formattedMessage("Run `a **b** <c>`:\n```sh\nif x; then\n  y\nfi\n```\n## Done\n~~old~~", null, own = false)!!
         assertEquals("Run a **b** <c>:\n\nif x; then\n  y\nfi\n\nDone\nold", message.text)

@@ -62,22 +62,34 @@ private const val MAX_FORMATTED = 60_000
  * as in "5 * 3" and "some_file_name".
  */
 internal fun markdownToHtml(text: String): String? {
-    if (MARKDOWN.find(text) == null) return null
-    return inlineMarkdown(text).replace("\n", "<br>")
+    // Most messages have no Markdown in them at all; don't run the pattern over those.
+    if (text.none { it in MARKDOWN_SIGNS }) return null
+    val matches = MARKDOWN.findAll(text).toList()
+    if (matches.isEmpty()) return null
+    return inlineMarkdown(text, matches).replace("\n", "<br>")
 }
 
+/** The signs any of the Markdown below starts with. */
+private const val MARKDOWN_SIGNS = "`[*~#"
+
+// Bold and struck-through text may not contain its own closing pair and is bounded in length: without that, a
+// line of unmatched "**a **a …" makes every opener search the rest of the line for a closing pair that never
+// comes, which is quadratic in the line's length. Nobody bolds two thousand characters either; a longer span,
+// or one with the pair inside it, is left as it was typed (an inner pair still formats on its own).
 private val MARKDOWN = Regex(
     """```(?:[A-Za-z0-9+#-]*\n)?([\s\S]+?)```""" + // 1: a block of code
         """|`([^`\n]+)`""" + // 2: code
-        """|\[([^\[\]\n]+)]\((https?://[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)""" + // 3, 4: a link
-        """|(?<![\w*])\*\*(?=\S)(.+?)(?<=\S)\*\*(?![\w*])""" + // 5: bold
-        """|(?<![\w~])~~(?=\S)(.+?)(?<=\S)~~(?![\w~])""" + // 6: struck through
+        """|\[([^\[\]\n]{1,2000})]\((https?://[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)""" + // 3, 4: a link
+        """|(?<![\w*])\*\*(?=\S)((?:(?!\*\*).){1,2000}?)(?<=\S)\*\*(?![\w*])""" + // 5: bold
+        """|(?<![\w~])~~(?=\S)((?:(?!~~).){1,2000}?)(?<=\S)~~(?![\w~])""" + // 6: struck through
         """|(?m:^#{2,6} +(\S.*)$)""", // 7: a heading
 )
 
-private fun inlineMarkdown(text: String): String = buildString {
+private fun inlineMarkdown(text: String): String = inlineMarkdown(text, MARKDOWN.findAll(text).toList())
+
+private fun inlineMarkdown(text: String, matches: List<MatchResult>): String = buildString {
     var index = 0
-    for (match in MARKDOWN.findAll(text)) {
+    for (match in matches) {
         append(text.substring(index, match.range.first).escapeMarkup())
         index = match.range.last + 1
         val groups = match.groups
