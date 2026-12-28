@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -342,6 +343,62 @@ class RoomMarksTest {
         assertTrue(store.current().mutes.isEmpty())
         store.unmute("!b")
         assertEquals(3, asked.size)
+    }
+
+    @Test
+    fun aFirstAnswerWithEveryConversationIsReadInOneGo() {
+        fun answer(rooms: JSONObject) = JSONObject().put("extensions", JSONObject().put("account_data", JSONObject().put("rooms", rooms)))
+        fun event(type: String, content: JSONObject) = JSONObject().put("type", type).put("content", content)
+        fun room(vararg events: JSONObject) = JSONArray().also { all -> events.forEach { all.put(it) } }
+        val rooms = JSONObject()
+        repeat(2_777) { i ->
+            rooms.put(
+                "!room$i",
+                room(
+                    event("m.tag", JSONObject().put("tags", JSONObject().put("u.Family", JSONObject()).put("m.favourite", JSONObject()))),
+                    event(BEEPER_MUTE_EVENT_TYPE, JSONObject().put("muted_until", -1)),
+                    event(INBOX_DONE_EVENT_TYPE, JSONObject().put("at_ts", 1_700_000_000_000)),
+                ),
+            )
+        }
+        val marks = RoomMarks().updatedBy(answer(rooms), inbox = true)
+        assertEquals(2_777, marks.labels.size)
+        assertTrue(marks.labels.values.all { it == family })
+        assertEquals(2_777, marks.mutes.size)
+        assertTrue(marks.mutes.values.all { it == -1L })
+        assertEquals(2_777, marks.done.size)
+        // The same answer again changes nothing, and copies none of the maps.
+        val again = marks.updatedBy(answer(rooms), inbox = true)
+        assertSame(marks.labels, again.labels)
+        assertSame(marks.mutes, again.mutes)
+        assertSame(marks.done, again.done)
+        // Marks taken back leave the map; the last event of a kind is the one that counts.
+        val cleared = JSONObject()
+            .put(
+                "!room0",
+                room(
+                    event("m.tag", JSONObject().put("tags", JSONObject())),
+                    event(BEEPER_MUTE_EVENT_TYPE, JSONObject().put("muted_until", 0)),
+                    event(INBOX_DONE_EVENT_TYPE, JSONObject().put("at_ts", 5)),
+                ),
+            )
+            .put(
+                "!room1",
+                room(
+                    event("m.tag", JSONObject().put("tags", JSONObject().put("u.Trip", JSONObject()))),
+                    event("m.tag", JSONObject().put("tags", JSONObject().put("u.Home", JSONObject()))),
+                ),
+            )
+        val after = marks.updatedBy(answer(cleared), inbox = true)
+        assertNull(after.labels["!room0"])
+        assertNull(after.mutes["!room0"])
+        assertNull(after.done["!room0"])
+        assertEquals(2_776, after.labels.size)
+        assertEquals(setOf("u.Home"), after.labels["!room1"])
+        assertEquals(family, after.labels["!room2"])
+        // Without the inbox, done markers are left as they were, and what was there before is untouched.
+        assertEquals(1_700_000_000_000, marks.updatedBy(answer(cleared)).done["!room0"])
+        assertEquals(family, marks.labels["!room0"])
     }
 
     /** A first classic sync of a large account from a server that ignores the filter, made as it is read. */

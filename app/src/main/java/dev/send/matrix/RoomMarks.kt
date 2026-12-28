@@ -86,19 +86,35 @@ internal data class RoomMarks(
             next = next.copy(labelSettings = parseLabelSettings(it.optJSONObject("content")))
         }
         val rooms = accountData.optJSONObject("rooms") ?: return next
+        // One copy of each map for the whole answer, made only if something in it changes: copying the whole
+        // labels (or mutes, or done) map for every conversation made a first fetch of k conversations copy
+        // about k²/2 entries. A null wanted value takes the conversation out of the map.
+        var labels: MutableMap<String, Set<String>>? = null
+        var mutes: MutableMap<String, Long>? = null
+        var done: MutableMap<String, Long>? = null
+        fun <V> put(changed: MutableMap<String, V>?, base: Map<String, V>, roomId: String, wanted: V?): MutableMap<String, V>? {
+            if ((changed ?: base)[roomId] == wanted) return changed
+            return (changed ?: base.toMutableMap()).also { if (wanted == null) it.remove(roomId) else it[roomId] = wanted }
+        }
         for (roomId in rooms.keys()) {
             val events = rooms.optJSONArray(roomId).objects()
-            events.lastOrNull { it.optString("type") == BEEPER_MUTE_EVENT_TYPE }?.let { next = next.withMute(roomId, it.optJSONObject("content")?.optLong("muted_until") ?: 0) }
+            events.lastOrNull { it.optString("type") == BEEPER_MUTE_EVENT_TYPE }?.let {
+                val until = it.optJSONObject("content")?.optLong("muted_until") ?: 0
+                mutes = put(mutes, next.mutes, roomId, until.takeIf { value -> value != 0L })
+            }
             events.lastOrNull { it.optString("type") == "m.tag" }?.let { tags ->
-                next = next.withLabels(roomId) { tags.optJSONObject("content")?.optJSONObject("tags")?.keys()?.asSequence().orEmpty().filter(::isLabelTag).toSet() }
+                val wanted = tags.optJSONObject("content")?.optJSONObject("tags")?.keys()?.asSequence().orEmpty().filter(::isLabelTag).toSet()
+                labels = put(labels, next.labels, roomId, wanted.ifEmpty { null })
             }
             if (!inbox) continue
             // optLong: the classic sync's reader hands numbers over as strings.
             events.lastOrNull { it.optString("type") == INBOX_DONE_EVENT_TYPE }?.let {
-                next = next.withDone(roomId, it.optJSONObject("content")?.optLong("at_ts") ?: 0L)
+                val at = it.optJSONObject("content")?.optLong("at_ts") ?: 0L
+                done = put(done, next.done, roomId, at.takeIf { value -> value >= EARLIEST_DONE_MILLIS })
             }
         }
-        return next
+        if (labels == null && mutes == null && done == null) return next
+        return next.copy(labels = labels ?: next.labels, mutes = mutes ?: next.mutes, done = done ?: next.done)
     }
 
     private fun withBridgesFrom(rooms: JSONObject): RoomMarks {
