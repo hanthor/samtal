@@ -113,9 +113,20 @@ private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserI
  */
 internal fun inboxConversations(
     rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet(), withHidden: Boolean = false, withSnoozed: Boolean = false, withMoved: Boolean = false,
-): List<MatrixRoom> = rooms.filter {
-    !it.archived && (withMoved || !it.replaced) && (withHidden || !it.hiddenByLabel) && (withSnoozed || it.snoozedUntilMillis == null) && !it.blockedBy(blockedUserIds) && it.id !in trashedRoomIds
-}.sortedByDescending { it.pinned }
+): List<MatrixRoom> {
+    // Pinned first is a partition, not a sort: one pass, recency order kept within each part. This runs on
+    // every list publish (and for the widget), so at thousands of conversations the sort was the list's tax.
+    val pinned = ArrayList<MatrixRoom>()
+    val rest = ArrayList<MatrixRoom>(rooms.size)
+    for (room in rooms) {
+        if (room.archived || (!withMoved && room.replaced) || (!withHidden && room.hiddenByLabel) ||
+            (!withSnoozed && room.snoozedUntilMillis != null) || room.blockedBy(blockedUserIds) || room.id in trashedRoomIds
+        ) continue
+        if (room.pinned) pinned.add(room) else rest.add(room)
+    }
+    pinned.addAll(rest)
+    return pinned
+}
 
 /** The Archived screen's list, in the SDK's recency order. */
 internal fun archivedConversations(rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String> = emptySet()): List<MatrixRoom> =

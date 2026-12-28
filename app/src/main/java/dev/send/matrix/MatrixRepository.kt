@@ -2496,7 +2496,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     private fun publishRooms(rooms: List<MatrixRoom>) {
         val merged = mergeLocallyCreatedRooms(rooms)
-        pendingRemovals.retainAll(merged.mapTo(HashSet(merged.size)) { it.id })
+        if (pendingRemovals.isNotEmpty()) pendingRemovals.retainAll(merged.mapTo(HashSet(merged.size)) { it.id })
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
         val marks = roomMarks.current()

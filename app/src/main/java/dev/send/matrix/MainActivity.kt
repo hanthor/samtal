@@ -2397,12 +2397,17 @@ internal fun HomeScreen(
     var searchSelection by rememberFilterSelection()
     val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
-    fun matchesFilter(room: MatrixRoom) = room.copies.any { filter.matches(it, groups, starredRoomIds) }
+    fun matchesFilter(room: MatrixRoom) = filter.isEmpty || room.copies.any { filter.matches(it, groups, starredRoomIds) }
     val sendAs = LocalRowAccounts.current?.sendAs.orEmpty()
-    val inboxRooms = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty, withMoved = query.isNotBlank())
-        .let { if (severalAccounts) oneRowPerRoom(it, sendAs, openRoomId) else it }
-    val visibleRooms = inboxRooms.filter { room ->
-        (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
+    // Deriving the list is several passes over every conversation; it only changes with these inputs, not
+    // with every recomposition the rest of the screen asks for.
+    val (inboxRooms, visibleRooms) = remember(rooms, blockedUserIds, trashedRoomIds, searching, filter, query, severalAccounts, sendAs, openRoomId, groups, starredRoomIds) {
+        val inbox = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty, withMoved = query.isNotBlank())
+            .let { if (severalAccounts) oneRowPerRoom(it, sendAs, openRoomId) else it }
+        val visible = if (query.isBlank() && filter.isEmpty) inbox else inbox.filter { room ->
+            (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
+        }
+        inbox to visible
     }
     val colors = MaterialTheme.colorScheme
     val listState = rememberConversationListState()

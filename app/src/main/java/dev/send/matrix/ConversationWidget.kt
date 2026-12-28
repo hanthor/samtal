@@ -26,6 +26,9 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What the widget's rows are worked out from, held until the debounce lets them through. */
+private class WidgetInputs(val rooms: List<MatrixRoom>, val blocked: Set<String>, val trashed: Set<String>, val chats: Map<String, ChatSettings>?)
+
 /** A conversation as the widget shows it. */
 internal data class WidgetConversation(val roomId: String, val name: String, val snippet: String, val timestampMillis: Long?, val unread: Int, val pinned: Boolean = false, /** Null: the account the widget shows. */ val accountId: String? = null)
 
@@ -140,8 +143,10 @@ class ConversationWidget : AppWidgetProvider() {
             var signedIn = false
             combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { account, rooms, blocked, trashed, chats ->
                 // A snooze that ends changes the settings too ([SnoozeReturns]).
-                if (account == null) null else widgetRows(AppLock.rules(context), rooms, blocked, trashed.keys, chats)
-            }.distinctUntilChanged().debounce(1_000).collect { rows ->
+                if (account == null) null else WidgetInputs(rooms, blocked, trashed.keys, chats)
+                // Rows are worked out after the debounce, not on every publish a sync burst brings.
+            }.debounce(1_000).map { inputs -> inputs?.let { widgetRows(AppLock.rules(context), it.rooms, it.blocked, it.trashed, it.chats) } }
+                .distinctUntilChanged().collect { rows ->
                 try {
                     when {
                         // Before the session is restored the last rows stay.
