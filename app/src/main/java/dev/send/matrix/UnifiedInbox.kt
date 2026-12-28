@@ -306,14 +306,32 @@ internal class UnifiedMessageSearch(private val searches: Map<String, MessageSea
     }
 }
 
-/** The oldest match loaded, while older ones may follow. */
-private fun MessageSearchState.horizon(): Long? = if (complete) null else hits.minOfOrNull { it.timestampMillis }
+/** The oldest match loaded, while older ones may follow; hits are newest first, so it is the last. */
+private fun MessageSearchState.horizon(): Long? = if (complete) null else hits.lastOrNull()?.timestampMillis
 
 internal fun mergeHits(states: List<Pair<String, MessageSearchState>>): MessageSearchState {
     val horizon = states.mapNotNull { it.second.horizon() }.maxOrNull() ?: Long.MIN_VALUE
+    // Each account's hits are already newest first, so merging them is one pass, not a sort of all of them
+    // on every page any account loads. A message two accounts share stays twice here: which copy shows
+    // depends on which account has the room locked, and only the list knows that.
+    val merged = ArrayList<MessageHit>()
+    val at = IntArray(states.size)
+    while (true) {
+        var newest = -1
+        var newestAt = Long.MIN_VALUE
+        for (i in states.indices) {
+            val hit = states[i].second.hits.getOrNull(at[i]) ?: continue
+            if (hit.timestampMillis < horizon) continue
+            if (newest < 0 || hit.timestampMillis > newestAt) { newest = i; newestAt = hit.timestampMillis }
+        }
+        if (newest < 0) break
+        val (id, state) = states[newest]
+        val hit = state.hits[at[newest]++]
+        val roomId = accountKey(id, hit.roomId)
+        merged.add(if (roomId == hit.roomId) hit else hit.copy(roomId = roomId))
+    }
     return MessageSearchState(
-        hits = states.flatMap { (id, state) -> state.hits.map { it.copy(roomId = accountKey(id, it.roomId)) } }
-            .filter { it.timestampMillis >= horizon }.sortedByDescending { it.timestampMillis },
+        hits = merged,
         loading = states.any { it.second.loading },
         complete = states.all { it.second.complete },
     )
