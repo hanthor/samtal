@@ -52,15 +52,43 @@ internal typealias AvatarLoader = suspend (url: String, sizePx: Int) -> Picture?
 
 internal val LocalAvatarLoader = staticCompositionLocalOf<AvatarLoader?> { null }
 
-/** Decoded avatars by URL and size, so lists don't flash initials while scrolling. */
-private val AvatarBitmaps = LinkedHashMap<String, ImageBitmap>()
+/**
+ * Decoded avatars by URL and size, so lists don't flash initials while scrolling. Bounded by pixels as well as
+ * by count: a count alone let 96 full-size pictures (a server with no thumbnail of a bridge's user sends the
+ * whole thing) hold gigabytes between them, in theory and an out-of-memory kill in practice. 12 MiB keeps all
+ * 96 at list size (about 0.1 MB each) and still caps the big ones.
+ */
+private val AvatarBitmaps = ByteBoundedCache<ImageBitmap>(AVATAR_BYTES_KEPT, AVATARS_KEPT) { it.width.toLong() * it.height * 4 }
 private const val AVATARS_KEPT = 96
+private const val AVATAR_BYTES_KEPT = 12L * 1024 * 1024
 
-private fun keepAvatar(key: String, picture: ImageBitmap) {
-    // Whoever was shown last goes last; the map hands out its keys in that order.
-    AvatarBitmaps.remove(key)
-    AvatarBitmaps[key] = picture
-    while (AvatarBitmaps.size > AVATARS_KEPT) AvatarBitmaps.remove(AvatarBitmaps.keys.first())
+/** Least recently shown first out, bounded by count and by [sizeOf] bytes; one value over the byte bound is not kept. */
+internal class ByteBoundedCache<V>(private val maxBytes: Long, private val maxCount: Int, private val sizeOf: (V) -> Long) {
+    private val entries = LinkedHashMap<String, V>()
+    private var bytes = 0L
+
+    /** How many are kept, and the bytes they add up to. */
+    val size: Int get() = entries.size
+    val bytesKept: Long get() = bytes
+
+    fun get(key: String): V? {
+        // Whoever was shown last goes last; the map hands out its keys in that order.
+        val value = entries.remove(key) ?: return null
+        entries[key] = value
+        return value
+    }
+
+    fun put(key: String, value: V) {
+        entries.remove(key)?.let { bytes -= sizeOf(it) }
+        val cost = sizeOf(value)
+        if (cost > maxBytes) return
+        entries[key] = value
+        bytes += cost
+        while (entries.size > maxCount || bytes > maxBytes) {
+            val eldest = entries.keys.first()
+            bytes -= sizeOf(checkNotNull(entries.remove(eldest)))
+        }
+    }
 }
 
 @Composable
@@ -68,11 +96,11 @@ internal fun Avatar(name: String, size: Dp, url: String? = null, shape: Shape = 
     val loader = LocalAvatarLoader.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val key = url?.let { "$it@$sizePx" }
-    var image by remember(key) { mutableStateOf(key?.let { AvatarBitmaps[it] }?.also { keepAvatar(key, it) }) }
+    var image by remember(key) { mutableStateOf(key?.let { AvatarBitmaps.get(it) }) }
     LaunchedEffect(key, loader) {
         if (key == null || url == null || loader == null || image != null) return@LaunchedEffect
         try {
-            image = loader(url, sizePx)?.shown()?.also { keepAvatar(key, it) }
+            image = loader(url, sizePx)?.shown()?.also { AvatarBitmaps.put(key, it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

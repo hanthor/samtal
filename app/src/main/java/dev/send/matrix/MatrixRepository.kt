@@ -4383,7 +4383,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     requireClient().getMediaContent(source, null)
                 }
             }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            decodeAvatar(bytes, side.toInt())
         }
     }
 
@@ -5072,6 +5072,20 @@ internal fun messageSummary(type: MessageType): String = when (type) {
 /** Strips path separators and control characters so a remote/picked name is safe as a cache file name. */
 internal fun safeFileName(name: String): String =
     name.substringAfterLast('/').filter { it >= ' ' && it != '\\' && it != ':' }.trim().trimStart('.').take(120).ifBlank { "attachment" }
+
+/**
+ * An avatar's bytes decoded about [sidePx] square. The homeserver's thumbnail is already about that size, so it
+ * decodes whole (sample 1); the fallback above is the whole picture — a phone photo of 4000×3000 is 48 MB of
+ * pixels decoded whole for a 52 dp circle, and about 0.2 MB sampled to list size. The longest edge stays at or
+ * above [sidePx] and under twice it.
+ */
+internal fun decodeAvatar(bytes: ByteArray, sidePx: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, sidePx) }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
 
 /** Largest power-of-two BitmapFactory sample size that keeps the longest edge at or above [targetPx]. */
 internal fun sampleSize(width: Int, height: Int, targetPx: Int): Int {
