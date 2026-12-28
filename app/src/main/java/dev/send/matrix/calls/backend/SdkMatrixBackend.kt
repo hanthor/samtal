@@ -15,6 +15,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.matrix.rtc.BackendSubscription
@@ -122,15 +124,22 @@ class SdkMatrixBackend(
     override fun subscribeRoom(roomId: String, subjects: FfiRoomSubjects, sink: RoomSink): BackendSubscription {
         val room = room(roomId)
         Timber.i("MatrixRTC: subscribing $roomId to state ${subjects.stateEventTypes}, timeline ${subjects.timelineEventTypes}")
-        val job = sessionScope.launch {
-            deliver("sticky events", room.stickyEventSets(dispatchers), sink::onStickyEvents)
+        // One job owns the whole subscription, so cancelling it ends every feed and the shared sticky subscription.
+        val job = Job(sessionScope.coroutineContext[Job])
+        val subscriptionScope = CoroutineScope(sessionScope.coroutineContext + job)
+        // One SDK sticky subscription, shared: the core's sticky feed and the slot state's wakes read the same
+        // sets, replayed so the slot feed primes from the current set whenever it starts collecting.
+        val sticky = room.stickyEventSets(dispatchers)
+            .shareIn(subscriptionScope, SharingStarted.Eagerly, replay = 1)
+        subscriptionScope.launch {
+            deliver("sticky events", sticky, sink::onStickyEvents)
             val (slotTypes, stateTypes) = subjects.stateEventTypes.partition { it in SLOT_EVENT_TYPES }
             for (type in stateTypes) {
                 deliver("state $type", room.stateEventSets(type, dispatchers)) { sink.onStateEvents(type, it) }
             }
             if (slotTypes.isNotEmpty()) {
                 // Read again when the sticky set changes: a member joining is when a slot that opened since matters.
-                deliver("slot state", client.slotEventSets(roomId, slotTypes, room.stickyEventSets(dispatchers), dispatchers)) { sets ->
+                deliver("slot state", client.slotEventSets(roomId, slotTypes, sticky, dispatchers)) { sets ->
                     sets.forEach { (type, events) -> sink.onStateEvents(type, events) }
                 }
             }

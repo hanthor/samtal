@@ -11,6 +11,7 @@ import io.element.android.call.api.ElementCallDispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +26,10 @@ import org.matrix.rustcomponents.sdk.StickyEventsUpdate
 import org.matrix.rustcomponents.sdk.StickyKey
 import timber.log.Timber
 
-/** The room's live sticky events as complete sets, the first one as soon as it is collected. */
+/**
+ * The room's live sticky events as complete sets, the first one as soon as it is collected. A set identical to the
+ * last one (a reset that changed nothing) is not delivered again.
+ */
 internal fun Room.stickyEventSets(dispatchers: ElementCallDispatchers): Flow<List<FfiEventIn>> = callbackFlow {
     val set = StickyEventSet()
     val handle = subscribeToStickyEvents(
@@ -39,7 +43,7 @@ internal fun Room.stickyEventSets(dispatchers: ElementCallDispatchers): Flow<Lis
         handle.cancel()
         handle.close()
     }
-}.flowOn(dispatchers.io)
+}.flowOn(dispatchers.io).distinctUntilChanged()
 
 /** Folds the SDK's resets and changes into the whole set, which is what the core wants. */
 internal class StickyEventSet {
