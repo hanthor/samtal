@@ -1946,8 +1946,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Conversations a classic sync changed without their summary explaining it, while the SDK may not be working
-     * out latest messages: their newest message was not read then (see [needsNewestRead]), and is read when the
+     * out latest messages: their newest message was not read then (see [newestCheck]), and is read when the
      * row is shown instead, so a message of one's own from elsewhere is not left stale where it can be seen.
+     * Kept across a dropped connection and its restart, like [latestEventsLost]; only a read that finishes,
+     * a summary that explains the change, or signing out takes one out.
      */
     private val newestSuspect = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -1989,12 +1991,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Reads the newest message of each of [roomIds] from what is stored here, without asking the server; [toMatrixRoom] shows it. */
     private suspend fun readNewest(roomIds: Collection<String>) = kotlinx.coroutines.coroutineScope {
+        // Only a read that finishes settles a suspect conversation: one that timed out or failed is kept in
+        // mind and tried again when its row is shown, not forgotten with its snippet still stale.
+        val settled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         for (some in roomIds.chunked(NEWEST_AT_ONCE)) {
             some.map { id ->
                 launch {
                     try {
-                        val newest = withTimeoutOrNull(NEWEST_READ_MS) { newestStored(id) }
-                        if (newest != null) newestRead[id] = newest else newestRead -= id
+                        // Wrapped, so a timeout (null) is told from the store having nothing to show.
+                        val read = withTimeoutOrNull(NEWEST_READ_MS) { Result.success(newestStored(id)) }
+                        if (read != null) {
+                            val newest = read.getOrNull()
+                            if (newest != null) newestRead[id] = newest else newestRead -= id
+                            settled += id
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -2003,7 +2013,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
             }.forEach { it.join() }
         }
-        newestSuspect -= roomIds.toSet()
+        newestSuspect -= settled
     }
 
     internal suspend fun newestStored(roomId: String): NewestMessage? = client?.getRoom(roomId)?.use { newestStored(it) }
@@ -2436,11 +2446,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     val before = shown[id]
                     // The SDK's own newest message has passed the one read here: that one is no longer kept.
                     if (now.lastTimestampMillis != null && newestRead[id]?.let { now.lastTimestampMillis > it.timeMillis } == true) newestRead -= id
-                    when {
-                        needsNewestRead(before?.lastTimestampMillis, before?.unreadCount, now.lastTimestampMillis, now.unreadCount) -> toRead += id
+                    when (newestCheck(
+                        before?.lastTimestampMillis, before?.unreadCount, before?.lastMessage,
+                        now.lastTimestampMillis, now.unreadCount, now.lastMessage,
+                        latestEventsLost, storeRead = newestRead.containsKey(id),
+                    )) {
+                        NewestCheck.NOW -> toRead += id
                         // Unexplained, but not worth a timeline until the row is shown; see [newestSuspect].
-                        (latestEventsLost || newestRead[id]?.encrypted == true) && now.lastTimestampMillis == before?.lastTimestampMillis -> newestSuspect += id
-                        else -> newestSuspect -= id
+                        NewestCheck.WHEN_SHOWN -> newestSuspect += id
+                        NewestCheck.NONE -> newestSuspect -= id
                     }
                 }
                 if (toRead.isNotEmpty()) {

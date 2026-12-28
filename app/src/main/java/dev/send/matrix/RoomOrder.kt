@@ -11,19 +11,43 @@ internal fun newestFirst(rooms: List<MatrixRoom>): List<MatrixRoom> = rooms.sort
     compareByDescending<MatrixRoom> { it.lastMessageSending || it.lastMessageFailed }.thenByDescending { it.lastTimestampMillis ?: Long.MIN_VALUE },
 )
 
+/** When a changed conversation's newest message is read from the store (a whole timeline): now, when its row is shown, or not at all. */
+internal enum class NewestCheck { NOW, WHEN_SHOWN, NONE }
+
 /**
- * Whether a conversation the classic sync changed still needs its newest message read from the store (a whole
- * timeline), given what the list showed ([shownTime], [shownUnread]; null unread where it wasn't listed) and what
- * re-reading its summary just gave ([refreshedTime], [refreshedUnread]).
+ * Which of those a conversation the classic sync changed needs, given what the list showed ([shownTime],
+ * [shownUnread], [shownSnippet]; null unread where it wasn't listed) and what re-reading its summary just gave
+ * ([refreshedTime], [refreshedUnread], [refreshedSnippet]). The SDK's summary carries no event id, so the time and
+ * the snippet together are what say whether it worked the newest message out. [latestEventsLost] is the SDK having
+ * stopped doing so for the session; [storeRead] is the snippet shown coming from a store read of our own, which
+ * stands over the SDK's summary and can hide an edit or redaction of that message from it.
  *
- * A summary with no time needs the read, as before. A summary whose time moved on is the SDK's own newest message,
- * so it is shown as it is. What is left is a change the summary does not explain: more unread than before with the
- * time standing still is a message the SDK did not work out, and that needs the read. A change with neither (a
- * typing notice, a receipt, a name) needs none; the caller keeps such a conversation in mind and checks it when
- * its row is shown, in case the message was one's own from elsewhere or already read there.
+ * A summary with no time needs the read now, as before, and so does one with a time but no snippet while unread
+ * rose: there is a message the summary isn't showing. A summary whose time moved on — including one that had no
+ * time and gained one — is the SDK's own newest message, shown as it is. At the same time, a changed snippet is
+ * the SDK's own edit, redaction or same-millisecond message, likewise shown; more unread with the snippet standing
+ * still is a message the SDK did not work out, read now. What is left explains nothing (a typing notice, a
+ * receipt, a name, or a message of one's own from elsewhere, one already read there, or an edit hidden under a
+ * store-read snippet): no timeline for it unless the SDK may have missed it or a store read may be hiding it, and
+ * then only when the row is shown, where stale would be seen.
  */
-internal fun needsNewestRead(shownTime: Long?, shownUnread: Int?, refreshedTime: Long?, refreshedUnread: Int): Boolean = when {
-    refreshedTime == null -> true
-    shownTime != null && refreshedTime > shownTime -> false
-    else -> shownUnread != null && refreshedUnread > shownUnread
+internal fun newestCheck(
+    shownTime: Long?,
+    shownUnread: Int?,
+    shownSnippet: String?,
+    refreshedTime: Long?,
+    refreshedUnread: Int,
+    refreshedSnippet: String?,
+    latestEventsLost: Boolean,
+    storeRead: Boolean,
+): NewestCheck = when {
+    refreshedTime == null -> NewestCheck.NOW
+    shownUnread == null -> NewestCheck.NONE
+    refreshedSnippet == null && refreshedUnread > shownUnread -> NewestCheck.NOW
+    shownTime == null || refreshedTime > shownTime -> NewestCheck.NONE
+    refreshedTime < shownTime -> if (latestEventsLost || storeRead) NewestCheck.WHEN_SHOWN else NewestCheck.NONE
+    refreshedSnippet != shownSnippet -> NewestCheck.NONE
+    refreshedUnread > shownUnread -> NewestCheck.NOW
+    latestEventsLost || storeRead -> NewestCheck.WHEN_SHOWN
+    else -> NewestCheck.NONE
 }
