@@ -318,7 +318,8 @@ private fun hasSession(app: Context, id: String): Boolean =
     app.getSharedPreferences(accountPreferences(id, MatrixRepository.PREFS), Context.MODE_PRIVATE).contains(MatrixRepository.KEY_SESSION)
 
 /** The first account's preferences; the others' are found by their name. */
-private val FIRST_ACCOUNT_PREFERENCES = listOf(MatrixRepository.PREFS, "scheduled_messages", "message_reminders", "live_location", "send_push", "quiet_hours")
+private val FIRST_ACCOUNT_PREFERENCES = listOf(MatrixRepository.PREFS, "scheduled_messages", "message_reminders", "live_location", "send_push", "quiet_hours") +
+    MatrixRepository.SEALED_NAMES.map { "sealed_$it" }
 
 /**
  * Deletes a store the SDK may still be writing to: what it was doing when it was closed runs on for a moment, and a file

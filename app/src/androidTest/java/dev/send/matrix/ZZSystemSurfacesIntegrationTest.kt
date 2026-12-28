@@ -97,7 +97,7 @@ class ZZSystemSurfacesIntegrationTest {
         waitUntil("the message in the widget", { "widget=${rows(widget)} ${state()}" }, 90_000) { rows(widget).any { name in it && body in it && "1" in it } }
 
         // What the widget keeps for the next start is sealed.
-        val kept = checkNotNull(context.getSharedPreferences("matrix_session_locator", Context.MODE_PRIVATE).getString("sealed_widget", null)) { "Nothing kept for the widget" }
+        val kept = checkNotNull(context.getSharedPreferences("sealed_widget", Context.MODE_PRIVATE).getString("value", null)) { "Nothing kept for the widget" }
         assertTrue("readable: $kept", name !in kept && body !in kept && roomId !in kept)
         assertTrue(checkNotNull(repository.loadSealed("widget")).contains(name))
 

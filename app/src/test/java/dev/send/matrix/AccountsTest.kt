@@ -31,6 +31,10 @@ class AccountsTest {
         put(File(app.filesDir, "matrix/search-index/meta"), "index")
         put(File(app.filesDir, "scheduled/one/0/photo.jpg"), "photo")
         preferences(app, "matrix_session_locator", "sdk_session" to "sealed session", "sdk_store_key" to "sealed key", "sealed_drafts" to "sealed drafts")
+        preferences(app, "sealed_drafts", "value" to "sealed drafts")
+        preferences(app, "sealed_room_marks", "value" to "sealed marks")
+        preferences(app, "sealed_unread_threads", "value" to "sealed threads")
+        preferences(app, "sealed_widget", "value" to "sealed widget")
         preferences(app, "scheduled_messages", "messages" to """[{"id":"one","roomId":"!a:x","text":"Later","sendAt":1}]""")
         preferences(app, "message_reminders", "reminders" to "[]")
         preferences(app, "live_location", "shares" to "[]")
@@ -52,7 +56,7 @@ class AccountsTest {
     /** Every file and preference of the first account, with its contents. */
     private fun firstAccount(): Map<String, String> {
         val files = listOf("matrix", "scheduled").flatMap { app.filesDir.resolve(it).walkTopDown().filter(File::isFile) }.associate { it.relativeTo(app.filesDir).path to it.readText() }
-        val names = listOf("matrix_session_locator", "scheduled_messages", "message_reminders", "live_location", "send_push", "send_notifications", "quiet_hours", "nudges")
+        val names = listOf("matrix_session_locator", "scheduled_messages", "message_reminders", "live_location", "send_push", "send_notifications", "quiet_hours", "nudges", "sealed_drafts", "sealed_room_marks", "sealed_unread_threads", "sealed_widget")
         return files + names.associateWith { app.getSharedPreferences(it, Context.MODE_PRIVATE).all.toSortedMap().toString() }
     }
 
@@ -64,6 +68,9 @@ class AccountsTest {
         preferences(account, "matrix_session_locator", "sdk_store_key" to "key of $id")
         if (session) preferences(account, "matrix_session_locator", "sdk_session" to "session of $id")
         preferences(account, "scheduled_messages", "messages" to "[]")
+        // Each sealed value's own file, suffixed with the account like every other preferences file.
+        preferences(account, "sealed_drafts", "value" to "drafts of $id")
+        preferences(account, "sealed_widget", "value" to "widget of $id")
     }
 
     private fun leftOf(id: String): List<String> =
@@ -204,6 +211,10 @@ class AccountsTest {
             assertEquals(id, registry.state.value.activeId)
             assertFalse(app.filesDir.resolve("matrix").exists())
             assertTrue(app.getSharedPreferences("matrix_session_locator", Context.MODE_PRIVATE).all.isEmpty())
+            assertTrue(app.getSharedPreferences("sealed_drafts", Context.MODE_PRIVATE).all.isEmpty())
+            assertTrue(app.getSharedPreferences("sealed_room_marks", Context.MODE_PRIVATE).all.isEmpty())
+            assertTrue(app.getSharedPreferences("sealed_unread_threads", Context.MODE_PRIVATE).all.isEmpty())
+            assertTrue(app.getSharedPreferences("sealed_widget", Context.MODE_PRIVATE).all.isEmpty())
             assertTrue("killed at $killedAt", app.getSharedPreferences("quiet_hours", Context.MODE_PRIVATE).all.isEmpty())
             assertEquals("the phone's switch stays, killed at $killedAt", setOf("reply"), app.getSharedPreferences("nudges", Context.MODE_PRIVATE).all.keys)
             assertTrue(app.getSharedPreferences("send_notifications", Context.MODE_PRIVATE).all.isEmpty())
