@@ -374,4 +374,11 @@ class BridgesTest {
         // A bridged group on an ordinary server may have Matrix users in it.
         assertTrue(chat.copy(bridge = whatsapp, direct = false).callsReach)
     }
+
+    @Test fun bridgeIdentifiersComeFromProfileMetadata() {
+        val profile = JSONObject().put("com.beeper.bridge.identifiers", JSONArray(listOf("tel:+15551234567", "@maya", "@x:beeper.local")))
+        assertEquals(listOf("+15551234567", "@maya"), bridgeIdentifiers(profile))
+        assertEquals(listOf("12345"), bridgeIdentifiers(JSONObject().put("com.beeper.bridge.remote_id", "12345")))
+        assertEquals(emptyList<String>(), bridgeIdentifiers(null))
+    }
 }
