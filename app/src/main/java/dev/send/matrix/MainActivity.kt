@@ -709,19 +709,35 @@ private fun SendApp(
     LaunchedEffect(sessionLive, answeredCall) {
         val call = answeredCall ?: return@LaunchedEffect
         if (!sessionLive) return@LaunchedEffect
-        val session = repository.callSession()
-        // Calling back opens the conversation, which asks where it is locked; the call waits for that.
-        if (call.outgoing) snapshotFlow { lock.mayShow(accountKey(repository.accountId, call.roomId)) }.first { it }
-        if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
-        activity.showCall()
-        activity.pendingCall.value = null
+        try {
+            val session = repository.callSession()
+            // Calling back opens the conversation, which asks where it is locked; the call waits for that.
+            if (call.outgoing) snapshotFlow { lock.mayShow(accountKey(repository.accountId, call.roomId)) }.first { it }
+            if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
+            activity.showCall()
+            activity.pendingCall.value = null
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Building the call stack here (where startup used to) must not crash the list if it fails,
+            // nor leave the pending call to be retried on every recomposition.
+            android.util.Log.w("SendApp", "The call could not be started", failure)
+            activity.pendingCall.value = null
+        }
     }
     LaunchedEffect(sessionLive, activeRoomId, activeRoomIsDirect) {
         // Long enough to have come here for a while, not only past it. Reading a DM is where a call is likely
         // next, so the stack is built then rather than at startup.
         if (!sessionLive || activeRoomId.isBlank() || !activeRoomIsDirect) return@LaunchedEffect
         delay(500)
-        repository.callSession().prepare()
+        // Off the main thread, and a failure only means the call is built when it is actually started.
+        try {
+            withContext(Dispatchers.IO) { repository.callSession().prepare() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("SendApp", "Calls could not be got ready", failure)
+        }
     }
     // Whichever account it is with: the way back to it stays when another one is shown.
     val callInProgress by CallInProgress.session.collectAsState()
@@ -741,7 +757,14 @@ private fun SendApp(
         if (!sessionLive) return@LaunchedEffect
         // Distributor questions, preferences and WorkManager's first start: none of it belongs before the list.
         val accountContext = AccountContext.of(activity)
-        withContext(Dispatchers.IO) { PushRegistration.start(accountContext) }
+        try {
+            withContext(Dispatchers.IO) { PushRegistration.start(accountContext) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Push registration failing must not take the conversation list (or the prompt below) with it.
+            android.util.Log.w("SendApp", "Push could not be registered", failure)
+        }
         if (!notificationsAllowed(activity) && !notificationPermissionPrompted(activity)) showNotificationPrompt = true
     }
     // Read receipts follow the conversation the user is looking at.
@@ -1775,8 +1798,11 @@ private fun SendApp(
                     )
                 },
                 onCall = { video ->
-                    if (sessionLive) repository.callSession().startCall(activeRoomId, video)
-                    activity.showCall()
+                    // The stack is built on this tap now, not at startup: a failure is a call that
+                    // doesn't start, not a crash, and no call screen for a call that isn't there.
+                    if (sessionLive && runCatching { repository.callSession().startCall(activeRoomId, video) }
+                            .onFailure { android.util.Log.w("SendApp", "The call could not be started", it) }.isSuccess
+                    ) activity.showCall()
                 },
                 identityNotice = identityNotice?.let { notice ->
                     {
@@ -1792,8 +1818,9 @@ private fun SendApp(
                     ?.let { RoomCallBanner(participantCount = it.callParticipants.size, video = it.callVideo) },
                 onJoinCall = {
                     val video = rooms.firstOrNull { it.id == activeRoomId }?.callVideo == true
-                    if (sessionLive) repository.callSession().answer(activeRoomId, video)
-                    activity.showCall()
+                    if (sessionLive && runCatching { repository.callSession().answer(activeRoomId, video) }
+                            .onFailure { android.util.Log.w("SendApp", "The call could not be joined", it) }.isSuccess
+                    ) activity.showCall()
                 },
                 onSendAttachment = { staged ->
                     val currentRoom = room

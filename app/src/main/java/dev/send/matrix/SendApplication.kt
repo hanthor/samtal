@@ -46,8 +46,9 @@ class SendApplication : Application(), Configuration.Provider {
         // So the "Messages" and "Calls" channels are in system settings before the first use; off the main
         // thread, as every place that posts to them makes sure of its channel first anyway.
         Thread {
-            dev.send.matrix.notifications.MessageNotifier.ensureChannel(this)
-            dev.send.matrix.notifications.IncomingCalls.ensureChannel(this)
+            // A channel that can't be made now is made again by whatever posts to it; it must not kill the process.
+            runCatching { dev.send.matrix.notifications.MessageNotifier.ensureChannel(this) }
+            runCatching { dev.send.matrix.notifications.IncomingCalls.ensureChannel(this) }
         }.apply { name = "notification-channels"; isDaemon = true; start() }
         ConversationWidget.follow(this)
     }

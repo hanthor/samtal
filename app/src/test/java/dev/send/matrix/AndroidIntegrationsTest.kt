@@ -132,6 +132,16 @@ class AndroidIntegrationsTest {
         assertNotNull((SendApplication() as androidx.work.Configuration.Provider).workManagerConfiguration)
     }
 
+    /** No widget on the home screen: startup follows nothing for one, and stopping is harmless twice over. */
+    @Test
+    fun followingTheWidgetWithNoWidgetIsHarmless() {
+        ConversationWidget.follow(context)
+        ConversationWidget.stopFollowing()
+        ConversationWidget.stopFollowing()
+        ConversationWidget().onDisabled(context)
+        ConversationWidget.follow(context)
+    }
+
     @Test
     fun aReminderComesWhenItsTimeHasComeAndOnlyOnce() {
         val store = MessageReminders.get(context)
