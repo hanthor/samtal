@@ -25,18 +25,25 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** Someone who is in a room, as the room has them. */
 internal data class MetPerson(val userId: String, val name: String?, val avatarUrl: String?)
@@ -103,13 +110,24 @@ internal fun accountsForGroup(members: List<KnownPerson>, accounts: List<String>
 
 /** The people in [rooms] of one account; [members] are those of its groups, by room. Nobody in [hidden] is named. */
 internal fun peopleIn(accountId: String, ownId: String?, rooms: List<MatrixRoom>, members: Map<String, List<MetPerson>>, hidden: Set<String> = emptySet()): List<KnownPerson> {
-    val found = LinkedHashMap<String, KnownPerson>()
+    // One mutable entry per person while the groups are walked, made into a KnownPerson once at the
+    // end: copying the entry for every room someone is met in made as many copies as there are
+    // memberships (someone in fifty groups, fifty copies), for a count and a picture that may come later.
+    class Found(
+        val userId: String,
+        val name: String,
+        var avatarUrl: String?,
+        val conversations: Map<String, String>,
+        val lastMillis: Long,
+        var shared: Int,
+        val bridged: Boolean,
+    )
+    val knownTo = setOf(accountId)
+    val found = LinkedHashMap<String, Found>()
     for (room in rooms.filter { it.dmUserId != null }.sortedWith(CHAT_WITH_ORDER)) {
         val userId = room.dmUserId ?: continue
         if (userId == ownId || userId in hidden || userId in found) continue
-        found[userId] = KnownPerson(
-            userId, room.name, room.avatarUrl, mapOf(accountId to room.id), setOf(accountId), room.lastTimestampMillis ?: 0, shared = 1, bridged = room.bridge != null, pictureFrom = accountId,
-        )
+        found[userId] = Found(userId, room.name, room.avatarUrl, mapOf(accountId to room.id), room.lastTimestampMillis ?: 0, shared = 1, bridged = room.bridge != null)
     }
     for (room in rooms) {
         // Whoever a bridge brings into a group can't be written to on Matrix.
@@ -117,11 +135,15 @@ internal fun peopleIn(accountId: String, ownId: String?, rooms: List<MatrixRoom>
         for (member in members[room.id].orEmpty()) {
             if (member.userId == ownId || member.userId in hidden) continue
             val before = found[member.userId]
-            found[member.userId] = before?.copy(shared = before.shared + 1, avatarUrl = before.avatarUrl ?: member.avatarUrl)
-                ?: KnownPerson(member.userId, member.name?.ifBlank { null } ?: localPart(member.userId), member.avatarUrl, knownTo = setOf(accountId), shared = 1, pictureFrom = accountId)
+            if (before != null) {
+                before.shared++
+                if (before.avatarUrl == null) before.avatarUrl = member.avatarUrl
+            } else {
+                found[member.userId] = Found(member.userId, member.name?.ifBlank { null } ?: localPart(member.userId), member.avatarUrl, emptyMap(), 0, shared = 1, bridged = false)
+            }
         }
     }
-    return found.values.toList()
+    return found.values.map { KnownPerson(it.userId, it.name, it.avatarUrl, it.conversations, knownTo, it.lastMillis, it.shared, it.bridged, pictureFrom = accountId) }
 }
 
 internal fun localPart(userId: String) = userId.removePrefix("@").substringBefore(':')
@@ -143,8 +165,24 @@ internal fun knownPeople(context: Context, repositories: List<MatrixRepository>)
 
 private class PeopleRooms(val ownId: String?, val rooms: List<MatrixRoom>, val hidden: Set<String>)
 
+/**
+ * [flow] kept for [keepMillis] after its last reader leaves, so reopening New chat shows the people
+ * already found instead of walking every group again; the replay goes with it, so nobody is shown
+ * people from a session that has since signed out. While it is kept it stays subscribed, so a room
+ * joining or leaving in the meantime is still picked up.
+ */
+internal fun <T> keptForReopen(flow: Flow<T>, scope: CoroutineScope, keepMillis: Long = PEOPLE_CACHE_MS): SharedFlow<T> =
+    flow.shareIn(scope, SharingStarted.WhileSubscribed(keepMillis, keepMillis), replay = 1)
+
+private val peopleScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+private val peopleByAccount = HashMap<String, SharedFlow<List<KnownPerson>>>()
+
+private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<KnownPerson>> = synchronized(peopleByAccount) {
+    peopleByAccount.getOrPut(repository.accountId) { keptForReopen(peopleFlow(context.applicationContext, repository), peopleScope) }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
-private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<KnownPerson>> =
+private fun peopleFlow(context: Context, repository: MatrixRepository): Flow<List<KnownPerson>> =
     combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, AppLock.get(context).rules) { session, rooms, blocked, trashed, _ ->
         // A locked conversation isn't named here either, nor the person it is with. One pass: this runs on
         // every publish of the list, and the answer is nearly always the same as last time (below).
@@ -173,16 +211,37 @@ private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<
             show()
             val groups = found.rooms.filter { it.dmUserId == null && it.bridge == null }
             if (groups.isEmpty()) return@transformLatest
-            for (group in groups) members[group.id] = repository.peopleInRoom(group.id, ask = false)
-            show()
-            // The phone only has those it saw something of; the homeserver is asked for the rest of the smaller, livelier groups.
-            for (some in groups.sortedByDescending { it.lastTimestampMillis ?: 0 }.take(GROUPS_ASKED_FOR).chunked(5)) {
-                for (group in some) repository.peopleInRoom(group.id, ask = true).let { if (it.isNotEmpty()) members[group.id] = it }
-                show()
+            // The groups are read together, a few at a time, and shown once they are all in: reading
+            // them one after another was a call into the SDK per group in a queue, and showing after
+            // every handful of homeserver answers rebuilt the whole list (and merged it, above) each time.
+            val gate = Semaphore(PEOPLE_ROOMS_AT_ONCE)
+            suspend fun scan(rooms: List<MatrixRoom>, ask: Boolean): List<Pair<String, List<MetPerson>>> = coroutineScope {
+                rooms.map { group -> async { gate.withPermit { group.id to repository.peopleInRoom(group.id, ask = ask) } } }.awaitAll()
             }
+            var met = false
+            for ((roomId, people) in scan(groups, ask = false)) {
+                if (people.isNotEmpty()) {
+                    members[roomId] = people
+                    met = true
+                }
+            }
+            if (met) show()
+            // The phone only has those it saw something of; the homeserver is asked for the rest of the smaller, livelier groups.
+            var learned = false
+            for ((roomId, people) in scan(groups.sortedByDescending { it.lastTimestampMillis ?: 0 }.take(GROUPS_ASKED_FOR), ask = true)) {
+                if (people.isNotEmpty() && people != members[roomId]) {
+                    members[roomId] = people
+                    learned = true
+                }
+            }
+            if (learned) show()
         }.flowOn(Dispatchers.IO)
 
 private const val GROUPS_ASKED_FOR = 30
+/** Group memberships read at once: parallel, without a call into the SDK (or a connection) per group. */
+private const val PEOPLE_ROOMS_AT_ONCE = 8
+/** How long the people found are kept after New chat closes, for the next opening. */
+private const val PEOPLE_CACHE_MS = 5 * 60_000L
 private const val DIRECTORY_RESULTS = 10
 
 /** What the directories of all [repositories] find; one that can't be asked finds nobody. */
