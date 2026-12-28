@@ -60,6 +60,49 @@ internal suspend fun <A, B> List<A>.convertInSteps(convert: suspend (A) -> B, st
 }
 
 /**
+ * Timing for one batch of conversions, to tell whether the [AT_ONCE] at a time above actually overlap.
+ * They run on the repository scope, which is one thread wide (`limitedParallelism(1)`): if a conversion
+ * blocks that thread in the SDK, the batch takes the sum of its conversions, one at a time; if it suspends
+ * waiting on the SDK, the intervals overlap and the sum is several times the wall time. Thread names alone
+ * don't tell, since one-at-a-time work can hop between the IO pool's threads between tasks, so both the
+ * starting and the finishing thread are kept. Logging only: nothing here changes what is converted or shown.
+ */
+internal class ConversionProbe {
+    private val intervals = mutableListOf<Pair<Long, Long>>()
+    private val threads = LinkedHashSet<String>()
+    private var slowestMs = 0L
+
+    @Synchronized
+    fun record(startedThread: String, finishedThread: String, startedMs: Long, endedMs: Long) {
+        intervals += startedMs to endedMs.coerceAtLeast(startedMs)
+        threads += startedThread
+        threads += finishedThread
+        slowestMs = maxOf(slowestMs, endedMs - startedMs)
+    }
+
+    /** One line for the log, or null for a batch too small or too fast to say anything. */
+    @Synchronized
+    fun summary(label: String): String? {
+        if (intervals.size < AT_ONCE) return null
+        val wallMs = intervals.maxOf { it.second } - intervals.minOf { it.first }
+        if (wallMs < 25) return null
+        val sumMs = intervals.sumOf { it.second - it.first }
+        // An end at the same millisecond as a start is not an overlap, so ends are counted first.
+        var running = 0
+        var mostAtOnce = 0
+        val edges = intervals.flatMap { listOf(it.first to 1, it.second to -1) }
+            .sortedWith(compareBy({ it.first }, { it.second }))
+        for ((_, delta) in edges) {
+            running += delta
+            mostAtOnce = maxOf(mostAtOnce, running)
+        }
+        val shownThreads = threads.take(4).joinToString(",") + if (threads.size > 4) ",+${threads.size - 4}" else ""
+        return "10WH serial: $label count=${intervals.size} wallMs=$wallMs sumMs=$sumMs " +
+            "parallelPermille=${sumMs * 1000 / wallMs} mostAtOnce=$mostAtOnce slowestMs=$slowestMs threads=$shownThreads"
+    }
+}
+
+/**
  * Where each conversation sits in a list of rooms, built once and kept for a whole drain of synced
  * conversations: finding the fifty of a chunk, and putting their refreshed selves back, is then a lookup
  * each instead of a walk over every conversation of a large account, several times a chunk.
