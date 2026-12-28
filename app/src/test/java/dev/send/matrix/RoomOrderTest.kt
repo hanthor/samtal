@@ -51,6 +51,12 @@ class RoomOrderTest {
         assertEquals(NewestCheck.NONE, check(shownTime = null, shownUnread = 0, shownSnippet = null, refreshedTime = 40, refreshedUnread = 3, refreshedSnippet = "new"))
         // Newly listed with a time and unread already on it: the summary brought both.
         assertEquals(NewestCheck.NONE, check(shownTime = null, shownUnread = null, shownSnippet = null, refreshedTime = 40, refreshedUnread = 3, refreshedSnippet = "new"))
+        // Newly listed with a time and unread but no snippet, or a snippet that vanished under unread:
+        // the summary isn't showing the message, so the store is asked rather than the row staying blank.
+        assertEquals(NewestCheck.NOW, check(shownTime = null, shownUnread = null, shownSnippet = null, refreshedTime = 40, refreshedUnread = 3, refreshedSnippet = null))
+        assertEquals(NewestCheck.NOW, check(refreshedTime = 40, refreshedUnread = 1, refreshedSnippet = null))
+        // No snippet and nothing unread is not a message being hidden: no timeline for it.
+        assertEquals(NewestCheck.NONE, check(shownSnippet = null, refreshedUnread = 0, refreshedSnippet = null))
         // Newly listed with no time: still read, as before.
         assertEquals(NewestCheck.NOW, check(shownTime = null, shownUnread = null, shownSnippet = null, refreshedTime = null, refreshedUnread = 3, refreshedSnippet = null))
     }

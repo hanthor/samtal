@@ -23,7 +23,7 @@ internal enum class NewestCheck { NOW, WHEN_SHOWN, NONE }
  * stands over the SDK's summary and can hide an edit or redaction of that message from it.
  *
  * A summary with no time needs the read now, as before, and so does one with a time but no snippet while unread
- * rose: there is a message the summary isn't showing. A summary whose time moved on — including one that had no
+ * rose, arrived already unread, or lost the snippet it showed: there is a message the summary isn't showing. A summary whose time moved on — including one that had no
  * time and gained one — is the SDK's own newest message, shown as it is. At the same time, a changed snippet is
  * the SDK's own edit, redaction or same-millisecond message, likewise shown; more unread with the snippet standing
  * still is a message the SDK did not work out, read now. What is left explains nothing (a typing notice, a
@@ -42,8 +42,11 @@ internal fun newestCheck(
     storeRead: Boolean,
 ): NewestCheck = when {
     refreshedTime == null -> NewestCheck.NOW
+    // Before the newly-listed case below: a conversation that arrives (or gains a time) with unread
+    // messages but no snippet would otherwise keep its blank row for good, nothing later asking again.
+    refreshedSnippet == null && refreshedUnread > 0 &&
+        (shownUnread == null || refreshedUnread > shownUnread || shownSnippet != null) -> NewestCheck.NOW
     shownUnread == null -> NewestCheck.NONE
-    refreshedSnippet == null && refreshedUnread > shownUnread -> NewestCheck.NOW
     shownTime == null || refreshedTime > shownTime -> NewestCheck.NONE
     refreshedTime < shownTime -> if (latestEventsLost || storeRead) NewestCheck.WHEN_SHOWN else NewestCheck.NONE
     refreshedSnippet != shownSnippet -> NewestCheck.NONE

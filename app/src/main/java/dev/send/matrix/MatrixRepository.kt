@@ -1015,6 +1015,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         latestEventsLost = false
         newestRead.clear()
         newestSuspect.clear()
+        newestSuspectEpoch++
         syncService?.close()
         syncService = null
         syncStarted = false
@@ -1953,6 +1954,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     private val newestSuspect = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /** Bumped on sign-out, so a read still in flight then doesn't put its suspects back for the next session. */
+    @Volatile private var newestSuspectEpoch = 0
+
     /**
      * The SDK may no longer work out latest messages: it stops for the rest of the session when more than 500
      * conversations change at once, as they do in the first classic sync of a large account. That alone no longer
@@ -1992,28 +1996,35 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Reads the newest message of each of [roomIds] from what is stored here, without asking the server; [toMatrixRoom] shows it. */
     private suspend fun readNewest(roomIds: Collection<String>) = kotlinx.coroutines.coroutineScope {
         // Only a read that finishes settles a suspect conversation: one that timed out or failed is kept in
-        // mind and tried again when its row is shown, not forgotten with its snippet still stale.
+        // mind and tried again when its row is shown, not forgotten with its snippet still stale. Suspects
+        // are taken out before reading and put back if unsettled, so a change that lands while a read is
+        // in flight and marks the conversation suspect again is not settled by that older read.
+        val epoch = newestSuspectEpoch
+        val suspects = roomIds.filterTo(HashSet()) { newestSuspect.remove(it) }
         val settled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-        for (some in roomIds.chunked(NEWEST_AT_ONCE)) {
-            some.map { id ->
-                launch {
-                    try {
-                        // Wrapped, so a timeout (null) is told from the store having nothing to show.
-                        val read = withTimeoutOrNull(NEWEST_READ_MS) { Result.success(newestStored(id)) }
-                        if (read != null) {
-                            val newest = read.getOrNull()
-                            if (newest != null) newestRead[id] = newest else newestRead -= id
-                            settled += id
+        try {
+            for (some in roomIds.chunked(NEWEST_AT_ONCE)) {
+                some.map { id ->
+                    launch {
+                        try {
+                            // Wrapped, so a timeout (null) is told from the store having nothing to show.
+                            val read = withTimeoutOrNull(NEWEST_READ_MS) { Result.success(newestStored(id)) }
+                            if (read != null) {
+                                val newest = read.getOrNull()
+                                if (newest != null) newestRead[id] = newest else newestRead -= id
+                                settled += id
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            android.util.Log.w(TAG, "The newest message of a conversation could not be read", error)
                         }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        android.util.Log.w(TAG, "The newest message of a conversation could not be read", error)
                     }
-                }
-            }.forEach { it.join() }
+                }.forEach { it.join() }
+            }
+        } finally {
+            if (epoch == newestSuspectEpoch) newestSuspect += suspects - settled
         }
-        newestSuspect -= settled
     }
 
     internal suspend fun newestStored(roomId: String): NewestMessage? = client?.getRoom(roomId)?.use { newestStored(it) }
