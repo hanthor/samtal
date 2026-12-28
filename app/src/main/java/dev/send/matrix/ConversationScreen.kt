@@ -2124,6 +2124,8 @@ private fun MessageItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    // A link card's picture at the size the card shows, where the homeserver can thumbnail it.
+    val loadPreview = LocalMediaPreviewLoader.current ?: loadMedia
     val actions = actionsFor(message, features)
     val parts = remember { mutableStateMapOf<Int, Rect>() }
     // While selected, report where each piece of the bubble is on screen, for the long-press overlay.
@@ -2233,7 +2235,7 @@ private fun MessageItem(
                                 loadLinkPreview = loadLinkPreview,
                                 sentPreviews = message.sentPreviews,
                                 sentCard = { sent, withImage ->
-                                    val image = sent.imageSource?.takeIf { withImage }?.let { source -> runCatching { loadMedia(source, "link-preview") }.getOrNull() }
+                                    val image = sent.imageSource?.takeIf { withImage }?.let { source -> runCatching { loadPreview(source, "link-preview") }.getOrNull() }
                                     // The site under it is the link's own; the sender could have written anything there.
                                     LinkPreview(sent.url, sent.title, sent.description, siteName = null, image = image)
                                 },

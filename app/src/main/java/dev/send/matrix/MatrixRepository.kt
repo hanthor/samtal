@@ -4013,11 +4013,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private val linkPreviews = android.util.LruCache<String, java.util.Optional<LinkPreview>>(64)
 
+    /** Previews being fetched, by URL: every visible message with the same link shares the one request. */
+    private val linkPreviewRequests = InFlight<String, LinkPreview?>()
+
     /**
      * OpenGraph preview of [url] from the homeserver (`/media/preview_url` through `Client.getUrlPreview`), with
-     * its image downloaded; null when the server has no preview (previews disabled, unreachable page, no title).
+     * its image downloaded at the size the card shows; null when the server has no preview (previews disabled,
+     * unreachable page, no title). Asked for once per URL at a time ([linkPreviewRequests]), however many
+     * messages on screen carry it, and kept in [linkPreviews] from then on.
      */
-    suspend fun linkPreview(url: String): LinkPreview? = withContext(Dispatchers.IO) {
+    suspend fun linkPreview(url: String): LinkPreview? {
+        linkPreviews.get(url)?.let { return it.orElse(null) }
+        return linkPreviewRequests.get(url) { fetchLinkPreview(url) }
+    }
+
+    private suspend fun fetchLinkPreview(url: String): LinkPreview? = withContext(Dispatchers.IO) {
         linkPreviews.get(url)?.let { return@withContext it.orElse(null) }
         val preview = try {
             val json = org.json.JSONObject(requireClient().getUrlPreview(url, null))
@@ -4029,7 +4039,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             } else {
                 val image = field("og:image")?.takeIf { it.startsWith("mxc://") }?.let { mxc ->
                     try {
-                        mediaFile(MediaSource.fromUrl(mxc).use { it.toJson() }, "link-preview")
+                        // The card is 280dp wide and decodes at 560px: the homeserver's thumbnail, not the
+                        // page's own picture at whatever size it was published (often 1200px and up).
+                        mediaPreviewFile(MediaSource.fromUrl(mxc).use { it.toJson() }, "link-preview")
                     } catch (error: Exception) {
                         null
                     }
