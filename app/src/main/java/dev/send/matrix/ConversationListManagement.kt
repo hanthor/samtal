@@ -107,6 +107,19 @@ internal class ConversationListActions(
 private fun MatrixRoom.blockedBy(blockedUserIds: Set<String>): Boolean = dmUserId != null && dmUserId in blockedUserIds
 
 /**
+ * A cheap stand-in for the set of conversations in [rooms], for asking again sooner when one comes or goes:
+ * the count and the xor of the IDs' hashes, in one pass with nothing built. Building the set itself on every
+ * publish was a hash table of every conversation to learn that nothing had come or gone. A collision (two
+ * changes whose hashes cancel) only leaves the asking to its own clock, as it was before this was keyed on
+ * the set at all.
+ */
+internal fun conversationSetKey(rooms: List<MatrixRoom>): Int {
+    var key = rooms.size
+    for (room in rooms) key = key xor room.id.hashCode()
+    return key
+}
+
+/**
  * The main list: not archived or snoozed, no blocked person's DM; pinned first, otherwise the SDK's recency order.
  * What a label hides is left out unless [withHidden], and what is snoozed unless [withSnoozed], for search and filters.
  * Of a conversation that moved only the new one is listed; a search finds the old one [withMoved].
@@ -273,6 +286,8 @@ internal fun swipeActionLabel(action: SwipeAction, archivedView: Boolean, unread
 @Composable
 internal fun PruneSelection(state: ConversationListState, rooms: List<MatrixRoom>) {
     LaunchedEffect(rooms) {
+        // Nothing picked (nearly always): no set of every conversation on every publish.
+        if (state.selectedIds.isEmpty()) return@LaunchedEffect
         val visible = rooms.mapTo(HashSet()) { it.id }
         if (state.selectedIds.any { it !in visible }) state.selectedIds = state.selectedIds.filter { it in visible }
     }

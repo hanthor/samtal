@@ -357,4 +357,15 @@ class ListFiltersTest {
         compose.onNodeWithText("Maya").assertIsDisplayed()
         compose.onNodeWithText("Work").assertDoesNotExist()
     }
+
+    @Test
+    fun theConversationSetKeyOnlyMovesWhenOneComesOrGoes() {
+        fun room(id: String) = MatrixRoom(id, id, encrypted = true, direct = false)
+        val rooms = listOf(room("!a"), room("!b"), room("!c"))
+        // A new message moves a conversation up; the set is the same.
+        assertEquals(conversationSetKey(rooms), conversationSetKey(rooms.reversed()))
+        assertTrue(conversationSetKey(rooms) != conversationSetKey(rooms + room("!d")))
+        assertTrue(conversationSetKey(rooms) != conversationSetKey(rooms.drop(1)))
+        assertTrue(conversationSetKey(rooms) != conversationSetKey(rooms.drop(1) + room("!d")))
+    }
 }

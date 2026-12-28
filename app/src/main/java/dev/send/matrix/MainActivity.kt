@@ -755,7 +755,7 @@ private fun SendApp(
     val runningCall = (callInProgress ?: callSession)?.controller?.state?.collectAsState()?.value
     // Labels may change on another device, bridges with a conversation: asked for while Send is in front, sooner when conversations come or go.
     val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    LaunchedEffect(sessionLive, inFront, remember(rooms) { rooms.mapTo(HashSet()) { it.id } }) {
+    LaunchedEffect(sessionLive, inFront, remember(rooms) { conversationSetKey(rooms) }) {
         if (sessionLive && inFront) repository.roomMarks.follow()
     }
     val callNotices = remember { androidx.compose.material3.SnackbarHostState() }

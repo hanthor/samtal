@@ -138,6 +138,27 @@ internal class AccountChoice(
     }
 }
 
+/**
+ * How many of [rooms] the main list would show as unread: the count [accountEntries] needs on every publish,
+ * in one pass with no list built. It is [inboxConversations] of [withSnoozes] of [unlockedConversations],
+ * counted: locked, trashed, archived, replaced and label-hidden conversations are out, as are blocked
+ * people's chats and snoozed ones (marked so, or hidden by their snooze at [nowMillis]).
+ */
+internal fun unreadConversations(
+    rooms: List<MatrixRoom>, lockedRooms: Set<String>, chats: Map<String, ChatSettings>,
+    blockedUserIds: Set<String>, trashedRoomIds: Set<String>, nowMillis: Long = System.currentTimeMillis(),
+): Int {
+    var unread = 0
+    for (room in rooms) {
+        if (!room.isUnread || room.archived || room.replaced || room.hiddenByLabel || room.snoozedUntilMillis != null) continue
+        if (room.id in lockedRooms || room.id in trashedRoomIds) continue
+        if (room.dmUserId != null && room.dmUserId in blockedUserIds) continue
+        if (chats[room.id]?.snooze?.hides(room.lastTimestampMillis, nowMillis) == true) continue
+        unread++
+    }
+    return unread
+}
+
 /** Null where there are no accounts to choose from (previews, single screens in tests). */
 internal val LocalAccountChoice = compositionLocalOf<AccountChoice?> { null }
 
@@ -150,7 +171,7 @@ internal fun accountEntries(context: Context): Flow<List<AccountEntry>> = combin
             combine(repository.account, repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { session, rooms, blocked, trashed, chats ->
                 AccountEntry(
                     account.id, session?.userId ?: account.userId.orEmpty(), account.name, account.avatarUrl,
-                    unread = inboxConversations(withSnoozes(unlockedConversations(rooms, AppLock.rules(repository.accountContext).lockedRooms), chats.orEmpty()), blocked, trashed.keys).count { it.isUnread },
+                    unread = unreadConversations(rooms, AppLock.rules(repository.accountContext).lockedRooms, chats.orEmpty(), blocked, trashed.keys),
                 )
             }
         },
