@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +71,8 @@ internal const val MIN_MESSAGE_QUERY = 2
  * index finds word forms the text needn't contain literally ("walked" for "walk"); then the start of the message shows.
  */
 internal fun matchSnippet(text: String, query: String): AnnotatedString {
-    val line = text.replace(Regex("\\s+"), " ").trim()
-    val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val line = text.replace(WHITESPACE, " ").trim()
+    val words = query.trim().split(WHITESPACE).filter { it.isNotEmpty() }
     val whole = query.trim()
     val terms = if (words.size > 1 && line.contains(whole, ignoreCase = true)) listOf(whole) else words
     val first = terms.map { line.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: 0
@@ -98,6 +99,9 @@ internal fun matchSnippet(text: String, query: String): AnnotatedString {
 
 private const val SNIPPET_LEAD = 24
 
+/** Compiled once, not per row per recomposition. */
+private val WHITESPACE = Regex("\\s+")
+
 /** The "Messages" part of the search page: matches in [rooms], newest first as the index returns them. */
 internal fun LazyListScope.messageHitRows(
     state: MessageSearchState,
@@ -106,8 +110,8 @@ internal fun LazyListScope.messageHitRows(
     onMore: () -> Unit,
     onOpen: (MatrixRoom, MessageHit) -> Unit,
 ) {
-    // Two accounts in one room find the same message.
-    val hits = state.hits.filter { it.roomId in rooms }.distinctBy { splitAccountKey(it.roomId).second to it.eventId }
+    // Hits arrive deduped (the SDK mirror, and the merge of several accounts); only the rooms filter is left.
+    val hits = state.hits.filter { it.roomId in rooms }
     if (hits.isNotEmpty()) item(key = "message-hits-title") { SearchSectionTitle(str(R.string.messages)) }
     items(hits, key = { "hit-${it.roomId}-${it.eventId}" }) { hit ->
         val room = rooms.getValue(hit.roomId)
@@ -156,11 +160,14 @@ private fun MessageHitRow(room: MatrixRoom, hit: MessageHit, query: String, onCl
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
+            val you = str(R.string.you)
             Text(
-                buildAnnotatedString {
-                    // In a direct chat only your own messages need saying whose they are.
-                    if (!room.direct || hit.sender == str(R.string.you)) append("${hit.sender}: ")
-                    append(matchSnippet(hit.text, query))
+                remember(hit, query, room.direct, you) {
+                    buildAnnotatedString {
+                        // In a direct chat only your own messages need saying whose they are.
+                        if (!room.direct || hit.sender == you) append("${hit.sender}: ")
+                        append(matchSnippet(hit.text, query))
+                    }
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
