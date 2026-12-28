@@ -122,6 +122,16 @@ class AndroidIntegrationsTest {
         }
     }
 
+    /** Startup pays for neither WorkManager's database nor its schedulers: the first job starts it (SendApplication). */
+    @Test
+    fun workManagerStartsOnFirstUseNotAtStartup() {
+        val startup = packages.getProviderInfo(
+            ComponentName(context, "androidx.startup.InitializationProvider"), PackageManager.GET_META_DATA,
+        )
+        assertFalse("WorkManagerInitializer", startup.metaData?.containsKey("androidx.work.WorkManagerInitializer") == true)
+        assertNotNull((SendApplication() as androidx.work.Configuration.Provider).workManagerConfiguration)
+    }
+
     @Test
     fun aReminderComesWhenItsTimeHasComeAndOnlyOnce() {
         val store = MessageReminders.get(context)

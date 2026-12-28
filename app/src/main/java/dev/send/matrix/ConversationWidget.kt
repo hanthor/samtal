@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -67,7 +68,11 @@ private const val MAX_WIDGET_ROWS = 12
  * session ([MatrixRepository.saveSealed]) and go with it on sign-out.
  */
 class ConversationWidget : AppWidgetProvider() {
+    // A widget put on the home screen while Send runs: following starts then, not before there is one.
+    override fun onEnabled(context: Context) = follow(context)
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        follow(context)
         val pending = goAsync()
         scope.launch {
             try {
@@ -84,6 +89,7 @@ class ConversationWidget : AppWidgetProvider() {
     internal companion object {
         private const val SNAPSHOT = "widget"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val following = AtomicBoolean(false)
 
         /** One account, or all of them while the list shows them all. */
         private fun shownAccounts(context: Context): List<String> = AccountRegistry.get(context).run {
@@ -118,18 +124,26 @@ class ConversationWidget : AppWidgetProvider() {
                 }
         }
 
-        /** Keeps the widgets on the home screen up to date while the process lives. */
+        /**
+         * Keeps the widgets on the home screen up to date while the process lives. With no widget there is
+         * nothing to keep up, and no account's conversations are followed for one: [onEnabled] and [onUpdate]
+         * ask again when a widget appears.
+         */
         fun follow(context: Context) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return
+            if (!following.compareAndSet(false, true)) return
+            val app = context.applicationContext
             scope.launch {
                 var first = true
-                val registry = AccountRegistry.get(context)
-                val lock = AppLock.get(context)
-                combine(registry.state, registry.unified, lock.rules) { _, _, rules -> Triple(shownAccounts(context), rules.appLock, rules.lockedRooms) }.distinctUntilChanged().collectLatest { (ids, locked, _) ->
+                val registry = AccountRegistry.get(app)
+                val lock = AppLock.get(app)
+                combine(registry.state, registry.unified, lock.rules) { _, _, rules -> Triple(shownAccounts(app), rules.appLock, rules.lockedRooms) }.distinctUntilChanged().collectLatest { (ids, locked, _) ->
                     // Another account's conversations, and locked ones, go at once, also before this one's are loaded. A
                     // process that just started may not know its conversations yet: their last picture stays until it does.
-                    if (!first || locked) runCatching { draw(context, currentRows(context, ids)) }
+                    if (!first || locked) runCatching { draw(app, currentRows(app, ids)) }
                     first = false
-                    ids.singleOrNull()?.let { followAccount(AccountContext(context, it)) } ?: followAll(context, ids)
+                    ids.singleOrNull()?.let { followAccount(AccountContext(app, it)) } ?: followAll(app, ids)
                 }
             }
         }

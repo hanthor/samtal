@@ -225,6 +225,17 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- WorkManager on first use, not at startup: SendApplication gives its configuration (see there). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
         <!-- Reply / Mark as read from message notifications (explicit PendingIntents only). -->
         <receiver android:name=".notifications.NotificationActionReceiver" android:exported="false" />
         <provider

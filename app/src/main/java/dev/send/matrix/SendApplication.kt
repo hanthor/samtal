@@ -1,13 +1,20 @@
 package dev.send.matrix
 
 import android.app.Application
+import androidx.work.Configuration
 import org.matrix.rustcomponents.sdk.LogLevel
 import org.matrix.rustcomponents.sdk.TracingConfiguration
 import org.matrix.rustcomponents.sdk.TracingFileConfiguration
 import org.matrix.rustcomponents.sdk.initPlatform
 import org.matrix.rustsdk.Android
 
-class SendApplication : Application() {
+/**
+ * WorkManager starts on first use ([Configuration.Provider]), not at every process start: its jobs (scheduled
+ * messages, reminders, background sync) ask for it themselves, and Android wakes those after a restart.
+ */
+class SendApplication : Application(), Configuration.Provider {
+    override val workManagerConfiguration: Configuration get() = Configuration.Builder().build()
+
     override fun onCreate() {
         super.onCreate()
         AppText.context = this
@@ -36,9 +43,12 @@ class SendApplication : Application() {
         )
         // Before the first activity, which it watches.
         AppLock.get(this)
-        // Registered up front so the "Messages" and "Calls" channels are in system settings before the first use.
-        dev.send.matrix.notifications.MessageNotifier.ensureChannel(this)
-        dev.send.matrix.notifications.IncomingCalls.ensureChannel(this)
+        // So the "Messages" and "Calls" channels are in system settings before the first use; off the main
+        // thread, as every place that posts to them makes sure of its channel first anyway.
+        Thread {
+            dev.send.matrix.notifications.MessageNotifier.ensureChannel(this)
+            dev.send.matrix.notifications.IncomingCalls.ensureChannel(this)
+        }.apply { name = "notification-channels"; isDaemon = true; start() }
         ConversationWidget.follow(this)
     }
 }

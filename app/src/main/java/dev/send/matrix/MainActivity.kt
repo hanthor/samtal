@@ -586,7 +586,8 @@ private fun SendApp(
     val rooms by repository.joinedRooms.collectAsState()
     val scheduledStore = remember(activity) { ScheduledMessages.get(activity) }
     val scheduledMessages by scheduledStore.messages.collectAsState()
-    var callSession by remember { mutableStateOf<NativeMatrixCallSession?>(null) }
+    // Only once a call needed it: building the Element Call stack is not part of showing the list.
+    val callSession by repository.existingCallSession.collectAsState()
     val account by repository.account.collectAsState()
     val recoveryState by repository.recoveryState.collectAsState()
     val backupState by repository.backupState.collectAsState()
@@ -700,27 +701,27 @@ private fun SendApp(
     // restored as true before restore() has reopened the client.
     val sessionLive = account != null
     LaunchedEffect(sessionLive) {
-        if (sessionLive) {
-            callSession = repository.callSession()
-            repository.loadDrafts()
-        } else callSession = null
+        if (sessionLive) repository.loadDrafts()
     }
-    // Answer from the call notification or the incoming-call screen: join once the session is live.
+    // Answer from the call notification or the incoming-call screen: join once the session is live, building
+    // the call stack then if the ring hasn't already.
     val answeredCall = activity.pendingCall.value
-    LaunchedEffect(callSession, answeredCall) {
+    LaunchedEffect(sessionLive, answeredCall) {
         val call = answeredCall ?: return@LaunchedEffect
-        val session = callSession ?: return@LaunchedEffect
+        if (!sessionLive) return@LaunchedEffect
+        val session = repository.callSession()
         // Calling back opens the conversation, which asks where it is locked; the call waits for that.
         if (call.outgoing) snapshotFlow { lock.mayShow(accountKey(repository.accountId, call.roomId)) }.first { it }
         if (call.outgoing) session.startCall(call.roomId, call.video) else session.answer(call.roomId, call.video)
         activity.showCall()
         activity.pendingCall.value = null
     }
-    LaunchedEffect(callSession, activeRoomId, activeRoomIsDirect) {
-        // Long enough to have come here for a while, not only past it.
-        if (activeRoomId.isBlank() || !activeRoomIsDirect) return@LaunchedEffect
+    LaunchedEffect(sessionLive, activeRoomId, activeRoomIsDirect) {
+        // Long enough to have come here for a while, not only past it. Reading a DM is where a call is likely
+        // next, so the stack is built then rather than at startup.
+        if (!sessionLive || activeRoomId.isBlank() || !activeRoomIsDirect) return@LaunchedEffect
         delay(500)
-        callSession?.prepare()
+        repository.callSession().prepare()
     }
     // Whichever account it is with: the way back to it stays when another one is shown.
     val callInProgress by CallInProgress.session.collectAsState()
@@ -738,7 +739,9 @@ private fun SendApp(
     // first sign-in, an explanation before Android's notification permission prompt.
     LaunchedEffect(sessionLive) {
         if (!sessionLive) return@LaunchedEffect
-        PushRegistration.start(activity)
+        // Distributor questions, preferences and WorkManager's first start: none of it belongs before the list.
+        val accountContext = AccountContext.of(activity)
+        withContext(Dispatchers.IO) { PushRegistration.start(accountContext) }
         if (!notificationsAllowed(activity) && !notificationPermissionPrompted(activity)) showNotificationPrompt = true
     }
     // Read receipts follow the conversation the user is looking at.
@@ -1772,7 +1775,7 @@ private fun SendApp(
                     )
                 },
                 onCall = { video ->
-                    callSession?.startCall(activeRoomId, video)
+                    if (sessionLive) repository.callSession().startCall(activeRoomId, video)
                     activity.showCall()
                 },
                 identityNotice = identityNotice?.let { notice ->
@@ -1789,7 +1792,7 @@ private fun SendApp(
                     ?.let { RoomCallBanner(participantCount = it.callParticipants.size, video = it.callVideo) },
                 onJoinCall = {
                     val video = rooms.firstOrNull { it.id == activeRoomId }?.callVideo == true
-                    callSession?.answer(activeRoomId, video)
+                    if (sessionLive) repository.callSession().answer(activeRoomId, video)
                     activity.showCall()
                 },
                 onSendAttachment = { staged ->
