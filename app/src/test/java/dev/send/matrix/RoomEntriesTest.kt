@@ -4,6 +4,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,5 +84,75 @@ class RoomEntriesTest {
     @Test
     fun nothingNeedsNoStep() = runBlocking {
         emptyList<Int>().convertInSteps({ it }) { _, _ -> error("Nothing to show") }
+    }
+
+    private fun room(id: String, unread: Int = 0) =
+        MatrixRoom(id = id, name = id, encrypted = false, direct = true, unreadCount = unread)
+
+    @Test
+    fun aDrainsIndexFindsAndReplacesWithoutWalkingTheList() {
+        val rooms = (1..2_777).map { room("room$it") }.toMutableList()
+        val index = RoomIndex(rooms)
+        assertEquals("room2777", index.room(rooms, "room2777")?.id)
+        assertNull(index.room(rooms, "a-space"))
+        // A refresh that reads as shown changes nothing, and keeps the shown conversation itself.
+        val shown = rooms[41]
+        assertFalse(index.replace(rooms, shown.copy()))
+        assertSame(shown, rooms[41])
+        assertTrue(index.replace(rooms, shown.copy(unreadCount = 3)))
+        assertEquals(3, rooms[41].unreadCount)
+        assertFalse(index.replace(rooms, room("a-space", unread = 1)))
+    }
+
+    @Test
+    fun aDrainsIndexKeepsUpWithTheListChangingUnderIt() {
+        val rooms = (1..100).map { room("room$it") }.toMutableList()
+        val index = RoomIndex(rooms)
+        // A diff lands between chunks: one arrives at the front, shifting every place, one goes, one is new.
+        rooms.add(0, room("arrived"))
+        rooms.removeAll { it.id == "room50" }
+        rooms += room("appended")
+        assertEquals("room1", index.room(rooms, "room1")?.id)
+        assertEquals("room100", index.room(rooms, "room100")?.id)
+        assertEquals("arrived", index.room(rooms, "arrived")?.id)
+        assertEquals("appended", index.room(rooms, "appended")?.id)
+        assertNull(index.room(rooms, "room50"))
+        assertTrue(index.replace(rooms, room("room100", unread = 2)))
+        assertEquals(2, rooms.last { it.id == "room100" }.unreadCount)
+        // The same conversation replaced in place by a diff is the one found afterwards.
+        val place = rooms.indexOfFirst { it.id == "room7" }
+        rooms[place] = room("room7", unread = 5)
+        assertEquals(5, index.room(rooms, "room7")?.unreadCount)
+        // Emptied, as on signing out, nothing is found and nothing is put back.
+        rooms.clear()
+        assertNull(index.room(rooms, "room7"))
+        assertFalse(index.replace(rooms, room("room7", unread = 1)))
+    }
+
+    @Test
+    fun aBurstPaintsAFewTimesNotOnceAChunk() {
+        // The baseline account's first answer: 2,777 conversations in chunks of fifty is 56 chunks.
+        val paints = SyncedPublishCoalescer()
+        val paintedAt = (1..56).filter { chunk -> paints.onChunk(changed = true, drained = chunk == 56) }
+        // The first change paints at once; the rest gather, and the last of the drain paints.
+        assertEquals(listOf(1, 17, 33, 49, 56), paintedAt)
+        assertFalse(paints.finish())
+    }
+
+    @Test
+    fun aQuietDrainPaintsNothingAndASmallOnePaintsAtOnce() {
+        val quiet = SyncedPublishCoalescer()
+        assertFalse((1..56).any { chunk -> quiet.onChunk(changed = false, drained = chunk == 56) })
+        assertFalse(quiet.finish())
+        // One chunk, as most syncs are: its change paints as it always did.
+        assertTrue(SyncedPublishCoalescer().onChunk(changed = true, drained = true))
+        // A first change deep into a burst still paints at once, not sixteen chunks later.
+        val late = SyncedPublishCoalescer()
+        repeat(20) { assertFalse(late.onChunk(changed = false, drained = false)) }
+        assertTrue(late.onChunk(changed = true, drained = false))
+        // Whatever gathered after the last paint is painted when the drain ends, once.
+        assertFalse(late.onChunk(changed = true, drained = false))
+        assertTrue(late.finish())
+        assertFalse(late.finish())
     }
 }

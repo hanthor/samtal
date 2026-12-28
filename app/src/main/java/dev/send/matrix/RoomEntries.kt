@@ -60,6 +60,104 @@ internal suspend fun <A, B> List<A>.convertInSteps(convert: suspend (A) -> B, st
 }
 
 /**
+ * Where each conversation sits in a list of rooms, built once and kept for a whole drain of synced
+ * conversations: finding the fifty of a chunk, and putting their refreshed selves back, is then a lookup
+ * each instead of a walk over every conversation of a large account, several times a chunk.
+ *
+ * The list may change under it while a drain goes on (a diff landing between chunks). A change of size, or
+ * of the conversations at a few fixed places, or a place that no longer holds its conversation, rebuilds
+ * the index once from the list as it stands; after that, lookups are exact again. The caller holds whatever
+ * guards the list, so it cannot change during a call. A conversation listed since the index was built,
+ * in a change that left size and those fixed places as they were and moved nothing that is looked up, is
+ * the one case missed until the next rebuild; its own diff already brought it in converted, and the next
+ * sync that touches it refreshes it.
+ */
+internal class RoomIndex(rooms: List<MatrixRoom>) {
+    private var places = HashMap<String, Int>()
+    private var size = -1
+    private var first: String? = null
+    private var quarter: String? = null
+    private var half: String? = null
+    private var threeQuarters: String? = null
+    private var last: String? = null
+
+    init {
+        rebuild(rooms)
+    }
+
+    private fun rebuild(rooms: List<MatrixRoom>) {
+        places = HashMap(rooms.size + rooms.size / 2 + 1)
+        rooms.forEachIndexed { place, room -> places.putIfAbsent(room.id, place) }
+        size = rooms.size
+        first = rooms.firstOrNull()?.id
+        quarter = rooms.getOrNull(rooms.size / 4)?.id
+        half = rooms.getOrNull(rooms.size / 2)?.id
+        threeQuarters = rooms.getOrNull(rooms.size * 3 / 4)?.id
+        last = rooms.lastOrNull()?.id
+    }
+
+    private fun place(rooms: List<MatrixRoom>, id: String): Int? {
+        if (rooms.size != size || rooms.firstOrNull()?.id != first || rooms.getOrNull(rooms.size / 4)?.id != quarter ||
+            rooms.getOrNull(rooms.size / 2)?.id != half || rooms.getOrNull(rooms.size * 3 / 4)?.id != threeQuarters ||
+            rooms.lastOrNull()?.id != last
+        ) {
+            rebuild(rooms)
+        }
+        var at = places[id] ?: return null
+        if (at !in rooms.indices || rooms[at].id != id) {
+            rebuild(rooms)
+            at = places[id] ?: return null
+        }
+        return at
+    }
+
+    /** The conversation [id] as the list now holds it, or null where it isn't listed. */
+    fun room(rooms: List<MatrixRoom>, id: String): MatrixRoom? = place(rooms, id)?.let(rooms::get)
+
+    /**
+     * Puts [room] where the list holds its conversation, and says whether that changed anything: a refreshed
+     * conversation that reads exactly as the one shown leaves the shown one in place, identity and all, and
+     * is no reason to put the whole list together again.
+     */
+    fun replace(rooms: MutableList<MatrixRoom>, room: MatrixRoom): Boolean {
+        val at = place(rooms, room.id) ?: return false
+        if (rooms[at] == room) return false
+        rooms[at] = room
+        return true
+    }
+}
+
+/** Chunks of synced conversations between paints of the list while a burst drains; see [SyncedPublishCoalescer]. */
+private const val PUBLISH_EVERY_CHUNKS = 16
+
+/**
+ * When a drain of synced conversations paints the list. A chunk at a time is fifty conversations, so the
+ * first answer of a large account (2,777 conversations) painted some fifty-six times, each paint putting
+ * the whole list together and sorting it anew. The first change paints at once, so nothing waits to be
+ * seen; after that, changes gather for [PUBLISH_EVERY_CHUNKS] chunks (800 conversations) between paints,
+ * and whatever is left paints when the drain runs out. A chunk that changed nothing never paints.
+ */
+internal class SyncedPublishCoalescer {
+    private var unpublished = false
+    private var published = false
+    private var chunksSincePublish = 0
+
+    /** A chunk is done: whether it [changed] anything, and whether the drain has [drained] its queue. */
+    fun onChunk(changed: Boolean, drained: Boolean): Boolean {
+        if (changed) unpublished = true
+        chunksSincePublish++
+        if (!unpublished || (published && !drained && chunksSincePublish < PUBLISH_EVERY_CHUNKS)) return false
+        unpublished = false
+        published = true
+        chunksSincePublish = 0
+        return true
+    }
+
+    /** The drain is over, however it ended: whether a change is still waiting to be painted. */
+    fun finish(): Boolean = unpublished.also { unpublished = false }
+}
+
+/**
  * Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. [grown] is called
  * now and then while many are being added.
  */
