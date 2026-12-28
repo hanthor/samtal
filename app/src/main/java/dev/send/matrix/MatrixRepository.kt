@@ -366,6 +366,8 @@ data class RoomPerson(
     val isMe: Boolean = false,
     /** Theirs in the phone's contacts, which stands in for [displayName] here and is never sent. */
     val contactName: String? = null,
+    /** How their bridge knows them (username, phone, email); empty for Matrix people. */
+    val bridgeIdentifiers: List<String> = emptyList(),
 ) {
     val name: String get() = contactName ?: sentName
     /** What they are called in what is sent from here. */
@@ -2460,7 +2462,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private fun titleOf(name: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, contact: Contact?): String {
         if (info == null || bridge == null) return name
         // Some bridges name a conversation after the person in it: with their number, as long as they know no more.
-        if (contact != null && info.rawName?.let(::phoneNumber)?.let { it == contactAddress(contact.userId) } == true) return contact.title
+        if (contact != null && info.rawName?.let(::phoneNumber)?.let { it == contactAddress(contact.userId) } == true) return BridgedContacts.of(contact.userId)?.name ?: contact.title
         if (!info.rawName.isNullOrBlank() || !info.canonicalAlias.isNullOrBlank()) return name
         if (contact != null) return contact.title
         return nameWithoutBot(
@@ -4723,12 +4725,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     }
                 }
             }
+            // Bridge metadata for the card, instead of Beeper mxids; capped so a big bridged group stays cheap.
+            val identifiers = members.filter { it.userId.endsWith(":beeper.local") }.take(20).associate { member ->
+                member.userId to runCatching {
+                    val (code, body) = clientApi("GET", "/_matrix/client/v3/profile/${encodePath(member.userId)}", null)
+                    if (code in 200..299) bridgeIdentifiers(org.json.JSONObject(body)) else emptyList()
+                }.getOrDefault(emptyList())
+            }
             val people = members.filter { (it.membership is MembershipState.Join || it.membership is MembershipState.Invite) && it.userId != bridge?.botId }
                 .map { member ->
                     RoomPerson(
                         userId = member.userId,
                         displayName = member.displayName?.takeIf { it.isNotBlank() },
                         contactName = BridgedContacts.of(member.userId)?.name,
+                        bridgeIdentifiers = identifiers[member.userId].orEmpty(),
                         avatarUrl = BridgedContacts.picture(member.userId, member.avatarUrl),
                         invited = member.membership is MembershipState.Invite,
                         role = when (member.suggestedRoleForPowerLevel) {
