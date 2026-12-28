@@ -10,6 +10,13 @@ const MAX_DEVICES = 20;
 const DAY = 24 * 3600;
 
 const json = (value, status = 200) => Response.json(value, { status });
+
+// The gateway's own key, parsed once while the worker stays warm; a changed secret parses afresh.
+let ownKey = null;
+function vapidKey(env) {
+  if (ownKey?.text !== env.VAPID_KEY) ownKey = { text: env.VAPID_KEY, jwk: JSON.parse(env.VAPID_KEY) };
+  return ownKey.jwk;
+}
 const failure = (status, errcode, error) => json({ errcode, error }, status);
 
 /** The body as JSON; null when it is too long or isn't JSON. */
@@ -98,7 +105,7 @@ async function notify(request, env) {
   // Only what Send needs to fetch the message itself, whatever else the homeserver sent along.
   const message = new TextEncoder().encode(JSON.stringify({ event_id: eventId, room_id: roomId }));
   if (message.length > 2000) return failure(400, "M_BAD_JSON", "IDs are too long");
-  const authorization = await vapidHeader(JSON.parse(env.VAPID_KEY), PUSH_SERVER, env.CONTACT);
+  const authorization = await vapidHeader(vapidKey(env), PUSH_SERVER, env.CONTACT);
   const results = await Promise.all(devices.map((device) => push(device, message, authorization)));
   if (results.includes("failed")) return failure(502, "M_UNKNOWN", "The push server didn't take it");
   return json({ rejected: devices.filter((_, index) => results[index] === "gone").map((device) => device?.pushkey).filter((key) => typeof key === "string") });
@@ -109,7 +116,7 @@ export default {
     if (new URL(request.url).pathname !== PATH) return failure(404, "M_UNRECOGNIZED", "Not found");
     if (request.method === "GET") {
       // How UnifiedPush recognises a Matrix gateway, and the key that an app has to register with.
-      return json({ unifiedpush: { gateway: "matrix" }, vapid: publicKey(JSON.parse(env.VAPID_KEY)) });
+      return json({ unifiedpush: { gateway: "matrix" }, vapid: publicKey(vapidKey(env)) });
     }
     if (request.method !== "POST") return failure(405, "M_UNRECOGNIZED", "Method not allowed");
     return notify(request, env);

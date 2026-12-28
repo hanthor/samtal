@@ -54,11 +54,22 @@ export function publicKey(jwk) {
   return toBase64Url(concat(new Uint8Array([4]), fromBase64Url(jwk.x), fromBase64Url(jwk.y)));
 }
 
+// The last header signed, and what it was signed for. A token is good for twelve hours, and signing one
+// (importing the key, an ECDSA signature) was the gateway's whole cost on every push but the fetch itself;
+// a worker that stays warm now signs about twice a day. The public half names the key, so a rotated key
+// signs afresh. Kept an hour short of its expiry, so a push never carries a token about to lapse.
+let signed = null;
+
 /** The Authorization header that lets this gateway, and nobody else, push to tokens registered with its key. */
 export async function vapidHeader(jwk, audience, subject, now = Date.now()) {
+  const forWhat = `${audience}\n${subject}\n${jwk.x}\n${jwk.y}`;
+  if (signed?.forWhat === forWhat && now < signed.until) return signed.header;
   const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d }, SIGNING, false, ["sign"]);
   const part = (value) => toBase64Url(encoder.encode(JSON.stringify(value)));
-  const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: audience, exp: Math.floor(now / 1000) + 12 * 3600, sub: subject })}`;
+  const expires = Math.floor(now / 1000) + 12 * 3600;
+  const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: audience, exp: expires, sub: subject })}`;
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(unsigned));
-  return `vapid t=${unsigned}.${toBase64Url(signature)}, k=${publicKey(jwk)}`;
+  const header = `vapid t=${unsigned}.${toBase64Url(signature)}, k=${publicKey(jwk)}`;
+  signed = { forWhat, header, until: (expires - 3600) * 1000 };
+  return header;
 }
