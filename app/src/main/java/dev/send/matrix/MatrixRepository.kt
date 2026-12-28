@@ -2420,6 +2420,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             avatarUrl = contactPictureOf(contact) ?: info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(roomId, it.userId) },
             movedTo = info?.successorRoom?.roomId,
             people = info?.joinedMembersCount?.toInt() ?: 0,
+            invited = info?.invitedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
         )
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.remove(matrixRoom.id) }

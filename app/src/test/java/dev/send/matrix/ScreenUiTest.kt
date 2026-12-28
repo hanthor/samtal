@@ -634,6 +634,31 @@ class ScreenUiTest {
     }
 
     @Test
+    fun detailsOfABigGroupBuildAHundredPeopleRows() {
+        val people = (1..150).map { RoomPerson("@person$it:example.org", "Person $it", null, isMe = it == 1) }
+        val loaded = RoomDetails(
+            roomId = "!big:example.org", name = "Big group", topic = null, avatarUrl = null, direct = false, encrypted = true,
+            people = people, notifications = NotificationLevel.All,
+            canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = null, dmIdentity = null,
+        )
+        show {
+            ConversationDetailsScreen(
+                title = "Big group", isDirect = false, avatarUrl = null, actions = detailsActions(loaded), refreshKey = 0, muted = false,
+                shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = null,
+                onMedia = {}, onOpenMedia = {}, onBack = {},
+            )
+        }
+        val list = compose.onNodeWithTag(DETAILS_LIST_TAG)
+        // The header counts everyone, even though only a hundred rows are built below.
+        list.performScrollToNode(hasText("150 people"))
+        compose.onNodeWithText("150 people").assertIsDisplayed()
+        list.performScrollToNode(hasText("+50 more"))
+        compose.onNodeWithText("+50 more").assertIsDisplayed()
+        compose.onNodeWithText("Person 100").assertExists()
+        compose.onNodeWithText("Person 101").assertDoesNotExist()
+    }
+
+    @Test
     fun starredMessagesOpenAndUnstar() {
         show {
             StarredMessagesScreen(

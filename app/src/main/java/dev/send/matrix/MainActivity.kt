@@ -1947,7 +1947,9 @@ private fun SendApp(
                 threads = threads,
                 avatarUrl = shownRoom?.avatarUrl,
                 details = detailsActions,
-                detailsRefreshKey = activeRoom to (verificationFlow == VerificationFlow.Verified),
+                // Who is in the room, not the room entry whole: that changes with every message, and each
+                // change would reload every member into the open details page (see MatrixRoom.detailsKey).
+                detailsRefreshKey = activeRoom?.detailsKey to (verificationFlow == VerificationFlow.Verified),
                 sounds = sounds,
                 sharedKey = if (unified == null) shownRoomId else accountKey(repository.accountId, shownRoomId),
                 chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
