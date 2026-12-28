@@ -1417,7 +1417,7 @@ private fun SendApp(
         // composer recomposes this). The same for the sets handed to the conversation screen.
         val shownRoom = remember(rooms, shownRoomId) { rooms.firstOrNull { it.id == shownRoomId } }
         val activeRoom = remember(rooms, activeRoomId) { rooms.firstOrNull { it.id == activeRoomId } }
-        val earlierRoom = remember(rooms, shownRoom) { shownRoom?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } } }
+        val earlierRoom = remember(rooms, shownRoom, shownRoomId) { shownRoom?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } } }
         val remindedIds = remember(reminders) { reminders.mapTo(HashSet()) { it.eventId } }
         val starredIds = remember(starredEvents, activeRoomId) { starredEvents[activeRoomId].orEmpty().toSet() }
         val starredRoomIds = remember(starredEvents) { starredEvents.filterValues { it.isNotEmpty() }.keys }
