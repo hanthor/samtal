@@ -2529,49 +2529,67 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         syncedRefresh = repositoryScope.launch {
             // The latest message of each is worked out after the answer is in.
             delay(SYNCED_SETTLE_MS)
-            while (true) {
-                val listed = synchronized(roomEntries) { roomEntries.mapTo(HashSet()) { it.id } }
-                val next = synchronized(syncedRooms) {
-                    val some = syncedRooms.asSequence().filter { it in listed }.take(SYNCED_AT_ONCE).toSet()
-                    if (some.isEmpty()) {
-                        syncedRooms.clear()
-                        syncedRefresh = null
-                    } else {
-                        syncedRooms -= some
+            // One index and one paint schedule for the whole drain: a burst is dozens of chunks, and
+            // neither finding a chunk's conversations nor painting them may cost a walk over every
+            // conversation of the account each time. See [RoomIndex] and [SyncedPublishCoalescer].
+            val index = synchronized(roomEntries) { RoomIndex(roomEntries) }
+            val paints = SyncedPublishCoalescer()
+            try {
+                while (true) {
+                    val next = synchronized(roomEntries) {
+                        synchronized(syncedRooms) {
+                            val some = syncedRooms.asSequence().filter { index.room(roomEntries, it) != null }.take(SYNCED_AT_ONCE).toSet()
+                            if (some.isEmpty()) {
+                                syncedRooms.clear()
+                                syncedRefresh = null
+                            } else {
+                                syncedRooms -= some
+                            }
+                            some
+                        }
                     }
-                    some
-                }
-                if (next.isEmpty()) break
-                // The summaries first: they say which conversations, if any, still need a timeline read for
-                // their newest message. Reading every changed one, as a lost latest-events queue once made
-                // this do for the rest of the session, is a timeline per typing notice and receipt.
-                val shown = synchronized(roomEntries) { roomEntries.filter { it.id in next }.associateBy { it.id } }
-                refreshRooms(next, publish = false).join()
-                val refreshed = synchronized(roomEntries) { roomEntries.filter { it.id in next }.associateBy { it.id } }
-                val toRead = mutableSetOf<String>()
-                for (id in next) {
-                    val now = refreshed[id] ?: continue
-                    val before = shown[id]
-                    // The SDK's own newest message has passed the one read here: that one is no longer kept.
-                    if (now.lastTimestampMillis != null && newestRead[id]?.let { now.lastTimestampMillis > it.timeMillis } == true) newestRead -= id
-                    when (newestCheck(
-                        before?.lastTimestampMillis, before?.unreadCount, before?.lastMessage,
-                        now.lastTimestampMillis, now.unreadCount, now.lastMessage,
-                        latestEventsLost, storeRead = newestRead.containsKey(id),
-                    )) {
-                        NewestCheck.NOW -> toRead += id
-                        // Unexplained, but not worth a timeline until the row is shown; see [newestSuspect].
-                        NewestCheck.WHEN_SHOWN -> newestSuspect += id
-                        NewestCheck.NONE -> newestSuspect -= id
+                    if (next.isEmpty()) break
+                    // The summaries first: they say which conversations, if any, still need a timeline read for
+                    // their newest message. Reading every changed one, as a lost latest-events queue once made
+                    // this do for the rest of the session, is a timeline per typing notice and receipt.
+                    fun listed(ids: Set<String>) = synchronized(roomEntries) {
+                        ids.mapNotNull { id -> index.room(roomEntries, id)?.let { id to it } }.toMap()
+                    }
+                    val shown = listed(next)
+                    refreshRooms(next, publish = false, index = index).join()
+                    val refreshed = listed(next)
+                    val toRead = mutableSetOf<String>()
+                    for (id in next) {
+                        val now = refreshed[id] ?: continue
+                        val before = shown[id]
+                        // The SDK's own newest message has passed the one read here: that one is no longer kept.
+                        if (now.lastTimestampMillis != null && newestRead[id]?.let { now.lastTimestampMillis > it.timeMillis } == true) newestRead -= id
+                        when (newestCheck(
+                            before?.lastTimestampMillis, before?.unreadCount, before?.lastMessage,
+                            now.lastTimestampMillis, now.unreadCount, now.lastMessage,
+                            latestEventsLost, storeRead = newestRead.containsKey(id),
+                        )) {
+                            NewestCheck.NOW -> toRead += id
+                            // Unexplained, but not worth a timeline until the row is shown; see [newestSuspect].
+                            NewestCheck.WHEN_SHOWN -> newestSuspect += id
+                            NewestCheck.NONE -> newestSuspect -= id
+                        }
+                    }
+                    if (toRead.isNotEmpty()) {
+                        readNewest(toRead)
+                        refreshRooms(toRead, publish = false, index = index).join()
+                    }
+                    // Judged on what the chunk finally holds, timeline reads included: a read that gives
+                    // back the snippet already shown is no change, and paints nothing.
+                    val settled = if (toRead.isEmpty()) refreshed else listed(next)
+                    val changed = settled.any { (id, now) -> now != shown[id] }
+                    if (paints.onChunk(changed, drained = synchronized(syncedRooms) { syncedRooms.isEmpty() })) {
+                        synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
                     }
                 }
-                if (toRead.isNotEmpty()) {
-                    readNewest(toRead)
-                    refreshRooms(toRead, publish = false).join()
-                }
-                if (toRead.isNotEmpty() || refreshed.any { (id, now) -> now != shown[id] }) {
-                    synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
-                }
+            } finally {
+                // However the drain ends, a change it already made is not left unpainted.
+                if (paints.finish()) synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             }
         }
     }
@@ -2613,8 +2631,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /**
      * [refreshRoom] for many at once: the list is put together once, not once for every room of a large account.
      * Without [publish] the caller puts the list together itself, once it has done whatever else the batch needs.
+     * A caller draining many batches passes its [index], so putting a batch back is a lookup a room rather
+     * than a walk over the whole list; either way, a room that reads as it already did changes nothing and
+     * paints nothing.
      */
-    private fun refreshRooms(roomIds: Set<String>, publish: Boolean = true): Job {
+    private fun refreshRooms(roomIds: Set<String>, publish: Boolean = true, index: RoomIndex? = null): Job {
         return repositoryScope.launch {
             roomEntriesLock.withLock {
                 val updated = HashMap<String, MatrixRoom>()
@@ -2630,8 +2651,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }) { rooms, _ -> for (room in rooms) if (room != null) updated[room.id] = room }
                 synchronized(roomEntries) {
                     var changed = false
-                    for (index in roomEntries.indices) {
-                        roomEntries[index] = updated[roomEntries[index].id]?.also { changed = true } ?: continue
+                    if (index != null) {
+                        for (room in updated.values) if (index.replace(roomEntries, room)) changed = true
+                    } else {
+                        for (place in roomEntries.indices) {
+                            val room = updated[roomEntries[place].id] ?: continue
+                            if (room != roomEntries[place]) {
+                                roomEntries[place] = room
+                                changed = true
+                            }
+                        }
                     }
                     if (changed && publish) publishRooms(roomEntries.toList())
                 }
