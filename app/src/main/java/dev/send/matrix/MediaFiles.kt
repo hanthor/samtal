@@ -10,16 +10,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 /**
  * Decrypted attachments under [dir], one file per media source. A file in here is taken for complete and never
- * fetched again, so it only appears once everything is written: each download fills a partial file of its own —
- * never a whole-file `ByteArray`, however large the attachment — and renames it. Those who ask for the same
- * attachment at the same time share one download, which stops with the last of them.
+ * fetched again while it is here, so it only appears once everything is written: each download fills a partial
+ * file of its own — never a whole-file `ByteArray`, however large the attachment — and renames it. Those who ask
+ * for the same attachment at the same time share one download, which stops with the last of them.
+ *
+ * The cache is bounded to [maxBytes]: past that, the least recently used files go (a hit touches its file, at
+ * most every [TOUCH_AFTER_MILLIS]), and asking for one again fetches it again. Without a bound every photo,
+ * video, voice clip and file ever opened stayed decrypted on disk until sign-out — gigabytes over months, until
+ * Android purged the whole cache directory under storage pressure, staged composer and share copies included.
+ * A file used within [graceMillis] is never evicted, so one being played, viewed or handed to another app is
+ * not deleted under it; the bound is soft while a burst of new downloads is inside that grace.
  */
 internal class MediaFiles(
     private val dir: File,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val maxBytes: Long = MAX_BYTES,
+    private val graceMillis: Long = GRACE_MILLIS,
 ) {
     private class Download(val result: Deferred<File>) {
         var waiting = 0
@@ -27,12 +37,29 @@ internal class MediaFiles(
 
     private val downloads = HashMap<File, Download>()
 
+    // Trimming state, guarded by synchronized(this) like [downloads]. A scan stats every cached file
+    // (thousands, once previews accumulate), so it runs in the background and only when enough has been
+    // published since the last one, or long enough has passed for grace-held files to become evictable.
+    private var trimming = false
+    private var trimmedOnce = false
+    private var lastTrimAt = 0L
+    private var publishedSinceTrim = 0L
+    private var generation = 0
+
     /** The cached file for [sourceJson], fetched into a partial file by [fetch] when it isn't there yet. */
     suspend fun get(sourceJson: String, filename: String, fetch: suspend (partial: File) -> Unit): File {
         val digest = MessageDigest.getInstance("SHA-256").digest(sourceJson.toByteArray()).joinToString("") { "%02x".format(it) }
         val file = dir.resolve("${digest.take(32)}/${safeFileName(filename)}")
         val download = synchronized(this) {
-            if (file.isFile && file.length() > 0) return file
+            if (file.isFile && file.length() > 0) {
+                // Mark it used, so eviction takes files nobody has opened lately first. Throttled: a hit
+                // while scrolling a media grid must not become a filesystem write per tile. Inside the lock,
+                // so a trim deciding under the same lock cannot delete a file just handed out.
+                val now = System.currentTimeMillis()
+                if (now - file.lastModified() > TOUCH_AFTER_MILLIS) file.setLastModified(now)
+                maybeTrimLocked(0)
+                return file
+            }
             val running = downloads[file]?.takeUnless { it.result.isCompleted }
                 ?: Download(scope.async(start = CoroutineStart.LAZY) { publish(fetch, file) }).also { downloads[file] = it }
             running.also { it.waiting += 1 }
@@ -74,6 +101,7 @@ internal class MediaFiles(
         } finally {
             partial.delete()
         }
+        synchronized(this) { maybeTrimLocked(file.length()) }
         return file
     }
 
@@ -81,8 +109,73 @@ internal class MediaFiles(
     fun clear() = synchronized(this) {
         downloads.values.forEach { it.result.cancel() }
         downloads.clear()
+        // A trim already scanning must not act on (or account for) the next account's files.
+        generation += 1
+        trimmedOnce = false
+        publishedSinceTrim = 0
         dir.deleteRecursively()
         Unit
+    }
+
+    /**
+     * Schedules a background [trim] when one is due: the first use of this cache (it may hold more than
+     * [maxBytes] from before the bound existed), [TRIM_AFTER_BYTES] published since the last trim, or
+     * [TRIM_INTERVAL_MILLIS] passed since it. Called with the lock held; the scan itself never runs here.
+     */
+    private fun maybeTrimLocked(publishedBytes: Long) {
+        publishedSinceTrim += publishedBytes
+        if (trimming) return
+        val now = System.currentTimeMillis()
+        if (trimmedOnce && publishedSinceTrim < minOf(TRIM_AFTER_BYTES, maxBytes) && now - lastTrimAt < TRIM_INTERVAL_MILLIS) return
+        trimming = true
+        publishedSinceTrim = 0
+        val trimGeneration = generation
+        scope.launch {
+            try {
+                trim(trimGeneration)
+            } finally {
+                synchronized(this@MediaFiles) {
+                    trimming = false
+                    trimmedOnce = true
+                    lastTrimAt = System.currentTimeMillis()
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes least recently used files until the cache is within [maxBytes], sparing anything used within
+     * [graceMillis] and anything being downloaded. Stale partials from a killed process count towards the
+     * bound and go the same way. Internal so tests can trim without waiting for the schedule above.
+     */
+    internal fun trim(trimGeneration: Int = synchronized(this) { generation }) {
+        // Length and last use are read once here, not again per comparison while sorting.
+        val files = dir.walk().filter { it.isFile }.map { Triple(it, it.length(), it.lastModified()) }.toList()
+        var total = files.sumOf { it.second }
+        if (total <= maxBytes) return
+        for ((file, length, _) in files.sortedBy { it.third }) {
+            if (total <= maxBytes) break
+            synchronized(this) {
+                if (generation != trimGeneration) return
+                // Re-check under the lock: a hit since the scan touched the file, and a download of it
+                // may have started; either keeps it.
+                if (!file.isFile) {
+                    total -= length
+                } else if (file !in downloads && System.currentTimeMillis() - file.lastModified() > graceMillis && file.delete()) {
+                    total -= length
+                    file.parentFile?.takeIf { it != dir && it.list()?.isEmpty() == true }?.delete()
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Per account: thousands of previews, or a few dozen photos and short videos, and no more. */
+        const val MAX_BYTES = 256L * 1024 * 1024
+        const val GRACE_MILLIS = 60L * 60 * 1000
+        const val TOUCH_AFTER_MILLIS = GRACE_MILLIS / 2
+        const val TRIM_AFTER_BYTES = 64L * 1024 * 1024
+        const val TRIM_INTERVAL_MILLIS = 10L * 60 * 1000
     }
 }
 

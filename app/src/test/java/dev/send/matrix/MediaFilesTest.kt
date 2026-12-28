@@ -176,6 +176,47 @@ class MediaFilesTest {
         assertEquals(emptyList<File>(), leftovers())
     }
 
+    /** Past the bound, the least recently used go; what was just used, and a fresh download, stay. */
+    @Test
+    fun theCacheIsBoundedAndEvictsLeastRecentlyUsedFirst() = run {
+        val bounded = MediaFiles(dir, maxBytes = 700_000)
+        val now = System.currentTimeMillis()
+        val oldest = bounded.get("one", "photo.jpg") { it.writeBytes(photo) }
+        val middle = bounded.get("two", "photo.jpg") { it.writeBytes(photo) }
+        val newest = bounded.get("three", "photo.jpg") { it.writeBytes(photo) }
+        // 900 kB in a 700 kB cache, all long unused: only the oldest needs to go.
+        assertTrue(oldest.setLastModified(now - 3 * 60 * 60_000))
+        assertTrue(middle.setLastModified(now - 2 * 60 * 60_000))
+        assertTrue(newest.setLastModified(now - 90 * 60_000))
+        bounded.trim()
+        assertFalse(oldest.exists())
+        assertFalse(oldest.parentFile!!.exists())
+        assertTrue(middle.isFile)
+        assertTrue(newest.isFile)
+        // An evicted attachment is simply fetched again when asked for.
+        assertArrayEquals(photo, bounded.get("one", "photo.jpg") { it.writeBytes(photo) }.readBytes())
+    }
+
+    @Test
+    fun aFileJustUsedIsNotEvictedUnderItsUser() = run {
+        val bounded = MediaFiles(dir, maxBytes = 400_000)
+        val now = System.currentTimeMillis()
+        val opened = bounded.get("one", "video.mp4") { it.writeBytes(photo) }
+        val untouched = bounded.get("two", "video.mp4") { it.writeBytes(photo) }
+        assertTrue(opened.setLastModified(now - 3 * 60 * 60_000))
+        assertTrue(untouched.setLastModified(now - 2 * 60 * 60_000))
+        // Opening it again marks it used, so the other file goes instead, older or not.
+        assertEquals(opened, bounded.get("one", "video.mp4") { error("fetched again") })
+        bounded.trim()
+        assertTrue(opened.isFile)
+        assertFalse(untouched.exists())
+        // Inside the grace the bound is soft: a fresh download is never deleted under its caller.
+        val fresh = bounded.get("three", "video.mp4") { it.writeBytes(photo) }
+        bounded.trim()
+        assertTrue(fresh.isFile)
+        assertTrue(opened.isFile)
+    }
+
     /** Persisting the SDK's file is the new step; only its failure falls back to fetching the bytes. */
     @Test
     fun onlyAPersistFailureFetchesTheBytesInstead() = run {
