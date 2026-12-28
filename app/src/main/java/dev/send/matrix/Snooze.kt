@@ -79,11 +79,23 @@ internal fun snoozeOf(room: MatrixRoom?, choice: SnoozeFor, nowMillis: Long = Sy
 
 private const val OWN_MESSAGE_LEEWAY_MS = 10_000L
 
-/** Leaves out the snoozes that a new message has ended. */
+/**
+ * Leaves out the snoozes that a new message has ended. Only the snoozed conversations' times are looked up,
+ * however many conversations there are, and [settings] itself comes back where none has ended.
+ */
 internal fun withoutEndedSnoozes(settings: Map<String, ChatSettings>, rooms: List<MatrixRoom>): Map<String, ChatSettings> {
-    if (settings.values.none { it.snooze != null }) return settings
-    val newest = rooms.associate { it.id to it.lastTimestampMillis }
-    return settings.mapValues { (id, chat) -> if (chat.snooze?.endedEarly(newest[id]) == true) chat.copy(snooze = null) else chat }
+    val snoozed = settings.filterValues { it.snooze != null }.keys
+    if (snoozed.isEmpty()) return settings
+    val newest = HashMap<String, Long?>(snoozed.size)
+    for (room in rooms) if (room.id in snoozed) newest[room.id] = room.lastTimestampMillis
+    var ended: MutableMap<String, ChatSettings>? = null
+    for ((id, chat) in settings) {
+        if (chat.snooze?.endedEarly(newest[id]) == true) {
+            if (ended == null) ended = LinkedHashMap(settings)
+            ended[id] = chat.copy(snooze = null)
+        }
+    }
+    return ended ?: settings
 }
 
 /**

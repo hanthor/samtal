@@ -64,9 +64,16 @@ internal data class ListGroups(
     val networks: List<BridgedNetwork> = emptyList(),
 )
 
-/** The networks among [rooms], by name. */
-internal fun listNetworks(rooms: List<MatrixRoom>): List<BridgedNetwork> =
-    rooms.mapNotNull { it.bridge }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+/** The networks among [rooms], by name: the first of each, counted in place rather than listed first. */
+internal fun listNetworks(rooms: List<MatrixRoom>): List<BridgedNetwork> {
+    val seen = HashSet<String>()
+    val networks = ArrayList<BridgedNetwork>()
+    for (room in rooms) {
+        val bridge = room.bridge ?: continue
+        if (seen.add(bridge.id)) networks += bridge
+    }
+    return if (networks.size < 2) networks else networks.sortedBy { it.name.lowercase() }
+}
 
 /** The filters that are on, by kind. */
 internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap()) {

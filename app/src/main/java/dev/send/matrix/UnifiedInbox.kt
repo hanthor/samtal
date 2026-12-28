@@ -81,47 +81,118 @@ internal data class UnifiedInbox(
     val locked: List<MatrixRoom> = emptyList(),
 )
 
-/** [lockedRooms] as in [AppLock]: by [accountKey], since one account may lock what another in the same room doesn't. */
+/**
+ * [lockedRooms] as in [AppLock]: by [accountKey], since one account may lock what another in the same room doesn't.
+ *
+ * This runs again on every change in any account (a publish, a draft, a mute), so it is kept to one pass per
+ * account with no intermediate lists: the first account's rooms and spaces already go by their own IDs and are
+ * taken as they are, which also keeps every downstream equality check a matter of identity. Each account's
+ * list is newest first already, so the accounts are merged in step; a list that isn't (a message still being
+ * sent stands first whatever its time, a room just made stands last) falls back to sorting the whole.
+ */
 internal fun mergeInboxes(accounts: List<AccountInbox>, lockedRooms: Set<String> = emptySet()): UnifiedInbox {
-    val rooms = ArrayList<Pair<Long, MatrixRoom>>(accounts.sumOf { it.rooms.size })
+    val total = accounts.sumOf { it.rooms.size }
+    val segments = ArrayList<Pair<LongArray, List<MatrixRoom>>>(accounts.size)
+    var inOrder = true
     val requests = ArrayList<MessageRequest>()
     val known = HashSet<String>()
     for (account in accounts) {
+        val times = LongArray(account.rooms.size)
+        val rooms = ArrayList<MatrixRoom>(account.rooms.size)
         var time = Long.MAX_VALUE
+        var previous = Long.MAX_VALUE
         for (room in account.rooms) {
             // Without a time it stays below the one its account has it under, or at the end where that place means nothing.
             time = room.lastTimestampMillis ?: if (room.bridgedAccount) Long.MIN_VALUE else time
             // Blocked by this account only: another one may talk to them.
-            if (room.dmUserId in account.blocked && room.id !in account.trashed) continue
-            rooms += time to room.copy(id = accountKey(account.accountId, room.id))
+            if (account.blocked.isNotEmpty() && room.dmUserId in account.blocked && room.id !in account.trashed) continue
+            if (time > previous) inOrder = false
+            previous = time
+            times[rooms.size] = time
+            rooms += if (account.accountId == FIRST_ACCOUNT) room else room.copy(id = accountKey(account.accountId, room.id))
         }
-        val people = account.rooms.filter { accountKey(account.accountId, it.id) !in lockedRooms }.mapNotNullTo(HashSet()) { it.dmUserId }
-        for (request in openRequests(account.requests, account.blocked)) {
-            val key = accountKey(account.accountId, request.roomId)
-            requests += request.copy(roomId = key)
-            if (request.inviterId in people) known += key
+        segments += times to rooms
+        // Whom this account already talks to is only asked about its requests, of which there are usually none.
+        val open = if (account.requests.isEmpty()) emptyList() else openRequests(account.requests, account.blocked)
+        if (open.isNotEmpty()) {
+            val people = HashSet<String>()
+            for (room in account.rooms) {
+                val dm = room.dmUserId ?: continue
+                if (lockedRooms.isEmpty() || accountKey(account.accountId, room.id) !in lockedRooms) people += dm
+            }
+            for (request in open) {
+                val key = accountKey(account.accountId, request.roomId)
+                requests += request.copy(roomId = key)
+                if (request.inviterId in people) known += key
+            }
         }
     }
-    fun ids(of: (AccountInbox) -> Set<String>): Set<String> = accounts.flatMapTo(HashSet()) { account -> of(account).map { accountKey(account.accountId, it) } }
-    fun <T> keyed(of: (AccountInbox) -> Map<String, T>): Map<String, T> =
-        accounts.flatMap { account -> of(account).map { (id, value) -> accountKey(account.accountId, id) to value } }.toMap()
-    val (locked, sorted) = rooms.sortedByDescending { it.first }.map { it.second }.partition { it.id in lockedRooms }
-    val spaces = accounts.flatMap { account -> account.spaces.map { space -> space.copy(roomIds = space.roomIds.mapTo(HashSet()) { accountKey(account.accountId, it) }) } }
+    val sorted = ArrayList<MatrixRoom>(total)
+    val locked = ArrayList<MatrixRoom>()
+    fun take(room: MatrixRoom) = if (lockedRooms.isNotEmpty() && room.id in lockedRooms) locked += room else sorted += room
+    if (inOrder) {
+        // Newest first, an earlier account first where times tie: what a stable sort of the whole would give.
+        val at = IntArray(segments.size)
+        var left = segments.sumOf { it.second.size }
+        while (left > 0) {
+            var best = -1
+            var bestTime = Long.MIN_VALUE
+            for (segment in segments.indices) {
+                val (times, rooms) = segments[segment]
+                if (at[segment] < rooms.size && (best < 0 || times[at[segment]] > bestTime)) {
+                    best = segment
+                    bestTime = times[at[segment]]
+                }
+            }
+            take(segments[best].second[at[best]++])
+            left--
+        }
+    } else {
+        val timed = ArrayList<Pair<Long, MatrixRoom>>(total)
+        for ((times, rooms) in segments) for (index in rooms.indices) timed += times[index] to rooms[index]
+        for ((_, room) in timed.sortedByDescending { it.first }) take(room)
+    }
+    fun ids(of: (AccountInbox) -> Set<String>): HashSet<String> {
+        val all = HashSet<String>()
+        for (account in accounts) for (id in of(account)) all += accountKey(account.accountId, id)
+        return all
+    }
+    fun <T> keyed(of: (AccountInbox) -> Map<String, T>): HashMap<String, T> {
+        val all = HashMap<String, T>()
+        for (account in accounts) for ((id, value) in of(account)) all[accountKey(account.accountId, id)] = value
+        return all
+    }
+    val spaces = ArrayList<JoinedSpace>()
+    for (account in accounts) for (space in account.spaces) {
+        spaces += if (account.accountId == FIRST_ACCOUNT) space
+        else space.copy(roomIds = space.roomIds.mapTo(HashSet()) { accountKey(account.accountId, it) })
+    }
+    // The first account to use a label says what it does.
+    val labelSettings = HashMap<String, LabelSettings>()
+    for (account in accounts) for ((tag, settings) in account.labelSettings) labelSettings.putIfAbsent(tag, settings)
     return UnifiedInbox(
         rooms = sorted,
-        trashed = keyed { it.trashed }, muted = ids { it.muted }, starred = ids { it.starred } - lockedRooms,
-        settings = keyed { withoutEndedSnoozes(it.settings, it.rooms) }, drafts = keyed { it.drafts } - lockedRooms, requests = requests, knownRequests = known,
-        groups = ListGroups(mergeSpaces(spaces), listLabels(sorted, accounts.fold(emptyMap()) { all, account -> account.labelSettings + all }), listNetworks(sorted)),
-        dismissedNudges = keyed { it.dismissedNudges }, scheduled = ids { it.scheduled } - lockedRooms, locked = locked,
+        trashed = keyed { it.trashed }, muted = ids { it.muted },
+        starred = ids { it.starred }.apply { if (lockedRooms.isNotEmpty()) removeAll(lockedRooms) },
+        settings = keyed { withoutEndedSnoozes(it.settings, it.rooms) },
+        drafts = keyed { it.drafts }.apply { if (lockedRooms.isNotEmpty()) keys.removeAll(lockedRooms) },
+        requests = requests, knownRequests = known,
+        groups = ListGroups(mergeSpaces(spaces), listLabels(sorted, labelSettings), listNetworks(sorted)),
+        dismissedNudges = keyed { it.dismissedNudges },
+        scheduled = ids { it.scheduled }.apply { if (lockedRooms.isNotEmpty()) removeAll(lockedRooms) }, locked = locked,
     )
 }
 
 /** The same space seen by several accounts as one, with what each of them sees in it. */
-private fun mergeSpaces(spaces: List<JoinedSpace>): List<JoinedSpace> =
-    spaces.groupBy { it.id }.values.map { same ->
+private fun mergeSpaces(spaces: List<JoinedSpace>): List<JoinedSpace> {
+    // Usually no two accounts share a space: then there is nothing to put together, memberships and all.
+    val seen = HashSet<String>(spaces.size)
+    if (spaces.all { seen.add(it.id) }) return spaces
+    return spaces.groupBy { it.id }.values.map { same ->
         // One account may be in the space around it, and another not.
         same.first().copy(roomIds = same.flatMapTo(HashSet()) { it.roomIds }, parentId = if (same.any { it.parentId == null }) null else same.first().parentId)
     }
+}
 
 private fun MatrixRepository.inbox(): Flow<AccountInbox> = combine(
     conversations(), spaces, roomMarks.marks, NudgeStore.get(accountContext).settings, ScheduledMessages.get(accountContext).messages,
