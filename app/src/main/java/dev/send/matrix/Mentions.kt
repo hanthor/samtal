@@ -111,15 +111,35 @@ private val MENTION_LINK = Regex("""<a\s+href=["']https://matrix\.to/#/(?:@|%40)
 
 /** The names a received message mentions, as they are written in it. */
 internal fun mentionedNames(html: String?): List<String> =
-    if (html == null) emptyList()
+    // Most messages mention nobody: no matrix.to link, no regex scan of the whole HTML, per message converted.
+    if (html == null || !html.contains("matrix.to", ignoreCase = true)) emptyList()
     else MENTION_LINK.findAll(html).map { unescapeHtml(it.groupValues[1]).trim() }.filter { it.isNotEmpty() }.distinct().toList()
 
 private val MENTION_TARGET = Regex("""href=["']https://matrix\.to/#/((?:@|%40)[^"'?/]*)""", RegexOption.IGNORE_CASE)
 
 /** Whether a received message is addressed to [userId], by a mention or with the whole Matrix ID in its [text]. */
-internal fun mentionsPerson(html: String?, text: String, userId: String): Boolean =
-    MENTION_TARGET.findAll(html.orEmpty()).any { it.groupValues[1].replace("%40", "@").replace("%3A", ":", ignoreCase = true) == userId } ||
-        Regex(Regex.escape(userId) + "(?![\\w.-]*\\w)").containsMatchIn(text)
+internal fun mentionsPerson(html: String?, text: String, userId: String): Boolean {
+    if (html != null && html.contains("matrix.to", ignoreCase = true) &&
+        MENTION_TARGET.findAll(html).any { it.groupValues[1].replace("%40", "@").replace("%3A", ":", ignoreCase = true) == userId }
+    ) return true
+    // The whole ID in the text, not the start of a longer one: what follows it may be dots and dashes, but
+    // no word character among them. Written out rather than as a regex, which was compiled afresh (the ID
+    // escaped into it) for every text message converted.
+    var at = text.indexOf(userId)
+    while (at >= 0) {
+        var after = at + userId.length
+        var longer = false
+        while (after < text.length) {
+            val char = text[after]
+            if (char.isLetterOrDigit() && char.code < 128 || char == '_') { longer = true; break }
+            if (char != '.' && char != '-') break
+            after++
+        }
+        if (!longer) return true
+        at = text.indexOf(userId, at + 1)
+    }
+    return false
+}
 
 private fun escapeHtml(text: String): String =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")

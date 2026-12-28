@@ -54,6 +54,7 @@ internal const val TRANSCRIPTION = "com.beeper.transcription"
 
 /** Longer than any name; what comes after it is no use to anybody. */
 private const val MAX_NAME = 100
+private val WHITESPACE = Regex("\\s+")
 
 /** Who wrote a message that somebody else's account passed on. */
 data class RelayedProfile(
@@ -137,7 +138,7 @@ private fun encryptedSource(file: JSONObject?, url: String? = null): String? {
 }
 
 private fun parseProfile(profile: JSONObject): RelayedProfile? {
-    val name = profile.text("displayname")?.replace(Regex("\\s+"), " ")?.take(MAX_NAME)
+    val name = profile.text("displayname")?.replace(WHITESPACE, " ")?.take(MAX_NAME)
     val id = profile.text("id") ?: name ?: return null
     return RelayedProfile(id, name, encryptedSource(profile.optJSONObject("avatar_file")) ?: profile.mxc("avatar_url"), profile.opt("has_fallback") == true)
 }
