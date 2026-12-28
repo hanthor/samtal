@@ -44,15 +44,20 @@ internal data class RoomMarks(
     /** The network [roomId] is bridged to; the same one each time if there are several. */
     fun bridge(roomId: String): BridgedNetwork? = bridges[roomId]?.minByOrNull { it.key }?.value
 
-    /** [room] as the list shows it. */
+    /**
+     * [room] as the list shows it: the room itself when the marks say nothing new about it, so publishing a
+     * list of thousands doesn't copy every conversation (and every downstream equality check stays cheap).
+     */
     fun applyTo(room: MatrixRoom): MatrixRoom {
         val own = labels[room.id].orEmpty()
         // Done in Beeper's apps until a newer message arrives. It is listed with the archived ones only, so it isn't pinned there.
         val isDone = done[room.id]?.let { it >= (room.lastTimestampMillis ?: 0L) } == true
-        return room.copy(
-            labels = own, hiddenByLabel = own.any { labelSettings[it]?.hidden == true }, bridge = bridge(room.id),
-            archived = room.archived || isDone, pinned = room.pinned && !isDone,
-        )
+        val hidden = own.any { labelSettings[it]?.hidden == true }
+        val bridge = bridge(room.id)
+        val archived = room.archived || isDone
+        val pinned = room.pinned && !isDone
+        if (room.labels == own && room.hiddenByLabel == hidden && room.bridge == bridge && room.archived == archived && room.pinned == pinned) return room
+        return room.copy(labels = own, hiddenByLabel = hidden, bridge = bridge, archived = archived, pinned = pinned)
     }
 
     /** With [roomId] done up to [at]; a time before [EARLIEST_DONE_MILLIS] takes that back. */

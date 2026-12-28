@@ -45,6 +45,24 @@ class ListFiltersTest {
     )
     private val groups = ListGroups(spaces)
 
+    @Test
+    fun pinnedStandFirstInRecencyOrderAndUnmarkedRoomsAreNotCopied() {
+        val listed = listOf(
+            room("Newest"), room("Pinned older").copy(pinned = true), room("Middle"),
+            room("Pinned newest").copy(pinned = true), room("Archived").copy(archived = true),
+        )
+        assertEquals(
+            listOf("Pinned older", "Pinned newest", "Newest", "Middle"),
+            inboxConversations(listed, emptySet()).map { it.name },
+        )
+        // Marks that say nothing new leave the room itself, so publishing doesn't copy every conversation.
+        val plain = room("Maya")
+        assertTrue(RoomMarks().applyTo(plain) === plain)
+        val labelled = RoomMarks(labels = mapOf(plain.id to setOf("family"))).applyTo(plain)
+        assertEquals(setOf("family"), labelled.labels)
+        assertTrue(RoomMarks(labels = mapOf(plain.id to setOf("family"))).applyTo(labelled) === labelled)
+    }
+
     private fun names(selection: FilterSelection) = rooms.filter { selection.matches(it, groups) }.map { it.name }
     private fun space(id: String) = ListFilter(FilterKind.Space, id, "")
     private fun state(state: StateFilter) = ListFilter(FilterKind.State, state.name, "")
