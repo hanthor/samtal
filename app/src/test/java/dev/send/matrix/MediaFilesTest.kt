@@ -282,7 +282,7 @@ class MediaFilesTest {
     fun aStaleTrimDoesNotSettleTheNextAccountsCache() = run {
         val dispatcher = QueuedDispatcher()
         val bounded = MediaFiles(dir, CoroutineScope(SupervisorJob() + dispatcher), maxBytes = 400_000)
-        val first = async { bounded.get("one", "photo.jpg") { it.writeBytes(photo) } }
+        val first = async(start = CoroutineStart.UNDISPATCHED) { bounded.get("one", "photo.jpg") { it.writeBytes(photo) } }
         dispatcher.runAll() // The download; the trim its publish asked for stays queued.
         val cached = first.await()
         bounded.clear()
