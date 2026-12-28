@@ -177,6 +177,10 @@ dependencies {
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.work)
     implementation(libs.androidx.emoji2.emojipicker)
+    // The libraries (Compose and friends) ship baseline profiles, which AGP merges into the APK, but a sideloaded
+    // APK has no store to install them on the phone: ProfileInstaller does it on first run and after updates, so
+    // ART ahead-of-time compiles the startup paths instead of interpreting them until its own profile builds up.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.unifiedpush.connector)
     // Push through Google Play services where no other distributor is installed; free software, no Firebase library.
     implementation(libs.unifiedpush.embedded.fcm)
