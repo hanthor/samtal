@@ -32,17 +32,27 @@ internal data class SpaceLevel(val id: String, val name: String, val level: Int,
  */
 internal fun joinedSpaces(levels: List<SpaceLevel>): List<JoinedSpace> {
     val spaces = mutableListOf<JoinedSpace>()
+    // What the top space holds so far, gathered in one set: copying the growing set for every space inside it
+    // makes a space of many spaces quadratic in what it holds.
     var top = -1
+    var held: MutableSet<String>? = null
+    fun settle() {
+        val gathering = held ?: return
+        spaces[top] = spaces[top].copy(roomIds = gathering.toSet())
+        held = null
+    }
     for (level in levels) {
         if (level.level == 0 || top < 0) {
+            settle()
             top = spaces.size
-            spaces += JoinedSpace(level.id, level.name, level.descendants.toSet())
+            held = level.descendants.toMutableSet()
+            spaces += JoinedSpace(level.id, level.name, emptySet())
         } else {
-            val parent = spaces[top]
-            spaces[top] = parent.copy(roomIds = parent.roomIds + level.descendants)
-            spaces += JoinedSpace(level.id, level.name, level.descendants.toSet(), parentId = parent.id)
+            held?.addAll(level.descendants)
+            spaces += JoinedSpace(level.id, level.name, level.descendants.toSet(), parentId = spaces[top].id)
         }
     }
+    settle()
     return spaces
 }
 

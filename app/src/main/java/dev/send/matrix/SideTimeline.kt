@@ -23,8 +23,17 @@ import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
  * bubbles) without taking the conversation's place. Closing it stops the updates; what is still being sent through
  * [timeline] goes on.
  */
-internal class SideTimeline(val timeline: Timeline, private val toMessages: (List<TimelineItem>) -> List<MatrixMessage>) : AutoCloseable {
+internal class SideTimeline(
+    val timeline: Timeline,
+    private val convert: (TimelineItem) -> MatrixMessage?,
+    /** What every conversion depends on besides its item; a change converts the whole list again, as the main timeline does. */
+    private val context: () -> Any? = { null },
+) : AutoCloseable {
     private val items = mutableListOf<TimelineItem>()
+    /** What each of [items] converted to, index for index, so a change converts only the items it touched. */
+    private val converted = mutableListOf<MatrixMessage?>()
+    private var convertedContext: Any? = null
+    private var contextKnown = false
     private val _messages = MutableStateFlow<List<MatrixMessage>>(emptyList())
     val messages: StateFlow<List<MatrixMessage>> = _messages.asStateFlow()
     private var handle: TaskHandle? = null
@@ -33,8 +42,18 @@ internal class SideTimeline(val timeline: Timeline, private val toMessages: (Lis
         handle = timeline.addListener(object : TimelineListener {
             override fun onUpdate(diff: List<TimelineDiff>) {
                 _messages.value = synchronized(items) {
-                    diff.forEach(items::applyDiff)
-                    toMessages(items)
+                    for (change in diff) {
+                        items.applyDiff(change) { it }
+                        converted.applyDiff(change, convert)
+                    }
+                    val now = context()
+                    if (!contextKnown || now != convertedContext) {
+                        // The first list was converted above already; only a later change of context needs it all again.
+                        if (contextKnown) for (index in items.indices) converted[index] = convert(items[index])
+                        convertedContext = now
+                        contextKnown = true
+                    }
+                    converted.filterNotNull()
                 }
             }
         })
@@ -76,21 +95,3 @@ internal fun timelineConfiguration(focus: TimelineFocus) = TimelineConfiguration
     reportUtds = false,
 )
 
-private fun MutableList<TimelineItem>.applyDiff(diff: TimelineDiff) {
-    when (diff) {
-        is TimelineDiff.Reset -> {
-            clear()
-            addAll(diff.values)
-        }
-        is TimelineDiff.Append -> addAll(diff.values)
-        is TimelineDiff.PushBack -> add(diff.value)
-        is TimelineDiff.PushFront -> add(0, diff.value)
-        is TimelineDiff.Insert -> add(diff.index.toInt().coerceIn(0, size), diff.value)
-        is TimelineDiff.Set -> if (diff.index.toInt() in indices) this[diff.index.toInt()] = diff.value
-        is TimelineDiff.Remove -> if (diff.index.toInt() in indices) removeAt(diff.index.toInt())
-        is TimelineDiff.PopBack -> if (isNotEmpty()) removeAt(lastIndex)
-        is TimelineDiff.PopFront -> if (isNotEmpty()) removeAt(0)
-        is TimelineDiff.Truncate -> if (diff.length.toInt() < size) subList(diff.length.toInt(), size).clear()
-        is TimelineDiff.Clear -> clear()
-    }
-}

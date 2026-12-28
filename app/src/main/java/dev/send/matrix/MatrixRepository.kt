@@ -3213,15 +3213,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** When this account last read the thread under [rootId], on any device; 0 when it never did. */
-    internal suspend fun threadReadAt(room: Room, rootId: String): Long = withContext(Dispatchers.IO) {
-        val ownUserId = ownUserId() ?: return@withContext 0L
-        val receipts = listOf(ReceiptType.READ, ReceiptType.READ_PRIVATE).flatMap { type ->
-            // One without a thread, from an app that doesn't know threads, covers them all.
-            listOf(ReceiptThread.Unthreaded, ReceiptThread.Thread(rootId)).mapNotNull { thread ->
-                runCatching { room.loadUserReceipt(type, thread, ownUserId)?.receipt?.timestamp?.toLong() }.getOrNull()
-            }
+    internal suspend fun threadReadAt(room: Room, rootId: String): Long = threadReadAt(room, listOf(rootId))[rootId] ?: 0L
+
+    /**
+     * As [threadReadAt] for every thread in [rootIds] at once: the receipts without a thread cover them all, so they
+     * are asked once here instead of once per thread, and the whole list is one trip to the store.
+     */
+    internal suspend fun threadReadAt(room: Room, rootIds: Collection<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+        val ownUserId = ownUserId() ?: return@withContext rootIds.associateWith { 0L }
+        fun receipt(type: ReceiptType, thread: ReceiptThread): Long =
+            runCatching { room.loadUserReceipt(type, thread, ownUserId)?.receipt?.timestamp?.toLong() }.getOrNull() ?: 0L
+        val types = listOf(ReceiptType.READ, ReceiptType.READ_PRIVATE)
+        // One without a thread, from an app that doesn't know threads, covers them all.
+        val unthreaded = types.maxOf { receipt(it, ReceiptThread.Unthreaded) }
+        val readHere = threadReads.read.value
+        rootIds.associateWith { rootId ->
+            maxOf(unthreaded, types.maxOf { receipt(it, ReceiptThread.Thread(rootId)) }, readHere[rootId] ?: 0L)
         }
-        maxOf(receipts.maxOrNull() ?: 0L, threadReads.read.value[rootId] ?: 0L)
     }
 
     private suspend fun hasUnreadThread(room: Room, latest: LatestEventValue): Boolean {
@@ -3258,10 +3266,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Opens a timeline beside the one [messages] follows, such as the pinned messages; the caller closes it. */
     internal suspend fun openSideTimeline(room: Room, focus: TimelineFocus): SideTimeline = withContext(Dispatchers.IO) {
         val timeline = room.timelineWithConfiguration(timelineConfiguration(focus)).also { timelineRooms[it] = room.id() }
-        SideTimeline(timeline) { items ->
-            val ownUserId = ownUserId()
-            items.mapNotNull { item -> item.asEvent()?.let { toMessage(item, it, ownUserId, timeline) } }
-        }.also { it.follow() }
+        SideTimeline(
+            timeline,
+            convert = { item -> item.asEvent()?.let { toMessage(item, it, ownUserId(), timeline) } },
+            // As in [publishMessagesLocked]: a change in any of these is a change in every row.
+            context = { listOf(ownUserId(), trustedBot(timeline), BridgedContacts.byAddress.value, AppText.context.resources.configuration.locales.toLanguageTags()) },
+        ).also { it.follow() }
     }
 
     /** Whether [timeline] is the one [messages] follows (one window re-claims its conversation on resume). */
@@ -4701,8 +4711,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         isMe = member.userId == ownUserId,
                     )
                 }
-                // You first, then joined before invited, then by name.
-                .sortedWith(compareBy<RoomPerson>({ !it.isMe }, { it.invited }, { it.name.lowercase() }))
+                // You first, then joined before invited, then by name. The name in lower case is worked out once
+                // each here, not once per comparison of a long list.
+                .map { it to it.name.lowercase() }
+                .sortedWith(compareBy({ !it.first.isMe }, { it.first.invited }, { it.second }))
+                .map { it.first }
             val sdkName = room.displayName().orEmpty().ifBlank { roomId }
             val contact = contactOf(room, info, bridge, sdkName)
             val matrixDirect = room.isDirect()

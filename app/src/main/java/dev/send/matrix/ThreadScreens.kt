@@ -131,9 +131,17 @@ internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, ti
     var unread by remember(room) { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(room, threads, read, waiting[roomId]) {
         val current = room ?: return@LaunchedEffect
-        unread = threads.filterTo(ArrayList()) { thread ->
+        // Only somebody else's newest reply can wait, and one this device already read needs no receipt asked for.
+        // The rest are asked together: this runs whenever the messages change, and a receipt per thread per
+        // message is the kind of thing a long thread list makes expensive.
+        val candidates = threads.filter { thread ->
             val latest = thread.thread.latest
-            val waits = latest != null && !latest.own && latest.timestampMillis > repository.threadReadAt(current, thread.rootId)
+            latest != null && !latest.own && latest.timestampMillis > (read[thread.rootId] ?: 0L)
+        }
+        val readAt = if (candidates.isEmpty()) emptyMap() else repository.threadReadAt(current, candidates.map { it.rootId })
+        unread = candidates.filterTo(ArrayList()) { thread ->
+            val latest = checkNotNull(thread.thread.latest)
+            val waits = latest.timestampMillis > (readAt[thread.rootId] ?: 0L)
             // The list has to know as well: the SDK doesn't tell it that a conversation's newest message is in a thread.
             if (waits && waiting[roomId]?.get(thread.rootId).let { it == null || it < latest.timestampMillis }) repository.noteThreadReply(roomId, thread.rootId, latest.timestampMillis)
             waits

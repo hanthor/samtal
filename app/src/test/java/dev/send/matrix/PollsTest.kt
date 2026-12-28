@@ -106,6 +106,14 @@ class PollsTest {
         val several = food.copy(maxSelections = 3, votes = mapOf("a" to listOf(ME, SAM), "b" to listOf(ME)))
         assertEquals(1f, several.share(options[0]), 0f)
         assertEquals(0.5f, several.share(options[1]), 0f)
+        val tally = pollTally(food.copy(ended = true), ME)
+        assertEquals(food.voters.size, tally.voters)
+        assertEquals(food.chosenBy(ME), tally.chosen)
+        options.forEach { option ->
+            assertEquals(food.count(option), tally.count(option))
+            assertEquals(food.share(option), tally.share(option), 0f)
+            assertEquals(food.copy(ended = true).won(option), tally.won(food.copy(ended = true), option))
+        }
         assertFalse("Nobody wins before the end", food.won(options[1]))
         assertEquals(listOf(false, true, false), options.map(food.copy(ended = true)::won))
         assertTrue(options.none(food.copy(ended = true, votes = emptyMap())::won))

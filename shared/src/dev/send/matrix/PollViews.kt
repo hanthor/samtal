@@ -96,8 +96,10 @@ data class Poll(
         if (userId == null) emptySet() else options.filter { userId in votes[it.id].orEmpty() }.mapTo(LinkedHashSet()) { it.id }
 
     /** [userId]'s whole vote after tapping [optionId], or null when the tap changes nothing. */
-    fun voteAfterTap(optionId: String, userId: String?): List<String>? {
-        val chosen = chosenBy(userId)
+    fun voteAfterTap(optionId: String, userId: String?): List<String>? = voteAfterTap(optionId, chosenBy(userId))
+
+    /** As above, with what [chosenBy] already worked out: a bubble asks this of every answer it draws. */
+    fun voteAfterTap(optionId: String, chosen: Set<String>): List<String>? {
         val next = when {
             ended || options.none { it.id == optionId } -> return null
             !several -> if (optionId in chosen) return null else setOf(optionId)
@@ -107,6 +109,32 @@ data class Poll(
         }
         return options.map { it.id }.filter { it in next }
     }
+}
+
+/**
+ * A poll counted once, for drawing it: who voted, what this account chose, and each answer's votes. Counting is
+ * over everybody who voted, and a bubble that recounts per answer per recomposition pays that many times over.
+ */
+internal class PollTally(val voters: Int, val chosen: Set<String>, private val counts: Map<String, Int>) {
+    private val most = counts.values.maxOrNull() ?: 0
+    fun count(option: PollOption): Int = counts[option.id] ?: 0
+
+    /** The part of the people who voted that chose [option], 0..1, as [Poll.share]. */
+    fun share(option: PollOption): Float = if (voters == 0) 0f else count(option).toFloat() / voters
+
+    /** As [Poll.won], against the most votes any answer has. */
+    fun won(poll: Poll, option: PollOption): Boolean = poll.ended && count(option) > 0 && count(option) == most
+}
+
+internal fun pollTally(poll: Poll, ownUserId: String?): PollTally {
+    val voters = HashSet<String>()
+    val counts = HashMap<String, Int>(poll.options.size)
+    for (option in poll.options) {
+        val votes = poll.votes[option.id].orEmpty()
+        counts[option.id] = votes.size
+        voters.addAll(votes)
+    }
+    return PollTally(voters.size, poll.chosenBy(ownUserId), counts)
 }
 
 /** A poll being written. */
@@ -160,8 +188,9 @@ internal fun PollBubble(
 ) {
     val colors = MaterialTheme.colorScheme
     val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
-    val chosen = poll.chosenBy(ownUserId)
-    val voters = poll.voters.size
+    val tally = remember(poll, ownUserId) { pollTally(poll, ownUserId) }
+    val chosen = tally.chosen
+    val voters = tally.voters
     Surface(
         shape = shape,
         color = if (isFromMe) colors.primaryContainer else colors.surfaceContainer,
@@ -183,9 +212,9 @@ internal fun PollBubble(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
             )
             poll.options.forEach { option ->
-                val vote = if (onPoll == null || ownUserId == null) null else poll.voteAfterTap(option.id, ownUserId)
+                val vote = if (onPoll == null || ownUserId == null) null else poll.voteAfterTap(option.id, chosen)
                 PollOptionRow(
-                    poll, option, mine = option.id in chosen,
+                    poll, option, tally, mine = option.id in chosen,
                     onVote = if (vote == null || onPoll == null) null else ({ onPoll(PollTap.Vote(vote)) }),
                     onLongPress = onLongPress,
                 )
@@ -211,9 +240,9 @@ internal fun PollBubble(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PollOptionRow(poll: Poll, option: PollOption, mine: Boolean, onVote: (() -> Unit)?, onLongPress: () -> Unit) {
+private fun PollOptionRow(poll: Poll, option: PollOption, tally: PollTally, mine: Boolean, onVote: (() -> Unit)?, onLongPress: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val won = poll.won(option)
+    val won = tally.won(poll, option)
     // One TalkBack stop per answer: its text, whether it is yours, and its result.
     val state = Modifier.semantics(mergeDescendants = true) {
         if (poll.several) toggleableState = ToggleableState(mine) else selected = mine
@@ -241,8 +270,8 @@ private fun PollOptionRow(poll: Poll, option: PollOption, mine: Boolean, onVote:
                 Text(option.text, style = MaterialTheme.typography.bodyLarge, fontWeight = if (won) FontWeight.Bold else null, modifier = Modifier.weight(1f))
                 if (won) Icon(Icons.Filled.EmojiEvents, contentDescription = str(R.string.most_votes), modifier = Modifier.size(18.dp))
                 if (poll.resultsShown) {
-                    val percent = (poll.share(option) * 100).roundToInt()
-                    val count = poll.count(option)
+                    val percent = (tally.share(option) * 100).roundToInt()
+                    val count = tally.count(option)
                     Text(
                         "$percent%",
                         style = MaterialTheme.typography.labelLarge,
@@ -251,7 +280,7 @@ private fun PollOptionRow(poll: Poll, option: PollOption, mine: Boolean, onVote:
                 }
             }
             if (poll.resultsShown) {
-                val share by animateFloatAsState(poll.share(option), SendMotion.spatialDefault(), label = "poll share")
+                val share by animateFloatAsState(tally.share(option), SendMotion.spatialDefault(), label = "poll share")
                 Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).background(colors.onSurface.copy(alpha = 0.12f), CircleShape)) {
                     if (share > 0f) Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(6.dp).background(colors.primary, CircleShape))
                 }
@@ -284,17 +313,20 @@ internal fun PollVotes(poll: Poll, ownUserId: String?, nameOf: (userId: String) 
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
         Text(poll.question, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp).semantics { heading() })
-        poll.options.filter { poll.count(it) > 0 }.forEach { option ->
+        poll.options.forEach { option ->
+            val votes = poll.votes[option.id].orEmpty()
+            if (votes.isEmpty()) return@forEach
             Text(
-                "${option.text} · ${poll.count(option)}",
+                "${option.text} · ${votes.size}",
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.primary,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
             )
-            poll.votes[option.id].orEmpty().forEach { userId ->
+            votes.forEach { userId ->
+                val name = nameOf(userId)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(name = nameOf(userId), size = 40.dp)
-                    Text(if (userId == ownUserId) str(R.string.you) else nameOf(userId), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+                    Avatar(name = name, size = 40.dp)
+                    Text(if (userId == ownUserId) str(R.string.you) else name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
                 }
             }
         }
