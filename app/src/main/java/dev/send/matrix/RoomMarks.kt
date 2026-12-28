@@ -217,6 +217,8 @@ internal class RoomMarkStore(
     private var position: String? = null
     /** How many conversations the list asked for spans. */
     private var window = 0
+    /** When the marks were last kept; null while nothing usable is kept for this account. */
+    private var keptAt: Long? = null
     /** Whether the homeserver has Beeper's `inbox_state` endpoint; null until it said. */
     private var inboxState: Boolean? = null
 
@@ -228,12 +230,15 @@ internal class RoomMarkStore(
             owner = user
             position = null
             window = 0
+            keptAt = null
             inboxState = null
             _marks.value = try {
                 val saved = load()?.let(::JSONObject)
                 // What an older version kept lacks things it didn't read: ask for everything again.
                 position = saved?.takeIf { it.optInt("version") == MARKS_VERSION }?.optString("pos")?.ifBlank { null }
                 window = saved?.optInt("window") ?: 0
+                // What is kept is current enough that only its position may need keeping anew, in due course.
+                if (position != null) keptAt = clock()
                 saved?.optJSONObject("marks")?.let(RoomMarks::fromJson) ?: RoomMarks()
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "The saved marks are unreadable", error)
@@ -252,6 +257,7 @@ internal class RoomMarkStore(
     fun close() {
         owner = null
         position = null
+        keptAt = null
         inboxState = null
         _marks.value = RoomMarks()
     }
@@ -267,8 +273,15 @@ internal class RoomMarkStore(
     private fun replace(user: String, next: RoomMarks, position: String?, window: Int): RoomMarks? {
         if (owner != user) return null
         val before = _marks.value
-        val new = next != before
-        if (new || position != this.position) save(JSONObject().put("version", MARKS_VERSION).put("pos", position).put("window", window).put("marks", next.toJson()).toString())
+        // Keeping the marks seals and rewrites the whole of them, so an unchanged answer is not kept anew just
+        // because the position moved on: that alone is kept at most every [POSITION_KEPT_MS], and a start from
+        // there asks again for the little that changed since. Changed marks are kept at once.
+        val now = clock()
+        val positionDue = keptAt?.let { now - it >= POSITION_KEPT_MS } ?: true
+        if (next != before || window != this.window || (position != this.position && positionDue)) {
+            save(JSONObject().put("version", MARKS_VERSION).put("pos", position).put("window", window).put("marks", next.toJson()).toString())
+            keptAt = now
+        }
         this.position = position
         this.window = window
         _marks.value = next
@@ -482,5 +495,7 @@ internal class RoomMarkStore(
         /** How often [follow] asks, and how long the list may settle first. */
         const val REFRESH_MS = 60_000L
         const val SETTLE_MS = 1_000L
+        /** How often a moved-on position alone is worth keeping the whole marks anew for. */
+        const val POSITION_KEPT_MS = 600_000L
     }
 }
