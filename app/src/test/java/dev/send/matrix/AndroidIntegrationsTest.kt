@@ -122,6 +122,26 @@ class AndroidIntegrationsTest {
         }
     }
 
+    /** Startup pays for neither WorkManager's database nor its schedulers: the first job starts it (SendApplication). */
+    @Test
+    fun workManagerStartsOnFirstUseNotAtStartup() {
+        val startup = packages.getProviderInfo(
+            ComponentName(context, "androidx.startup.InitializationProvider"), PackageManager.GET_META_DATA,
+        )
+        assertFalse("WorkManagerInitializer", startup.metaData?.containsKey("androidx.work.WorkManagerInitializer") == true)
+        assertNotNull((SendApplication() as androidx.work.Configuration.Provider).workManagerConfiguration)
+    }
+
+    /** No widget on the home screen: startup follows nothing for one, and stopping is harmless twice over. */
+    @Test
+    fun followingTheWidgetWithNoWidgetIsHarmless() {
+        ConversationWidget.follow(context)
+        ConversationWidget.stopFollowing()
+        ConversationWidget.stopFollowing()
+        ConversationWidget().onDisabled(context)
+        ConversationWidget.follow(context)
+    }
+
     @Test
     fun aReminderComesWhenItsTimeHasComeAndOnlyOnce() {
         val store = MessageReminders.get(context)

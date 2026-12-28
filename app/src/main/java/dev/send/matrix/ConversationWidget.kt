@@ -13,10 +13,14 @@ import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationRules
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -67,7 +71,14 @@ private const val MAX_WIDGET_ROWS = 12
  * session ([MatrixRepository.saveSealed]) and go with it on sign-out.
  */
 class ConversationWidget : AppWidgetProvider() {
+    // A widget put on the home screen while Send runs: following starts then, not before there is one.
+    override fun onEnabled(context: Context) = follow(context)
+
+    // The last widget gone: nothing left to keep up, so following stops instead of running for the process.
+    override fun onDisabled(context: Context) = stopFollowing()
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        follow(context)
         val pending = goAsync()
         scope.launch {
             try {
@@ -84,6 +95,8 @@ class ConversationWidget : AppWidgetProvider() {
     internal companion object {
         private const val SNAPSHOT = "widget"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val following = AtomicBoolean(false)
+        @Volatile private var followJob: Job? = null
 
         /** One account, or all of them while the list shows them all. */
         private fun shownAccounts(context: Context): List<String> = AccountRegistry.get(context).run {
@@ -118,20 +131,66 @@ class ConversationWidget : AppWidgetProvider() {
                 }
         }
 
-        /** Keeps the widgets on the home screen up to date while the process lives. */
+        /**
+         * Keeps the widgets on the home screen up to date while the process lives. With no widget there is
+         * nothing to keep up, and no account's conversations are followed for one: [onEnabled] and [onUpdate]
+         * ask again when a widget appears.
+         */
         fun follow(context: Context) {
-            scope.launch {
-                var first = true
-                val registry = AccountRegistry.get(context)
-                val lock = AppLock.get(context)
-                combine(registry.state, registry.unified, lock.rules) { _, _, rules -> Triple(shownAccounts(context), rules.appLock, rules.lockedRooms) }.distinctUntilChanged().collectLatest { (ids, locked, _) ->
-                    // Another account's conversations, and locked ones, go at once, also before this one's are loaded. A
-                    // process that just started may not know its conversations yet: their last picture stays until it does.
-                    if (!first || locked) runCatching { draw(context, currentRows(context, ids)) }
-                    first = false
-                    ids.singleOrNull()?.let { followAccount(AccountContext(context, it)) } ?: followAll(context, ids)
+            // Asked at every process start: a widget host that won't answer must not take startup with it.
+            val hasWidget = runCatching {
+                AppWidgetManager.getInstance(context)
+                    ?.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java))?.isNotEmpty() == true
+            }.onFailure { android.util.Log.w("SendWidget", "Whether there is a widget could not be told", it) }
+                .getOrDefault(false)
+            if (!hasWidget) return
+            if (!following.compareAndSet(false, true)) return
+            val app = context.applicationContext
+            val job = scope.launch {
+                val self = currentCoroutineContext()[Job]
+                try {
+                    var first = true
+                    val registry = AccountRegistry.get(app)
+                    val lock = AppLock.get(app)
+                    combine(registry.state, registry.unified, lock.rules) { _, _, rules -> Triple(shownAccounts(app), rules.appLock, rules.lockedRooms) }.distinctUntilChanged().collectLatest { (ids, locked, _) ->
+                        // Another account's conversations, and locked ones, go at once, also before this one's are loaded. A
+                        // process that just started may not know its conversations yet: their last picture stays until it does.
+                        if (!first || locked) runCatching { draw(app, currentRows(app, ids)) }
+                        first = false
+                        ids.singleOrNull()?.let { followAccount(AccountContext(app, it)) } ?: followAll(app, ids)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w("SendWidget", "Following the conversations for the widget stopped", error)
+                } finally {
+                    // However it ended, a later widget (or update) may start following again; only this
+                    // job's own ending clears the flag, not one that replaced it meanwhile.
+                    synchronized(following) {
+                        if (followJob === self) {
+                            followJob = null
+                            following.set(false)
+                        }
+                    }
                 }
             }
+            synchronized(following) {
+                when {
+                    job.isCompleted -> following.set(false)
+                    // The last widget went while this was starting: don't leave it following nothing.
+                    !following.get() -> job.cancel()
+                    else -> followJob = job
+                }
+            }
+        }
+
+        /** The last widget was removed: stop following until one appears again. */
+        fun stopFollowing() {
+            val job = synchronized(following) {
+                following.set(false)
+                followJob.also { followJob = null }
+            }
+            job?.cancel()
         }
 
         @OptIn(FlowPreview::class)

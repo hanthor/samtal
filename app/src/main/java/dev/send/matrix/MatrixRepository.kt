@@ -450,7 +450,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal val accountContext: Context = AccountContext(context, accountId)
     private val appContext = accountContext
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    @Volatile private var callSession: NativeMatrixCallSession? = null
+    private val _callSession = MutableStateFlow<NativeMatrixCallSession?>(null)
+    /** The call session once a call needed it; watching this never builds one, so list-only use pays nothing for calls. */
+    internal val existingCallSession: StateFlow<NativeMatrixCallSession?> = _callSession.asStateFlow()
+    private val callSession: NativeMatrixCallSession? get() = _callSession.value
     @Volatile private var client: Client? = null
     /**
      * Built once per session and shared: [startSync] runs it, and the notification client (push / background
@@ -1017,8 +1020,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         syncService?.close()
         syncService = null
         syncStarted = false
-        callSession?.close()
-        callSession = null
+        val closingCallSession = _callSession.value
+        _callSession.value = null
+        closingCallSession?.close()
         client?.close()
         client = null
         roomMarks.close()
@@ -4281,13 +4285,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun requireClient(): Client = client ?: error(str(R.string.sign_in_to_a_matrix_account_first))
 
-    /** The session's MatrixRTC calls (Element Call), created on first use. */
+    /** The session's MatrixRTC calls (Element Call), created on first use: a ring, a call started or answered, a DM being read. */
     fun callSession(): NativeMatrixCallSession = synchronized(this) {
-        callSession ?: NativeMatrixCallSession(
-            appContext,
-            requireClient(),
-            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-        ).also { callSession = it }
+        _callSession.value ?: run {
+            // Timed where it is built, so what startup no longer pays (and a first call now does) is a
+            // number in the log rather than a claim: compare with the list's own fill time in Settings.
+            val began = android.os.SystemClock.elapsedRealtime()
+            NativeMatrixCallSession(
+                appContext,
+                requireClient(),
+                CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            ).also {
+                _callSession.value = it
+                android.util.Log.i(TAG, "Call stack built in ${android.os.SystemClock.elapsedRealtime() - began} ms on first need")
+            }
+        }
     }
 
     /**
