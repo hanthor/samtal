@@ -3221,7 +3221,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     internal suspend fun threadReadAt(room: Room, rootIds: Collection<String>): Map<String, Long> = withContext(Dispatchers.IO) {
         val ownUserId = ownUserId() ?: return@withContext rootIds.associateWith { 0L }
-        fun receipt(type: ReceiptType, thread: ReceiptThread): Long =
+        suspend fun receipt(type: ReceiptType, thread: ReceiptThread): Long =
             runCatching { room.loadUserReceipt(type, thread, ownUserId)?.receipt?.timestamp?.toLong() }.getOrNull() ?: 0L
         val types = listOf(ReceiptType.READ, ReceiptType.READ_PRIVATE)
         // One without a thread, from an app that doesn't know threads, covers them all.
