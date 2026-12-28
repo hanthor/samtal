@@ -32,7 +32,7 @@ class PreviewDecodeTest {
         // Power-of-two sampling alone kept this 1000 px picture whole for a 720 px bubble, and for
         // an 85 dp grid cell alike.
         val photo = picture("photo.jpg", 1000, 750)
-        val bubble = checkNotNull(decodePreview(photo, PREVIEW_PX))
+        val bubble = checkNotNull(decodePreview(photo, BUBBLE_PREVIEW_PX))
         assertEquals(720, bubble.width)
         assertEquals(540, bubble.height)
         val cell = checkNotNull(decodePreview(photo, GRID_PREVIEW_PX))
@@ -45,7 +45,7 @@ class PreviewDecodeTest {
         )
         assertTrue(bubble.allocationByteCount / cell.allocationByteCount >= 7)
         // A picture already smaller than its place is never scaled up.
-        val small = checkNotNull(decodePreview(picture("small.jpg", 200, 100), PREVIEW_PX))
+        val small = checkNotNull(decodePreview(picture("small.jpg", 200, 100), BUBBLE_PREVIEW_PX))
         assertEquals(200, small.width)
         assertEquals(100, small.height)
         assertNull(decodePreview(folder.newFile("not-a-picture.jpg").apply { writeText("no") }, GRID_PREVIEW_PX))
@@ -59,8 +59,8 @@ class PreviewDecodeTest {
         assertTrue(cell is AnimatedImageDrawable)
         assertEquals(GRID_PREVIEW_PX, cell.intrinsicWidth)
         assertEquals(GRID_PREVIEW_PX, cell.intrinsicHeight)
-        val bubble = checkNotNull(decodeAnimated(gif, PREVIEW_PX))
-        assertEquals(PREVIEW_PX, bubble.intrinsicWidth)
+        val bubble = checkNotNull(decodeAnimated(gif, BUBBLE_PREVIEW_PX))
+        assertEquals(BUBBLE_PREVIEW_PX, bubble.intrinsicWidth)
         println("gif 720x720 cell=${cell.intrinsicWidth}x${cell.intrinsicHeight} bubble=${bubble.intrinsicWidth}x${bubble.intrinsicHeight}")
     }
 

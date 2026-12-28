@@ -143,7 +143,7 @@ internal fun useServerThumbnail(attachment: MatrixAttachment): Boolean =
 internal val STICKER_DP = 150.dp
 
 /** Longest side of a picture preview in a bubble (240 dp wide, so 720 px on a 3x screen). */
-internal const val PREVIEW_PX = 720
+internal const val BUBBLE_PREVIEW_PX = 720
 
 /**
  * Longest side of a picture in the GIF/sticker grid: a cell is about 85 dp, so 256 px on a 3x screen.
@@ -177,7 +177,7 @@ internal fun previewSize(width: Int, height: Int, targetPx: Int): Pair<Int, Int>
  * a 1000 px picture previewed at 720 kept all 1000 px; the sampled bitmap is scaled the rest of
  * the way, and what is kept and drawn is the size asked for.
  */
-internal fun decodePreview(file: File, targetPx: Int = PREVIEW_PX): Bitmap? {
+internal fun decodePreview(file: File, targetPx: Int = BUBBLE_PREVIEW_PX): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -355,7 +355,7 @@ internal class MediaPreview(val bitmap: ImageBitmap?, val failed: Boolean)
  * blurry in a bubble; videos are previewed through their thumbnail only.
  */
 @Composable
-internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: MediaLoader, targetPx: Int = PREVIEW_PX): MediaPreview {
+internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: MediaLoader, targetPx: Int = BUBBLE_PREVIEW_PX): MediaPreview {
     val isVideo = attachment.kind == AttachmentKind.Video
     val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { !isVideo }
     // No thumbnail of its own and big enough to matter: ask for one at preview size instead of the original.
@@ -523,7 +523,7 @@ internal fun AnimatedOrStillImage(
     loadMedia: MediaLoader,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
-    targetPx: Int = PREVIEW_PX,
+    targetPx: Int = BUBBLE_PREVIEW_PX,
 ) {
     val animated = attachment.mimetype == "image/gif" || attachment.mimetype == "image/webp" || attachment.mimetype == "image/apng"
     if (animated) {
