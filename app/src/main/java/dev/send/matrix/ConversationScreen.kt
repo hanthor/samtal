@@ -1513,7 +1513,7 @@ internal fun ConversationScreen(
                 if (threadOf == null) PinnedMessageBar(pins?.pinned?.messages.orEmpty(), onOpen = ::jumpTo, modifier = backdrop)
                 UnreadThreadsBar(threads, onList = { showThreads = true }, modifier = backdrop)
                 // "Read" / "Seen by N" belongs under the newest own message.
-                val newestOwnIndex = messages.indexOfLast { it.own && it.call == null && !it.deleted }
+                val newestOwnIndex = remember(messages) { messages.indexOfLast { it.own && it.call == null && !it.deleted } }
                 val newestOwnReaders = remember(messages, newestOwnIndex) { readersFrom(messages, newestOwnIndex) }
                 val density = LocalDensity.current
                 Box(
@@ -1530,9 +1530,9 @@ internal fun ConversationScreen(
                     reverseLayout = true,
                 ) {
                     if (typingShown) {
-                        item(key = "typing") { Box(sendItemPlacement().then(backdrop)) { TypingBubble(typingUsers) } }
+                        item(key = "typing", contentType = "typing") { Box(sendItemPlacement().then(backdrop)) { TypingBubble(typingUsers) } }
                     }
-                    items(reversed.size, key = { reversed[it].key }) { index ->
+                    items(reversed.size, key = { reversed[it].key }, contentType = { messageContentType(reversed[it]) }) { index ->
                         val message = reversed[index]
                         // Grouping is computed in chronological order: neighbours are the adjacent
                         // items in the non-reversed list, i.e. reversed neighbours flipped.
@@ -2256,6 +2256,23 @@ private fun MessageItem(
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
     combinedClickable(onClickLabel = str(R.string.show_time), onClick = onClick, onLongClickLabel = str(R.string.select_message), onLongClick = onLongClick)
+
+/**
+ * What kind of row a message makes, for the timeline's reuse pool: without it every row shares one type, so
+ * scrolling reuses a text bubble's slot for a photo, a poll or a call row and recomposes the whole subtree
+ * (remembered state included) instead of reusing a row of the same kind.
+ */
+internal fun messageContentType(message: MatrixMessage): String = when {
+    message.call != null -> "call"
+    message.deleted -> "deleted"
+    message.decryptionFailure != null -> "undecryptable"
+    message.attachment != null -> "attachment-${message.attachment.kind}"
+    message.viewOnce != null -> "view-once"
+    message.poll != null -> "poll"
+    message.unshown != null -> "unshown"
+    message.location != null || message.live != null -> "location"
+    else -> "text"
+}
 
 private fun dayHeaderLabel(context: android.content.Context, timestampMillis: Long): String {
     // Messages: time only for today, otherwise "Tuesday, Oct 6 • 4:46 PM".
