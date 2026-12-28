@@ -75,6 +75,23 @@ internal fun bridgeFromJson(json: JSONObject): BridgedNetwork {
     return BridgedNetwork(json.getString("id"), json.getString("name"), text("avatar"), text("part"), text("bot"), text("type"), text("channel"), text("title"), text("picture"), json.optBoolean("fromBot"), text("login"))
 }
 
+/**
+ * How a bridge's person is known on their network, from their profile's bridge metadata
+ * (`com.beeper.bridge.identifiers`, else `remote_id`): a username, phone number or email,
+ * never the Beeper Matrix ID. `tel:`/`mailto:` prefixes are dropped for showing.
+ */
+internal fun bridgeIdentifiers(profile: JSONObject?): List<String> {
+    if (profile == null) return emptyList()
+    val listed = profile.optJSONArray("com.beeper.bridge.identifiers")
+    val raw = buildList {
+        if (listed != null) for (i in 0 until listed.length()) (listed.opt(i) as? String)?.let(::add)
+        (profile.opt("com.beeper.bridge.remote_id") as? String)?.let(::add)
+    }
+    return raw.map { it.trim().removePrefix("tel:").removePrefix("mailto:") }
+        .filter { it.isNotBlank() && !it.startsWith("@") || it.contains('@') && !it.endsWith(":beeper.local") }
+        .distinct()
+}
+
 /** Someone a room without a name is called after. */
 internal data class NamedMember(val userId: String, val name: String?)
 
