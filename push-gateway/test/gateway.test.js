@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import gateway from "../src/index.js";
-import { encrypt, fromBase64Url, publicKey, toBase64Url } from "../src/webpush.js";
+import { encrypt, fromBase64Url, publicKey, toBase64Url, vapidHeader } from "../src/webpush.js";
 
 const ECDH = { name: "ECDH", namedCurve: "P-256" };
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" };
@@ -151,4 +151,16 @@ test("refuses what isn't a push", async () => {
   assert.equal((await gateway.fetch(new Request(URL_, { method: "PUT", body: "{}" }), env)).status, 405);
   assert.equal((await post({ ...event(null) })).status, 200);
   assert.equal(sent.length, 0);
+});
+
+test("signs the VAPID token once while it lasts, and afresh for another key or after it", async () => {
+  const jwk = JSON.parse(env.VAPID_KEY);
+  const now = Date.now();
+  const first = await vapidHeader(jwk, "https://fcm.googleapis.com", env.CONTACT, now);
+  // ECDSA signatures differ each time, so the same header is the cached one.
+  assert.equal(await vapidHeader(jwk, "https://fcm.googleapis.com", env.CONTACT, now + 3600_000), first);
+  assert.notEqual(await vapidHeader(jwk, "https://fcm.googleapis.com", env.CONTACT, now + 12 * 3600_000), first);
+  const other = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"]);
+  const otherJwk = await crypto.subtle.exportKey("jwk", other.privateKey);
+  assert.notEqual(await vapidHeader(otherJwk, "https://fcm.googleapis.com", env.CONTACT, now), first);
 });
