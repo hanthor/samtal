@@ -3268,9 +3268,18 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val timeline = room.timelineWithConfiguration(timelineConfiguration(focus)).also { timelineRooms[it] = room.id() }
         SideTimeline(
             timeline,
-            convert = { item -> item.asEvent()?.let { toMessage(item, it, ownUserId(), timeline) } },
+            // The snapshot's own user ID, read once for the update: asking the SDK for it per item is an
+            // FFI call per row of a thread, which is what converting only what changed is meant to save.
+            convert = { item, context -> item.asEvent()?.let { toMessage(item, it, context.ownUserId, timeline) } },
             // As in [publishMessagesLocked]: a change in any of these is a change in every row.
-            context = { listOf(ownUserId(), trustedBot(timeline), BridgedContacts.byAddress.value, AppText.context.resources.configuration.locales.toLanguageTags()) },
+            context = {
+                SideTimelineContext(
+                    ownUserId(),
+                    trustedBot(timeline),
+                    BridgedContacts.byAddress.value,
+                    AppText.context.resources.configuration.locales.toLanguageTags(),
+                )
+            },
         ).also { it.follow() }
     }
 

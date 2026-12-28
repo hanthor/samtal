@@ -115,26 +115,37 @@ data class Poll(
  * A poll counted once, for drawing it: who voted, what this account chose, and each answer's votes. Counting is
  * over everybody who voted, and a bubble that recounts per answer per recomposition pays that many times over.
  */
-internal class PollTally(val voters: Int, val chosen: Set<String>, private val counts: Map<String, Int>) {
-    private val most = counts.values.maxOrNull() ?: 0
+internal class PollTally(
+    val voters: Int,
+    val chosen: Set<String>,
+    private val counts: Map<String, Int>,
+    /** The most votes any of the poll's own answers has, as [Poll.won] measures against. */
+    private val most: Int,
+) {
     fun count(option: PollOption): Int = counts[option.id] ?: 0
 
     /** The part of the people who voted that chose [option], 0..1, as [Poll.share]. */
     fun share(option: PollOption): Float = if (voters == 0) 0f else count(option).toFloat() / voters
 
-    /** As [Poll.won], against the most votes any answer has. */
+    /** As [Poll.won], against the most votes any of the poll's own answers has. */
     fun won(poll: Poll, option: PollOption): Boolean = poll.ended && count(option) > 0 && count(option) == most
 }
 
 internal fun pollTally(poll: Poll, ownUserId: String?): PollTally {
+    // Votes for an answer the poll does not have — a vote cast before an answer was edited away, say — are
+    // counted as [Poll] counts them, which is three different ways at once: [Poll.count] and [Poll.share]
+    // answer for that answer too, so its votes are in [counts]; [Poll.voters] gathers only the poll's own
+    // answers, so its voters are not in the share's denominator; and [Poll.won] measures against the most
+    // votes one of the poll's own answers has, so a removed answer with the most votes wins nothing and
+    // stops nothing else winning.
+    val counts = poll.votes.mapValues { it.value.size }
     val voters = HashSet<String>()
-    val counts = HashMap<String, Int>(poll.options.size)
+    var most = 0
     for (option in poll.options) {
-        val votes = poll.votes[option.id].orEmpty()
-        counts[option.id] = votes.size
-        voters.addAll(votes)
+        voters.addAll(poll.votes[option.id].orEmpty())
+        most = maxOf(most, counts[option.id] ?: 0)
     }
-    return PollTally(voters.size, poll.chosenBy(ownUserId), counts)
+    return PollTally(voters.size, poll.chosenBy(ownUserId), counts, most)
 }
 
 /** A poll being written. */
