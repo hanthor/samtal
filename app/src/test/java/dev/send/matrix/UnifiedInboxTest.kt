@@ -106,6 +106,33 @@ class UnifiedInboxTest {
     }
 
     @Test
+    fun mergingKeepsTheFirstAccountsConversationsAsTheyAre() {
+        val mine = room("!a", "A", 50)
+        val merged = mergeInboxes(listOf(AccountInbox(FIRST_ACCOUNT, listOf(mine)), AccountInbox(WORK, listOf(room("!b", "B", 60)))))
+        // Its ID needs no account in front of it, so the conversation itself stands in the one list and
+        // nothing downstream has to compare it field by field to know it is the same.
+        assertTrue(merged.rooms[1] === mine)
+        assertEquals(listOf("$WORK|!b", "!a"), merged.rooms.map { it.id })
+        // No room of two accounts: one row each already, the same list.
+        assertTrue(oneRowPerRoom(merged.rooms) === merged.rooms)
+    }
+
+    @Test
+    fun aListThatIsNotNewestFirstStillMergesByTime() {
+        // A message still being sent stands first in its account's list whatever its time, and a bridged
+        // conversation without a time stands before dated ones: neither list is newest first.
+        val sending = room("!sending", "Sending", 10).copy(lastMessageSending = true)
+        val bridged = listOf(room("!alder", "Alder", null), room("!b", "B", 50)).map { it.copy(bridgedAccount = true) }
+        val merged = mergeInboxes(
+            listOf(
+                AccountInbox(FIRST_ACCOUNT, listOf(sending, room("!a", "A", 50))),
+                AccountInbox(WORK, bridged + room("!c", "C", 60)),
+            ),
+        )
+        assertEquals(listOf("$WORK|!c", "!a", "$WORK|!b", "!sending", "$WORK|!alder"), merged.rooms.map { it.id })
+    }
+
+    @Test
     fun nothingMergesToNothing() {
         assertTrue(mergeInboxes(emptyList()).rooms.isEmpty())
         assertTrue(mergeInboxes(listOf(AccountInbox(FIRST_ACCOUNT), AccountInbox(WORK))).rooms.isEmpty())

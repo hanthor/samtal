@@ -56,8 +56,16 @@ internal fun nudgeFor(room: MatrixRoom, settings: NudgeSettings, today: LocalDat
 
 /** The list with its few newest nudges, raised to the top; [skip] are conversations that are muted, gone or taken care of. */
 internal fun withNudges(rooms: List<MatrixRoom>, settings: NudgeSettings, skip: Set<String>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<MatrixRoom> {
-    val nudged = rooms.filter { it.id !in skip }
-        .mapNotNull { room -> nudgeFor(room, settings, today, zone)?.let { room.copy(nudge = it) } }
+    if (!settings.reply && !settings.followUp) return rooms
+    // A nudge is about a message of 3 to 14 calendar days ago; outside that window no day need be worked out
+    // for a conversation at all, which is nearly all of them on every publish.
+    val from = today.minusDays(NUDGE_TO_DAYS).atStartOfDay(zone).toInstant().toEpochMilli()
+    val until = today.minusDays(NUDGE_FROM_DAYS - 1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val nudged = rooms.mapNotNull { room ->
+        val at = room.lastTimestampMillis
+        if (room.id in skip || at == null || at < from || at >= until) null
+        else nudgeFor(room, settings, today, zone)?.let { room.copy(nudge = it) }
+    }
         .sortedByDescending { it.lastTimestampMillis }
         .take(MAX_NUDGES)
     if (nudged.isEmpty()) return rooms
