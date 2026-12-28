@@ -1,0 +1,14 @@
+name: Auto-ingest owner issues
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+jobs:
+  label:
+    if: github.event.issue.user.login == 'hanthor'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue edit ${{ github.event.issue.number }} -R ${{ github.repository }} --add-label stage/010-actionable
