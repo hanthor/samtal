@@ -131,7 +131,6 @@ import dev.send.matrix.notifications.notificationsAllowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -814,20 +813,15 @@ private fun SendApp(
         }
     }
     // Opening a conversation (and every new arrival while it is open) sends a read receipt so unread badges clear.
+    // The repository coalesces a burst into one trailing receipt and holds it past this effect, so leaving right
+    // after opening cannot cancel it mid-request and leave the badge stuck.
     val latestMessageId = messages.lastOrNull()?.id
     LaunchedEffect(conversationOnScreen, latestMessageId, openThread) {
         val current = timeline ?: return@LaunchedEffect
         // Behind a thread nobody sees it.
         if (conversationOnScreen == null || openThread != null) return@LaunchedEffect
         if (latestMessageId == null) return@LaunchedEffect
-        try {
-            // Leaving right after opening must not cancel the receipt mid-request, or the unread badge stays.
-            withContext(NonCancellable) { repository.markAsRead(current, activeRoomId) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            android.util.Log.w("SendApp", "Read receipt could not be sent", failure)
-        }
+        repository.markAsRead(current, activeRoomId)
     }
     // The activity's, not the composition's: what is being sent goes on while another account, or the lock screen, shows.
     val scope = activity.lifecycleScope
@@ -977,6 +971,8 @@ private fun SendApp(
     /** Leaves the open conversation for the list; in a bubble, closes the bubble's window instead. */
     fun closeConversation() {
         room?.let { left -> repository.setTyping(left, false) }
+        // Settle a coalesced read receipt now rather than when its quiet spell runs out.
+        if (activeRoomId.isNotEmpty()) repository.flushReadReceipt(activeRoomId)
         if (activity.bubble) {
             activity.finish()
             return

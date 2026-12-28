@@ -593,6 +593,25 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Reply events whose quoted event was asked for with `fetchDetailsForEvent`, so each is fetched once. */
     private val replyDetailsRequested = java.util.Collections.synchronizedSet(HashSet<String>())
     @Volatile private var typingHandle: TaskHandle? = null
+    /** Typing notices worth handing to the SDK; the composer asks on every keystroke. */
+    private val typingNotices = TypingNotices(TYPING_REFRESH_MS) { now() }
+    /**
+     * Read receipts for the open conversation, coalesced ([CoalescedSends]): one arriving message after another
+     * while it is watched would otherwise send a receipt and re-publish the whole conversation list for each.
+     */
+    private val readReceipts = CoalescedSends<String, Timeline>(RECEIPT_QUIET_MS, RECEIPT_MAX_WAIT_MS, { now() }) { roomId, timeline ->
+        try {
+            timeline.markAsRead(readReceipt())
+            client?.getRoom(roomId)?.use { room ->
+                if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
+            }
+            refreshRoom(roomId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Read receipt could not be sent", error)
+        }
+    }
     private val _typingUsers = MutableStateFlow<List<String>>(emptyList())
     /** Other people typing in the open conversation (display names, Matrix ID when unknown). */
     val typingUsers: StateFlow<List<String>> = _typingUsers.asStateFlow()
@@ -1000,6 +1019,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         observedTimeline = null
         typingHandle?.close()
         typingHandle = null
+        readReceipts.cancelAll()
         _typingUsers.value = emptyList()
         closeSecurityResources()
         closeRoomListResources()
@@ -3346,13 +3366,29 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _typingUsers.value = emptyList()
         val ownUserId = ownUserId()
         var handle: TaskHandle? = null
+        // Names the SDK gave for this room's typists, asked once each: every typing change otherwise re-asks
+        // `memberDisplayName` (an FFI call into the store) for everyone already typing. A contact's name is
+        // still checked first each time, as the phone's contacts may only be read after somebody starts typing.
+        val sdkNames = HashMap<String, String>()
+        var lastOthers: List<String>? = null
+        var lastContacts: Map<String, AddressContact>? = null
         handle = room.subscribeToTypingNotifications(object : org.matrix.rustcomponents.sdk.TypingNotificationsListener {
             override fun call(typingUserIds: List<String>) {
                 val others = typingUserIds.filter { it != ownUserId }
+                val contacts = BridgedContacts.byAddress.value
+                synchronized(sdkNames) {
+                    if (others == lastOthers && contacts === lastContacts) return
+                    lastOthers = others
+                    lastContacts = contacts
+                }
                 repositoryScope.launch {
                     val names = others.map { userId ->
                         try {
-                            BridgedContacts.name(userId, null) ?: room.memberDisplayName(userId)?.takeIf { it.isNotBlank() } ?: userId
+                            BridgedContacts.name(userId, null)
+                                ?: synchronized(sdkNames) { sdkNames[userId] }
+                                ?: room.memberDisplayName(userId)?.takeIf { it.isNotBlank() }
+                                    ?.also { synchronized(sdkNames) { sdkNames[userId] = it } }
+                                ?: userId
                         } catch (error: Exception) {
                             userId
                         }
@@ -3366,11 +3402,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Tells the room this account is (or stopped) typing, in order on the repository scope so the UI never waits on
-     * the network for it. The SDK only sends a new notice when the state changes or the previous one is about to
-     * expire; failures are only logged (a missed notice lapses on its own).
+     * the network for it. Asked on every keystroke, so repeats are dropped here ([TypingNotices]) rather than
+     * handed to the SDK each time; failures are only logged (a missed notice lapses on its own).
      */
     fun setTyping(room: Room, typing: Boolean) {
         if (typing && !SendSettings.get(appContext).typingIndicators.value) return
+        if (!typingNotices.shouldSend(room, typing)) return
         repositoryScope.launch {
             try {
                 room.typingNotice(typing)
@@ -4265,14 +4302,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))
 
-    /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
-    suspend fun markAsRead(timeline: Timeline, roomId: String) = withContext(Dispatchers.IO) {
-        timeline.markAsRead(readReceipt())
-        client?.getRoom(roomId)?.use { room ->
-            if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
-        }
-        refreshRoom(roomId)
+    /**
+     * Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as
+     * unread". Asked for every message that arrives while the conversation is open, so the sends are coalesced
+     * ([readReceipts]): the first goes at once, a burst becomes one trailing receipt for its newest event. Held
+     * here rather than by the caller, so leaving the conversation cannot cancel it; [flushReadReceipt] settles it
+     * on the way out.
+     */
+    fun markAsRead(timeline: Timeline, roomId: String) {
+        readReceipts.flushOthers(roomId)
+        readReceipts.offer(roomId, timeline)
     }
+
+    /** Sends [roomId]'s held read receipt now, if one is waiting (the conversation is being left). */
+    fun flushReadReceipt(roomId: String) = readReceipts.flush(roomId)
 
     suspend fun react(timeline: Timeline, room: Room, eventId: String, emoji: String) = withContext(Dispatchers.IO) {
         timeline.toggleReaction(org.matrix.rustcomponents.sdk.EventOrTransactionId.EventId(eventId), emoji)
@@ -5115,6 +5158,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
         private const val REFRESH_SOON_MS = 500L
+        /** A read receipt held while more messages arrive: sent after this long without another… */
+        private const val RECEIPT_QUIET_MS = 1_500L
+        /** …and never held longer than this, however busy the conversation stays. */
+        private const val RECEIPT_MAX_WAIT_MS = 5_000L
+        /** A repeated "typing" is handed to the SDK again after this long, to renew the notice before it lapses. */
+        private const val TYPING_REFRESH_MS = 10_000L
         /** New chat asks for the members of rooms up to this size. */
         private const val PEOPLE_ASKED_FOR = 100uL
         private const val PEOPLE_PER_ROOM = 500u
