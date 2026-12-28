@@ -586,6 +586,12 @@ private fun SendApp(
     /** A message to show in that thread. */
     var threadJump by remember { mutableStateOf<String?>(null) }
     var drafts by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
+    /**
+     * Rooms whose draft was moved to another account to send from there. The leaving conversation keeps its
+     * draft on the way out, which must not bring the moved text back here; opening the room again, or its
+     * next blank draft, ends the move.
+     */
+    val draftMovedAway = remember { mutableSetOf<String>() }
     var notice by rememberSaveable { mutableStateOf("") }
     var pendingUploads by remember { mutableIntStateOf(0) }
     val rooms by repository.joinedRooms.collectAsState()
@@ -909,6 +915,7 @@ private fun SendApp(
             // What was being written here, also before Send was last closed or in its bubble.
             draftOnOpen = repository.drafts.value[roomId].orEmpty()
             drafts = drafts + (roomId to draftOnOpen)
+            draftMovedAway -= roomId
             unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
             activeRoomId = roomId
             roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
@@ -1363,6 +1370,7 @@ private fun SendApp(
                 } else if (activeRoomId.isNotBlank()) {
                     val restoredId = activeRoomId
                     if (open) drafts = drafts + (restoredId to repository.drafts.value[restoredId].orEmpty())
+                    draftMovedAway -= restoredId
                     val (restoredRoom) = opener.open(
                         load = { repository.openRoom(restoredId).let { it to repository.timeline(it) } },
                         follow = { (restored, restoredTimeline) ->
@@ -1412,15 +1420,27 @@ private fun SendApp(
         val senders = if (inThisRoom.size < 2) null else SenderChoice(inThisRoom) { accountId, typed ->
             val roomId = shownRoomId
             settings.setSendAs(roomId, accountId)
+            // From now, not from when the switch lands: the leaving conversation keeps its draft on the way
+            // out, and the moved text must not come back here with it.
+            draftMovedAway += roomId
             scope.launch {
-                // What was typed goes along, over a draft that waits there; it doesn't stay here as well.
-                val other = MatrixRepository.forAccount(activity, accountId)
-                other.loadDrafts()
-                if (typed.isNotBlank()) other.setDraft(roomId, typed)
-                repository.setDraft(roomId, "")
-                drafts = drafts + (roomId to "")
-                closeConversation()
-                activity.openConversationOf(accountId, roomId)
+                try {
+                    // What was typed goes along, over a draft that waits there; it doesn't stay here as well.
+                    val other = MatrixRepository.forAccount(activity, accountId)
+                    other.loadDrafts()
+                    if (typed.isNotBlank()) other.setDraft(roomId, typed)
+                    repository.setDraft(roomId, "")
+                    drafts = drafts + (roomId to "")
+                    closeConversation()
+                    activity.openConversationOf(accountId, roomId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    // The text stays here after all.
+                    draftMovedAway -= roomId
+                    repository.setDraft(roomId, drafts[roomId].orEmpty())
+                    error = failure.message ?: str(R.string.conversation_could_not_be_opened)
+                }
             }
         }
         var following by remember { mutableStateOf<String?>(null) }
@@ -1678,7 +1698,10 @@ private fun SendApp(
                 onEarlier = rooms.firstOrNull { it.id == shownRoomId }?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } }?.let { old -> { openFromList(old) } },
                 draft = drafts[shownRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (shownRoomId to value) },
-                onKeepDraft = { value -> repository.setDraft(shownRoomId, value) },
+                onKeepDraft = { value ->
+                    if (value.isBlank()) draftMovedAway -= shownRoomId
+                    if (shownRoomId !in draftMovedAway) repository.setDraft(shownRoomId, value)
+                },
                 messages = messages,
                 onBack = { closeConversation() },
                 onSend = {},
