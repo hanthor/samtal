@@ -484,7 +484,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private var requestEntriesHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
     private var roomListStateHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
     private var timelineHandle: org.matrix.rustcomponents.sdk.TaskHandle? = null
-    private val timelineItems = mutableListOf<org.matrix.rustcomponents.sdk.TimelineItem>()
+
+    /**
+     * The open conversation's timeline, mirrored index for index with what each item converted to, so a change
+     * converts the items it touched rather than the whole conversation again ([TimelineMirror]). Guarded by its
+     * own monitor: the SDK calls back on its thread, [resend] looks its message up from another.
+     */
+    /** Marks a mirrored item not converted yet ([TimelineMirror]); shows nothing until it is. */
+    private val pendingItem = ConvertedItem(null)
+    private val timelineMirror = TimelineMirror(
+        pending = pendingItem,
+        convert = ::convertTimelineItem,
+        affectsContextual = { old, new -> old?.callRelevant == true || new?.callRelevant == true },
+        refreshContextual = ::refreshCallRows,
+    )
+
+    /** What the mirrored values were converted with; a change in any of them converts the whole list again. */
+    private var convertedOwnUserId: String? = null
+    private var convertedBot: String? = null
+    private var convertedContacts: Map<String, AddressContact>? = null
+    private var convertedLocales: String? = null
+    private var conversionContextKnown = false
     private val _joinedRooms = MutableStateFlow<List<MatrixRoom>>(emptyList())
     val joinedRooms: StateFlow<List<MatrixRoom>> = _joinedRooms.asStateFlow()
     private val locallyCreatedRooms = mutableMapOf<String, MatrixRoom>()
@@ -1040,7 +1060,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             answeredRequests.clear()
             _messageRequests.value = emptyList()
         }
-        timelineItems.clear()
+        synchronized(timelineMirror) {
+            timelineMirror.clear()
+            conversionContextKnown = false
+        }
         _messages.value = emptyList()
         _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.INITIAL
     }
@@ -1263,7 +1286,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Sends an own message that failed again (Not sent → Check options → Send again). */
     suspend fun resend(room: Room, messageId: String) = withContext(Dispatchers.IO) {
         val transaction = eventOrTransactionId(messageId)
-        val event = synchronized(timelineItems) { timelineItems.toList() }.firstNotNullOfOrNull { item ->
+        val event = synchronized(timelineMirror) { timelineMirror.items.toList() }.firstNotNullOfOrNull { item ->
             item.asEvent()?.takeIf { it.eventOrTransactionId == transaction }
         } ?: error(str(R.string.this_message_is_no_longer_waiting_to))
         event.lazyProvider.getSendHandle()?.use { it.tryResend() }
@@ -3213,51 +3236,33 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     suspend fun observeTimeline(timeline: Timeline) = withContext(Dispatchers.IO) {
         timelineHandle?.close()
-        synchronized(timelineItems) { timelineItems.clear() }
-        callMemberChanges.clear()
-        replyDetailsRequested.clear()
+        // Under the mirror's monitor, which conversion holds while it reads [callMemberChanges]: a late diff from
+        // the timeline being left must not convert into the map while it is cleared.
+        synchronized(timelineMirror) {
+            timelineMirror.clear()
+            callMemberChanges.clear()
+            replyDetailsRequested.clear()
+        }
         observedTimeline = timeline
         roomMarks.current()
         observedBot = trustedBot(timeline)
+        // What the first diff converts with, so it isn't converted twice; a change after this is caught when
+        // the messages are put out ([publishMessagesLocked]).
+        synchronized(timelineMirror) {
+            convertedOwnUserId = ownUserId()
+            convertedBot = observedBot
+            convertedContacts = BridgedContacts.byAddress.value
+            convertedLocales = AppText.context.resources.configuration.locales.toLanguageTags()
+            conversionContextKnown = true
+        }
         _messages.value = emptyList()
         timelineHandle = timeline.addListener(object : org.matrix.rustcomponents.sdk.TimelineListener {
             override fun onUpdate(diffs: List<org.matrix.rustcomponents.sdk.TimelineDiff>) {
-                // Locked against [resend], which looks for its message from another thread.
-                synchronized(timelineItems) { for (diff in diffs) {
-                    when (diff) {
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Reset -> {
-                            timelineItems.clear()
-                            timelineItems.addAll(diff.values)
-                        }
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Append ->
-                            timelineItems.addAll(diff.values)
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.PushBack ->
-                            timelineItems.add(diff.value)
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.PushFront ->
-                            timelineItems.add(0, diff.value)
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Insert ->
-                            timelineItems.add(diff.index.toInt().coerceIn(0, timelineItems.size), diff.value)
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Set -> {
-                            val index = diff.index.toInt()
-                            if (index in timelineItems.indices) timelineItems[index] = diff.value
-                        }
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Remove -> {
-                            val index = diff.index.toInt()
-                            if (index in timelineItems.indices) timelineItems.removeAt(index)
-                        }
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.PopBack ->
-                            if (timelineItems.isNotEmpty()) timelineItems.removeAt(timelineItems.lastIndex)
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.PopFront ->
-                            if (timelineItems.isNotEmpty()) timelineItems.removeAt(0)
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Truncate -> {
-                            val size = diff.length.toInt().coerceAtLeast(0)
-                            if (size < timelineItems.size) timelineItems.subList(size, timelineItems.size).clear()
-                        }
-                        is org.matrix.rustcomponents.sdk.TimelineDiff.Clear -> timelineItems.clear()
-                    }
-                }
-                    // Not after the lock: [rebuildMessages] could put an older list in its place.
-                    _messages.value = buildMessages()
+                // Locked against [resend], which looks for its message from another thread. Not after the lock:
+                // [rebuildMessages] could put an older list in its place.
+                synchronized(timelineMirror) {
+                    timelineMirror.apply(diffs)
+                    publishMessagesLocked()
                 }
             }
         })
@@ -3273,15 +3278,40 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Which bridge a room belongs to can come in after its messages. */
     private fun rebuildMessages(always: Boolean = false) {
-        val bot = trustedBot(observedTimeline)
-        if (bot == observedBot && !always) return
-        synchronized(timelineItems) {
-            observedBot = bot
-            _messages.value = buildMessages()
-        }
+        if (trustedBot(observedTimeline) == observedBot && !always) return
+        synchronized(timelineMirror) { publishMessagesLocked(forceFull = always) }
     }
 
-    /** What bridges added to each message: read once, though every change rebuilds the list. A changed message is another item. */
+    /**
+     * Puts the mirrored messages out, converting the whole list again first where something every message
+     * depends on has changed since they were converted: this account, the room's trusted bridge bot, the phone's
+     * contacts behind bridged people, or the language their texts are in. The caller holds the [timelineMirror]
+     * monitor, so an older list can't be put out over a newer one.
+     */
+    private fun publishMessagesLocked(forceFull: Boolean = false) {
+        val ownUserId = ownUserId()
+        val bot = trustedBot(observedTimeline)
+        val contacts = BridgedContacts.byAddress.value
+        val locales = AppText.context.resources.configuration.locales.toLanguageTags()
+        if (forceFull || !conversionContextKnown || ownUserId != convertedOwnUserId || bot != convertedBot ||
+            contacts !== convertedContacts || locales != convertedLocales
+        ) {
+            convertedOwnUserId = ownUserId
+            convertedBot = bot
+            convertedContacts = contacts
+            convertedLocales = locales
+            conversionContextKnown = true
+            timelineMirror.reconvertAll()
+        } else {
+            timelineMirror.convertPending()
+        }
+        observedBot = bot
+        val messages = ArrayList<MatrixMessage>(timelineMirror.slots.size)
+        for (slot in timelineMirror.slots) slot.message?.let(messages::add)
+        _messages.value = messages
+    }
+
+    /** What bridges added to each message, read once per item: a changed message is another item, and converting the list again reuses these. */
     private val messageExtras = java.util.Collections.synchronizedMap(java.util.WeakHashMap<org.matrix.rustcomponents.sdk.TimelineItem, MessageExtras>())
 
     private fun extrasOf(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem): MessageExtras =
@@ -3350,43 +3380,66 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** One timeline item as shown: its message, or nothing where the item shows no row. */
+    private class ConvertedItem(
+        var message: MatrixMessage?,
+        /** When a call notification rang; its row is worked out from its neighbours by [refreshCallRows]. */
+        val ringMillis: Long? = null,
+        val ringItem: org.matrix.rustcomponents.sdk.TimelineItem? = null,
+        val ringEvent: org.matrix.rustcomponents.sdk.EventTimelineItem? = null,
+        /** A call-membership change, which shows no row but settles the call rows around it. */
+        val callChange: CallMemberChange? = null,
+    ) {
+        /** Coming or going, this can change a call row that itself didn't change. */
+        val callRelevant: Boolean get() = ringMillis != null || callChange != null
+    }
+
     /**
-     * Messages and call rows for the open timeline. A call row's outcome comes from the room's call memberships
-     * (`org.matrix.msc3401.call.member` state in the timeline) between its notification and the next one.
+     * What one timeline item shows as. A call row is left to [refreshCallRows], which sees its neighbours; the
+     * rest stands on the item itself and what [publishMessagesLocked] watches for changes.
      */
-    private fun buildMessages(): List<MatrixMessage> {
-        // Events with their timeline items, whose unique ID keys the rows.
-        val items = ArrayList<org.matrix.rustcomponents.sdk.TimelineItem>(timelineItems.size)
-        val events = ArrayList<org.matrix.rustcomponents.sdk.EventTimelineItem>(timelineItems.size)
-        for (item in timelineItems) {
-            val event = item.asEvent() ?: continue
-            items += item
-            events += event
-        }
-        val changes = ArrayList<CallMemberChange>()
-        val ringTimes = ArrayList<Long>()
-        for (event in events) {
-            when (val content = event.content) {
-                is TimelineItemContent.State ->
-                    if ((content.content as? OtherState.Custom)?.eventType in CALL_MEMBER_EVENT_TYPES) callMemberChangeOf(event)?.let(changes::add)
-                is TimelineItemContent.RtcNotification -> ringTimes += event.timestamp.toLong()
-                else -> Unit
-            }
-        }
-        val ownUserId = ownUserId()
-        var ring = 0
-        return events.indices.mapNotNull { index ->
-            val event = events[index]
-            if (event.content is TimelineItemContent.RtcNotification) {
-                ring += 1
-                callMessage(items[index], event, ringTimes.getOrNull(ring), ownUserId, changes)
-            } else {
-                toMessage(items[index], event, ownUserId)?.copy(thread = threadUnder(event, ownUserId) { describe(it, own = false) })
-            }
+    private fun convertTimelineItem(item: org.matrix.rustcomponents.sdk.TimelineItem): ConvertedItem {
+        val event = item.asEvent() ?: return ConvertedItem(null)
+        return when (val content = event.content) {
+            is TimelineItemContent.State -> ConvertedItem(
+                null,
+                callChange = if ((content.content as? OtherState.Custom)?.eventType in CALL_MEMBER_EVENT_TYPES) {
+                    callMemberChangeOf(event)
+                } else {
+                    null
+                },
+            )
+            is TimelineItemContent.RtcNotification -> ConvertedItem(
+                null,
+                ringMillis = event.timestamp.toLong(),
+                ringItem = item,
+                ringEvent = event,
+            )
+            else -> ConvertedItem(
+                toMessage(item, event, convertedOwnUserId)
+                    ?.copy(thread = threadUnder(event, convertedOwnUserId) { describe(it, own = false) }),
+            )
         }
     }
 
-    /** Call-member changes by event ID: each event's JSON is read once, though every diff rebuilds the list. */
+    /**
+     * Puts every call row right again. A row's outcome comes from the room's call memberships
+     * (`org.matrix.msc3401.call.member` state in the timeline) between its notification and the next one, and the
+     * memberships before it, so a membership or a ring coming or going anywhere can change rows that themselves
+     * didn't change. Call rows are few, and the rest of the conversation is not converted again for them.
+     */
+    private fun refreshCallRows(slots: MutableList<ConvertedItem>) {
+        val changes = slots.mapNotNull { it.callChange }
+        var nextRingMillis: Long? = null
+        for (index in slots.indices.reversed()) {
+            val slot = slots[index]
+            val ringMillis = slot.ringMillis ?: continue
+            slot.message = callMessage(slot.ringItem!!, slot.ringEvent!!, nextRingMillis, convertedOwnUserId, changes)
+            nextRingMillis = ringMillis
+        }
+    }
+
+    /** Call-member changes by event ID, each event's JSON read once: converting the list again reuses these. */
     private val callMemberChanges = HashMap<String, CallMemberChange?>()
 
     private fun callMemberChangeOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): CallMemberChange? {
