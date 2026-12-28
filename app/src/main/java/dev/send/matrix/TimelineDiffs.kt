@@ -67,19 +67,35 @@ internal class TimelineMirror<T>(
     /**
      * Converts whatever is still [pending]. Conversion waits until a whole batch has been applied to [items], so
      * a conversion that throws leaves the mirror in step with the SDK and is tried again at the next change,
-     * rather than every later index landing on the wrong item.
+     * rather than every later index landing on the wrong item. The rest still convert: one unreadable item
+     * must not hold back every message after it until some later change happens to retry it. The first
+     * failure is thrown once the pass is done, so the caller still hears of it.
      */
     fun convertPending() {
+        var failure: Exception? = null
         for (index in slots.indices) {
             if (slots[index] !== pending) continue
-            val slot = convert(items[index])
+            val slot = try {
+                convert(items[index])
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (failure == null) failure = error
+                continue
+            }
             slots[index] = slot
             if (affectsContextual(null, slot)) contextualStale = true
         }
         if (contextualStale) {
-            refreshContextual(slots)
-            contextualStale = false
+            try {
+                refreshContextual(slots)
+                contextualStale = false
+            } catch (error: Exception) {
+                if (failure == null) throw error
+                failure.addSuppressed(error)
+            }
         }
+        failure?.let { throw it }
     }
 
     fun apply(diffs: List<TimelineDiff>) {

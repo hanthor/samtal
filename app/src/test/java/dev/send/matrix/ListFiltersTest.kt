@@ -283,6 +283,54 @@ class ListFiltersTest {
     }
 
     @Test
+    fun joinedSpacesGatherWhatTheCopyingVersionGathered() {
+        // The version that copied the top space's growing set for every space inside it, kept as the
+        // reference: gathering in one set must gather the same rooms, in the same order, with the same
+        // parents, for level sequences the SDK does and does not promise.
+        fun reference(levels: List<SpaceLevel>): List<JoinedSpace> {
+            val spaces = mutableListOf<JoinedSpace>()
+            var top = -1
+            for (level in levels) {
+                if (level.level == 0 || top < 0) {
+                    top = spaces.size
+                    spaces += JoinedSpace(level.id, level.name, level.descendants.toSet())
+                } else {
+                    val parent = spaces[top]
+                    spaces[top] = parent.copy(roomIds = parent.roomIds + level.descendants)
+                    spaces += JoinedSpace(level.id, level.name, level.descendants.toSet(), parentId = parent.id)
+                }
+            }
+            return spaces
+        }
+        fun level(id: String, at: Int, vararg rooms: String) = SpaceLevel(id, id, at, rooms.toList())
+        val cases = listOf(
+            emptyList(),
+            listOf(level("!a", 0)),
+            listOf(level("!a", 1, "!r")),
+            listOf(level("!a", 1, "!r"), level("!b", 1, "!s"), level("!c", 2, "!t")),
+            listOf(
+                level("!work", 0, "!rota", "!studio"),
+                level("!studio", 1, "!design", "!rota"),
+                level("!design", 2, "!icons", "!design"),
+                level("!club", 0, "!camping"),
+                level("!empty", 1),
+                level("!alone", 0, "!x", "!x"),
+            ),
+            (0..20).map { level("!space$it", if (it == 0) 0 else 1, "!room$it", "!shared") },
+        )
+        for (levels in cases) {
+            val expected = reference(levels)
+            val actual = joinedSpaces(levels)
+            assertEquals(expected, actual)
+            assertEquals(
+                "room order too",
+                expected.map { it.roomIds.toList() },
+                actual.map { it.roomIds.toList() },
+            )
+        }
+    }
+
+    @Test
     fun noSpacesOrOnlyInnerOnesAreFine() {
         assertTrue(joinedSpaces(emptyList()).isEmpty())
         assertEquals(listOf("!a"), joinedSpaces(listOf(SpaceLevel("!a", "A", 1, listOf("!r")))).filter { it.parentId == null }.map { it.id })

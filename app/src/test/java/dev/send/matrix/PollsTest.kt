@@ -106,9 +106,53 @@ class PollsTest {
         val several = food.copy(maxSelections = 3, votes = mapOf("a" to listOf(ME, SAM), "b" to listOf(ME)))
         assertEquals(1f, several.share(options[0]), 0f)
         assertEquals(0.5f, several.share(options[1]), 0f)
+        val tally = pollTally(food.copy(ended = true), ME)
+        assertEquals(food.voters.size, tally.voters)
+        assertEquals(food.chosenBy(ME), tally.chosen)
+        options.forEach { option ->
+            assertEquals(food.count(option), tally.count(option))
+            assertEquals(food.share(option), tally.share(option), 0f)
+            assertEquals(food.copy(ended = true).won(option), tally.won(food.copy(ended = true), option))
+        }
         assertFalse("Nobody wins before the end", food.won(options[1]))
         assertEquals(listOf(false, true, false), options.map(food.copy(ended = true)::won))
         assertTrue(options.none(food.copy(ended = true, votes = emptyMap())::won))
+    }
+
+    @Test
+    fun theTallyAgreesWithThePollEvenForAnAnswerThePollDoesNotHave() {
+        // Votes for a removed answer: Poll.count and Poll.share answer for it, Poll.voters leaves its
+        // voters out, and Poll.won measures against the poll's own answers. The tally must match all three.
+        val removed = PollOption("x", "Removed")
+        val poll = food.copy(
+            ended = true,
+            votes = mapOf(
+                "a" to listOf(ME),
+                "b" to listOf(MAYA, SAM),
+                "x" to listOf(ME, MAYA, SAM, "@jo:example.org"),
+            ),
+        )
+        val tally = pollTally(poll, ME)
+        assertEquals(poll.voters.size, tally.voters)
+        assertEquals(setOf("a"), tally.chosen)
+        (options + removed).forEach { option ->
+            assertEquals("count ${option.id}", poll.count(option), tally.count(option))
+            assertEquals("share ${option.id}", poll.share(option), tally.share(option), 0f)
+            assertEquals("won ${option.id}", poll.won(option), tally.won(poll, option))
+        }
+        assertTrue("the most votes of the poll's own answers wins", tally.won(poll, options[1]))
+        assertFalse("a removed answer with more votes wins nothing", tally.won(poll, removed))
+
+        // A voter listed twice counts twice for the answer and once among the people, as Poll has it.
+        val doubled = food.copy(votes = mapOf("a" to listOf(ME, ME)))
+        val doubledTally = pollTally(doubled, ME)
+        assertEquals(doubled.count(options[0]), doubledTally.count(options[0]))
+        assertEquals(doubled.voters.size, doubledTally.voters)
+        assertEquals(doubled.share(options[0]), doubledTally.share(options[0]), 0f)
+
+        val answerless = pollTally(food.copy(options = emptyList(), votes = mapOf("x" to listOf(ME)), ended = true), ME)
+        assertEquals(0, answerless.voters)
+        assertFalse(answerless.won(food.copy(options = emptyList(), ended = true), removed))
     }
 
     @Test

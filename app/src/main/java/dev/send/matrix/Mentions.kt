@@ -43,11 +43,35 @@ internal fun mentionQuery(text: String, cursor: Int): MentionQuery? {
 }
 
 /** Who [typed] may mean: a word of their name, or their Matrix ID, starts with it. */
-internal fun mentionMatches(people: List<RoomPerson>, typed: String): List<RoomPerson> =
-    people.filter { person ->
-        !person.isMe && !person.invited &&
-            (person.name.split(' ').any { it.startsWith(typed, ignoreCase = true) } || person.userId.drop(1).startsWith(typed, ignoreCase = true))
-    }.take(MAX_MENTION_CHOICES)
+internal fun mentionMatches(people: List<RoomPerson>, typed: String): List<RoomPerson> {
+    // A handful is shown, so the search stops there instead of splitting every name in a large room per keystroke.
+    val matches = ArrayList<RoomPerson>(MAX_MENTION_CHOICES)
+    for (person in people) {
+        if (person.isMe || person.invited) continue
+        if (wordStartsWith(person.name, typed) || person.userId.drop(1).startsWith(typed, ignoreCase = true)) {
+            matches += person
+            if (matches.size == MAX_MENTION_CHOICES) break
+        }
+    }
+    return matches
+}
+
+/**
+ * Whether a word of [name] starts with [typed], as `name.split(' ').any { it.startsWith(typed, ignoreCase = true) }`
+ * without the pieces. A word ends at its space, so a [typed] with a space in it — which the composer never
+ * hands over, but this must not quietly differ on — matches no word, rather than matching across two.
+ */
+internal fun wordStartsWith(name: String, typed: String): Boolean {
+    var word = 0
+    while (word <= name.length) {
+        val space = name.indexOf(' ', word)
+        val end = if (space < 0) name.length else space
+        if (typed.length <= end - word && name.startsWith(typed, word, ignoreCase = true)) return true
+        if (space < 0) return false
+        word = space + 1
+    }
+    return false
+}
 
 /** A person's name as a mention in the text, which is sent: never the one from the phone's contacts. */
 internal fun mentionLabel(person: RoomPerson): String = "@" + person.sentName.removePrefix("@")

@@ -59,6 +59,29 @@ class MentionsAndRemindersTest {
     }
 
     @Test
+    fun aWordStartsWithWhatWasTypedExactlyAsSplittingTheNameWould() {
+        val names = listOf("", "Sam", "Sam Lee", " Sam", "Sam ", "Sam  Lee", "SAM LEE", "S\u00e4m L\u00e9e", "Sam\tLee", "@sam")
+        val typed = listOf("", "s", "SA", "sam", "lee", "l", "sam l", "sam ", " lee", "s\u00e4", "l\u00e9", "x", "samx", "@s")
+        for (name in names) for (prefix in typed) {
+            assertEquals(
+                "wordStartsWith(\"$name\", \"$prefix\")",
+                name.split(' ').any { it.startsWith(prefix, ignoreCase = true) },
+                wordStartsWith(name, prefix),
+            )
+        }
+        // A typed space matches no word, even across two words of the name.
+        assertEquals(emptyList<RoomPerson>(), mentionMatches(listOf(samLee), "sam l"))
+        assertEquals(listOf(samLee), mentionMatches(listOf(samLee), "le"))
+    }
+
+    @Test
+    fun mentionMatchesStopAtTheChoicesShown() {
+        val people = listOf(me) + (1..6).map { RoomPerson("@sam$it:example.org", "Sam $it", null) } +
+            RoomPerson("@invited:example.org", "Sam Invited", null, invited = true)
+        assertEquals(listOf("Sam 1", "Sam 2", "Sam 3", "Sam 4"), mentionMatches(people, "sam").map { it.name })
+    }
+
+    @Test
     fun aMentionLinksToItsPersonAndTheRestIsEscaped() {
         val text = "@Sam Lee & @Sam <3\nok"
         assertEquals(
