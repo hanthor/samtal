@@ -108,6 +108,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -141,19 +142,50 @@ internal fun useServerThumbnail(attachment: MatrixAttachment): Boolean =
 /** Longest side of a sticker in the timeline (Messages: roughly a third of the width). */
 internal val STICKER_DP = 150.dp
 
-private const val PREVIEW_PX = 720
+/** Longest side of a picture preview in a bubble (240 dp wide, so 720 px on a 3x screen). */
+internal const val PREVIEW_PX = 720
 
-/** Decoded thumbnails, keyed by media source JSON, bounded by bitmap bytes. */
+/**
+ * Longest side of a picture in the GIF/sticker grid: a cell is about 85 dp, so 256 px on a 3x screen.
+ * Decoding a pack GIF at bubble size instead kept (720/256)² ≈ 8x the pixels per cell, times the
+ * sixteen or so cells on screen, all of them animating.
+ */
+internal const val GRID_PREVIEW_PX = 256
+
+/** Longest side of a shared-photo tile: a ~100 dp square crop, so the short side still fills it. */
+private const val TILE_PREVIEW_PX = 512
+
+/** Longest side of a sticker in the timeline ([STICKER_DP] is 150 dp, so 450 px on a 3x screen). */
+private const val STICKER_PREVIEW_PX = 512
+
+/** Decoded thumbnails, keyed by media source JSON and the size decoded at, bounded by bitmap bytes. */
 private object MediaBitmapCache : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
 
-private fun decodePreview(file: File): Bitmap? {
+/** [width]×[height] scaled so its longest side is [targetPx], or itself when already no larger. */
+internal fun previewSize(width: Int, height: Int, targetPx: Int): Pair<Int, Int> {
+    val longest = maxOf(width, height)
+    if (longest <= targetPx) return width to height
+    val scale = targetPx.toFloat() / longest
+    return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
+}
+
+/**
+ * [file] decoded with its longest side at most [targetPx] — exactly [targetPx] when the picture is
+ * larger. Power-of-two sampling alone keeps the longest side anywhere in [targetPx, 2·targetPx), so
+ * a 1000 px picture previewed at 720 kept all 1000 px; the sampled bitmap is scaled the rest of
+ * the way, and what is kept and drawn is the size asked for.
+ */
+internal fun decodePreview(file: File, targetPx: Int = PREVIEW_PX): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, PREVIEW_PX) }
-    return BitmapFactory.decodeFile(file.absolutePath, options)
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, targetPx) }
+    val sampled = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+    if (maxOf(sampled.width, sampled.height) <= targetPx) return sampled
+    val (width, height) = previewSize(sampled.width, sampled.height, targetPx)
+    return Bitmap.createScaledBitmap(sampled, width, height, true).also { if (it !== sampled) sampled.recycle() }
 }
 
 internal fun formatDuration(millis: Long): String {
@@ -317,25 +349,30 @@ internal fun AttachmentBubble(
 /** A photo/video's decoded preview: [bitmap] once loaded, [failed] when there is none to show. */
 internal class MediaPreview(val bitmap: ImageBitmap?, val failed: Boolean)
 
-/** Loads (and caches) the thumbnail of a photo or video; videos are previewed through their thumbnail only. */
+/**
+ * Loads (and caches) the thumbnail of a photo or video, decoded at [targetPx] — the size it will be
+ * shown at, so a grid cell does not keep a bubble-sized bitmap, and a cell-sized one is never reused
+ * blurry in a bubble; videos are previewed through their thumbnail only.
+ */
 @Composable
-internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: MediaLoader): MediaPreview {
+internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: MediaLoader, targetPx: Int = PREVIEW_PX): MediaPreview {
     val isVideo = attachment.kind == AttachmentKind.Video
     val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { !isVideo }
     // No thumbnail of its own and big enough to matter: ask for one at preview size instead of the original.
     val loadPreview = LocalMediaPreviewLoader.current?.takeIf { useServerThumbnail(attachment) }
-    var preview by remember(previewSource) { mutableStateOf<ImageBitmap?>(previewSource?.let { MediaBitmapCache.get(it) }?.asImageBitmap()) }
-    var failed by remember(previewSource) { mutableStateOf(previewSource == null) }
-    LaunchedEffect(previewSource) {
-        if (previewSource == null || preview != null) return@LaunchedEffect
+    val cacheKey = previewSource?.let { "$it@$targetPx" }
+    var preview by remember(cacheKey) { mutableStateOf<ImageBitmap?>(cacheKey?.let { MediaBitmapCache.get(it) }?.asImageBitmap()) }
+    var failed by remember(cacheKey) { mutableStateOf(previewSource == null) }
+    LaunchedEffect(cacheKey) {
+        if (previewSource == null || cacheKey == null || preview != null) return@LaunchedEffect
         val filename = if (previewSource == attachment.sourceJson) attachment.filename else "thumbnail-${attachment.filename}"
-        suspend fun decoded(load: MediaLoader) = withContext(Dispatchers.IO) { decodePreview(load(previewSource, filename)) }
+        suspend fun decoded(load: MediaLoader) = withContext(Dispatchers.IO) { decodePreview(load(previewSource, filename), targetPx) }
         try {
             var bitmap = decoded(loadPreview ?: loadMedia)
             // A server thumbnail that won't decode (empty, corrupt, a format this phone hasn't) must not
             // leave a broken preview where the original would have shown: fetch the original once instead.
             if (bitmap == null && loadPreview != null) bitmap = decoded(loadMedia)
-            if (bitmap != null) MediaBitmapCache.put(previewSource, bitmap)
+            if (bitmap != null) MediaBitmapCache.put(cacheKey, bitmap)
             preview = bitmap?.asImageBitmap()
             failed = bitmap == null
         } catch (cancelled: CancellationException) {
@@ -368,7 +405,7 @@ internal fun MediaTile(attachment: MatrixAttachment, loadMedia: MediaLoader, mod
         contentAlignment = Alignment.Center,
     ) {
         if (visual) {
-            val preview = rememberMediaPreview(attachment, loadMedia)
+            val preview = rememberMediaPreview(attachment, loadMedia, TILE_PREVIEW_PX)
             val bitmap = preview.bitmap
             when {
                 bitmap != null -> Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -470,17 +507,24 @@ private fun StickerImage(attachment: MatrixAttachment, loadMedia: MediaLoader, m
         modifier = Modifier.size(width, height).then(modifier).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedOrStillImage(attachment, loadMedia, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        AnimatedOrStillImage(attachment, loadMedia, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(), targetPx = STICKER_PREVIEW_PX)
     }
 }
 
 /**
- * The picture of an image or sticker: animated pictures (GIF, animated WebP/PNG) play in place through
- * [android.graphics.ImageDecoder]; everything else is the decoded preview bitmap. A spinner while it loads, an
- * image icon when it can't be shown.
+ * The picture of an image or sticker, decoded at [targetPx] — the size it will be shown at:
+ * animated pictures (GIF, animated WebP/PNG) play in place through [android.graphics.ImageDecoder];
+ * everything else is the decoded preview bitmap. A spinner while it loads, an image icon when it
+ * can't be shown.
  */
 @Composable
-internal fun AnimatedOrStillImage(attachment: MatrixAttachment, loadMedia: MediaLoader, contentScale: ContentScale, modifier: Modifier = Modifier) {
+internal fun AnimatedOrStillImage(
+    attachment: MatrixAttachment,
+    loadMedia: MediaLoader,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier,
+    targetPx: Int = PREVIEW_PX,
+) {
     val animated = attachment.mimetype == "image/gif" || attachment.mimetype == "image/webp" || attachment.mimetype == "image/apng"
     if (animated) {
         var file by remember(attachment.sourceJson) { mutableStateOf<File?>(null) }
@@ -496,12 +540,12 @@ internal fun AnimatedOrStillImage(attachment: MatrixAttachment, loadMedia: Media
         }
         val loaded = file
         when {
-            loaded != null -> AnimatedImage(loaded, contentScale, modifier)
+            loaded != null -> AnimatedImage(loaded, contentScale, modifier, targetPx)
             failed -> Icon(Icons.Outlined.ImageIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
             else -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
         }
     } else {
-        val preview = rememberMediaPreview(attachment, loadMedia)
+        val preview = rememberMediaPreview(attachment, loadMedia, targetPx)
         val bitmap = preview.bitmap
         when {
             bitmap != null -> Image(bitmap = bitmap, contentDescription = null, contentScale = contentScale, modifier = modifier)
@@ -511,19 +555,24 @@ internal fun AnimatedOrStillImage(attachment: MatrixAttachment, loadMedia: Media
     }
 }
 
+/**
+ * [file] as a drawable decoded at [targetPx] on its longest side — the size it will be shown at, so
+ * a GIF in a grid cell is decoded (and every frame of it composited) at cell size, not bubble size.
+ * Exact size, not power-of-two sampling, which kept up to twice the target on each side.
+ */
+internal fun decodeAnimated(file: File, targetPx: Int): android.graphics.drawable.Drawable? = runCatching {
+    android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(file)) { decoder, info, _ ->
+        val (width, height) = previewSize(info.size.width, info.size.height, targetPx)
+        if (width != info.size.width || height != info.size.height) decoder.setTargetSize(width, height)
+        decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+}.getOrNull()
+
 /** An [android.widget.ImageView] playing [file] with ImageDecoder (looping); a still picture if it isn't animated. */
 @Composable
-private fun AnimatedImage(file: File, contentScale: ContentScale, modifier: Modifier) {
-    val drawable by androidx.compose.runtime.produceState<android.graphics.drawable.Drawable?>(null, file) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(file)) { decoder, info, _ ->
-                    val longest = maxOf(info.size.width, info.size.height)
-                    if (longest > PREVIEW_PX) decoder.setTargetSampleSize(sampleSize(info.size.width, info.size.height, PREVIEW_PX))
-                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
-                }
-            }.getOrNull()
-        }
+private fun AnimatedImage(file: File, contentScale: ContentScale, modifier: Modifier, targetPx: Int) {
+    val drawable by androidx.compose.runtime.produceState<android.graphics.drawable.Drawable?>(null, file, targetPx) {
+        value = withContext(Dispatchers.IO) { decodeAnimated(file, targetPx) }
     }
     val current = drawable
     DisposableEffect(current) {

@@ -283,6 +283,8 @@ private fun PackImageGrid(gifs: Boolean, actions: StickerActions, loadMedia: Med
                             loadMedia = loadMedia,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize().padding(6.dp),
+                            // A cell is ~85 dp: decode at cell size, not the 720 px of a bubble.
+                            targetPx = GRID_PREVIEW_PX,
                         )
                         if (sending == image.key) {
                             Box(Modifier.fillMaxSize().background(colors.surface.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {

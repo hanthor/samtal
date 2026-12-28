@@ -1,6 +1,5 @@
 package dev.send.matrix
 
-import android.graphics.BitmapFactory
 import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
@@ -92,13 +91,12 @@ internal fun DeletedBubble(isFromMe: Boolean, shape: Shape, isLastInGroup: Boole
     }
 }
 
-/** Decodes a link preview image at a small size off the main thread. */
+/**
+ * Decodes a link preview image at the card's size off the main thread: the card is 280 dp wide, so
+ * 560 px — exactly, where power-of-two sampling kept the 720 px thumbnail whole.
+ */
 private suspend fun decodePreviewImage(file: File): ImageBitmap? = withContext(Dispatchers.IO) {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.absolutePath, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
-    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, 560) }
-    BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
+    decodePreview(file, 560)?.asImageBitmap()
 }
 
 /** Messages' rich link card under the text: image, title, description and site; tapping opens the link. */
