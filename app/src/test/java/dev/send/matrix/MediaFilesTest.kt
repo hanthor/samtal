@@ -38,7 +38,7 @@ class MediaFilesTest {
         val fetches = AtomicInteger()
         val release = CompletableDeferred<Unit>()
         val callers = List(8) {
-            async(start = CoroutineStart.UNDISPATCHED) { files.get("source", "photo.jpg") { fetches.incrementAndGet(); release.await(); photo } }
+            async(start = CoroutineStart.UNDISPATCHED) { files.get("source", "photo.jpg") { fetches.incrementAndGet(); release.await(); it.writeBytes(photo) } }
         }
         release.complete(Unit)
         val results = callers.awaitAll()
@@ -56,7 +56,7 @@ class MediaFilesTest {
         val other = MediaFiles(dir)
         repeat(20) { round ->
             val release = CompletableDeferred<Unit>()
-            val callers = listOf(files, other).map { cache -> async(Dispatchers.IO) { cache.get("source $round", "photo.jpg") { release.await(); photo } } }
+            val callers = listOf(files, other).map { cache -> async(Dispatchers.IO) { cache.get("source $round", "photo.jpg") { release.await(); it.writeBytes(photo) } } }
             release.complete(Unit)
             callers.awaitAll().forEach { assertArrayEquals(photo, it.readBytes()) }
         }
@@ -66,7 +66,7 @@ class MediaFilesTest {
     @Test
     fun oneCallerLeavingDoesNotStopTheOthers() = run {
         val release = CompletableDeferred<Unit>()
-        val leaving = launch(start = CoroutineStart.UNDISPATCHED) { files.get("source", "photo.jpg") { release.await(); photo } }
+        val leaving = launch(start = CoroutineStart.UNDISPATCHED) { files.get("source", "photo.jpg") { release.await(); it.writeBytes(photo) } }
         val staying = async(start = CoroutineStart.UNDISPATCHED) { files.get("source", "photo.jpg") { error("a second download") } }
         leaving.cancelAndJoin()
         release.complete(Unit)
@@ -81,7 +81,7 @@ class MediaFilesTest {
         started.await()
         caller.cancelAndJoin()
         stopped.await()
-        assertArrayEquals(photo, files.get("source", "photo.jpg") { photo }.readBytes())
+        assertArrayEquals(photo, files.get("source", "photo.jpg") { it.writeBytes(photo) }.readBytes())
     }
 
     @Test
@@ -89,7 +89,7 @@ class MediaFilesTest {
         val failure = runCatching { files.get("source", "photo.jpg") { error("offline") } }.exceptionOrNull()
         assertEquals("offline", failure?.message)
         assertFalse(dir.walk().any { it.isFile })
-        assertArrayEquals(photo, files.get("source", "photo.jpg") { photo }.readBytes())
+        assertArrayEquals(photo, files.get("source", "photo.jpg") { it.writeBytes(photo) }.readBytes())
     }
 
     @Test
@@ -102,7 +102,7 @@ class MediaFilesTest {
                     started.complete(Unit)
                     // A download that doesn't notice that it was cancelled.
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
-                    photo
+                    it.writeBytes(photo)
                 }
             }
         }
@@ -116,9 +116,90 @@ class MediaFilesTest {
 
     @Test
     fun differentSourcesWithOneNameAreDifferentFiles() = run {
-        val first = files.get("one", "image.png") { byteArrayOf(1) }
-        val second = files.get("two", "image.png") { byteArrayOf(2) }
+        val first = files.get("one", "image.png") { it.writeBytes(byteArrayOf(1)) }
+        val second = files.get("two", "image.png") { it.writeBytes(byteArrayOf(2)) }
         assertNotEquals(first, second)
         assertArrayEquals(byteArrayOf(1), first.readBytes())
+    }
+
+    @Test
+    fun aFetchThatWritesNothingOrFailsPartWayPublishesNothing() = run {
+        // Nothing written (a persist that left no file), then written and failed: neither is cached.
+        assertTrue(runCatching { files.get("source", "photo.jpg") { } }.isFailure)
+        assertFalse(dir.walk().any { it.isFile })
+        val failure = runCatching { files.get("source", "photo.jpg") { it.writeBytes(photo); error("offline") } }.exceptionOrNull()
+        assertEquals("offline", failure?.message)
+        assertFalse(dir.walk().any { it.isFile })
+        assertArrayEquals(photo, files.get("source", "photo.jpg") { it.writeBytes(photo) }.readBytes())
+    }
+
+    @Test
+    fun leavingPartWayThroughAWritePublishesNothing() = run {
+        val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val caller = launch {
+            files.get("source", "photo.jpg") {
+                it.writeBytes(photo)
+                started.complete(Unit)
+                try { awaitCancellation() } finally { stopped.complete(Unit) }
+            }
+        }
+        started.await()
+        caller.cancelAndJoin()
+        stopped.await()
+        repeat(50) { if (dir.walk().none { it.isFile }) return@repeat; kotlinx.coroutines.delay(100) }
+        assertFalse(dir.walk().any { it.isFile })
+        assertArrayEquals(photo, files.get("source", "photo.jpg") { it.writeBytes(photo) }.readBytes())
+    }
+
+    /** A file far larger than the heap a whole-file download would need, written a chunk at a time. */
+    @Test
+    fun aHugeFileIsPublishedAsWritten() = run {
+        val chunk = ByteArray(64 * 1024) { (it % 251).toByte() }
+        val chunks = 512 // 32 MiB
+        val expected = java.security.MessageDigest.getInstance("SHA-256")
+        repeat(chunks) { expected.update(chunk) }
+        val file = files.get("source", "video.mp4") { partial ->
+            partial.outputStream().buffered().use { output -> repeat(chunks) { output.write(chunk) } }
+        }
+        assertEquals(chunk.size.toLong() * chunks, file.length())
+        val actual = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                actual.update(buffer, 0, read)
+            }
+        }
+        assertArrayEquals(expected.digest(), actual.digest())
+        assertEquals(emptyList<File>(), leftovers())
+    }
+
+    /** Persisting the SDK's file is the new step; only its failure falls back to fetching the bytes. */
+    @Test
+    fun onlyAPersistFailureFetchesTheBytesInstead() = run {
+        val dest = folder.root.resolve("media.part")
+        var fallbacks = 0
+        suspend fun fetch(persist: suspend (File) -> Boolean): ByteArray {
+            downloadTo(dest, persist, { photo }) { fallbacks += 1 }
+            return dest.readBytes()
+        }
+        // Persisted: the bytes are never fetched, and a stale partial is cleared for the rename.
+        dest.writeBytes(byteArrayOf(9))
+        assertArrayEquals(photo, fetch { target -> assertFalse(target.exists()); target.writeBytes(photo); true })
+        assertEquals(0, fallbacks)
+        // Persist refused, and persist claiming success with nothing there: the old way, whole.
+        assertArrayEquals(photo, fetch { false })
+        assertArrayEquals(photo, fetch { true })
+        assertEquals(2, fallbacks)
+        // A download that fails, or a caller who leaves, is not retried whole.
+        assertTrue(runCatching { fetch { it.writeBytes(photo); error("offline") } }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { fetch { throw CancellationException("left") } }.exceptionOrNull() is CancellationException)
+        assertEquals(2, fallbacks)
+        assertFalse(dest.exists())
+        // And if the fallback itself fails, nothing partial is left for the caller to publish.
+        assertTrue(runCatching { downloadTo(dest, { false }, { error("offline") }) }.exceptionOrNull() is IllegalStateException)
+        assertFalse(dest.exists())
     }
 }

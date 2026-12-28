@@ -1,7 +1,13 @@
 package dev.send.matrix
 
+import java.io.File
 import java.security.GeneralSecurityException
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -10,7 +16,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -18,6 +26,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = PlainApplication::class)
 class BeeperFilesTest {
+    @get:Rule val folder = TemporaryFolder()
+
     /** Made with the FLOE code of the bridges themselves (mautrix-go 0.34.0): byte i of each file is i * 7 % 251. */
     private val samples = JSONArray(checkNotNull(javaClass.getResource("/floe.json")).readText()).let { all -> (0 until all.length()).map(all::getJSONObject) }
 
@@ -71,6 +81,84 @@ class BeeperFilesTest {
             val expected = ByteArray(sample.getInt("size")) { (it * 7 % 251).toByte() }
             assertArrayEquals(expected, opened(sample))
             assertArrayEquals(expected, opened(sample, sample.getString("sha256")))
+        }
+    }
+
+    /** The same files, opened from disk a segment at a time as a large attachment is. */
+    @Test
+    fun filesOpenFromDiskSegmentBySegment() = runBlocking {
+        for (sample in samples) {
+            val encrypted = folder.newFile().apply { writeBytes(sample.bytes()) }
+            val plain = File(folder.root, "plain-${sample.getInt("size")}")
+            beeperFile(JSONObject().put("file", file(sample, sample.getString("sha256"))).toString())!!.decryptTo(encrypted, plain)
+            assertArrayEquals(ByteArray(sample.getInt("size")) { (it * 7 % 251).toByte() }, plain.readBytes())
+        }
+        val sample = samples.last()
+        var refusedAt = 0
+        suspend fun refused(data: ByteArray, hash: String? = null) {
+            val encrypted = folder.newFile().apply { writeBytes(data) }
+            val plain = File(folder.root, "refused-${refusedAt++}")
+            val failure = runCatching {
+                beeperFile(JSONObject().put("file", file(sample, hash)).toString())!!.decryptTo(encrypted, plain)
+            }.exceptionOrNull()
+            assertTrue(failure is GeneralSecurityException)
+            // Unverified plaintext is not left behind, whichever check refused it.
+            assertFalse(plain.exists())
+        }
+        refused(sample.bytes().also { it[it.lastIndex] = (it[it.lastIndex] + 1).toByte() })
+        refused(sample.bytes().copyOf(sample.bytes().size - 1))
+        refused(sample.bytes(), samples.first().getString("sha256"))
+    }
+
+    /** However a downloaded Beeper file ends, its ciphertext — and any refused plaintext — is gone. */
+    @Test
+    fun aDownloadedFileLeavesNoCiphertextBehind() = runBlocking {
+        val sample = samples.last()
+        fun beeper(hash: String? = sample.getString("sha256")) =
+            beeperFile(JSONObject().put("file", file(sample, hash)).toString())!!
+
+        val plain = File(folder.root, "opened.part")
+        beeper().decryptDownloadedTo(plain) { it.writeBytes(sample.bytes()) }
+        assertArrayEquals(ByteArray(sample.getInt("size")) { (it * 7 % 251).toByte() }, plain.readBytes())
+        assertFalse(File(folder.root, "opened.part.floe").exists())
+
+        // A hash that differs: neither the ciphertext nor the plaintext it opened to stays.
+        val wrongHash = File(folder.root, "wrong-hash.part")
+        assertTrue(runCatching {
+            beeper(samples.first().getString("sha256")).decryptDownloadedTo(wrongHash) { it.writeBytes(sample.bytes()) }
+        }.exceptionOrNull() is GeneralSecurityException)
+        assertFalse(wrongHash.exists())
+        assertFalse(File(folder.root, "wrong-hash.part.floe").exists())
+
+        // A download that fails part-way, and a caller who leaves during it, likewise.
+        val failed = File(folder.root, "failed.part")
+        assertTrue(runCatching {
+            beeper().decryptDownloadedTo(failed) { it.writeBytes(sample.bytes()); error("offline") }
+        }.exceptionOrNull() is IllegalStateException)
+        assertFalse(failed.exists())
+        assertFalse(File(folder.root, "failed.part.floe").exists())
+
+        val left = File(folder.root, "left.part")
+        val opening = async {
+            beeper().decryptDownloadedTo(left) {
+                it.writeBytes(sample.bytes())
+                currentCoroutineContext()[Job]!!.cancel()
+            }
+        }
+        assertTrue(runCatching { opening.await() }.exceptionOrNull() is CancellationException)
+        assertFalse(left.exists())
+        assertFalse(File(folder.root, "left.part.floe").exists())
+    }
+
+    @Test
+    fun segmentCountsHoldAtTheEdges() {
+        assertEquals(1, beeperSegments(32))
+        assertEquals(1, beeperSegments(4096))
+        assertEquals(2, beeperSegments(4096 + 32))
+        assertEquals(Int.MAX_VALUE, beeperSegments(Int.MAX_VALUE.toLong() * 4096))
+        // Cut short, and larger than a segment count can hold, are refused before anything is read.
+        for (size in listOf(0L, 31L, 4097L, 4096L + 31, (Int.MAX_VALUE.toLong() + 1) * 4096, Long.MAX_VALUE)) {
+            assertThrows(GeneralSecurityException::class.java) { beeperSegments(size) }
         }
     }
 
