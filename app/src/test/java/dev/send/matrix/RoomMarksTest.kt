@@ -120,7 +120,8 @@ class RoomMarksTest {
         // marks are kept anew at most every ten minutes, not every minute.
         repeat(24 * 60 - 1) { now += 60_000; store.refresh() }
         assertEquals(24 * 6, kept)
-        assertTrue("$bytes against ${once * 24 * 60}", bytes * 10 <= once * 24 * 60 + once)
+        // The bytes kept fall with the keepings, apart from the position gaining digits as it counts up.
+        assertTrue("$bytes against ${once * 24 * 60}", bytes <= (once + 4) * 24 * 6)
         // What is kept lags the latest position by less than those ten minutes, so a start asks for little again.
         assertEquals("1430", JSONObject(checkNotNull(saved)).getString("pos"))
         // A change, though, is kept at once, however soon after the last keeping.
