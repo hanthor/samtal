@@ -33,6 +33,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import java.io.File
@@ -767,11 +768,13 @@ class ScreenUiTest {
         assertEquals("typing keeps nothing yet", listOf(""), kept)
         compose.mainClock.advanceTimeBy(300)
         assertEquals("a pause keeps the draft", listOf("", "hello there"), kept)
-        composer.performTextInput("!")
+        composer.performTextReplacement("hello there!")
         compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("hello there!").assertExists()
         assertEquals(listOf("", "hello there"), kept)
         shown = false
         compose.mainClock.advanceTimeBy(100)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
         assertEquals("leaving keeps it at once", listOf("", "hello there", "hello there!"), kept)
     }
 
