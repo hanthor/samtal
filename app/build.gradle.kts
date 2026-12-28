@@ -148,6 +148,11 @@ androidComponents {
             // uncompressed); the device extracts them on install. APKs Play generates from the AAB keep AGP's default
             // (uncompressed, page-aligned), since useLegacyPackagingFromBundle stays unset.
             variant.packaging.jniLibs.useLegacyPackaging.set(true)
+            // Compress the dex in the APKs too, for the same reason: AGP stores it uncompressed when minSdk >= 28
+            // (10.6 MB of the 47.7 MB arm64 APK at rc.78, where deflate needs 4.5 MB), so the sideloaded APKs
+            // shrink by ~6 MB (~13% of arm64) and the phone extracts the dex on install, as it already does the
+            // native libraries. APKs Play generates from the AAB are unaffected; the bundle already compresses it.
+            variant.packaging.dex.useLegacyPackaging.set(true)
         }
     }
 }
