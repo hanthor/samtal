@@ -456,6 +456,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val callSession: NativeMatrixCallSession? get() = _callSession.value
     @Volatile private var client: Client? = null
     /**
+     * Whether [client]'s account is Beeper's, remembered when the client is taken on: asking the client
+     * (`homeserver()`) throws once it is destroyed, and room conversion can still be running then — that
+     * crashed the sign-out test on main (#267). Cleared with the client, so a signed-out account is not Beeper's.
+     */
+    @Volatile private var beeperAccount = false
+    /**
      * Built once per session and shared: [startSync] runs it, and the notification client (push / background
      * fetches) uses it for its single-process setup even when it isn't running. [syncStarted] tells the two apart.
      */
@@ -525,8 +531,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         stream = ::clientStream,
         load = { loadSealed(KEY_ROOM_MARKS) },
         save = { saveSealed(KEY_ROOM_MARKS, it) },
-        classic = { client?.let(::usesClassicSync) == true },
-        beeper = { client?.let { needsClassicSync(it.homeserver()) } == true },
+        classic = { usesClassicSync() },
+        beeper = { beeperAccount },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             refreshRooms(renamed)
@@ -769,12 +775,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             try {
                 beside(session.homeserverUrl)
                 sdk.restoreSession(session)
+                beeperAccount = needsClassicSync(session.homeserverUrl)
                 client = sdk
                 attachNotificationHandler(sdk)
                 AccountRegistry.get(appContext).signedIn(accountId, session.userId)
                 true
             } catch (error: Exception) {
-                if (client === sdk) client = null
+                if (client === sdk) {
+                    client = null
+                    beeperAccount = false
+                }
                 sdk.close()
                 throw error
             }
@@ -1010,6 +1020,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun replaceAuthenticatedClient(sdk: Client) {
         closeSessionResources()
+        // Read once, while the client is alive; see [beeperAccount].
+        beeperAccount = runCatching { needsClassicSync(sdk.homeserver()) }.getOrDefault(false)
         client = sdk
     }
 
@@ -1065,6 +1077,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val closingCallSession = _callSession.value
         _callSession.value = null
         closingCallSession?.close()
+        beeperAccount = false
         client?.close()
         client = null
         roomMarks.close()
@@ -1184,7 +1197,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (classic != null) classic.start() else service.start()
     }
 
-    private fun usesClassicSync(sdk: Client): Boolean = classicSyncEverywhere || needsClassicSync(sdk.homeserver())
+    private fun usesClassicSync(): Boolean = classicSyncEverywhere || beeperAccount
 
     private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
         repositoryScope, now = android.os.SystemClock::elapsedRealtime,
@@ -1249,7 +1262,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 return@withLock
             }
             val service = ensureSyncService(sdk)
-            classicSync = if (usesClassicSync(sdk)) classicSync(sdk) else null
+            classicSync = if (usesClassicSync()) classicSync(sdk) else null
             try {
                 startRoomList(service)
                 watchSync(service)
@@ -2359,7 +2372,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             },
             direct = direct,
             directByBridge = direct && !matrixDirect,
-            bridgedAccount = client?.let { needsClassicSync(it.homeserver()) } == true,
+            bridgedAccount = beeperAccount,
             lastMessage = snippet?.text,
             lastMessageSpans = snippet?.spans.orEmpty(),
             lastMessageFailed = (latest as? LatestEventValue.Local)?.state == uniffi.matrix_sdk_ui.LatestEventValueLocalState.CANNOT_BE_SENT,
@@ -2414,7 +2427,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // Only for one who would otherwise be shown by their ID: this asks the server, and the name comes later.
             ?: memberNames.of(room.id(), hero.userId)
             ?: hero.userId
-        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, client?.let { needsClassicSync(it.homeserver()) } == true))
+        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, beeperAccount))
     }
 
     private fun bridgedPerson(info: org.matrix.rustcomponents.sdk.RoomInfo, bridge: BridgedNetwork): NamedMember? = bridgedContact(
@@ -3044,7 +3057,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         if (room.isDirect()) return@withContext true
         val bridge = roomMarks.current().bridge(room.id()) ?: return@withContext false
         val found = runCatching { room.roomInfo() }.getOrNull()?.let { bridgedPerson(it, bridge) }
-        found != null && saysDirect(bridge, found.userId, client?.let { needsClassicSync(it.homeserver()) } == true)
+        found != null && saysDirect(bridge, found.userId, beeperAccount)
     }
     suspend fun createEncryptedDirectRoom(matrixUserId: String): String = withContext(Dispatchers.IO) {
         val recipient = requireMatrixUserId(matrixUserId)
@@ -4960,12 +4973,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** The bridges this account can write to a phone number through: only a Beeper account's. Throws when they can't be had. */
     internal suspend fun phoneChatBridges(): List<PhoneBridge> = withContext(Dispatchers.IO) {
-        if (client?.let { needsClassicSync(it.homeserver()) } != true) return@withContext emptyList()
+        if (!beeperAccount) return@withContext emptyList()
         phoneBridges(askBeeperForBridges(requireClient().session().accessToken))
     }
 
-    /** Whether the signed-in account is Beeper's, whose bridges can be listed. Read while drawing: a client that is closing is not. */
-    internal val isBeeperAccount: Boolean get() = runCatching { client?.let { needsClassicSync(it.homeserver()) } }.getOrNull() == true
+    /** Whether the signed-in account is Beeper's, whose bridges can be listed. Read while drawing; see [beeperAccount]. */
+    internal val isBeeperAccount: Boolean get() = beeperAccount
 
     /** How this Beeper account's bridges are connected. Throws when the list of them can't be had. */
     internal suspend fun bridgeStatuses(): List<BridgeStatus> = withContext(Dispatchers.IO) { bridgeRequests.statuses(requireClient().userId()) }
@@ -4986,7 +4999,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** What the bridge of [roomId] can be asked to do; null where there is none to believe. Only Beeper passes requests on to it. */
     internal fun bridgeActions(roomId: String, bridge: BridgedNetwork?): BridgeActions? {
         val botId = bridge?.trustedBot ?: return null
-        if (client?.let { needsClassicSync(it.homeserver()) } != true) return BridgeActions(bridge.name)
+        if (!beeperAccount) return BridgeActions(bridge.name)
         return BridgeActions(
             network = bridge.name,
             view = { message -> message.viewOnce?.let { bridgeRequests.view(botId, requireClient().userId(), bridge.login, message.id, it.limit.raw) } },
