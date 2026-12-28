@@ -23,13 +23,15 @@ private const val PAGES_AT_ONCE = 50
  * way here) is taken as not known yet, so the list keeps asking ahead rather than stopping short.
  */
 internal fun roomListTarget(shown: Int, roomsOnServer: Int?, pageSize: Int): Int {
+    // A page size of none (or less) is a caller gone wrong, not a reason to divide by it.
+    val page = pageSize.coerceAtLeast(1)
     fun pagesFor(count: Int): Int {
-        val rounded = (count.toLong().coerceAtLeast(0) + pageSize - 1) / pageSize * pageSize
+        val rounded = (count.toLong().coerceAtLeast(0) + page - 1) / page * page
         return rounded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
     val known = roomsOnServer?.takeIf { it > 0 }
     if (known != null) return pagesFor(known)
-    val ahead = pagesFor(shown.coerceAtLeast(1)).toLong() + PAGES_AHEAD.toLong() * pageSize
+    val ahead = pagesFor(shown.coerceAtLeast(1)).toLong() + PAGES_AHEAD.toLong() * page
     return ahead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
 
@@ -38,7 +40,7 @@ internal fun roomListTarget(shown: Int, roomsOnServer: Int?, pageSize: Int): Int
  * those conversations arrive and the list grows, or a little later if they are slow coming.
  */
 internal fun roomListPagesToAsk(target: Int, limit: Int, pageSize: Int): Int =
-    ((target.toLong() - limit) / pageSize).coerceIn(0, PAGES_AT_ONCE.toLong()).toInt()
+    ((target.toLong() - limit) / pageSize.coerceAtLeast(1)).coerceIn(0, PAGES_AT_ONCE.toLong()).toInt()
 
 /**
  * Turns the elements into what [convert] makes of them, a few at a time, and hands them to [step] in their order: few

@@ -2122,11 +2122,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * the phone. The SDK may learn of more only after it has told of the newest: hence once more, a little later.
      */
     private fun askForMoreRooms(shown: Int) {
+        // The classic sync's list already holds every conversation there is; asking it for pages is noise.
+        if (classicSync != null) return
         fun ask() {
-            val pages = roomListPagesToAsk(roomListTarget(shown, roomsOnServer, ROOM_LIST_PAGE), roomListLimit, ROOM_LIST_PAGE)
-            if (pages <= 0) return
-            repeat(pages) { runCatching { roomEntriesController?.addOnePage() } }
-            roomListLimit += pages * ROOM_LIST_PAGE
+            val target = roomListTarget(shown, roomsOnServer, ROOM_LIST_PAGE)
+            val pages = roomListPagesToAsk(target, roomListLimit, ROOM_LIST_PAGE)
+            val controller = roomEntriesController ?: return
+            // Only pages actually asked for count towards the limit: one that failed (or no controller
+            // yet) left counted would stop the list short of its target for good, nothing asking again.
+            var asked = 0
+            while (asked < pages && runCatching { controller.addOnePage() }.isSuccess) asked++
+            roomListLimit = minOf(target.toLong(), roomListLimit.toLong() + asked.toLong() * ROOM_LIST_PAGE).toInt()
         }
         ask()
         moreRooms?.cancel()

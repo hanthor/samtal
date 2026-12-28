@@ -72,6 +72,10 @@ class RoomEntriesTest {
         assertEquals(50, roomListPagesToAsk(target = Int.MAX_VALUE, limit = 200, pageSize = 200))
         assertEquals(0, roomListPagesToAsk(target = 2_800, limit = 2_800, pageSize = 200))
         assertEquals(0, roomListPagesToAsk(target = 200, limit = 2_800, pageSize = 200))
+        // A page size gone wrong is taken as one, not divided by.
+        assertEquals(2_775, roomListTarget(shown = 200, roomsOnServer = 2_775, pageSize = 0))
+        assertEquals(50, roomListPagesToAsk(target = 2_800, limit = 200, pageSize = -1))
+        assertEquals(0, roomListPagesToAsk(target = 200, limit = Int.MAX_VALUE, pageSize = 200))
     }
 
     @Test

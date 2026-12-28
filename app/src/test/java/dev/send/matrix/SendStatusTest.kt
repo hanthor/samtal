@@ -97,6 +97,8 @@ class SendStatusTest {
         assertFalse(sendStatusesWorthAsking(reports(BridgeDelivery.Delivered), "\$a", looks = 1))
         // Looks that found nothing — a slow or dropped connection among them — still run out.
         assertFalse(sendStatusesWorthAsking(emptyMap(), "\$a", looks = SEND_STATUS_LOOKS))
+        // A count of looks gone wrong stops asking rather than asking for ever.
+        assertFalse(sendStatusesWorthAsking(emptyMap(), "\$a", looks = -1))
         // Nothing of ours to ask about, nothing asked.
         assertFalse(sendStatusesWorthAsking(emptyMap(), null, looks = 0))
     }
