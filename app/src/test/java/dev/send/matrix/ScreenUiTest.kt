@@ -772,8 +772,11 @@ class ScreenUiTest {
         compose.mainClock.advanceTimeBy(100)
         compose.onNodeWithText("hello there!").assertExists()
         assertEquals(listOf("", "hello there"), kept)
-        shown = false
-        compose.mainClock.advanceTimeBy(100)
+        compose.runOnUiThread { shown = false }
+        repeat(5) {
+            compose.runOnUiThread { Snapshot.sendApplyNotifications() }
+            compose.mainClock.advanceTimeByFrame()
+        }
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
         assertEquals("leaving keeps it at once", listOf("", "hello there", "hello there!"), kept)
     }
