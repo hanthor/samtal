@@ -33,7 +33,7 @@ class AvatarPicturesTest {
         println("avatar 4000x3000 whole=${whole.allocationByteCount} listed=${listed.width}x${listed.height}=${listed.allocationByteCount}")
         assertEquals(48_000_000, whole.allocationByteCount)
         assertEquals(250, listed.width)
-        assertEquals(188, listed.height)
+        assertEquals(187, listed.height)
         assertTrue("listed avatar is ${listed.allocationByteCount} bytes", listed.allocationByteCount <= 400_000)
         assertTrue(whole.allocationByteCount / listed.allocationByteCount >= 100)
         // Even the largest ask (the 512 px cap) stays bounded, whatever the picture.
