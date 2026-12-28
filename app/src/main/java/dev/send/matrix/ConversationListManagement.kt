@@ -213,7 +213,7 @@ internal fun LazyListScope.managedConversationRows(
     swipeActions: SwipeActions = SwipeActions(),
     mutedForNowIds: Set<String> = emptySet(),
 ) {
-    items(rooms, key = { it.id }) { room ->
+    items(rooms, key = { it.id }, contentType = { "conversation" }) { room ->
         val selecting = state.selecting
         // Archive flies the row off; delete asks first and read/unread toggles in place, so those spring back.
         fun perform(action: SwipeAction) {

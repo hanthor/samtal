@@ -2449,7 +2449,10 @@ internal fun HomeScreen(
     // The rows above the conversations count too, or the first filter would arrive out of sight.
     val rows = rememberTopAnchoredListState(Triple(showsFilters, showsRequests, visibleRooms.firstOrNull()?.id), LocalInboxScroll.current)
     val fabExpanded = rememberFabExpanded(rows)
-    val shownIds by rememberUpdatedState(visibleRooms.mapTo(HashSet()) { it.id })
+    // Built when the shown list changes, not on every recomposition: rememberUpdatedState's argument is
+    // evaluated each time this screen recomposes, and at thousands of conversations that was a fresh
+    // HashSet of every ID per recomposition.
+    val shownIds by rememberUpdatedState(remember(visibleRooms) { visibleRooms.mapTo(HashSet()) { it.id } })
     LaunchedEffect(rows) {
         snapshotFlow { rows.layoutInfo.visibleItemsInfo.mapNotNull { item -> (item.key as? String)?.takeIf { it in shownIds } } }
             .collectLatest {
@@ -2458,7 +2461,10 @@ internal fun HomeScreen(
             }
     }
     PruneSelection(listState, visibleRooms)
-    val selectedRooms = listState.selectedIds.mapNotNull { id -> visibleRooms.firstOrNull { it.id == id } }
+    val selectedRooms = remember(visibleRooms, listState.selectedIds) {
+        if (listState.selectedIds.isEmpty()) emptyList()
+        else visibleRooms.associateBy { it.id }.let { byId -> listState.selectedIds.mapNotNull { byId[it] } }
+    }
     // Opening message search starts a foreground backfill of older history into the index, for every
     // account at once. That is only worth it once messages are actually being searched for, so it
     // waits for a query long enough to search messages with, then stays open for the rest of the
@@ -2589,22 +2595,22 @@ internal fun HomeScreen(
             contentPadding = sheetContentPadding(innerPadding, bottom = if (onCall != null) 156.dp else 96.dp),
         ) {
             if (onVerifyDevice != null && !verifyBannerDismissed) {
-                item(key = "verify-banner") {
+                item(key = "verify-banner", contentType = "verify-banner") {
                     VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true }, account = verifyAccount)
                 }
             }
-            if (showsFilters) item(key = "filters") {
+            if (showsFilters) item(key = "filters", contentType = "filters") {
                 FilterChips(filters, filter, { listSelection = it }, sendItemPlacement()) {
                     if (editLabels) IconButton(onClick = { showingLabels = true }) { Icon(Icons.Outlined.Edit, contentDescription = str(R.string.edit_labels), tint = colors.onSurfaceVariant) }
                 }
             }
             if (showsRequests) {
-                item(key = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
+                item(key = "message-requests", contentType = "message-requests") { MessageRequestsRow(messageRequests, onMessageRequests, sendItemPlacement()) }
             }
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (notice.isNotBlank()) item { Text(notice, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (visibleRooms.isEmpty()) {
-                if (rooms.isEmpty() && query.isBlank() && filter.isEmpty) item(key = "empty") { EmptyInbox(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.7f)) }
+                if (rooms.isEmpty() && query.isBlank() && filter.isEmpty) item(key = "empty", contentType = "empty") { EmptyInbox(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.7f)) }
                 else if (!messagesFound && !foundMessages.loading) item {
                     Text(
                         when {
@@ -2621,7 +2627,7 @@ internal fun HomeScreen(
                     )
                 }
             } else {
-                if (messagesFound) item(key = "rooms-title") { SearchSectionTitle(str(R.string.conversations)) }
+                if (messagesFound) item(key = "rooms-title", contentType = "rooms-title") { SearchSectionTitle(str(R.string.conversations)) }
                 managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
             }
             if (messageQuery.isNotEmpty()) messageHitRows(
