@@ -3152,9 +3152,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     suspend fun observeTimeline(timeline: Timeline) = withContext(Dispatchers.IO) {
         timelineHandle?.close()
-        synchronized(timelineMirror) { timelineMirror.clear() }
-        callMemberChanges.clear()
-        replyDetailsRequested.clear()
+        // Under the mirror's monitor, which conversion holds while it reads [callMemberChanges]: a late diff from
+        // the timeline being left must not convert into the map while it is cleared.
+        synchronized(timelineMirror) {
+            timelineMirror.clear()
+            callMemberChanges.clear()
+            replyDetailsRequested.clear()
+        }
         observedTimeline = timeline
         roomMarks.current()
         observedBot = trustedBot(timeline)

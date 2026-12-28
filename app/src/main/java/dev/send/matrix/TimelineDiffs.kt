@@ -3,17 +3,21 @@ package dev.send.matrix
 import org.matrix.rustcomponents.sdk.TimelineDiff
 import org.matrix.rustcomponents.sdk.TimelineItem
 
-/** Applies one change of an SDK timeline to a list that mirrors it index for index, each item put through [convert] once. */
+/**
+ * Applies one change of an SDK timeline to a list that mirrors it index for index, each item put through [convert] once.
+ * Indices are read as [Long]: the SDK's are unsigned, and one past [Int.MAX_VALUE] would wrap negative as an [Int] —
+ * a truncate to such a length must keep everything, not clear the list.
+ */
 internal fun <T> MutableList<T>.applyDiff(diff: TimelineDiff, convert: (TimelineItem) -> T) {
     when (diff) {
         is TimelineDiff.Reset -> { clear(); addAll(diff.values.map(convert)) }
         is TimelineDiff.Append -> addAll(diff.values.map(convert))
         is TimelineDiff.PushBack -> add(convert(diff.value))
         is TimelineDiff.PushFront -> add(0, convert(diff.value))
-        is TimelineDiff.Insert -> add(diff.index.toInt().coerceIn(0, size), convert(diff.value))
-        is TimelineDiff.Set -> if (diff.index.toInt() in indices) this[diff.index.toInt()] = convert(diff.value)
-        is TimelineDiff.Remove -> if (diff.index.toInt() in indices) removeAt(diff.index.toInt())
-        is TimelineDiff.Truncate -> while (size > diff.length.toInt()) removeAt(lastIndex)
+        is TimelineDiff.Insert -> add(diff.index.toLong().coerceIn(0L, size.toLong()).toInt(), convert(diff.value))
+        is TimelineDiff.Set -> if (diff.index.toLong() in 0L until size.toLong()) this[diff.index.toInt()] = convert(diff.value)
+        is TimelineDiff.Remove -> if (diff.index.toLong() in 0L until size.toLong()) removeAt(diff.index.toInt())
+        is TimelineDiff.Truncate -> while (size.toLong() > diff.length.toLong()) removeAt(lastIndex)
         is TimelineDiff.PopBack -> if (isNotEmpty()) removeAt(lastIndex)
         is TimelineDiff.PopFront -> if (isNotEmpty()) removeAt(0)
         is TimelineDiff.Clear -> clear()
@@ -97,21 +101,22 @@ internal class TimelineMirror<T>(
                 is TimelineDiff.Append -> insert(items.size, diff.values)
                 is TimelineDiff.PushBack -> insert(items.size, listOf(diff.value))
                 is TimelineDiff.PushFront -> insert(0, listOf(diff.value))
-                is TimelineDiff.Insert -> insert(diff.index.toInt().coerceIn(0, items.size), listOf(diff.value))
+                // Indices as Long, as in [applyDiff]: an unsigned index past Int.MAX_VALUE must not wrap negative.
+                is TimelineDiff.Insert -> insert(diff.index.toLong().coerceIn(0L, items.size.toLong()).toInt(), listOf(diff.value))
                 is TimelineDiff.Set -> {
-                    val index = diff.index.toInt()
-                    if (index in items.indices) {
+                    if (diff.index.toLong() in 0L until items.size.toLong()) {
+                        val index = diff.index.toInt()
                         leaving(slots[index])
                         items[index] = diff.value
                         slots[index] = pending
                     }
                 }
-                is TimelineDiff.Remove -> if (diff.index.toInt() in items.indices) removeAt(diff.index.toInt())
+                is TimelineDiff.Remove -> if (diff.index.toLong() in 0L until items.size.toLong()) removeAt(diff.index.toInt())
                 is TimelineDiff.PopBack -> if (items.isNotEmpty()) removeAt(items.lastIndex)
                 is TimelineDiff.PopFront -> if (items.isNotEmpty()) removeAt(0)
                 is TimelineDiff.Truncate -> {
-                    val length = diff.length.toInt().coerceAtLeast(0)
-                    if (length < items.size) {
+                    if (diff.length.toLong() < items.size) {
+                        val length = diff.length.toInt()
                         for (index in length until items.size) leaving(slots[index])
                         items.subList(length, items.size).clear()
                         slots.subList(length, slots.size).clear()
