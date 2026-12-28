@@ -13,8 +13,9 @@ import kotlinx.coroutines.ensureActive
 
 /**
  * Decrypted attachments under [dir], one file per media source. A file in here is taken for complete and never
- * fetched again, so it only appears once everything is written: each download writes to a file of its own and renames
- * it. Those who ask for the same attachment at the same time share one download, which stops with the last of them.
+ * fetched again, so it only appears once everything is written: each download fills a partial file of its own —
+ * never a whole-file `ByteArray`, however large the attachment — and renames it. Those who ask for the same
+ * attachment at the same time share one download, which stops with the last of them.
  */
 internal class MediaFiles(
     private val dir: File,
@@ -26,13 +27,14 @@ internal class MediaFiles(
 
     private val downloads = HashMap<File, Download>()
 
-    suspend fun get(sourceJson: String, filename: String, fetch: suspend () -> ByteArray): File {
+    /** The cached file for [sourceJson], fetched into a partial file by [fetch] when it isn't there yet. */
+    suspend fun get(sourceJson: String, filename: String, fetch: suspend (partial: File) -> Unit): File {
         val digest = MessageDigest.getInstance("SHA-256").digest(sourceJson.toByteArray()).joinToString("") { "%02x".format(it) }
         val file = dir.resolve("${digest.take(32)}/${safeFileName(filename)}")
         val download = synchronized(this) {
             if (file.isFile && file.length() > 0) return file
             val running = downloads[file]?.takeUnless { it.result.isCompleted }
-                ?: Download(scope.async(start = CoroutineStart.LAZY) { publish(fetch(), file) }).also { downloads[file] = it }
+                ?: Download(scope.async(start = CoroutineStart.LAZY) { publish(fetch, file) }).also { downloads[file] = it }
             running.also { it.waiting += 1 }
         }
         try {
@@ -48,12 +50,22 @@ internal class MediaFiles(
         }
     }
 
-    private suspend fun publish(bytes: ByteArray, file: File): File {
+    private suspend fun publish(fetch: suspend (partial: File) -> Unit, file: File): File {
         val context = currentCoroutineContext()
         val folder = checkNotNull(file.parentFile).apply { mkdirs() }
         val partial = File.createTempFile("media", ".part", folder)
         try {
-            partial.writeBytes(bytes)
+            // The fetch creates the partial itself (the SDK persists its download onto it), so the
+            // empty file reserved above goes first; its random name is what keeps writers apart.
+            partial.delete()
+            try {
+                fetch(partial)
+            } catch (failure: Exception) {
+                // A fetch that failed because [clear] deleted its folder under it is a cancellation.
+                context.ensureActive()
+                throw failure
+            }
+            check(partial.isFile) { str(R.string.media_could_not_be_cached) }
             // Not after [clear], which would leave a signed-out account's attachment behind.
             synchronized(this) {
                 context.ensureActive()
@@ -71,5 +83,39 @@ internal class MediaFiles(
         downloads.clear()
         dir.deleteRecursively()
         Unit
+    }
+}
+
+/**
+ * An attachment downloaded straight to [dest] by [fetchFile], which persists the SDK's downloaded
+ * file onto [dest] and says whether that worked. Persisting is the one step the old whole-file
+ * download did not have, so if it fails — or claims success and leaves nothing there — the
+ * attachment is fetched the old way, as bytes from [fetchBytes], rather than not at all. A download
+ * that itself fails, or a caller that leaves, is not retried that way: the old way would meet the
+ * same server, network, or cancellation, only with the whole file in the heap.
+ */
+internal suspend fun downloadTo(
+    dest: File,
+    fetchFile: suspend (dest: File) -> Boolean,
+    fetchBytes: suspend () -> ByteArray,
+    onFallback: () -> Unit = {},
+) {
+    // A persist is a rename onto [dest], which need not replace a file already there; [dest] is a
+    // partial of the caller's own, so nothing of anyone's is lost by clearing it first.
+    dest.delete()
+    val persisted = try {
+        fetchFile(dest)
+    } catch (failure: Exception) {
+        dest.delete()
+        throw failure
+    }
+    if (persisted && dest.isFile) return
+    dest.delete()
+    onFallback()
+    try {
+        dest.writeBytes(fetchBytes())
+    } catch (failure: Exception) {
+        dest.delete()
+        throw failure
     }
 }

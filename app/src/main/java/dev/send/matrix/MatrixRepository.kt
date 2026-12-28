@@ -4259,14 +4259,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Downloads (and, for encrypted rooms, decrypts) media through the SDK into a stable cache file so the
-     * UI can decode images, play voice clips and hand files to other apps.
+     * UI can decode images, play voice clips and hand files to other apps. The SDK writes the file itself
+     * (`getMediaFile`): the attachment never transits this process as a whole-file `ByteArray`, however
+     * large it is. It still arrives whole before anything can play — the SDK offers no streaming or
+     * range fetch — and a Beeper file is opened a segment at a time from its downloaded ciphertext.
      */
     suspend fun mediaFile(sourceJson: String, filename: String): File =
-        mediaFiles.get(sourceJson, filename) {
+        mediaFiles.get(sourceJson, filename) { partial ->
             try {
                 val beeper = beeperFile(sourceJson)
-                if (beeper == null) MediaSource.fromJson(sourceJson).use { requireClient().getMediaContent(it, null) }
-                else beeper.decrypt(MediaSource.fromUrl(beeper.url).use { requireClient().getMediaContent(it, null) })
+                if (beeper == null) {
+                    // Plain and Matrix-encrypted alike: the SDK reads the source, decrypting its own.
+                    downloadMedia({ MediaSource.fromJson(sourceJson) }, filename, partial)
+                } else {
+                    beeper.decryptDownloadedTo(partial) { encrypted ->
+                        downloadMedia({ MediaSource.fromUrl(beeper.url) }, filename, encrypted)
+                    }
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -4287,10 +4296,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun mediaPreviewFile(sourceJson: String, filename: String): File {
         val url = plainMediaUrl(sourceJson) ?: return mediaFile(sourceJson, filename)
         return try {
-            mediaFiles.get("preview:$sourceJson", "preview-$filename") {
-                MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, PREVIEW_THUMBNAIL_PX, PREVIEW_THUMBNAIL_PX) }
-                    // An empty thumbnail is no thumbnail: fail here so it isn't cached and the original is fetched.
-                    .also { check(it.isNotEmpty()) { "Empty thumbnail" } }
+            mediaFiles.get("preview:$sourceJson", "preview-$filename") { partial ->
+                val thumbnail = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, PREVIEW_THUMBNAIL_PX, PREVIEW_THUMBNAIL_PX) }
+                // An empty thumbnail is no thumbnail: fail here so it isn't cached and the original is fetched.
+                check(thumbnail.isNotEmpty()) { "Empty thumbnail" }
+                partial.writeBytes(thumbnail)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -4298,6 +4308,34 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             android.util.Log.i(TAG, "No thumbnail for a preview; fetching the picture", error)
             mediaFile(sourceJson, filename)
         }
+    }
+
+    /**
+     * The media [source] makes, downloaded by the SDK straight to [dest] — in [dest]'s folder, so
+     * persisting it is a rename. [source] is a factory because a failed persist falls back to the
+     * old whole-file download (see [downloadTo]), which needs a source of its own.
+     */
+    private suspend fun downloadMedia(source: () -> MediaSource, filename: String, dest: File) {
+        // Only used by the SDK to name its temporary file; the name's own extension usually says it.
+        val mimeType = android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(File(filename).extension.lowercase()) ?: "application/octet-stream"
+        downloadTo(
+            dest,
+            fetchFile = { target ->
+                source().use {
+                    requireClient().getMediaFile(
+                        mediaSource = it,
+                        filename = safeFileName(filename),
+                        mimeType = mimeType,
+                        useCache = true,
+                        tempDir = target.parentFile?.absolutePath,
+                        progressWatcher = null,
+                    ).use { handle -> handle.persist(target.absolutePath) }
+                }
+            },
+            fetchBytes = { source().use { requireClient().getMediaContent(it, null) } },
+            onFallback = { android.util.Log.w(TAG, "Media file could not be persisted; fetching it whole") },
+        )
     }
 
     private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))

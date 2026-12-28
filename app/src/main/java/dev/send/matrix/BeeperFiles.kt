@@ -1,5 +1,8 @@
 package dev.send.matrix
 
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
@@ -8,6 +11,8 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
 /*
@@ -32,20 +37,93 @@ internal class BeeperFile(val url: String, private val key: ByteArray, private v
     /** The file in [data]; throws when it isn't what was sent, or is cut short. */
     fun decrypt(data: ByteArray): ByteArray {
         if (sha256 != null && !MessageDigest.isEqual(sha256, MessageDigest.getInstance("SHA-256").digest(data))) broken("its hash differs")
-        if (key.size != 32 || header.size != PARAMS.size + 32 + 32) broken("its key or header has the wrong length")
-        val iv = header.copyOfRange(PARAMS.size, PARAMS.size + 32)
-        if (!header.copyOf(PARAMS.size).contentEquals(PARAMS)) broken("it uses other parameters")
-        if (!MessageDigest.isEqual(derive(key, iv, "HEADER_TAG:".toByteArray(), 32), header.copyOfRange(PARAMS.size + 32, header.size))) broken("its header doesn't belong to its key")
-        val messageKey = derive(key, iv, "MESSAGE_KEY:".toByteArray(), 48)
-        val segments = maxOf(1, (data.size + SEGMENT - 1) / SEGMENT)
-        if (data.size < (segments - 1) * SEGMENT + OVERHEAD) broken("it is cut short")
+        val segments = beeperSegments(data.size.toLong())
         val plain = ByteArray(data.size - segments * OVERHEAD)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        var segmentKey: SecretKeySpec? = null
+        val opener = Opener()
         for (at in 0 until segments) {
             val start = at * SEGMENT
+            val length = if (at == segments - 1) data.size - start else SEGMENT
+            opener.open(at, segments, data, start, length, plain, at * (SEGMENT - OVERHEAD))
+        }
+        return plain
+    }
+
+    /**
+     * The file in [encrypted], written to [plain] a 4 KiB segment at a time, so a video of any size
+     * opens in a few kilobytes of heap. Throws when it isn't what was sent, or is cut short, and
+     * [plain] is then deleted rather than left holding unverified plaintext (the hash is only known
+     * once the last segment is read). Stops between segments when the caller is cancelled, so
+     * signing out does not wait for a large file to finish opening. Blocking file work: the caller
+     * is on an IO dispatcher.
+     */
+    suspend fun decryptTo(encrypted: File, plain: File) {
+        try {
+            val context = currentCoroutineContext()
+            val size = encrypted.length()
+            val segments = beeperSegments(size)
+            val opener = Opener()
+            val hash = sha256?.let { MessageDigest.getInstance("SHA-256") }
+            val segment = ByteArray(SEGMENT)
+            val opened = ByteArray(SEGMENT - OVERHEAD)
+            FileInputStream(encrypted).use { input ->
+                FileOutputStream(plain).use { output ->
+                    for (at in 0 until segments) {
+                        context.ensureActive()
+                        val length = if (at == segments - 1) (size - at.toLong() * SEGMENT).toInt() else SEGMENT
+                        var read = 0
+                        while (read < length) {
+                            val count = input.read(segment, read, length - read)
+                            if (count < 0) broken("it is cut short")
+                            read += count
+                        }
+                        hash?.update(segment, 0, length)
+                        output.write(opened, 0, opener.open(at, segments, segment, 0, length, opened, 0))
+                    }
+                }
+            }
+            if (sha256 != null && !MessageDigest.isEqual(sha256, hash!!.digest())) broken("its hash differs")
+        } catch (failure: Exception) {
+            plain.delete()
+            throw failure
+        }
+    }
+
+    /**
+     * Downloads this file's ciphertext beside [partial] with [download] and opens it into [partial].
+     * The ciphertext is deleted however it ends — opened, refused, or cancelled — and a refused or
+     * cancelled opening leaves no plaintext behind either.
+     */
+    suspend fun decryptDownloadedTo(partial: File, download: suspend (encrypted: File) -> Unit) {
+        val encrypted = File(partial.parentFile, "${partial.name}.floe")
+        try {
+            download(encrypted)
+            decryptTo(encrypted, partial)
+        } catch (failure: Exception) {
+            partial.delete()
+            throw failure
+        } finally {
+            encrypted.delete()
+        }
+    }
+
+    /** Opens segments under this file's key, after checking the header belongs to it. */
+    private inner class Opener {
+        private val iv: ByteArray
+        private val messageKey: ByteArray
+        private val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        private var segmentKey: SecretKeySpec? = null
+
+        init {
+            if (key.size != 32 || header.size != PARAMS.size + 32 + 32) broken("its key or header has the wrong length")
+            iv = header.copyOfRange(PARAMS.size, PARAMS.size + 32)
+            if (!header.copyOf(PARAMS.size).contentEquals(PARAMS)) broken("it uses other parameters")
+            if (!MessageDigest.isEqual(derive(key, iv, "HEADER_TAG:".toByteArray(), 32), header.copyOfRange(PARAMS.size + 32, header.size))) broken("its header doesn't belong to its key")
+            messageKey = derive(key, iv, "MESSAGE_KEY:".toByteArray(), 48)
+        }
+
+        /** Segment [at] of [segments], at [start] in [data] and [length] long, opened into [plain] at [plainAt]; its length. */
+        fun open(at: Int, segments: Int, data: ByteArray, start: Int, length: Int, plain: ByteArray, plainAt: Int): Int {
             val last = at == segments - 1
-            val length = if (last) data.size - start else SEGMENT
             if (ByteBuffer.wrap(data, start, 4).getInt() != if (last) length else -1) broken("it is cut short")
             if (segmentKey == null || at % (1 shl KEY_ROTATION) == 0) {
                 val first = (at shr KEY_ROTATION).toLong() shl KEY_ROTATION
@@ -53,9 +131,8 @@ internal class BeeperFile(val url: String, private val key: ByteArray, private v
             }
             cipher.init(Cipher.DECRYPT_MODE, segmentKey, GCMParameterSpec(TAG_BITS, data, start + 4, NONCE))
             cipher.updateAAD(ByteBuffer.allocate(9).putLong(at.toLong()).put(if (last) 1 else 0).array())
-            cipher.doFinal(data, start + 4 + NONCE, length - 4 - NONCE, plain, at * (SEGMENT - OVERHEAD))
+            return cipher.doFinal(data, start + 4 + NONCE, length - 4 - NONCE, plain, plainAt)
         }
-        return plain
     }
 
     /** HKDF-Expand with SHA-384. */
@@ -66,6 +143,15 @@ internal class BeeperFile(val url: String, private val key: ByteArray, private v
     }
 
     private fun broken(why: String): Nothing = throw GeneralSecurityException("Encrypted file unreadable: $why")
+}
+
+/** How many 4 KiB segments a ciphertext of [size] bytes holds; throws when it is cut short, or too large to count. */
+internal fun beeperSegments(size: Long): Int {
+    // Counted this way so a size near Long.MAX_VALUE cannot wrap the count back to small.
+    val segments = if (size <= 0) 1L else (size - 1) / SEGMENT + 1
+    if (segments > Int.MAX_VALUE) throw GeneralSecurityException("Encrypted file unreadable: it is too large")
+    if (size < (segments - 1) * SEGMENT + OVERHEAD) throw GeneralSecurityException("Encrypted file unreadable: it is cut short")
+    return segments.toInt()
 }
 
 /** The file of the media source [sourceJson], if it is one of these; null for every other, which the SDK reads. */
