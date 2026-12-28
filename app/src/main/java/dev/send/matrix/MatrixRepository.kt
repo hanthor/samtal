@@ -455,6 +455,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal val existingCallSession: StateFlow<NativeMatrixCallSession?> = _callSession.asStateFlow()
     private val callSession: NativeMatrixCallSession? get() = _callSession.value
     @Volatile private var client: Client? = null
+
+    /**
+     * This account's user ID, which never changes while a client lives, kept with the client it came from
+     * ([CachedClientUserId]). Asked per conversation otherwise: converting 2,777 rooms was 2,777 FFI calls
+     * for it, through [RoomMarkStore.current], for an answer that was the same every time. Whether the
+     * account is Beeper's is remembered separately, when the client is taken on: see [beeperAccount].
+     */
+    private val clientUserId = CachedClientUserId<Client>()
     /**
      * Whether [client]'s account is Beeper's, remembered when the client is taken on: asking the client
      * (`homeserver()`) throws once it is destroyed, and room conversion can still be running then — that
@@ -526,7 +534,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     val spaces: StateFlow<List<JoinedSpace>> get() = joinedSpaces.spaces
     /** Labels and bridged networks, which the SDK's sync leaves out. */
     internal val roomMarks = RoomMarkStore(
-        userId = { runCatching { client?.userId() }.getOrNull() },
+        userId = { ownUserId() },
         api = ::clientApi,
         stream = ::clientStream,
         load = { loadSealed(KEY_ROOM_MARKS) },
@@ -1457,7 +1465,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** With read receipts off, reading is told only to this account's own devices, so that unread counts still clear. */
     private fun readReceipt(): ReceiptType = if (SendSettings.get(appContext).readReceipts.value) ReceiptType.READ else ReceiptType.READ_PRIVATE
 
-    internal fun ownUserId(): String? = client?.let { sdk -> runCatching { sdk.userId() }.getOrNull() }
+    internal fun ownUserId(): String? = client?.let { sdk -> clientUserId.of(sdk) { runCatching { sdk.userId() }.getOrNull() } }
 
     /** True when this account's read receipt in [roomId], or there in the thread [threadRoot], was sent at or after [timestampMillis] (read on any device). */
     internal suspend fun hasReadSince(roomId: String, timestampMillis: Long, threadRoot: String? = null): Boolean = withContext(Dispatchers.IO) {
@@ -2343,32 +2351,34 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private suspend fun toMatrixRoom(room: Room): MatrixRoom {
+        // Asked once: every room.id() is an FFI call handing a new string back, and this ran up to seven of them.
+        val roomId = room.id()
         val info = try {
             room.roomInfo()
         } catch (error: Exception) {
-            android.util.Log.w(TAG, "Room info unavailable for ${room.id()}", error)
+            android.util.Log.w(TAG, "Room info unavailable for $roomId", error)
             null
         }
         val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
-        val bridge = roomMarks.current().bridge(room.id())
-        val sdkName = room.displayName().orEmpty().ifBlank { room.id() }
-        val contact = contactOf(room, info, bridge, sdkName)
+        val bridge = roomMarks.current().bridge(roomId)
+        val sdkName = room.displayName().orEmpty().ifBlank { roomId }
+        val contact = contactOf(room, roomId, info, bridge, sdkName)
         val matrixDirect = room.isDirect()
         val direct = matrixDirect || contact?.direct == true
         val latest = room.latestEvent()
         val told = summarize(latest)
-        val read = newestRead[room.id()]?.takeIf { latest !is LatestEventValue.Local && it.timeMillis > (told.second ?: Long.MIN_VALUE) }
+        val read = newestRead[roomId]?.takeIf { latest !is LatestEventValue.Local && it.timeMillis > (told.second ?: Long.MIN_VALUE) }
         val snippet = if (read != null) read.text else told.first
         val timestamp = read?.timeMillis ?: told.second
         val person = if (direct && contact == null) info?.heroes?.singleOrNull { it.userId != bridge?.botId } else null
         val matrixRoom = MatrixRoom(
-            id = room.id(),
+            id = roomId,
             name = titleOf(sdkName, info, bridge, contact),
             // Not isEncrypted(), which asks the server: one conversation after another, that would hold up the whole list.
             encrypted = when (info?.encryptionState) {
                 uniffi.matrix_sdk_base.EncryptionState.ENCRYPTED -> true
                 uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED -> false
-                else -> askedEncryption.of(room.id(), "") != null
+                else -> askedEncryption.of(roomId, "") != null
             },
             direct = direct,
             directByBridge = direct && !matrixDirect,
@@ -2389,9 +2399,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             },
             pinned = info?.isFavourite == true,
             archived = info?.isLowPriority == true,
-            markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, latest),
+            markedUnread = info?.isMarkedUnread == true || hasUnreadThread(room, roomId, latest),
             dmUserId = if (direct) contact?.userId ?: person?.userId else null,
-            avatarUrl = contactPictureOf(contact) ?: info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(room.id(), it.userId) },
+            avatarUrl = contactPictureOf(contact) ?: info?.avatarUrl ?: contact?.avatarUrl ?: person?.avatarUrl ?: person?.let { memberPictures.of(roomId, it.userId) },
             movedTo = info?.successorRoom?.roomId,
             people = info?.joinedMembersCount?.toInt() ?: 0,
             movedFrom = runCatching { room.predecessorRoom()?.roomId }.getOrNull(),
@@ -2407,7 +2417,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private fun contactPictureOf(contact: Contact?): String? = contact?.let { BridgedContacts.of(it.userId)?.photo }
 
     /** [bridgedContact] of a room, with a name and a picture for them; [sdkName] is what the SDK calls the room. */
-    private suspend fun contactOf(room: Room, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, sdkName: String): Contact? {
+    private suspend fun contactOf(room: Room, roomId: String, info: org.matrix.rustcomponents.sdk.RoomInfo?, bridge: BridgedNetwork?, sdkName: String): Contact? {
         if (info == null || bridge == null) return null
         val found = bridgedPerson(info, bridge) ?: return null
         val hero = info.heroes.first { it.userId == found.userId }
@@ -2417,7 +2427,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             try {
                 room.membersNoSync().use { it.nextChunk(CONTACT_MEMBERS) }.orEmpty().firstOrNull { it.userId == hero.userId }
             } catch (error: Exception) {
-                android.util.Log.w(TAG, "Members of ${room.id()} unavailable", error)
+                android.util.Log.w(TAG, "Members of $roomId unavailable", error)
                 null
             }
         } else {
@@ -2425,9 +2435,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         val title = known?.name ?: contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
             // Only for one who would otherwise be shown by their ID: this asks the server, and the name comes later.
-            ?: memberNames.of(room.id(), hero.userId)
+            ?: memberNames.of(roomId, hero.userId)
             ?: hero.userId
-        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(room.id(), hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, beeperAccount))
+        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(roomId, hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, beeperAccount))
     }
 
     private fun bridgedPerson(info: org.matrix.rustcomponents.sdk.RoomInfo, bridge: BridgedNetwork): NamedMember? = bridgedContact(
@@ -3232,10 +3242,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    private suspend fun hasUnreadThread(room: Room, latest: LatestEventValue): Boolean {
+    private suspend fun hasUnreadThread(room: Room, roomId: String, latest: LatestEventValue): Boolean {
         val root = (latest as? LatestEventValue.Remote)?.let { (it.content as? TimelineItemContent.MsgLike)?.content?.threadRoot }
-        if (root != null && (latest.isOwn || latest.timestamp.toLong() > threadReadAt(room, root))) threadReads.note(room.id(), root, latest.timestamp.toLong(), latest.isOwn)
-        return threadReads.anyUnread(room.id()) { threadReadAt(room, it) }
+        if (root != null && (latest.isOwn || latest.timestamp.toLong() > threadReadAt(room, root))) threadReads.note(roomId, root, latest.timestamp.toLong(), latest.isOwn)
+        return threadReads.anyUnread(roomId) { threadReadAt(room, it) }
     }
 
     /** Somebody's unread reply in a thread, which a newer message may already hide from the conversation list. */
@@ -4726,7 +4736,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 .sortedWith(compareBy({ !it.first.isMe }, { it.first.invited }, { it.second }))
                 .map { it.first }
             val sdkName = room.displayName().orEmpty().ifBlank { roomId }
-            val contact = contactOf(room, info, bridge, sdkName)
+            val contact = contactOf(room, roomId, info, bridge, sdkName)
             val matrixDirect = room.isDirect()
             val direct = matrixDirect || contact?.direct == true
             val person = if (direct && contact == null) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
@@ -5359,6 +5369,23 @@ private val GROUP_POWER_LEVELS = PowerLevels(
         "m.beacon_info" to 0,
     ),
 )
+
+/**
+ * A client's user ID, asked once per client and kept with the client it came from, by identity: a new client
+ * (another account, a restored session) is asked again, and an ask that fails — a client being closed — is
+ * not kept, so the next ask tries again rather than remembering no answer for a client that may yet answer.
+ * Two threads asking at once may both ask; they get the same answer, and either may be the one kept.
+ */
+internal class CachedClientUserId<K : Any> {
+    @Volatile private var cached: Pair<K, String>? = null
+
+    fun of(client: K, ask: () -> String?): String? {
+        cached?.takeIf { it.first === client }?.let { return it.second }
+        val userId = ask() ?: return null
+        cached = client to userId
+        return userId
+    }
+}
 
 internal fun isMatrixUserId(value: String): Boolean =
     value.startsWith("@") && value.indexOf(':') > 1 && !value.any(Char::isWhitespace)
