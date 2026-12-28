@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -463,6 +464,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * account is Beeper's is remembered separately, when the client is taken on: see [beeperAccount].
      */
     private val clientUserId = CachedClientUserId<Client>()
+    /** Guards sealed values against each other: a migration against a save of a newer one, and both against sign-out clearing them. */
+    private val sealedLock = Any()
     /**
      * Whether [client]'s account is Beeper's, remembered when the client is taken on: asking the client
      * (`homeserver()`) throws once it is destroyed, and room conversion can still be running then — that
@@ -1896,8 +1899,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         NudgeStore.get(appContext).clearDismissed()
         AppLock.get(appContext).onSignedOut(accountId)
         SendSettings.get(appContext).forgetSender(accountId)
-        // Saved session, store key and anything older builds kept here.
-        check(prefs().edit().clear().commit()) { str(R.string.the_signed_out_session_could_not_be) }
+        // Saved session, store key and anything older builds kept here. Under the sealed lock, so a save or a
+        // migration already under way finishes first and is cleared with the rest, and one starting after
+        // finds no session to keep anything for ([saveSealed] asks again under the same lock).
+        synchronized(sealedLock) {
+            check(prefs().edit().clear().commit()) { str(R.string.the_signed_out_session_could_not_be) }
+            // And each sealed value's own file, which went with the session.
+            SEALED_NAMES.forEach { sealedPrefs(it).edit().clear().commit() }
+        }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(storeKeyAlias(accountId))
     }
 
@@ -5182,14 +5191,38 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** Keeps [text] encrypted next to the session, which sign-out deletes it with. Nothing is kept without a session. */
+    /**
+     * One sealed value's own preferences file. They used to sit in the session's file ([prefs]) beside the
+     * room marks — at thousands of conversations the largest thing kept, hundreds of kilobytes sealed — and
+     * Android rewrites a whole preferences file on every change to it: keeping a draft, the widget's rows or
+     * a thread's read state rewrote the session and the marks with it, hundreds of times the bytes of the
+     * change itself, and opening the session at startup parsed all of it. Each value now rewrites only its
+     * own file; sign-out deletes them with the session ([wipeLocalSession], [SEALED_NAMES]).
+     */
+    private fun sealedPrefs(name: String) = appContext.getSharedPreferences("sealed_$name", Context.MODE_PRIVATE)
+
+    /** Keeps [text] encrypted in its own file, which sign-out deletes with the session. Nothing is kept without a session. */
     internal fun saveSealed(name: String, text: String) {
         if (client == null) return
-        prefs().edit().putString("sealed_$name", seal(text.toByteArray(Charsets.UTF_8))).apply()
+        val sealed = seal(text.toByteArray(Charsets.UTF_8))
+        synchronized(sealedLock) {
+            // Asked again under the lock sign-out clears under: a save that was sealing while the account
+            // signed out must not write its value back into a file sign-out has just emptied.
+            if (client == null) return
+            val edit = sealedPrefs(name).edit().putString(KEY_SEALED, sealed)
+            if (prefs().contains("sealed_$name")) {
+                // Where an older build kept it, in the session's file: gone once it lives in its own, and
+                // only once the new copy is on disk, so a death between the two cannot lose the value.
+                if (edit.commit()) prefs().edit().remove("sealed_$name").apply()
+            } else {
+                edit.apply()
+            }
+        }
     }
 
-    internal fun loadSealed(name: String): String? = prefs().getString("sealed_$name", null)?.let { sealed ->
-        runCatching { unseal(sealed).toString(Charsets.UTF_8) }.getOrNull()
+    internal fun loadSealed(name: String): String? {
+        val sealed = synchronized(sealedLock) { sealedValue(sealedPrefs(name), prefs(), name) }
+        return sealed?.let { runCatching { unseal(it).toString(Charsets.UTF_8) }.getOrNull() }
     }
 
     /** Encrypts with the Keystore key; the result is Base64 of IV followed by ciphertext. */
@@ -5227,6 +5260,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val KEY_DRAFTS = "drafts"
         private const val KEY_THREADS = "unread_threads"
         private const val KEY_ROOM_MARKS = "room_marks"
+
+        /** Every sealed value there is, so sign-out can delete each one's file; the widget's name is its own. */
+        internal val SEALED_NAMES = listOf(KEY_DRAFTS, KEY_THREADS, KEY_ROOM_MARKS, "widget")
         private const val DRAFT_SAVE_MS = 500L
         private const val TAG = "MatrixRepository"
         private const val THUMBNAIL_PX = 800
@@ -5385,6 +5421,29 @@ internal class CachedClientUserId<K : Any> {
         cached = client to userId
         return userId
     }
+}
+
+/** The one key of a sealed value's own preferences file; see [MatrixRepository.saveSealed]. */
+private const val KEY_SEALED = "value"
+
+/**
+ * The sealed [name] as kept: in its own file ([own]), or — from an older build — in the session's file
+ * ([session]), from where it is moved to its own as it is read, so the session's file stops carrying it
+ * (and being rewritten for it) from the first start on this build. The move is committed before the old
+ * copy goes, so a death between the two leaves the old copy to move again rather than losing the value;
+ * where both copies are there, the value's own file is the newer one and the session's stale copy goes.
+ * The caller holds the lock saves and sign-out clear under.
+ */
+internal fun sealedValue(own: SharedPreferences, session: SharedPreferences, name: String): String? {
+    val kept = own.getString(KEY_SEALED, null)
+    val older = session.getString("sealed_$name", null)
+    if (kept != null) {
+        if (older != null) session.edit().remove("sealed_$name").apply()
+        return kept
+    }
+    if (older == null) return null
+    if (own.edit().putString(KEY_SEALED, older).commit()) session.edit().remove("sealed_$name").apply()
+    return older
 }
 
 internal fun isMatrixUserId(value: String): Boolean =
