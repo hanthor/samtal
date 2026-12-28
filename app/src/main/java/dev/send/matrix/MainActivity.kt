@@ -1412,6 +1412,15 @@ private fun SendApp(
         // element keys through the close transition.
         val shownRoomId = remember { mutableStateOf(activeRoomId) }.apply { if (activeRoomId.isNotBlank()) value = activeRoomId }.value
         val shownTitle = remember { mutableStateOf(roomTitle) }.apply { if (roomTitle.isNotBlank()) value = roomTitle }.value
+        // The open conversation's entry in the list, found once: each of the dozen things below that asks
+        // about it used to scan every conversation for it, on every recomposition (a keystroke in the
+        // composer recomposes this). The same for the sets handed to the conversation screen.
+        val shownRoom = remember(rooms, shownRoomId) { rooms.firstOrNull { it.id == shownRoomId } }
+        val activeRoom = remember(rooms, activeRoomId) { rooms.firstOrNull { it.id == activeRoomId } }
+        val earlierRoom = remember(rooms, shownRoom, shownRoomId) { shownRoom?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } } }
+        val remindedIds = remember(reminders) { reminders.mapTo(HashSet()) { it.eventId } }
+        val starredIds = remember(starredEvents, activeRoomId) { starredEvents[activeRoomId].orEmpty().toSet() }
+        val starredRoomIds = remember(starredEvents) { starredEvents.filterValues { it.isNotEmpty() }.keys }
         val accountChoice = LocalAccountChoice.current
         val signedInIds = accountChoice?.takeIf { it.several && !activity.bubble }?.entries.orEmpty().map { it.id }
         val inThisRoom by remember(signedInIds, shownRoomId, lockRules.lockedRooms) {
@@ -1444,7 +1453,7 @@ private fun SendApp(
             }
         }
         var following by remember { mutableStateOf<String?>(null) }
-        val moved = if (rooms.firstOrNull { it.id == shownRoomId }?.movedTo == null) null else MovedActions(going = following == shownRoomId) {
+        val moved = if (shownRoom?.movedTo == null) null else MovedActions(going = following == shownRoomId) {
             val from = shownRoomId
             following = from
             error = ""
@@ -1508,7 +1517,7 @@ private fun SendApp(
                 listActions = inboxActions,
                 swipeActions = swipeActions,
                 mutedForNowIds = mutedForNowIds,
-                starredRoomIds = unified?.starred ?: starredEvents.filterValues { it.isNotEmpty() }.keys,
+                starredRoomIds = unified?.starred ?: starredRoomIds,
                 openMessageSearch = if (unified == null) repository::openMessageSearch else ({
                     UnifiedMessageSearch.open(MatrixRepository.accountRepositories(activity).associate { it.accountId to it::openMessageSearch })
                 }),
@@ -1677,16 +1686,16 @@ private fun SendApp(
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
                 features = repository.roomMarks.marks.collectAsState().value.features(shownRoomId.orEmpty()),
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
-                title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
+                title = shownRoom?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
-                encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
-                callsReach = rooms.firstOrNull { it.id == shownRoomId }?.callsReach != false,
+                encrypted = shownRoom?.encrypted != false,
+                callsReach = shownRoom?.callsReach != false,
                 unreadCount = unreadOnOpen,
                 jumpToEventId = jumpTarget?.takeIf { it.first == shownRoomId }?.second,
                 onJumped = { jumpTarget = null },
-                dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
+                dmUserId = shownRoom?.dmUserId,
                 // The row may not be a chat of two yet where the screen already is one: that is the bridge's word too.
-                directByBridge = rooms.firstOrNull { it.id == shownRoomId }?.matrixDirect != true,
+                directByBridge = shownRoom?.matrixDirect != true,
                 onResend = { message ->
                     val currentRoom = room
                     if (currentRoom != null) listAction(str(R.string.message_could_not_be_sent)) { repository.resend(currentRoom, message.id) }
@@ -1695,7 +1704,7 @@ private fun SendApp(
                 moved = moved,
                 leaveMessage = activity.pendingLeaveMessage.value?.takeIf { it.first == shownRoomId && shownRoomId == activeRoomId }?.second,
                 onLeavingMessage = { activity.pendingLeaveMessage.value = null },
-                onEarlier = rooms.firstOrNull { it.id == shownRoomId }?.movedFrom?.let { from -> rooms.firstOrNull { it.id == from && it.movedTo == shownRoomId } }?.let { old -> { openFromList(old) } },
+                onEarlier = earlierRoom?.let { old -> { openFromList(old) } },
                 draft = drafts[shownRoomId].orEmpty(),
                 onDraft = { value -> drafts = drafts + (shownRoomId to value) },
                 onKeepDraft = { value ->
@@ -1797,7 +1806,7 @@ private fun SendApp(
                 undoSend = UndoSendActions(
                     held = scheduledMessages.filter { it.roomId == activeRoomId && it.threadRoot == null && it.held && !it.failed },
                     hold = if (undoSendSeconds == 0) null else ({ draft ->
-                        rooms.firstOrNull { it.id == shownRoomId }?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
+                        shownRoom?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
                         // Last, and the draft goes only once the message is safe here.
                         scheduledStore.hold(shownRoomId, draft, undoSendSeconds * 1_000L)
                         repository.setDraft(shownRoomId, "")
@@ -1843,11 +1852,11 @@ private fun SendApp(
                         )
                     }
                 },
-                callBanner = rooms.firstOrNull { it.id == activeRoomId }
+                callBanner = activeRoom
                     ?.takeIf { it.callActive && it.callParticipants.none { member -> member == account?.userId } && runningCall?.callData?.roomId?.value != activeRoomId }
                     ?.let { RoomCallBanner(participantCount = it.callParticipants.size, video = it.callVideo) },
                 onJoinCall = {
-                    val video = rooms.firstOrNull { it.id == activeRoomId }?.callVideo == true
+                    val video = activeRoom?.callVideo == true
                     if (sessionLive && runCatching { repository.callSession().answer(activeRoomId, video) }
                             .onFailure { android.util.Log.w("SendApp", "The call could not be joined", it) }.isSuccess
                     ) activity.showCall()
@@ -1920,25 +1929,25 @@ private fun SendApp(
                         }
                     }
                 },
-                starredIds = starredEvents[activeRoomId].orEmpty().toSet(),
+                starredIds = starredIds,
                 onToggleStar = { eventId, star ->
                     val roomId = activeRoomId
                     listAction(if (star) str(R.string.message_could_not_be_starred) else str(R.string.message_could_not_be_unstarred)) {
                         repository.setStarred(roomId, eventId, star)
                     }
                 },
-                remindedIds = reminders.mapTo(HashSet()) { it.eventId },
+                remindedIds = remindedIds,
                 onRemind = { message, at ->
                     val store = MessageReminders.get(activity)
                     if (at == null) store.remove(message.id)
-                    else store.set(MessageReminder(shownRoomId, message.id, rooms.firstOrNull { it.id == shownRoomId }?.name ?: roomTitle, messagePreviewText(message), at))
+                    else store.set(MessageReminder(shownRoomId, message.id, shownRoom?.name ?: roomTitle, messagePreviewText(message), at))
                 },
                 loadStarred = { repository.starredMessages(activeRoomId) },
                 pins = pins,
                 threads = threads,
-                avatarUrl = rooms.firstOrNull { it.id == shownRoomId }?.avatarUrl,
+                avatarUrl = shownRoom?.avatarUrl,
                 details = detailsActions,
-                detailsRefreshKey = rooms.firstOrNull { it.id == activeRoomId } to (verificationFlow == VerificationFlow.Verified),
+                detailsRefreshKey = activeRoom to (verificationFlow == VerificationFlow.Verified),
                 sounds = sounds,
                 sharedKey = if (unified == null) shownRoomId else accountKey(repository.accountId, shownRoomId),
                 chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
@@ -1947,7 +1956,7 @@ private fun SendApp(
                 onTextZoom = if (pinchToZoom) settings::setTextZoom else null,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
-                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
+                largeRoom = isLargeRoom(shownRoom?.people ?: 0),
                 live = LiveLocationActions(
                     shares = liveShares,
                     onShare = if (!canShareLive) null else ({ place, duration ->
@@ -2000,10 +2009,10 @@ private fun SendApp(
                 repository = repository,
                 room = room,
                 roomId = shownRoomId,
-                title = rooms.firstOrNull { it.id == shownRoomId }?.name ?: shownTitle,
+                title = shownRoom?.name ?: shownTitle,
                 isDirect = activeRoomIsDirect,
-                dmUserId = rooms.firstOrNull { it.id == shownRoomId }?.dmUserId,
-                encrypted = rooms.firstOrNull { it.id == shownRoomId }?.encrypted != false,
+                dmUserId = shownRoom?.dmUserId,
+                encrypted = shownRoom?.encrypted != false,
                 scope = scope,
                 onScreen = conversationOnScreen != null,
                 jumpToEventId = threadJump,
@@ -2013,8 +2022,8 @@ private fun SendApp(
                 onDecryptionAction = { showSecurity = true },
                 details = detailsActions,
                 pins = pins,
-                starredIds = starredEvents[activeRoomId].orEmpty().toSet(),
-                remindedIds = reminders.mapTo(HashSet()) { it.eventId },
+                starredIds = starredIds,
+                remindedIds = remindedIds,
                 ownUserId = account?.userId,
                 chatSettings = chatSettings[shownRoomId] ?: ChatSettings(),
                 textZoom = if (pinchToZoom) textZoom else 1f,
@@ -2023,7 +2032,7 @@ private fun SendApp(
                 sounds = sounds,
                 expressive = expressive,
                 suggestReplies = suggestReplies,
-                largeRoom = isLargeRoom(rooms.firstOrNull { it.id == shownRoomId }?.people ?: 0),
+                largeRoom = isLargeRoom(shownRoom?.people ?: 0),
                 scheduled = scheduledMessages,
                 holdSeconds = undoSendSeconds,
                 onClose = { openThread = null },
@@ -2464,8 +2473,9 @@ internal fun HomeScreen(
     val (inboxRooms, visibleRooms) = remember(rooms, blockedUserIds, trashedRoomIds, searching, filter, query, severalAccounts, sendAs, openRoomId, groups, starredRoomIds) {
         val inbox = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty, withMoved = query.isNotBlank())
             .let { if (severalAccounts) oneRowPerRoom(it, sendAs, openRoomId) else it }
+        val trimmed = query.trim()
         val visible = if (query.isBlank() && filter.isEmpty) inbox else inbox.filter { room ->
-            (query.isBlank() || room.name.contains(query.trim(), ignoreCase = true)) && matchesFilter(room)
+            (trimmed.isEmpty() || room.name.contains(trimmed, ignoreCase = true)) && matchesFilter(room)
         }
         inbox to visible
     }
