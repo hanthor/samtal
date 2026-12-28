@@ -3,7 +3,10 @@ package dev.send.matrix
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -358,6 +361,26 @@ class ScreenUiTest {
         compose.onNodeWithText("GIFs").performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("No GIFs yet", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         shot("gifs")
+    }
+
+    @Test
+    fun thePackTabsShareOneLoad() {
+        var loads = 0
+        val counting = StickerActions(loadPacks = { loads += 1; emptyList() }, send = { _, _ -> }, add = { error("unused") }, remove = {})
+        show {
+            ComposerPanel(onEmoji = {}, stickers = counting, loadMedia = { _, _ -> error("unused") }, onError = {}, modifier = Modifier.height(320.dp))
+        }
+        compose.waitForIdle()
+        assertEquals("opening on Emoji fetches no packs", 0, loads)
+        compose.onNodeWithText("GIFs").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("No GIFs yet", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Stickers").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("No stickers yet", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Emoji").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("GIFs").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("No GIFs yet", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("switching pack tabs does not fetch the packs again", 1, loads)
     }
 
     @Test
