@@ -249,7 +249,7 @@ class AccountsUiTest {
             room("!plain"), room("!marked", unread = 0).copy(markedUnread = true), room("!read", unread = 0),
             room("!archived").copy(archived = true), room("!replaced").copy(replaced = true),
             room("!hidden").copy(hiddenByLabel = true), room("!locked"), room("!trashed"),
-            room("!blocked", dm = "@spam:example.org"), room("!snoozed"), room("!back"),
+            room("!blocked", dm = "@spam:example.org"), room("!snoozed").copy(lastTimestampMillis = now - 30_000), room("!back"),
             room("!ended").copy(lastTimestampMillis = now - 1_000),
         )
         val chats = mapOf(

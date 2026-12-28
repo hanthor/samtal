@@ -155,7 +155,8 @@ private fun peopleOf(context: Context, repository: MatrixRepository): Flow<List<
             if (room.id in locked) room.dmUserId?.let { (lockedPeople ?: HashSet<String>().also { people -> lockedPeople = people }) += it }
             else if (room.id !in trashed && !room.replaced) kept += room
         }
-        PeopleRooms(session?.userId, kept, if (lockedPeople == null) blocked else blocked + lockedPeople)
+        val hidden = lockedPeople?.let { blocked + it } ?: blocked
+        PeopleRooms(session?.userId, kept, hidden)
     }
         // Not again for every message. The key is the count and the xor of what each conversation contributes,
         // not a set of triples of every conversation built on every publish to learn nothing changed; the
