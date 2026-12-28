@@ -117,6 +117,15 @@ import kotlinx.coroutines.withContext
 /** Loads decrypted media for an attachment source (SDK JSON) into a local file. */
 typealias MediaLoader = suspend (sourceJson: String, filename: String) -> File
 
+/**
+ * Loads a picture at preview size where that is cheaper than the original (see `mediaPreviewFile`), of the
+ * account whose screens these are; null where there is none, and the original is loaded as before.
+ */
+internal val LocalMediaPreviewLoader = androidx.compose.runtime.staticCompositionLocalOf<MediaLoader?> { null }
+
+/** Below this the original is fetched for the preview, so opening the picture reuses it. */
+private const val PREVIEW_ORIGINAL_BYTES = 200_000L
+
 /** Longest side of a sticker in the timeline (Messages: roughly a third of the width). */
 internal val STICKER_DP = 150.dp
 
@@ -301,12 +310,16 @@ internal class MediaPreview(val bitmap: ImageBitmap?, val failed: Boolean)
 internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: MediaLoader): MediaPreview {
     val isVideo = attachment.kind == AttachmentKind.Video
     val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { !isVideo }
+    // No thumbnail of its own and big enough to matter: ask for one at preview size instead of the original.
+    val loadPreview = LocalMediaPreviewLoader.current?.takeIf {
+        attachment.thumbnailSourceJson == null && !isVideo && (attachment.sizeBytes == null || attachment.sizeBytes > PREVIEW_ORIGINAL_BYTES)
+    }
     var preview by remember(previewSource) { mutableStateOf<ImageBitmap?>(previewSource?.let { MediaBitmapCache.get(it) }?.asImageBitmap()) }
     var failed by remember(previewSource) { mutableStateOf(previewSource == null) }
     LaunchedEffect(previewSource) {
         if (previewSource == null || preview != null) return@LaunchedEffect
         try {
-            val file = loadMedia(previewSource, if (previewSource == attachment.sourceJson) attachment.filename else "thumbnail-${attachment.filename}")
+            val file = (loadPreview ?: loadMedia)(previewSource, if (previewSource == attachment.sourceJson) attachment.filename else "thumbnail-${attachment.filename}")
             val bitmap = withContext(Dispatchers.IO) { decodePreview(file) }
             if (bitmap != null) MediaBitmapCache.put(previewSource, bitmap)
             preview = bitmap?.asImageBitmap()

@@ -26,6 +26,16 @@ class BeeperFilesTest {
     private fun event(content: String, type: String = "m.room.message") = """{"type":"$type","content":$content}"""
 
     @Test
+    fun onlyAPictureTheServerHoldsInTheClearHasAThumbnailToAskFor() {
+        assertEquals("mxc://example.org/photo", plainMediaUrl("""{"url":"mxc://example.org/photo"}"""))
+        // An encrypted file and a Beeper file: the server holds a blob, so the preview fetches the picture itself.
+        assertNull(plainMediaUrl("""{"file":{"url":"mxc://example.org/photo","key":{},"iv":"x"}}"""))
+        assertNull(plainMediaUrl(JSONObject().put("file", file(samples.first())).toString()))
+        assertNull(plainMediaUrl("not json"))
+        assertNull(plainMediaUrl("""{"url":"https://example.org/photo"}"""))
+    }
+
+    @Test
     fun filesOfTheBridgesOpen() {
         assertEquals(listOf(0, 11, 4064, 4065, 8128, 10000), samples.map { it.getInt("size") })
         for (sample in samples) {

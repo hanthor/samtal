@@ -4102,6 +4102,28 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             }
         }
 
+    /**
+     * [mediaFile] for a picture shown at preview size: where the homeserver holds the picture itself (a plain
+     * `mxc://` source, as bridged and unencrypted conversations send), its 720px thumbnail instead of the
+     * original — a photo of several megabytes for a 240dp bubble was the whole download, on whatever connection
+     * the phone has. Encrypted and Beeper files have no server thumbnail and come whole, as before, as does a
+     * picture whose thumbnail the server won't make. The thumbnail is cached apart from the original, which
+     * opening the picture still fetches.
+     */
+    suspend fun mediaPreviewFile(sourceJson: String, filename: String): File {
+        val url = plainMediaUrl(sourceJson) ?: return mediaFile(sourceJson, filename)
+        return try {
+            mediaFiles.get("preview:$sourceJson", "preview-$filename") {
+                MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, PREVIEW_THUMBNAIL_PX, PREVIEW_THUMBNAIL_PX) }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.i(TAG, "No thumbnail for a preview; fetching the picture", error)
+            mediaFile(sourceJson, filename)
+        }
+    }
+
     private val mediaFiles = MediaFiles(accountMediaDir(appContext, accountId))
 
     /** Sends a read receipt for the newest event so the room's unread badge clears; opening also drops a "Mark as unread". */
@@ -5074,6 +5096,14 @@ internal fun safeFileName(name: String): String =
     name.substringAfterLast('/').filter { it >= ' ' && it != '\\' && it != ':' }.trim().trimStart('.').take(120).ifBlank { "attachment" }
 
 /** Largest power-of-two BitmapFactory sample size that keeps the longest edge at or above [targetPx]. */
+/** The `mxc://` URL of a media source the homeserver holds in the clear; null for an encrypted or Beeper file. */
+internal fun plainMediaUrl(sourceJson: String): String? =
+    runCatching { org.json.JSONObject(sourceJson) }.getOrNull()
+        ?.takeIf { !it.has("file") }
+        ?.optString("url")?.takeIf { it.startsWith("mxc://") }
+
+private const val PREVIEW_THUMBNAIL_PX = 720uL
+
 internal fun sampleSize(width: Int, height: Int, targetPx: Int): Int {
     var sample = 1
     while (maxOf(width, height) / (sample * 2) >= targetPx) sample *= 2

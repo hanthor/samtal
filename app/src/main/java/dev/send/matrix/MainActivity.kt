@@ -1357,7 +1357,7 @@ private fun SendApp(
     }
 
     val avatarLoader: AvatarLoader? = remember(sessionLive) { if (sessionLive) repository::avatarBitmap else null }
-    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides streetMaps) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides streetMaps, LocalMediaPreviewLoader provides repository::mediaPreviewFile) {
     Box(Modifier.fillMaxSize()) {
     ReturnToCallHost(call = runningCall, onReturn = activity::showCall) { overlayModifier ->
     Surface(Modifier.fillMaxSize().then(overlayModifier), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
