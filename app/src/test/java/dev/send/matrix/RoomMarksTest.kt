@@ -108,6 +108,37 @@ class RoomMarksTest {
     }
 
     @Test
+    fun unchangedMarksAreNotKeptAnewEveryMinute() = runBlocking {
+        var now = 0L
+        var kept = 0
+        var bytes = 0L
+        val store = RoomMarkStore({ user }, server::api, { saved }, { saved = it; kept++; bytes += it.length }, clock = { now })
+        store.refresh()
+        assertEquals(1, kept)
+        val once = bytes
+        // A day of asking every minute with nothing changing: the position moves on each time, but the whole
+        // marks are kept anew at most every ten minutes, not every minute.
+        repeat(24 * 60 - 1) { now += 60_000; store.refresh() }
+        assertEquals(24 * 6, kept)
+        // The bytes kept fall with the keepings, apart from the position gaining digits as it counts up.
+        assertTrue("$bytes against ${once * 24 * 60}", bytes <= (once + 4) * 24 * 6)
+        // What is kept lags the latest position by less than those ten minutes, so a start asks for little again.
+        assertEquals("1430", JSONObject(checkNotNull(saved)).getString("pos"))
+        // A change, though, is kept at once, however soon after the last keeping.
+        now += 60_000
+        server.tags.getValue("!a") -= "u.Family"
+        server.touch("!a")
+        store.refresh()
+        assertEquals(24 * 6 + 1, kept)
+        assertNull(store.current().labels["!a"])
+        assertEquals("1440", JSONObject(checkNotNull(saved)).getString("pos"))
+        // And one made here is kept at once too.
+        store.setLabels(listOf("!a"), add = family, remove = emptySet())
+        assertEquals(24 * 6 + 2, kept)
+        assertEquals(family, JSONObject(checkNotNull(saved)).getJSONObject("marks").getJSONObject("labels").getJSONArray("!a").let { List(it.length()) { i -> it.getString(i) }.toSet() })
+    }
+
+    @Test
     fun readsTheClassicSyncWhereSlidingSyncLeavesConversationsOut() = runBlocking {
         val asked = mutableListOf<String>()
         fun bridged(network: String) = """{"type":"m.bridge","state_key":"x","content":{"protocol":{"id":"$network"}}}"""
