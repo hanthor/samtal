@@ -57,12 +57,23 @@ data class MatrixRoom(
     val replaced: Boolean = false,
     /** How many have joined, this account included; 0 while that isn't known. */
     val people: Int = 0,
+    /** How many are invited and haven't joined yet; 0 while that isn't known. */
+    val invited: Int = 0,
     /** The same room in other accounts, where one row stands for all of them ([oneRowPerRoom]). */
     val alsoIn: List<MatrixRoom> = emptyList(),
 )
 
 /** Unread for the list: new messages, or marked unread by the user. */
 internal val MatrixRoom.isUnread: Boolean get() = unreadCount > 0 || markedUnread
+
+/**
+ * What conversation details reloads for: who is in the room and what the page calls it. The whole room entry
+ * changes with every message (its snippet, time and unread count), and reloading details reads every member
+ * again — a hundred chunks and a sort of ten thousand people in a big group, per message, while the page is open.
+ * A message alone changes none of these; someone joining, leaving or being invited, a rename or a new picture do.
+ */
+internal val MatrixRoom.detailsKey: List<Any?>
+    get() = listOf(id, name, avatarUrl, direct, directByBridge, dmUserId, encrypted, people, invited, bridge)
 
 /** The network behind a conversation that a bridge brings to Matrix, as the bridge announces it in the room (MSC2346). */
 data class BridgedNetwork(

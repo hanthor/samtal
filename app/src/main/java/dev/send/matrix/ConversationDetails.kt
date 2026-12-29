@@ -92,6 +92,13 @@ internal const val DETAILS_LIST_TAG = "detailsList"
 internal const val MEDIA_GRID_TAG = "mediaGrid"
 internal const val PERSON_SHEET_TAG = "personSheet"
 
+/** People rows the details card builds; the rest are counted in its "+N more" row. */
+internal const val DETAILS_PEOPLE_ROWS = 100
+
+/** The people rows to build, and how many people they leave unbuilt. */
+internal fun <T> peopleRows(listed: List<T>): Pair<List<T>, Int> =
+    listed.take(DETAILS_PEOPLE_ROWS) to (listed.size - DETAILS_PEOPLE_ROWS).coerceAtLeast(0)
+
 /**
  * What conversation details can do, bound to one room by SendApp (fixtures pass fakes). Suspending actions report
  * failures by throwing; the others close the conversation or open another one themselves.
@@ -147,7 +154,7 @@ internal fun ConversationDetailsScreen(
     isDirect: Boolean,
     avatarUrl: String?,
     actions: ConversationDetailsActions,
-    /** Changes whenever the room changes on the server (its list entry); details reload then. */
+    /** Changes whenever who is in the room (or its name or picture) changes; details reload then, not per message. */
     refreshKey: Any?,
     muted: Boolean,
     /** The conversation's photos, files and links. */
@@ -406,7 +413,17 @@ internal fun ConversationDetailsScreen(
                                     Text(add.first)
                                 }
                             }
-                            listed.forEach { member -> PersonRow(member, onClick = if (member.isMe) null else ({ person = member })) }
+                            // The card is one LazyColumn item, so every row here is composed however far down
+                            // it sits: a ten-thousand-person group would build ten thousand rows to open this
+                            // page. The first hundred, then how many more there are; the header counts them all.
+                            val (rows, more) = peopleRows(listed)
+                            rows.forEach { member -> PersonRow(member, onClick = if (member.isMe) null else ({ person = member })) }
+                            if (more > 0) Text(
+                                str(R.string.more, more),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
                         }
                     }
                 }
