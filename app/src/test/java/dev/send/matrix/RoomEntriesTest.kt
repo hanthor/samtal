@@ -162,6 +162,37 @@ class RoomEntriesTest {
     }
 
     @Test
+    fun arrivingDetailsGatherLongerWhileTheyKeepComingAndQuicklyAgainAfterQuiet() {
+        val cadence = RefreshSoonCadence()
+        // The first batch of a burst gathers as it always did, half a second.
+        assertEquals(500L, cadence.windowMs(0))
+        cadence.flushed(500, gathered = 8)
+        // Still coming a burst at a time: the wait doubles, then holds at two seconds.
+        assertEquals(1_000L, cadence.windowMs(600))
+        cadence.flushed(1_600, gathered = 16)
+        assertEquals(2_000L, cadence.windowMs(1_700))
+        cadence.flushed(3_700, gathered = 32)
+        assertEquals(2_000L, cadence.windowMs(3_800))
+        // The burst thins to a trickle: gathering longer would paint no fewer times, only later.
+        cadence.flushed(5_800, gathered = 1)
+        assertEquals(500L, cadence.windowMs(5_900))
+        // And a burst after a quiet spell starts quick again, however the last one ended.
+        cadence.flushed(6_400, gathered = 16)
+        assertEquals(500L, cadence.windowMs(20_000))
+    }
+
+    @Test
+    fun aTrickleNeverGathersLongerThanHalfASecond() {
+        val cadence = RefreshSoonCadence()
+        var at = 0L
+        repeat(20) {
+            assertEquals(500L, cadence.windowMs(at))
+            cadence.flushed(at + 500, gathered = 1)
+            at += 3_000
+        }
+    }
+
+    @Test
     fun aQuietDrainPaintsNothingAndASmallOnePaintsAtOnce() {
         val quiet = SyncedPublishCoalescer()
         assertFalse((1..56).any { chunk -> quiet.onChunk(changed = false, drained = chunk == 56) })

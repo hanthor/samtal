@@ -33,6 +33,19 @@ internal class MemberDetails(
         return null
     }
 
+    /**
+     * What is known of a member already, without asking for it: null where nothing is known, whether it was
+     * asked for and there was nothing, is still on its way, or was never asked for. [asked] tells those apart.
+     * A caller that has a dearer way of finding the same thing out locally peeks first, so that way is only
+     * taken while asking the server hasn't already settled it.
+     */
+    @Synchronized
+    fun peek(roomId: String, userId: String): String? = known[roomId to userId]
+
+    /** Whether [of] has been asked for this member, whatever came of it. */
+    @Synchronized
+    fun asked(roomId: String, userId: String): Boolean = (roomId to userId) in known
+
     private suspend fun ask() {
         var counted = true
         try {
