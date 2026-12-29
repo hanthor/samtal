@@ -1,5 +1,14 @@
 package dev.send.matrix
 
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,6 +49,36 @@ class PeopleTest {
             for (order in listOf(rooms, rooms.reversed())) {
                 assertEquals(mapOf("a" to "!spoken"), peopleIn("a", "@me:x", order, emptyMap()).single().conversations)
             }
+        }
+    }
+
+    @Test
+    fun someoneMetInManyGroupsIsCountedAndPicturedOnce() {
+        val rooms = listOf(dm("!maya", "Maya", "@maya:x", 5), group("!g1"), group("!g2"), group("!g3"))
+        val members = mapOf(
+            "!g1" to listOf(MetPerson("@maya:x", "M", null), MetPerson("@noor:x", "Noor", null)),
+            "!g2" to listOf(MetPerson("@maya:x", "M", "mxc://x/m")),
+            "!g3" to listOf(MetPerson("@maya:x", "M", "mxc://x/other"), MetPerson("@noor:x", "Noor N", null)),
+        )
+        val people = peopleIn("a", "@me:x", rooms, members).associateBy { it.userId }
+        assertEquals("the conversation and the three groups", 4, people.getValue("@maya:x").shared)
+        assertEquals("the name and picture first met with", "Maya", people.getValue("@maya:x").name)
+        assertEquals("mxc://x/m", people.getValue("@maya:x").avatarUrl)
+        assertEquals(2, people.getValue("@noor:x").shared)
+        assertEquals("Noor", people.getValue("@noor:x").name)
+    }
+
+    @Test
+    fun reopeningShowsThePeopleAlreadyFound() = runBlocking {
+        val starts = AtomicInteger()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val kept = keptForReopen(flow { starts.incrementAndGet(); emit(listOf("@maya:x")); awaitCancellation() }, scope, keepMillis = 60_000)
+            assertEquals(listOf("@maya:x"), kept.first())
+            assertEquals("the second opening is answered from what was kept", listOf("@maya:x"), kept.first())
+            assertEquals(1, starts.get())
+        } finally {
+            scope.cancel()
         }
     }
 
