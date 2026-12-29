@@ -5,6 +5,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import java.io.File
 import java.util.Base64
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,6 +66,49 @@ class PreviewDecodeTest {
     }
 
     @Test
+    fun aStillWebPIsKnownFromItsHeaderAndAnAnimatedOnePassesThrough() {
+        // Only the VP8X flags byte (offset 20) says animated; alpha (0x10) alone is a still
+        // sticker, and a simple VP8/VP8L file has no flags byte to read.
+        fun header(chunk: String, flags: Int) =
+            "RIFF".toByteArray() + byteArrayOf(0, 0, 0, 0) + "WEBP".toByteArray() +
+                chunk.toByteArray() + byteArrayOf(10, 0, 0, 0, flags.toByte(), 0, 0)
+        assertTrue(isAnimatedWebP(header("VP8X", 0x12)))
+        assertFalse(isAnimatedWebP(header("VP8X", 0x10)))
+        assertFalse(isAnimatedWebP(header("VP8L", 0x02)))
+        assertFalse(isAnimatedWebP(header("VP8 ", 0x02)))
+        assertFalse(isAnimatedWebP(header("VP8X", 0x12).copyOf(20)))
+        assertFalse(isAnimatedWebP("not a webp at all........".toByteArray()))
+
+        // A real still WebP at sticker size: known still from 21 bytes, then decoded once at
+        // the size shown (and kept in the bitmap cache by the caller), not as a drawable afresh
+        // on every visit. A real animated WebP is known animated and still plays.
+        val pixels = IntArray(512 * 512) { index ->
+            val x = index % 512
+            val y = index / 512
+            android.graphics.Color.argb(255, (x + y) % 256, (x * 2) % 256, (y * 2) % 256)
+        }
+        val still = folder.newFile("sticker.webp").also { file ->
+            file.outputStream().use {
+                Bitmap.createBitmap(pixels, 512, 512, Bitmap.Config.ARGB_8888)
+                    .compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, it)
+            }
+        }
+        assertFalse(isAnimatedWebP(still))
+        val decoded = checkNotNull(decodePreview(still, 512))
+        assertEquals(512, decoded.width)
+        assertEquals(512, decoded.height)
+        val animated = folder.newFile("animated.webp").apply {
+            writeBytes(Base64.getDecoder().decode(ANIMATED_WEBP))
+        }
+        assertTrue(isAnimatedWebP(animated))
+        assertTrue(decodeAnimated(animated, GRID_PREVIEW_PX) is AnimatedImageDrawable)
+        println(
+            "webp sticker 512x512 file=${still.length()}B bitmap=${decoded.allocationByteCount}B " +
+                "sniff=21B; animated file=${animated.length()}B passes through",
+        )
+    }
+
+    @Test
     fun previewSizeKeepsTheShape() {
         assertEquals(256 to 192, previewSize(1000, 750, 256))
         assertEquals(192 to 256, previewSize(750, 1000, 256))
@@ -113,3 +157,7 @@ private val PACK_GIF =
     "ox73yMc++vGPgAykIAdJyEIa8pCITKQiF8nIRjrykZCMpCQnSclKWvKSmMykJjfJyU568pOgDKUoR0nKUprylKhMpSpXycpWuvKV" +
     "sIylLGdJy1ra8pa4zKUud8nLXvryl8AMpjCHScxiGvOYyEymMpfJzGY685nQjKY0p0nNalrzmtjMpja3yc1uevOb4AynOMdJznKa" +
     "85zoTKc618nOdrrznfCMpzznSc962vOe+Mzn+gICADs="
+
+/** 64×64, two solid frames (red, then blue), 100 ms apart. */
+private val ANIMATED_WEBP =
+    "UklGRv4AAABXRUJQVlA4WAoAAAACAAAAPwAAPwAAQU5JTQYAAAAAAAAAAABBTk1GagAAAAAAAAAAAD8AAD8AAGQAAAJWUDggUgAAALAEAJ0BKkAAQAA+bTaZSSQjIqEiCACADYlpBigAmQH4AAiBktlWJj2n15tXQAAA/vCbQ//+QXLC65Gv//yA/5Af8gP/5AflTZnMXkaKqgnwgABBTk1GYAAAAAAAAAAAAD8AAD8AAGQAAABWUDggSAAAANQDAJ0BKkAAQAA+bTKSSQIgAADYlpBigAmQAH8a7wgaXCU6mLaPgAD++R3b//5Af/5Af/5Af/yA//4hd7Ic/B3ab9u+3IAAAA=="
