@@ -254,6 +254,16 @@ class AccountNotificationsTest {
     }
 
     @Test
+    fun theNotificationsThatAreUpAreKnownPerAccountAndThread() {
+        MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")
+        MessageNotifier.showMessage(work, message("\$2").copy(threadRoot = "\$root"), "@a.moreau:work.example.com")
+        await { messages().size == 2 }
+        assertEquals(listOf(ROOM to null), MessageNotifier.shown(first).map { it.roomId to it.threadRoot })
+        assertEquals(listOf(ROOM to "\$root"), MessageNotifier.shown(work).map { it.roomId to it.threadRoot })
+        assertEquals(message("\$1").timestampMillis, MessageNotifier.shown(first).single().newestMillis)
+    }
+
+    @Test
     fun aPushThatCannotBeReadStillNotifiesOnce() {
         runBlocking { NotificationRouter.notifyUnfetched(first, PushedEvent(ROOM, "\$lost")) }
         await { ROOM in messages() }

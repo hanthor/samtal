@@ -199,6 +199,8 @@ internal fun ConversationScreen(
     onToggleMute: (() -> Unit)? = null,
     /** A call running in this conversation that this device isn't in, with [onJoinCall] to join it. */
     callBanner: RoomCallBanner? = null,
+    /** Whether the newest message is in view: only then has what arrived been seen. */
+    onAtNewest: (Boolean) -> Unit = {},
     /** Says over the messages that someone's encryption identity changed; see [IdentityNoticeRow]. */
     identityNotice: (@Composable () -> Unit)? = null,
     onJoinCall: () -> Unit = {},
@@ -682,6 +684,7 @@ internal fun ConversationScreen(
     // Messages' round "jump to newest" button: shows once the newest message scrolls out of view, counting
     // the messages that arrive meanwhile. Sending a message yourself returns to the newest, as in Messages.
     val awayFromNewest by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    LaunchedEffect(awayFromNewest) { onAtNewest(!awayFromNewest) }
     var newestWhenLeft by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(awayFromNewest) { newestWhenLeft = if (awayFromNewest) reversed.firstOrNull()?.id else null }
     val newSinceLeft = newestWhenLeft?.let { anchor ->

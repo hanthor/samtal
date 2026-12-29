@@ -784,6 +784,8 @@ private fun SendApp(
     }
     val onScreen = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     LaunchedEffect(sessionLive, onScreen) { if (sessionLive && onScreen) repository.followChatSettings() }
+    // What was read elsewhere while the app was away, or here just now, needs no notification.
+    LaunchedEffect(rooms, onScreen) { if (sessionLive && onScreen) repository.clearReadNotifications() }
     val conversationShown = activeRoomId.takeIf { it.isNotBlank() && timeline != null }
     LaunchedEffect(conversationShown, openThread) { activity.showConversation(conversationShown, openThread) }
     // Opened from another account's list, where the locked conversations were open: they stay so until it shows here.
@@ -828,13 +830,16 @@ private fun SendApp(
     // The repository coalesces a burst into one trailing receipt and holds it past this effect, so leaving right
     // after opening cannot cancel it mid-request and leave the badge stuck.
     val latestMessageId = messages.lastOrNull()?.id
-    LaunchedEffect(conversationOnScreen, latestMessageId, openThread) {
+    var atNewest by remember(activeRoomId) { mutableStateOf(true) }
+    LaunchedEffect(conversationOnScreen, latestMessageId, openThread, atNewest) {
         val current = timeline ?: return@LaunchedEffect
         // Behind a thread nobody sees it.
-        if (conversationOnScreen == null || openThread != null) return@LaunchedEffect
-        if (latestMessageId == null) return@LaunchedEffect
+        // Nor what arrived below what is on screen. A conversation with nothing to show is read by opening it.
+        if (conversationOnScreen == null || openThread != null || !atNewest) return@LaunchedEffect
         repository.markAsRead(current, activeRoomId)
     }
+    // A receipt still held goes when the app is left, not later for whatever has arrived by then.
+    LaunchedEffect(onScreen) { if (!onScreen && activeRoomId.isNotEmpty()) repository.flushReadReceipt(activeRoomId) }
     // The activity's, not the composition's: what is being sent goes on while another account, or the lock screen, shows.
     val scope = activity.lifecycleScope
     val typingUsers by repository.typingUsers.collectAsState()
@@ -1685,6 +1690,7 @@ private fun SendApp(
             // shown room's, not the active one's: closing clears the active room first, and the leaving
             // conversation keeps its text (and can still keep its draft) through the close transition.
             else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
+                    onAtNewest = { atNewest = it },
                 features = repository.roomMarks.marks.collectAsState().value.features(shownRoomId.orEmpty()),
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.
                 title = shownRoom?.name ?: shownTitle,

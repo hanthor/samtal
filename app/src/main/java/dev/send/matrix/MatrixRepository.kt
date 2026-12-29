@@ -624,6 +624,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val readReceipts = CoalescedSends<String, Timeline>(RECEIPT_QUIET_MS, RECEIPT_MAX_WAIT_MS, { now() }) { roomId, timeline ->
         try {
             timeline.markAsRead(readReceipt())
+            readUpToHere { timeline.markAsRead(ReceiptType.FULLY_READ) }
             client?.getRoom(roomId)?.use { room ->
                 if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
             }
@@ -1472,6 +1473,28 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** With read receipts off, reading is told only to this account's own devices, so that unread counts still clear. */
+    /** Moves the "read up to here" marker, which other apps go by; the receipt counts even where this fails. */
+    private suspend fun readUpToHere(move: suspend () -> Unit) {
+        try {
+            move()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "The read marker could not be moved", error)
+        }
+    }
+
+    /** Takes away the notifications of conversations that were read since, on this or another device. */
+    internal suspend fun clearReadNotifications() = withContext(Dispatchers.IO) {
+        val listed = _joinedRooms.value.associateBy { it.id }
+        for (shown in MessageNotifier.shown(accountContext)) {
+            val room = listed[shown.roomId] ?: continue
+            // Marked unread again, as a snoozed conversation is when it comes back.
+            if (room.markedUnread && shown.threadRoot == null) continue
+            if (hasReadSince(shown.roomId, shown.newestMillis, shown.threadRoot)) MessageNotifier.cancelThread(accountContext, shown.roomId, shown.threadRoot)
+        }
+    }
+
     private fun readReceipt(): ReceiptType = if (SendSettings.get(appContext).readReceipts.value) ReceiptType.READ else ReceiptType.READ_PRIVATE
 
     internal fun ownUserId(): String? = client?.let { sdk -> clientUserId.of(sdk) { runCatching { sdk.userId() }.getOrNull() } }
@@ -1593,7 +1616,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * Sends a read receipt from a notification: up to [eventId] (the newest notified event) when known, otherwise
-     * for the room's latest event. With [threadRoot] only that thread is read, otherwise only what is outside threads.
+     * for the room's latest event, threads included. With [threadRoot] only that thread is read, and with an [eventId] and
+     * no thread only what is outside threads.
      * Restores the session first when the process was cold.
      */
     suspend fun markRoomRead(roomId: String, eventId: String?, threadRoot: String? = null) = withContext(Dispatchers.IO) {
@@ -1601,6 +1625,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requireClient().getRoom(roomId)?.use { room ->
             if (eventId != null) room.sendSingleReceipt(readReceipt(), threadRoot?.let { ReceiptThread.Thread(it) } ?: ReceiptThread.Main, eventId)
             else room.markAsRead(readReceipt())
+            if (threadRoot == null) {
+                readUpToHere { if (eventId != null) room.sendSingleReceipt(ReceiptType.FULLY_READ, ReceiptThread.Unthreaded, eventId) else room.markAsRead(ReceiptType.FULLY_READ) }
+                if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
+            }
         } ?: error(str(R.string.conversation_is_unavailable))
         if (threadRoot != null) threadReads.markRead(roomId, threadRoot, System.currentTimeMillis())
         refreshRoom(roomId)
@@ -2387,13 +2415,18 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             android.util.Log.w(TAG, "Room info unavailable for $roomId", error)
             null
         }
-        val unread = info?.let { maxOf(it.numUnreadMessages, it.notificationCount).toLong() } ?: 0L
         val bridge = roomMarks.current().bridge(roomId)
         val sdkName = room.displayName().orEmpty().ifBlank { roomId }
         val contact = contactOf(room, roomId, info, bridge, sdkName)
         val matrixDirect = room.isDirect()
         val direct = matrixDirect || contact?.direct == true
         val latest = room.latestEvent()
+        val counted = info?.numUnreadMessages?.toLong() ?: 0L
+        val onServer = info?.notificationCount?.toLong() ?: 0L
+        // The server goes on counting what a receipt for the conversation doesn't cover, such as replies in threads, which
+        // are followed apart ([hasUnreadThread]). Its count says nothing once the newest message is read.
+        val stale = counted == 0L && onServer > 0L && latest is LatestEventValue.Remote && hasReadSince(roomId, latest.timestamp.toLong())
+        val unread = if (stale) 0L else maxOf(counted, onServer)
         val told = summarize(latest)
         val read = newestRead[roomId]?.takeIf { latest !is LatestEventValue.Local && it.timeMillis > (told.second ?: Long.MIN_VALUE) }
         val snippet = if (read != null) read.text else told.first
@@ -2849,7 +2882,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             room.setUnreadFlag(unread)
             if (!unread) {
                 room.markAsRead(readReceipt())
-                threadReads.markAllRead(room.id(), System.currentTimeMillis())
+                readUpToHere { room.markAsRead(ReceiptType.FULLY_READ) }
+                val id = room.id()
+                threadReads.markAllRead(id, System.currentTimeMillis())
+                AccountRegistry.get(appContext).state.value.accounts.forEach { MessageNotifier.cancel(AccountContext(appContext, it.id), id) }
             }
         }
 
