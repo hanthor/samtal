@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -147,6 +148,34 @@ class MemberDetailsTest {
             assertEquals(500, asked.size)
             assertEquals(500, asked.toSet().size)
             assertTrue("asked ${most.get()} at a time", most.get() in 2..8)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekingAsksForNothingAndAskedTellsWhetherAskingSettledIt() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val asked = AtomicInteger()
+            val arrived = CountDownLatch(1)
+            val details = MemberDetails(
+                scope,
+                fetch = { _, _ -> asked.incrementAndGet(); "picture" },
+                arrived = { arrived.countDown() },
+            )
+            // Peeked before it was ever asked for: nothing known, and peeking asks for nothing.
+            assertNull(details.peek("!a", "@ada:example.org"))
+            assertFalse(details.asked("!a", "@ada:example.org"))
+            Thread.sleep(200)
+            assertEquals(0, asked.get())
+            // Asked for: asked() says so at once, so a dearer local reading can be skipped from here on,
+            // and once it arrives the peek is what that reading would have been skipped for.
+            assertNull(details.of("!a", "@ada:example.org"))
+            assertTrue(details.asked("!a", "@ada:example.org"))
+            assertTrue("arrived", arrived.await(10, TimeUnit.SECONDS))
+            assertEquals("picture", details.peek("!a", "@ada:example.org"))
+            assertEquals(1, asked.get())
         } finally {
             scope.cancel()
         }

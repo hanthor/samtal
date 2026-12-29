@@ -200,6 +200,50 @@ internal class SyncedPublishCoalescer {
     fun finish(): Boolean = unpublished.also { unpublished = false }
 }
 
+/** The first wait for member details arriving together; see [RefreshSoonCadence]. */
+private const val REFRESH_SOON_MS = 500L
+
+/** The longest that wait grows to while they keep arriving. */
+private const val REFRESH_SOON_MAX_MS = 2_000L
+
+/** Arrivals in one wait that say more are on their way, rather than a trickle. */
+private const val REFRESH_SOON_BURST = 4
+
+/** Quiet after a refresh that makes the next arrival a new burst, shown as quickly as the first. */
+private const val REFRESH_SOON_QUIET_MS = 4_000L
+
+/**
+ * How long arrivals of member details (a name, a picture, whether a room is encrypted) gather before the
+ * conversations they belong to are read again and the whole list is put together and painted anew.
+ *
+ * A fixed half second gathered a burst poorly: the eight asks at a time in [MemberDetails] bring hundreds of
+ * arrivals over the first load of a large account, and each half second's few bought a putting-together and
+ * painting of all 2,777 conversations. Modelled at sixteen arrivals a second, 500 of them refreshed and
+ * painted 63 times. So the wait doubles, to at most two seconds, while each wait still gathers a burst's
+ * worth; the same 500 then paint 17 times, the first of them after the same half second as before and none
+ * waiting over two. A wait that gathers only a trickle, or an arrival after a quiet spell, is back to half a
+ * second: gathering longer would paint no fewer times, only later.
+ */
+internal class RefreshSoonCadence {
+    private var level = 0
+    private var lastFlushedMs: Long? = null
+
+    /** A batch starts gathering at [nowMs]: how long it gathers for. */
+    @Synchronized
+    fun windowMs(nowMs: Long): Long {
+        val last = lastFlushedMs
+        if (last == null || nowMs - last > REFRESH_SOON_QUIET_MS) level = 0
+        return minOf(REFRESH_SOON_MS shl level, REFRESH_SOON_MAX_MS)
+    }
+
+    /** The batch gathered [gathered] conversations and is being shown at [nowMs]. */
+    @Synchronized
+    fun flushed(nowMs: Long, gathered: Int) {
+        lastFlushedMs = nowMs
+        level = if (gathered >= REFRESH_SOON_BURST) minOf(level + 1, 2) else 0
+    }
+}
+
 /**
  * Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. [grown] is called
  * now and then while many are being added.

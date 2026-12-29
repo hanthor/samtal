@@ -2451,7 +2451,16 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val hero = info.heroes.first { it.userId == found.userId }
         val known = BridgedContacts.of(hero.userId)
         // A summary often names people by their ID alone; who is in the room is kept here, without asking the server.
-        val member = if ((known == null && hero.displayName.isNullOrBlank()) || (known?.photo == null && hero.avatarUrl == null)) {
+        // Reading twenty members to find them is only worth it while it can still settle the name or the picture:
+        // once the server has been asked for one of those, it was asked because this reading found nothing for it,
+        // and what the server answered (peeked below, in the title and the picture) is what is shown. Reading
+        // them again on every conversion of such a conversation, for the rest of the session, settled nothing.
+        // Peeked before any reading of the members: what the server already answered stands in for it.
+        val peekedName = memberNames.peek(roomId, hero.userId)
+        val peekedPicture = memberPictures.peek(roomId, hero.userId)
+        val nameWanted = known == null && hero.displayName.isNullOrBlank() && !memberNames.asked(roomId, hero.userId)
+        val pictureWanted = known?.photo == null && hero.avatarUrl == null && !memberPictures.asked(roomId, hero.userId)
+        val member = if (nameWanted || pictureWanted) {
             try {
                 room.membersNoSync().use { it.nextChunk(CONTACT_MEMBERS) }.orEmpty().firstOrNull { it.userId == hero.userId }
             } catch (error: Exception) {
@@ -2462,10 +2471,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             null
         }
         val title = known?.name ?: contactTitle(hero.userId, hero.displayName, member?.displayName, sdkName, bridge.title)
+            ?: peekedName
             // Only for one who would otherwise be shown by their ID: this asks the server, and the name comes later.
             ?: memberNames.of(roomId, hero.userId)
             ?: hero.userId
-        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: memberPictures.of(roomId, hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, beeperAccount))
+        return Contact(hero.userId, title, known?.photo ?: hero.avatarUrl ?: member?.avatarUrl ?: peekedPicture ?: memberPictures.of(roomId, hero.userId) ?: bridge.picture, saysDirect(bridge, hero.userId, beeperAccount))
     }
 
     private fun bridgedPerson(info: org.matrix.rustcomponents.sdk.RoomInfo, bridge: BridgedNetwork): NamedMember? = bridgedContact(
@@ -2661,14 +2671,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }, arrived = ::refreshSoon)
 
     private val refreshWanted = LinkedHashSet<String>()
+    private val refreshCadence = RefreshSoonCadence()
 
-    /** [refreshRoom], together with others that ask for it at about the same time. */
+    /**
+     * [refreshRoom], together with others that ask for it at about the same time. How long they gather adapts
+     * to whether they keep coming; see [RefreshSoonCadence].
+     */
     private fun refreshSoon(roomId: String) = synchronized(refreshWanted) {
         refreshWanted += roomId
         if (refreshWanted.size > 1) return@synchronized
+        val windowMs = refreshCadence.windowMs(now())
         repositoryScope.launch {
-            delay(REFRESH_SOON_MS)
-            refreshRooms(synchronized(refreshWanted) { refreshWanted.toSet().also { refreshWanted.clear() } })
+            delay(windowMs)
+            val gathered = synchronized(refreshWanted) { refreshWanted.toSet().also { refreshWanted.clear() } }
+            refreshCadence.flushed(now(), gathered.size)
+            refreshRooms(gathered)
         }
     }
 
@@ -5403,7 +5420,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val ROOM_LIST_PAGE = 200
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
-        private const val REFRESH_SOON_MS = 500L
         /** A read receipt held while more messages arrive: sent after this long without another… */
         private const val RECEIPT_QUIET_MS = 1_500L
         /** …and never held longer than this, however busy the conversation stays. */
