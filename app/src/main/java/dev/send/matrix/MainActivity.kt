@@ -1396,7 +1396,8 @@ private fun SendApp(
     // Like the avatar loader, only with a live session: signed out, previews load as before rather than
     // asking a client that isn't there (and falling back) for every picture.
     val mediaPreviewLoader: MediaLoader? = remember(sessionLive) { if (sessionLive) repository::mediaPreviewFile else null }
-    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides streetMaps, LocalMediaPreviewLoader provides mediaPreviewLoader) {
+    val mediaThumbnailLoader: MediaThumbnailLoader? = remember(sessionLive) { if (sessionLive) repository::mediaPreviewFile else null }
+    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides streetMaps, LocalMediaPreviewLoader provides mediaPreviewLoader, LocalMediaThumbnailLoader provides mediaThumbnailLoader) {
     Box(Modifier.fillMaxSize()) {
     ReturnToCallHost(call = runningCall, onReturn = activity::showCall) { overlayModifier ->
     Surface(Modifier.fillMaxSize().then(overlayModifier), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {

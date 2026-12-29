@@ -66,10 +66,23 @@ class BeeperFilesTest {
         // Small enough that opening it reuses the original, or a thumbnail already came with it.
         assertFalse(useServerThumbnail(attachment(sizeBytes = 200_000)))
         assertFalse(useServerThumbnail(attachment(thumbnailSourceJson = """{"url":"mxc://example.org/thumb"}""")))
-        // Animated pictures play from the original; a sticker's transparency may not survive a thumbnail.
+        // Animated pictures play from the original.
         assertFalse(useServerThumbnail(attachment(mimetype = "image/gif")))
         assertFalse(useServerThumbnail(attachment(mimetype = "image/webp")))
-        assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.Sticker, mimetype = "image/png")))
+        assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.Sticker, mimetype = "image/gif")))
+        // A still sticker previews from a thumbnail far below a photo's floor: the grid never opens it.
+        assertTrue(useServerThumbnail(attachment(kind = AttachmentKind.Sticker, mimetype = "image/png", sizeBytes = 400_000)))
+        assertTrue(useServerThumbnail(attachment(kind = AttachmentKind.Sticker, mimetype = "image/webp", sizeBytes = null)))
+        assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.Sticker, mimetype = "image/png", sizeBytes = 32_768)))
+        // A JPEG thumbnail of an alpha-capable sticker flattened it and is refused; PNG keeps the alpha,
+        // and a JPEG source had none to lose.
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        assertTrue(thumbnailFlattensAlpha("image/png", jpeg))
+        assertTrue(thumbnailFlattensAlpha("image/webp", jpeg))
+        assertFalse(thumbnailFlattensAlpha("image/png", png))
+        assertFalse(thumbnailFlattensAlpha("image/jpeg", jpeg))
+        assertFalse(thumbnailFlattensAlpha(null, jpeg))
         assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.Video, mimetype = "video/mp4")))
         assertFalse(useServerThumbnail(attachment(kind = AttachmentKind.File, mimetype = "image/jpeg")))
     }

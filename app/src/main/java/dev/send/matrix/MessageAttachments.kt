@@ -124,20 +124,54 @@ typealias MediaLoader = suspend (sourceJson: String, filename: String) -> File
  */
 internal val LocalMediaPreviewLoader = androidx.compose.runtime.staticCompositionLocalOf<MediaLoader?> { null }
 
+/** [LocalMediaPreviewLoader] at the size actually shown: a grid cell asks for 256px, not a bubble's 720. */
+internal typealias MediaThumbnailLoader = suspend (sourceJson: String, filename: String, targetPx: Int) -> File
+
+internal val LocalMediaThumbnailLoader = androidx.compose.runtime.staticCompositionLocalOf<MediaThumbnailLoader?> { null }
+
 /** Below this the original is fetched for the preview, so opening the picture reuses it. */
 private const val PREVIEW_ORIGINAL_BYTES = 200_000L
 
+/** Below this a sticker's original is fetched: a 256px thumbnail of a smaller sticker saves little. */
+private const val STICKER_PREVIEW_ORIGINAL_BYTES = 32_768L
+
 /**
- * Whether a picture's preview may come from a server thumbnail instead of the original: a still photo with no
- * thumbnail of its own, big enough (or of unknown size) for the saving to matter. Animated pictures play from
- * the original, so a still thumbnail would be a second download beside it; a sticker's transparency a server
- * thumbnail may flatten; videos, audio and files are previewed as before.
+ * Whether a picture's preview may come from a server thumbnail instead of the original: a still photo or
+ * sticker with no thumbnail of its own, big enough (or of unknown size) for the saving to matter. The
+ * sticker grid downloaded every pack original whole — 400KB-1.5MB PNGs and GIFs for 85dp cells, 16 cells
+ * 6.4MB where 256px thumbnails are ~0.56MB (11-38x) — and scrolling a big pack filled the media cache
+ * with originals nobody opened. Animated pictures play from the original, so a still thumbnail would be
+ * a second download beside it (a still WebP sticker reaches here only when the pack says it is still, or
+ * as a static tile); videos, audio and files are previewed as before. A sticker's transparency is
+ * guarded where the thumbnail lands ([thumbnailFlattensAlpha]): a server that flattens it to JPEG is
+ * refused and the original fetched, so the saving never costs the alpha.
  */
-internal fun useServerThumbnail(attachment: MatrixAttachment): Boolean =
-    attachment.kind == AttachmentKind.Image &&
-        attachment.mimetype?.lowercase() !in setOf("image/gif", "image/webp", "image/apng") &&
-        attachment.thumbnailSourceJson == null &&
-        (attachment.sizeBytes == null || attachment.sizeBytes > PREVIEW_ORIGINAL_BYTES)
+internal fun useServerThumbnail(attachment: MatrixAttachment): Boolean {
+    val sticker = attachment.kind == AttachmentKind.Sticker
+    if (!sticker && attachment.kind != AttachmentKind.Image) return false
+    val mimetype = attachment.mimetype?.lowercase()
+    if (mimetype in setOf("image/gif", "image/apng")) return false
+    // A WebP photo may be animated and plays from the original; a sticker's stillness is known or static.
+    if (mimetype == "image/webp" && !sticker) return false
+    if (attachment.thumbnailSourceJson != null) return false
+    val floor = if (sticker) STICKER_PREVIEW_ORIGINAL_BYTES else PREVIEW_ORIGINAL_BYTES
+    return attachment.sizeBytes == null || attachment.sizeBytes > floor
+}
+
+/**
+ * Whether a server thumbnail's [header] shows the alpha was flattened: JPEG has no alpha channel, so a
+ * JPEG thumbnail of a PNG/WebP source may have painted its transparency onto a solid background (older
+ * Synapse did exactly this to WebP). Such a thumbnail is refused for stickers and the original fetched;
+ * a PNG thumbnail keeps the alpha, and a JPEG source had none to lose.
+ */
+internal fun thumbnailFlattensAlpha(mimetype: String?, header: ByteArray): Boolean =
+    mimetype?.lowercase() in setOf("image/png", "image/webp") &&
+        header.size >= 3 && header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()
+
+/** [thumbnailFlattensAlpha] of [file] itself; an unreadable file is left to fail decoding as before. */
+internal fun thumbnailFlattensAlpha(mimetype: String?, file: File): Boolean = runCatching {
+    file.inputStream().use { thumbnailFlattensAlpha(mimetype, it.readNBytes(3)) }
+}.getOrDefault(false)
 
 /** Longest side of a sticker in the timeline (Messages: roughly a third of the width). */
 internal val STICKER_DP = 150.dp
@@ -359,6 +393,7 @@ internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: Media
     val isVideo = attachment.kind == AttachmentKind.Video
     val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { !isVideo }
     // No thumbnail of its own and big enough to matter: ask for one at preview size instead of the original.
+    val thumbnailLoader = LocalMediaThumbnailLoader.current
     val loadPreview = LocalMediaPreviewLoader.current?.takeIf { useServerThumbnail(attachment) }
     val cacheKey = previewSource?.let { "$it@$targetPx" }
     var preview by remember(cacheKey) { mutableStateOf<ImageBitmap?>(cacheKey?.let { MediaBitmapCache.get(it) }?.asImageBitmap()) }
@@ -366,12 +401,20 @@ internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: Media
     LaunchedEffect(cacheKey) {
         if (previewSource == null || cacheKey == null || preview != null) return@LaunchedEffect
         val filename = if (previewSource == attachment.sourceJson) attachment.filename else "thumbnail-${attachment.filename}"
-        suspend fun decoded(load: MediaLoader) = withContext(Dispatchers.IO) { decodePreview(load(previewSource, filename), targetPx) }
+        suspend fun decoded(load: MediaLoader, fromServer: Boolean = false) = withContext(Dispatchers.IO) {
+            val file = load(previewSource, filename)
+            // A flattened sticker thumbnail is no preview: refuse it so the original is fetched below.
+            if (fromServer && attachment.kind == AttachmentKind.Sticker && thumbnailFlattensAlpha(attachment.mimetype, file)) null
+            else decodePreview(file, targetPx)
+        }
         try {
-            var bitmap = decoded(loadPreview ?: loadMedia)
-            // A server thumbnail that won't decode (empty, corrupt, a format this phone hasn't) must not
-            // leave a broken preview where the original would have shown: fetch the original once instead.
-            if (bitmap == null && loadPreview != null) bitmap = decoded(loadMedia)
+            val sized = thumbnailLoader?.takeIf { useServerThumbnail(attachment) }
+            var bitmap = if (sized != null) decoded({ source, name -> sized(source, name, targetPx) }, fromServer = true)
+                else decoded(loadPreview ?: loadMedia, fromServer = loadPreview != null)
+            // A server thumbnail that won't decode (empty, corrupt, a format this phone hasn't, or one
+            // that flattened a sticker's transparency) must not leave a broken preview where the
+            // original would have shown: fetch the original once instead.
+            if (bitmap == null && (loadPreview != null || sized != null)) bitmap = decoded(loadMedia)
             if (bitmap != null) MediaBitmapCache.put(cacheKey, bitmap)
             preview = bitmap?.asImageBitmap()
             failed = bitmap == null
@@ -558,9 +601,11 @@ internal fun AnimatedOrStillImage(
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
     targetPx: Int = BUBBLE_PREVIEW_PX,
+    /** Known from the pack, where there is one: a known-still WebP previews from a server thumbnail. */
+    animated: Boolean? = null,
 ) {
     val mimetype = attachment.mimetype?.lowercase()
-    val maybeAnimated = mimetype == "image/gif" || mimetype == "image/webp" || mimetype == "image/apng"
+    val maybeAnimated = animated ?: (mimetype == "image/gif" || mimetype == "image/webp" || mimetype == "image/apng")
     if (maybeAnimated) {
         val webP = mimetype == "image/webp"
         // The same key rememberMediaPreview uses for this source at this size, so a still WebP

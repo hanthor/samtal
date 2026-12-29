@@ -4480,17 +4480,18 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /**
      * [mediaFile] for a picture shown at preview size: where the homeserver holds the picture itself (a plain
-     * `mxc://` source, as bridged and unencrypted conversations send), its 720px thumbnail instead of the
+     * `mxc://` source, as bridged and unencrypted conversations send), its thumbnail at the size shown (720px for a bubble, 256px for a sticker-grid cell) instead of the
      * original — a photo of several megabytes for a 240dp bubble was the whole download, on whatever connection
      * the phone has. Encrypted and Beeper files have no server thumbnail and come whole, as before, as does a
      * picture whose thumbnail the server won't make. The thumbnail is cached apart from the original, which
      * opening the picture still fetches.
      */
-    suspend fun mediaPreviewFile(sourceJson: String, filename: String): File {
+    suspend fun mediaPreviewFile(sourceJson: String, filename: String, targetPx: Int = PREVIEW_THUMBNAIL_PX.toInt()): File {
         val url = plainMediaUrl(sourceJson) ?: return mediaFile(sourceJson, filename)
+        val side = targetPx.coerceIn(64, 1024).toULong()
         return try {
-            mediaFiles.get("preview:$sourceJson", "preview-$filename") { partial ->
-                val thumbnail = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, PREVIEW_THUMBNAIL_PX, PREVIEW_THUMBNAIL_PX) }
+            mediaFiles.get("preview:$side:$sourceJson", "preview-$filename") { partial ->
+                val thumbnail = MediaSource.fromUrl(url).use { requireClient().getMediaThumbnail(it, side, side) }
                 // An empty thumbnail is no thumbnail: fail here so it isn't cached and the original is fetched.
                 check(thumbnail.isNotEmpty()) { "Empty thumbnail" }
                 partial.writeBytes(thumbnail)
