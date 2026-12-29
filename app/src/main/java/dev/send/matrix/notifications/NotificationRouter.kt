@@ -119,14 +119,15 @@ internal object NotificationRouter {
                     }
                 is ParsedNotification.IncomingCall ->
                     if (parsed.callerId != repository.ownUserId()) {
+                        val call = parsed.asListed(repository.listedAs(parsed.roomId))
                         val quiet = isQuiet(context, repository.ownUserId(), parsed)
                         when {
-                            !parsed.ring -> callStarted(context, repository, parsed, quiet)
+                            !parsed.ring -> callStarted(context, repository, call, quiet)
                             !claim(context, parsed.eventId) -> Unit
                             parsed.expiresAtMillis <= System.currentTimeMillis() ->
                                 // A new device doesn't tell of the calls in the history it syncs.
-                                if (parsed.sentAtMillis >= since(context)) IncomingCalls.onLateRing(context, parsed, silent = quiet)
-                            else -> IncomingCalls.onIncomingCall(context, parsed, silent = quiet)
+                                if (parsed.sentAtMillis >= since(context)) IncomingCalls.onLateRing(context, call, silent = quiet)
+                            else -> IncomingCalls.onIncomingCall(context, call, silent = quiet)
                         }
                     }
             }
@@ -174,7 +175,8 @@ internal object NotificationRouter {
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip) return
-        sharedRooms.withLock { showOnce(context, message, ownUserId) }
+        val named = message.asListed(repository.listedAs(message.roomId))
+        sharedRooms.withLock { showOnce(context, named, ownUserId) }
     }
 
     /**

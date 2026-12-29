@@ -100,7 +100,7 @@ internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, v
                             Text(room.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // The same person may be in the list of two accounts.
                             if (accounts != null) Text(
-                                str(R.string.from, accounts.labelOf(splitAccountKey(room.id).first)), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                                str(R.string.from, accounts.tagOf(splitAccountKey(room.id).first)), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }

@@ -34,12 +34,21 @@ import dev.send.matrix.str
 
 private const val SUMMARY_ID = 22
 
-/** What tells [accountId] from the others in a notification: its name, or its Matrix ID where two share a name. Null with only one account. */
+/**
+ * What tells an account from the others: its server, as one person's accounts tend to share a name. Where [others] has
+ * one on the same server, its Matrix ID; [name] only while the ID isn't known.
+ */
+internal fun accountTag(userId: String?, others: List<String?>, name: String): String {
+    val server = userId?.substringAfter(':', "")?.takeIf { it.isNotEmpty() } ?: return userId ?: name
+    return if (others.none { it?.substringAfter(':', "") == server }) server else userId
+}
+
+/** [accountTag] of [accountId], for a notification. Null with only one account. */
 internal fun accountLabel(state: AccountsState, accountId: String): String? {
     if (!state.several) return null
-    fun name(id: String) = state.accounts.firstOrNull { it.id == id }?.let { it.name?.takeIf(String::isNotBlank) ?: it.userId?.removePrefix("@")?.substringBefore(':') }
-    val own = name(accountId) ?: return null
-    return if (state.accounts.none { it.id != accountId && name(it.id) == own }) own else state.accounts.first { it.id == accountId }.userId ?: own
+    val account = state.accounts.firstOrNull { it.id == accountId } ?: return null
+    val others = state.accounts.filter { it.id != accountId }.map { it.userId }
+    return accountTag(account.userId, others, account.name.orEmpty()).takeIf { it.isNotBlank() }
 }
 
 /** See [accountLabel]; for the account of this context. */

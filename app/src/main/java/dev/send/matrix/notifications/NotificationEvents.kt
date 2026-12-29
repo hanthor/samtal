@@ -170,3 +170,10 @@ internal fun parsePushPayload(content: ByteArray): PushedEvent? = try {
 }
 
 internal const val TAG = "SendNotifications"
+
+/** [this] under the name the chat list gives its bridged conversation ([MatrixRepository.listedAs]); unchanged without one. */
+internal fun ParsedNotification.Message.asListed(listed: Pair<String, Boolean>?): ParsedNotification.Message =
+    listed?.let { (name, direct) -> copy(roomName = name, isGroup = !direct) } ?: this
+
+internal fun ParsedNotification.IncomingCall.asListed(listed: Pair<String, Boolean>?): ParsedNotification.IncomingCall =
+    listed?.let { (name, _) -> copy(roomName = name) } ?: this

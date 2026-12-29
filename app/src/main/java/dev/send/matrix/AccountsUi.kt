@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.send.matrix.notifications.accountTag
 import dev.send.matrix.notifications.PushRegistration
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -131,10 +132,16 @@ internal class AccountChoice(
         if (next == 0) onAll() else onOnly(entries[next - 1].id)
     }
 
-    /** What tells [id] from the others: its name, or its Matrix ID where two share a name. */
+    /** What tells [id] from the others where its ID is beside it: its name, or its Matrix ID where two share a name. */
     fun labelOf(id: String): String {
         val entry = entries.firstOrNull { it.id == id } ?: return ""
         return if (entries.any { it.id != id && it.label == entry.label }) entry.userId else entry.label
+    }
+
+    /** [accountTag] of [id], for a line that says only which account: "From example.org". */
+    fun tagOf(id: String): String {
+        val entry = entries.firstOrNull { it.id == id } ?: return ""
+        return accountTag(entry.userId, entries.filter { it.id != id }.map { it.userId }, entry.label)
     }
 }
 
@@ -419,7 +426,7 @@ private fun UnreadBadge(count: Int) {
 
 /** "From Alice at work": whose messages are written here. Null with only one account. */
 @Composable
-internal fun writtenFrom(): String? = LocalAccountChoice.current?.takeIf { it.several }?.let { str(R.string.from, it.labelOf(it.currentId)) }
+internal fun writtenFrom(): String? = LocalAccountChoice.current?.takeIf { it.several }?.let { str(R.string.from, it.tagOf(it.currentId)) }
 
 /** [writtenFrom] under a conversation's name. */
 @Composable

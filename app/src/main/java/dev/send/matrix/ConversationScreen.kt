@@ -1270,7 +1270,7 @@ internal fun ConversationScreen(
                                         unfocusedIndicatorColor = Color.Transparent,
                                     )
                                     // With several accounts, whose message it will be.
-                                    val writer = LocalAccountChoice.current?.takeIf { it.several }?.run { labelOf(currentId) }
+                                    val writer = LocalAccountChoice.current?.takeIf { it.several }?.run { tagOf(currentId) }
                                     val textField = @Composable { fieldModifier: Modifier ->
                                         KeyboardImages(onImage = if (editing == null) ({ uri, done -> stage(listOf(uri), done) }) else null) { BasicTextField(
                                             value = field,
