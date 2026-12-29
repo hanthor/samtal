@@ -30,6 +30,9 @@ import dev.send.matrix.notifications.NotificationsDialog
 import dev.send.matrix.notifications.ParsedNotification
 import dev.send.matrix.notifications.PushRegistration
 import dev.send.matrix.notifications.accountLabel
+import org.junit.Assert.assertSame
+import dev.send.matrix.notifications.asListed
+import dev.send.matrix.notifications.accountTag
 import dev.send.matrix.notifications.accountNotifies
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -92,8 +95,8 @@ class AccountNotificationsTest {
         assertEquals(setOf(ROOM, "$second|$ROOM"), both.keys)
         val own = both.getValue(ROOM).notification
         val other = both.getValue("$second|$ROOM").notification
-        assertEquals("Alice", own.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
-        assertEquals("Alice at work", other.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+        assertEquals("example.org", own.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+        assertEquals("work.example.com", other.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
         assertNotEquals(own.group, other.group)
         assertNotEquals(own.shortcutId, other.shortcutId)
         assertEquals(setOf(FIRST_ACCOUNT, second), summaries().toSet())
@@ -161,8 +164,8 @@ class AccountNotificationsTest {
         val read = messages().getValue("$second|$ROOM").notification.actions.first { it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ }
         NotificationActionReceiver().onReceive(app, shadowOf(read.actionIntent).savedIntent)
         // Nobody is signed in here, so it fails; which account says so shows who tried.
-        await { messages().getValue("$second|$ROOM").subText() == "Couldn't mark as read · Alice at work" }
-        assertEquals("Alice", messages().getValue(ROOM).subText())
+        await { messages().getValue("$second|$ROOM").subText() == "Couldn't mark as read · work.example.com" }
+        assertEquals("example.org", messages().getValue(ROOM).subText())
     }
 
     @Test
@@ -227,12 +230,24 @@ class AccountNotificationsTest {
     }
 
     @Test
-    fun accountsWithTheSameNameAreToldApartByTheirId() {
+    fun accountsAreToldApartByTheirServerAndByTheirIdOnTheSameOne() {
+        // The same first name everywhere says nothing; the server does.
         registry.setProfile(second, "Alice", null)
-        assertEquals("@a.moreau:work.example.com", work.accountLabel())
-        assertEquals("@alice:example.org", first.accountLabel())
-        registry.setProfile(second, null, null)
-        assertEquals("a.moreau", work.accountLabel())
+        assertEquals("work.example.com", work.accountLabel())
+        assertEquals("example.org", first.accountLabel())
+        assertEquals("@alice:example.org", accountTag("@alice:example.org", listOf("@a.moreau:example.org"), "Alice"))
+        // Until an account's ID is known, its name is all there is.
+        assertEquals("Alice", accountTag(null, listOf("@a.moreau:work.example.com"), "Alice"))
+    }
+
+    @Test
+    fun aBridgedChatIsNotifiedUnderTheNameTheListGivesIt() {
+        val sdk = message("\$1").copy(roomName = "Maya, and 2 others", isGroup = true)
+        val listed = sdk.asListed("Maya" to true)
+        assertEquals("Maya", listed.roomName)
+        assertFalse(listed.isGroup)
+        assertTrue(sdk.asListed("Climbing" to false).isGroup)
+        assertSame(sdk, sdk.asListed(null))
     }
 
     // On 35 the calling library asks this unprocessed build for a field that Android doesn't have; it rings without it.
@@ -244,7 +259,7 @@ class AccountNotificationsTest {
         IncomingCalls.onIncomingCall(work, ring("\$b"))
         assertEquals(setOf(ROOM, "$second|$ROOM"), IncomingCalls.ringing.value.keys)
         val notification = shown().first { it.id == IncomingCalls.NOTIFICATION_ID && it.tag == "$second|$ROOM" }.notification
-        assertEquals("Climbing · Alice at work", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+        assertEquals("Climbing · work.example.com", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
         val answer = IncomingCalls.answerIntent(work, ring("\$b"))
         assertEquals(second, answer.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID))
         assertEquals(second, IncomingCalls.putCall(Intent(), ring("\$b"), second).getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID))

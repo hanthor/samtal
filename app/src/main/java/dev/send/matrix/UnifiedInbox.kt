@@ -443,5 +443,5 @@ internal fun OfAccount(accountId: String, content: @Composable () -> Unit) {
 @Composable
 internal fun RowAccountLine(key: String, modifier: Modifier = Modifier) {
     val accounts = LocalRowAccounts.current ?: return
-    Text(str(R.string.to, accounts.labelOf(splitAccountKey(key).first)), modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(str(R.string.to, accounts.tagOf(splitAccountKey(key).first)), modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

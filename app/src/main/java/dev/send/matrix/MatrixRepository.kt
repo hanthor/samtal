@@ -2438,6 +2438,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return matrixRoom
     }
 
+    /**
+     * What the list calls the bridged conversation [roomId], and whether it is one with a single person; the SDK's own
+     * name counts the bridge's accounts ("Maya, and 2 others"). Null for any other room, which the SDK names right.
+     */
+    internal suspend fun listedAs(roomId: String): Pair<String, Boolean>? = withContext(Dispatchers.IO) {
+        try {
+            val bridge = roomMarks.current().bridge(roomId) ?: return@withContext null
+            client?.getRoom(roomId)?.use { room ->
+                val info = room.roomInfo()
+                val sdkName = room.displayName().orEmpty().ifBlank { roomId }
+                val contact = contactOf(room, roomId, info, bridge, sdkName)
+                titleOf(sdkName, info, bridge, contact) to (room.isDirect() || contact?.direct == true)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "No name for $roomId", error)
+            null
+        }
+    }
+
     /** The one person a bridged conversation is with, as it is shown. */
     private class Contact(val userId: String, val title: String, val avatarUrl: String?, val direct: Boolean)
 

@@ -584,7 +584,7 @@ class UnifiedInboxTest {
     fun aRequestSaysWhoIsInvited() {
         show { MessageRequestsScreen(listOf(request("$WORK|!r", "@sam:x")), emptySet(), MessageRequestActions({ calls += it.roomId }, {}, { _, _ -> }), onBack = {}) }
         shot("unified-requests")
-        compose.onNodeWithText("To Alice at work").assertIsDisplayed()
+        compose.onNodeWithText("To work.example.com").assertIsDisplayed()
         compose.onNodeWithText("Accept").performClick()
         assertEquals(listOf("$WORK|!r"), calls)
     }
@@ -596,8 +596,8 @@ class UnifiedInboxTest {
             ConversationScreen(title = "Release planning", isDirect = false, draft = "", onDraft = {}, messages = emptyList(), onBack = {}, onSend = {}, onCall = {}, decryptionActionLabel = null, onDecryptionAction = {}, onOlder = {}, onReact = { _, _ -> }, onSendAttachment = {}, onSendVoice = {}, loadMedia = { _, _ -> java.io.File("") }, uploading = false, error = "")
         }
         shot("unified-conversation")
-        compose.onNodeWithText("From Alice at work").assertIsDisplayed()
-        compose.onNodeWithText("Message as Alice at work").assertIsDisplayed()
+        compose.onNodeWithText("From work.example.com").assertIsDisplayed()
+        compose.onNodeWithText("Message as work.example.com").assertIsDisplayed()
     }
 
     // --- New call
@@ -621,7 +621,7 @@ class UnifiedInboxTest {
         shot("home-new-call")
         compose.onNodeWithContentDescription("New call").performClick()
         shot("new-call")
-        compose.onNodeWithText("From Alice at work").assertIsDisplayed()
+        compose.onNodeWithText("From work.example.com").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextInput("zo")
         compose.onNodeWithContentDescription("Voice call Maya").assertDoesNotExist()
         compose.onNodeWithContentDescription("Voice call Zoe").performClick()
