@@ -107,7 +107,7 @@ internal object NotificationRouter {
         // What can't be read either is left out: better a notification too many than none.
         val muted = runCatching { repository.isRoomMuted(event.roomId) || repository.isHeldBack(event.roomId) }.getOrDefault(false)
         if (muted) return
-        val name = runCatching { repository.conversation(event.roomId)?.name }.getOrNull() ?: str(R.string.app_name)
+        val name = runCatching { repository.conversation(event.roomId)?.name }.getOrNull() ?: "Samtal"
         val message = ParsedNotification.Message(
             roomId = event.roomId, eventId = event.eventId, senderId = "", senderName = name, roomName = name, isGroup = false,
             body = str(R.string.new_message), timestampMillis = System.currentTimeMillis(),
