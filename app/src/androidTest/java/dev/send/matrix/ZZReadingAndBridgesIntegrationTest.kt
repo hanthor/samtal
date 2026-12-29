@@ -1,8 +1,8 @@
 package dev.send.matrix
 
 import android.app.NotificationManager
-import android.content.Intent
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,10 +10,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
-import androidx.test.uiautomator.UiDevice
 import dev.send.matrix.notifications.MessageNotifier
 import java.net.HttpURLConnection
 import java.net.URL
@@ -57,7 +57,7 @@ class ZZReadingAndBridgesIntegrationTest {
         val roomId = bot.creates(JSONObject().put("initial_state", JSONArray().put(bridge)), ALICE, maya.userId)
         maya.joins(roomId)
         alice().joins(roomId)
-        waitFor("the bridged chat listed as Maya", 90_000, ::roomsState) { room(roomId)?.name == "Maya" }
+        waitForUi(90_000) { room(roomId)?.name == "Maya" }
 
         goHome()
         maya.says(roomId, "Over the bridge")
@@ -81,9 +81,7 @@ class ZZReadingAndBridgesIntegrationTest {
         // The other device reads the conversation, not the thread: the server goes on counting the reply.
         alice.reads(roomId, root, JSONObject().put("thread_id", "main"))
         comeBack()
-        waitFor("the notification and the badge to go", 90_000, { "${roomsState()} ${notifications()}" }) {
-            notification(roomId) == null && room(roomId)?.unreadCount == 0
-        }
+        waitForUi(90_000) { notification(roomId) == null && room(roomId)?.unreadCount == 0 }
     }
 
     @Test
@@ -97,19 +95,21 @@ class ZZReadingAndBridgesIntegrationTest {
         waitFor("the conversation in the list", 90_000, ::roomsState) { room(roomId)?.lastMessage == "Line ${MESSAGES - 1}" }
 
         composeRule.onNodeWithText(name).performClick()
-        composeRule.waitUntil(60_000) { composeRule.onAllNodesWithText("Line ${MESSAGES - 1}").fetchSemanticsNodes().isNotEmpty() }
-        waitFor("the opened conversation read", 60_000, ::roomsState) { room(roomId)?.unreadCount == 0 }
+        waitForUi(60_000) { composeRule.onAllNodesWithText("Line ${MESSAGES - 1}").fetchSemanticsNodes().isNotEmpty() }
+        waitForUi(60_000) { room(roomId)?.unreadCount == 0 }
         composeRule.onNodeWithTag(TIMELINE_TAG).performScrollToIndex(SCROLLED_UP)
         composeRule.waitForIdle()
 
         maya.says(roomId, "Unseen")
-        waitFor("the unseen message counted", 60_000, ::roomsState) { (room(roomId)?.unreadCount ?: 0) > 0 }
-        composeRule.waitForIdle()
-        Thread.sleep(QUIET_PERIOD_MS)
+        // It has to reach the open conversation, or staying unread would say nothing.
+        waitForUi(60_000) { repository.messages.value.any { it.text == "Unseen" } && (room(roomId)?.unreadCount ?: 0) > 0 }
+        // Long enough for a receipt that shouldn't be sent; the app goes on composing meanwhile.
+        val until = System.currentTimeMillis() + QUIET_PERIOD_MS
+        waitForUi(QUIET_PERIOD_MS * 2) { System.currentTimeMillis() >= until }
         assertTrue(roomsState(), (room(roomId)?.unreadCount ?: 0) > 0)
 
         composeRule.onNodeWithTag(TIMELINE_TAG).performScrollToIndex(0)
-        composeRule.waitUntil(60_000) { room(roomId)?.unreadCount == 0 }
+        waitForUi(60_000) { room(roomId)?.unreadCount == 0 }
     }
 
     private fun signIn() {
@@ -118,15 +118,23 @@ class ZZReadingAndBridgesIntegrationTest {
     }
 
     private fun goHome() {
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
-        waitFor("the app to leave the screen", 10_000, { "state=${composeRule.activityRule.scenario.state}" }) {
-            composeRule.activityRule.scenario.state == androidx.lifecycle.Lifecycle.State.CREATED
-        }
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
     }
 
     private fun comeBack() {
-        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        context.startActivity(intent)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    }
+
+    /**
+     * For waits with the app on screen: its effects run on the test's clock, which stands still while a test only
+     * sleeps.
+     */
+    private fun waitForUi(timeoutMillis: Long, condition: () -> Boolean) {
+        try {
+            composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Timed out; ${roomsState()} ${notifications()}", timeout)
+        }
     }
 
     private fun room(roomId: String): MatrixRoom? = repository.joinedRooms.value.firstOrNull { it.id == roomId }
