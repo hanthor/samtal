@@ -1484,13 +1484,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** Takes away the notifications of conversations that were read since, on this or another device. */
+    /**
+     * Takes away the message notifications whose newest message was read since, on this or another device. A snoozed
+     * conversation's return isn't one of them ([MessageNotifier.shown]).
+     */
     internal suspend fun clearReadNotifications() = withContext(Dispatchers.IO) {
-        val listed = _joinedRooms.value.associateBy { it.id }
         for (shown in MessageNotifier.shown(accountContext)) {
-            val room = listed[shown.roomId] ?: continue
-            // Marked unread again, as a snoozed conversation is when it comes back.
-            if (room.markedUnread && shown.threadRoot == null) continue
             if (hasReadSince(shown.roomId, shown.newestMillis, shown.threadRoot)) MessageNotifier.cancelThread(accountContext, shown.roomId, shown.threadRoot)
         }
     }
