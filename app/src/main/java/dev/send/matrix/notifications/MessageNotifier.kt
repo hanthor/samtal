@@ -242,6 +242,18 @@ internal object MessageNotifier {
         AccountGroups.cancelled(context, listOf(tag), NOTIFICATION_ID)
     }
 
+    /** A conversation's or thread's message notification that is up, and when its newest message was sent. */
+    data class Shown(val roomId: String, val threadRoot: String?, val newestMillis: Long)
+
+    /** Those of this context's account. */
+    fun shown(context: Context): List<Shown> = NotificationManagerCompat.from(context).activeNotifications.mapNotNull { posted ->
+        if (posted.id != NOTIFICATION_ID) return@mapNotNull null
+        val (account, tag) = splitAccountKey(posted.tag ?: return@mapNotNull null)
+        if (account != context.accountId()) return@mapNotNull null
+        val newest = messagingStyle(posted)?.messages?.maxOfOrNull { it.timestamp } ?: return@mapNotNull null
+        Shown(tag.substringBefore(" thread "), tag.substringAfter(" thread ", "").ifEmpty { null }, newest)
+    }
+
     /** As [cancelThread] for every account in the room: what was read in one is read. */
     fun cancelInAllAccounts(context: Context, roomId: String, threadRoot: String?) =
         AccountRegistry.get(context).state.value.accounts.forEach { cancelThread(AccountContext(context, it.id), roomId, threadRoot) }

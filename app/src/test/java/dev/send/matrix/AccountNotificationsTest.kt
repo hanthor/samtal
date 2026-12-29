@@ -250,6 +250,16 @@ class AccountNotificationsTest {
         assertSame(sdk, sdk.asListed(null))
     }
 
+    @Test
+    fun theNotificationsThatAreUpAreKnownPerAccountAndThread() {
+        MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")
+        MessageNotifier.showMessage(work, message("\$2").copy(threadRoot = "\$root"), "@a.moreau:work.example.com")
+        await { messages().size == 2 }
+        assertEquals(listOf(ROOM to null), MessageNotifier.shown(first).map { it.roomId to it.threadRoot })
+        assertEquals(listOf(ROOM to "\$root"), MessageNotifier.shown(work).map { it.roomId to it.threadRoot })
+        assertEquals(message("\$1").timestampMillis, MessageNotifier.shown(first).single().newestMillis)
+    }
+
     // On 35 the calling library asks this unprocessed build for a field that Android doesn't have; it rings without it.
     @Test
     @Config(sdk = [35, 36])
