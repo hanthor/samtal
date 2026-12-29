@@ -444,6 +444,7 @@ class SendPushService : PushService() {
 
 /** A push says that [event] waits at the homeserver. */
 internal fun onPushed(context: Context, event: PushedEvent) {
+    PushLog.add(context, "push arrived")
     CallTimings.shared.arrived(event.eventId, "push")
     PushedEvents.fetch(context, event)
     PushEventWorker.enqueue(context, event)
@@ -483,7 +484,11 @@ class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWor
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Pushed event $eventId could not be fetched", error)
-            if (runAttemptCount < 2) Result.retry() else Result.failure()
+            PushLog.add(applicationContext, "attempt ${runAttemptCount + 1} failed: ${error.javaClass.simpleName}")
+            if (runAttemptCount < 2) return Result.retry()
+            // A push that can't be read still says that something arrived.
+            NotificationRouter.notifyUnfetched(applicationContext.forWork(inputData), PushedEvent(roomId, eventId))
+            Result.failure()
         }
     }
 

@@ -9,6 +9,8 @@ import android.util.Log
 import dev.send.matrix.AccountContext
 import dev.send.matrix.FIRST_ACCOUNT
 import dev.send.matrix.MatrixRepository
+import dev.send.matrix.str
+import dev.send.matrix.R
 import dev.send.matrix.QuietHoursStore
 import dev.send.matrix.accountId
 import dev.send.matrix.calls.CallTimings
@@ -74,7 +76,10 @@ internal object NotificationRouter {
                 probeConnection(homeserver, SystemClock::elapsedRealtime) { Log.i(CallTimings.TAG, it) }
             }
         }
-        if (!restored) return false
+        if (!restored) {
+            PushLog.add(context, "not signed in")
+            return false
+        }
         CallTimings.shared.arrival(eventId, "session open")
         if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
@@ -84,10 +89,32 @@ internal object NotificationRouter {
             val item = repository.fetchNotification(roomId, eventId)
             CallTimings.shared.arrival(eventId, "event read")
             // Whichever comes second finds the ring claimed.
-            item?.let { parseNotification(it, roomId) }?.let { route(context, it) }
+            val parsed = item?.let { parseNotification(it, roomId) }
+            PushLog.add(context, if (parsed == null) "read: nothing to notify (push rules, or gone)" else "read: handed to notifications")
+            parsed?.let { route(context, it) }
             ring.cancel()
             true
         }
+    }
+
+    /**
+     * The pushed [event] couldn't be fetched or decrypted however often it was tried: says that a message arrived,
+     * without what it says, unless it was told of already or its conversation is quiet.
+     */
+    internal suspend fun notifyUnfetched(context: Context, event: PushedEvent) {
+        if (!context.accountNotifies() || isNotified(context, event.eventId) || event.roomId == visibleRoomId) return
+        val repository = MatrixRepository.get(context)
+        // What can't be read either is left out: better a notification too many than none.
+        val muted = runCatching { repository.isRoomMuted(event.roomId) || repository.isHeldBack(event.roomId) }.getOrDefault(false)
+        if (muted) return
+        val name = runCatching { repository.conversation(event.roomId)?.name }.getOrNull() ?: "Samtal"
+        val message = ParsedNotification.Message(
+            roomId = event.roomId, eventId = event.eventId, senderId = "", senderName = name, roomName = name, isGroup = false,
+            body = str(R.string.new_message), timestampMillis = System.currentTimeMillis(),
+        )
+        val quiet = runCatching { isQuiet(context, repository.ownUserId(), message) }.getOrDefault(false)
+        MessageNotifier.showMessage(context, message, runCatching { repository.ownUserId() }.getOrNull(), silent = quiet)
+        PushLog.add(context, "shown without its text")
     }
 
     internal suspend fun route(context: Context, parsed: ParsedNotification) {
