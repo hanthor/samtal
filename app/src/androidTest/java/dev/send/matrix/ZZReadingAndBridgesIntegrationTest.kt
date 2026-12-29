@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.NotificationRouter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -95,7 +95,8 @@ class ZZReadingAndBridgesIntegrationTest {
         waitFor("the conversation in the list", 90_000, ::roomsState) { room(roomId)?.lastMessage == "Line ${MESSAGES - 1}" }
 
         composeRule.onNodeWithText(name).performClick()
-        waitForUi(60_000) { composeRule.onAllNodesWithText("Line ${MESSAGES - 1}").fetchSemanticsNodes().isNotEmpty() }
+        // Not the list's preview of it: the conversation itself, with enough of it loaded to scroll through.
+        waitForUi(90_000) { NotificationRouter.visibleRoomId == roomId && repository.messages.value.size > SCROLLED_UP + 5 }
         waitForUi(60_000) { room(roomId)?.unreadCount == 0 }
         composeRule.onNodeWithTag(TIMELINE_TAG).performScrollToIndex(SCROLLED_UP)
         composeRule.waitForIdle()
