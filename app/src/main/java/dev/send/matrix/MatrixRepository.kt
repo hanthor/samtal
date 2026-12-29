@@ -2178,7 +2178,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             if (classicSync != null) UInt.MAX_VALUE else ROOM_LIST_PAGE.toUInt(),
             object : org.matrix.rustcomponents.sdk.RoomListEntriesListener {
                 override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
+                    val queuedMs = android.os.SystemClock.elapsedRealtime()
                     repositoryScope.launch {
+                        // How long the diff waited for the repository scope's one thread: a long wait is
+                        // something else (a conversion, a member fetch, the classic sync) holding it.
+                        val waitedMs = android.os.SystemClock.elapsedRealtime() - queuedMs
+                        if (waitedMs >= 100) {
+                            android.util.Log.i(TAG, "10WH serial: room list diff waitedMs=$waitedMs updates=${updates.size} thread=${Thread.currentThread().name}")
+                        }
                         // toMatrixRoom suspends: the lock keeps a later batch from starting on a stale list, and the
                         // batch works on a copy so a sign-out meanwhile can't be overwritten by a late result.
                         roomEntriesLock.withLock {
@@ -2194,7 +2201,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 publishRooms(current)
                                 if (listFirstMs == null) listFirstMs = android.os.SystemClock.elapsedRealtime() - began
                             }
-                            current.applyUpdates(updates, ::showSoFar) { toMatrixRoom(it) }
+                            val probe = ConversionProbe()
+                            current.applyUpdates(updates, ::showSoFar) { probed(probe) { toMatrixRoom(it) } }
+                            probe.summary("room list")?.let { android.util.Log.i(TAG, it) }
                             synchronized(roomEntries) {
                                 if (generation != roomListGeneration) return@withLock
                                 roomEntries.clear()
@@ -2280,7 +2289,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 override fun onUpdate(updates: List<RoomListEntriesUpdate>) {
                     repositoryScope.launch {
                         lock.withLock {
-                            entries.applyUpdates(updates) { toMessageRequest(it) }
+                            val probe = ConversionProbe()
+                            entries.applyUpdates(updates) { probed(probe) { toMessageRequest(it) } }
+                            probe.summary("requests")?.let { android.util.Log.i(TAG, it) }
                             synchronized(roomEntries) {
                                 if (generation == roomListGeneration) publishRequests(entries.toList())
                             }
@@ -2602,19 +2613,51 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** [convert] timed into [probe]; see [ConversionProbe]. The answer and any failure pass through as they were. */
+    private suspend fun <T> probed(probe: ConversionProbe, convert: suspend () -> T): T {
+        val startedMs = android.os.SystemClock.elapsedRealtime()
+        val startedThread = Thread.currentThread().name
+        try {
+            return convert()
+        } finally {
+            probe.record(startedThread, Thread.currentThread().name, startedMs, android.os.SystemClock.elapsedRealtime())
+        }
+    }
+
+    /**
+     * A member fetch timed, logged only when it is slow: these ask the server from the repository scope's
+     * one thread, eight at a time in name, so a slow one either blocks that thread or suspends off it.
+     * A finishing thread different from the starting one is a fetch that suspended and resumed elsewhere.
+     * No room or user is named.
+     */
+    private suspend fun <T> timedMemberFetch(kind: String, fetch: suspend () -> T): T {
+        val startedMs = android.os.SystemClock.elapsedRealtime()
+        val startedThread = Thread.currentThread().name
+        try {
+            return fetch()
+        } finally {
+            val tookMs = android.os.SystemClock.elapsedRealtime() - startedMs
+            if (tookMs >= 100) {
+                val finishedThread = Thread.currentThread().name
+                val thread = if (finishedThread == startedThread) startedThread else "$startedThread->$finishedThread"
+                android.util.Log.i(TAG, "10WH serial: member $kind tookMs=$tookMs thread=$thread")
+            }
+        }
+    }
+
     /** The other person's own picture, asked of the server where the room's summary and the store have none. */
     private val memberPictures = MemberDetails(repositoryScope, { roomId, userId ->
-        client?.getRoom(roomId)?.use { it.memberAvatarUrl(userId) }
+        timedMemberFetch("picture") { client?.getRoom(roomId)?.use { it.memberAvatarUrl(userId) } }
     }, arrived = ::refreshSoon)
 
     /** The same for their name. */
     private val memberNames = MemberDetails(repositoryScope, { roomId, userId ->
-        client?.getRoom(roomId)?.use { it.memberDisplayName(userId) }?.takeIf { it.isNotBlank() }
+        timedMemberFetch("name") { client?.getRoom(roomId)?.use { it.memberDisplayName(userId) }?.takeIf { it.isNotBlank() } }
     }, arrived = ::refreshSoon)
 
     /** Something for the encrypted ones of the rooms that sync didn't say it of. */
     private val askedEncryption = MemberDetails(repositoryScope, { roomId, _ ->
-        client?.getRoom(roomId)?.use { room -> "encrypted".takeIf { room.isEncrypted() } }
+        timedMemberFetch("encryption") { client?.getRoom(roomId)?.use { room -> "encrypted".takeIf { room.isEncrypted() } } }
     }, arrived = ::refreshSoon)
 
     private val refreshWanted = LinkedHashSet<String>()
@@ -2647,16 +2690,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return repositoryScope.launch {
             roomEntriesLock.withLock {
                 val updated = HashMap<String, MatrixRoom>()
+                val probe = ConversionProbe()
                 roomIds.toList().convertInSteps(convert = { roomId ->
-                    try {
-                        client?.getRoom(roomId)?.use { toMatrixRoom(it) }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        android.util.Log.w(TAG, "Could not refresh $roomId", error)
-                        null
+                    probed(probe) {
+                        try {
+                            client?.getRoom(roomId)?.use { toMatrixRoom(it) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            android.util.Log.w(TAG, "Could not refresh $roomId", error)
+                            null
+                        }
                     }
                 }) { rooms, _ -> for (room in rooms) if (room != null) updated[room.id] = room }
+                probe.summary("refresh")?.let { android.util.Log.i(TAG, it) }
                 synchronized(roomEntries) {
                     var changed = false
                     if (index != null) {

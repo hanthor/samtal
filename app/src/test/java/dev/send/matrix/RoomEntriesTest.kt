@@ -48,6 +48,28 @@ class RoomEntriesTest {
     }
 
     @Test
+    fun aProbeTellsSerialConversionsFromOverlappingOnes() {
+        // Eight conversions back to back, as a blocking SDK call on a one-thread scope leaves them.
+        val serial = ConversionProbe()
+        repeat(8) { serial.record("worker-1", "worker-1", it * 10L, it * 10L + 10) }
+        val serialLine = serial.summary("room list")!!
+        assertTrue(serialLine, "count=8 wallMs=80 sumMs=80 parallelPermille=1000 mostAtOnce=1" in serialLine)
+        // The same eight suspending together: the sum is eight times the wall time.
+        val overlapping = ConversionProbe()
+        repeat(8) { overlapping.record("worker-1", "worker-2", 0, 80) }
+        val overlappingLine = overlapping.summary("room list")!!
+        assertTrue(overlappingLine, "count=8 wallMs=80 sumMs=640 parallelPermille=8000 mostAtOnce=8" in overlappingLine)
+        assertTrue(overlappingLine, "threads=worker-1,worker-2" in overlappingLine)
+        // Too few, and too fast, say nothing.
+        val few = ConversionProbe()
+        repeat(7) { few.record("worker-1", "worker-1", 0, 100) }
+        assertNull(few.summary("room list"))
+        val fast = ConversionProbe()
+        repeat(8) { fast.record("worker-1", "worker-1", it * 2L, it * 2L + 2) }
+        assertNull(fast.summary("room list"))
+    }
+
+    @Test
     fun everyPageIsAskedForAtOnce() {
         // Once the homeserver has said how many there are, the list may hold all of them.
         assertEquals(2_800, roomListTarget(shown = 200, roomsOnServer = 2_775, pageSize = 200))
