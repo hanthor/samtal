@@ -8,7 +8,7 @@ runs:
   using: composite
   steps:
     - id: cache
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: app/src/main/jniLibs/${{ inputs.abi }}
         key: rtc-core-${{ inputs.abi }}-${{ hashFiles('dev/rtc-core/build.sh', 'dev/rtc-core/source.sh', 'dev/rtc-core/patches/**') }}
@@ -19,6 +19,10 @@ runs:
         sdkmanager 'ndk;29.0.14206865'
         export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
         command -v cargo-ndk > /dev/null || cargo install -q --locked cargo-ndk
-        RTC_CORE_SOURCE=$RUNNER_TEMP/rtc-core dev/rtc-core/build.sh "${{ inputs.abi }}"
+        RTC_CORE_SOURCE=$RUNNER_TEMP/rtc-core dev/rtc-core/build.sh "${INPUTS_ABI}"
+      env:
+        INPUTS_ABI: ${{ inputs.abi }}
     - shell: bash
-      run: dev/rtc-core/check.sh "app/src/main/jniLibs/${{ inputs.abi }}/libmatrix_rtc_ffi.so"
+      run: dev/rtc-core/check.sh "app/src/main/jniLibs/${INPUTS_ABI}/libmatrix_rtc_ffi.so"
+      env:
+        INPUTS_ABI: ${{ inputs.abi }}
