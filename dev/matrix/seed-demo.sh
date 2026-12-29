@@ -62,7 +62,8 @@ fi
 # Carol only ever gets invited (conversation details → Add people).
 # Dana and Erin are only ZZZZIdentityResetIntegrationTest's: resetting identities there leaves Alice's and Bob's as they were.
 # Frank calls from a browser, and Grace is whom he tries that with first (start-caller.sh).
-for user in alice bob carol dana erin frank grace; do
+# The last two stand in for a WhatsApp bridge and someone on the other side of it (ZZReadingAndBridgesIntegrationTest).
+for user in alice bob carol dana erin frank grace whatsappbot whatsapp_maya; do
   "${compose[@]}" exec -T synapse register_new_matrix_user -c /data/homeserver.yaml \
     -u "$user" -p "$password" --no-admin http://localhost:8008
 done
