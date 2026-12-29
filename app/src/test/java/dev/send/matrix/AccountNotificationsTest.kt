@@ -1,5 +1,8 @@
 package dev.send.matrix
 
+import dev.send.matrix.notifications.PushedEvent
+import dev.send.matrix.notifications.PushLog
+import androidx.core.app.NotificationCompat
 import android.Manifest
 import android.app.Application
 import android.app.Notification
@@ -258,6 +261,23 @@ class AccountNotificationsTest {
         assertEquals(listOf(ROOM to null), MessageNotifier.shown(first).map { it.roomId to it.threadRoot })
         assertEquals(listOf(ROOM to "\$root"), MessageNotifier.shown(work).map { it.roomId to it.threadRoot })
         assertEquals(message("\$1").timestampMillis, MessageNotifier.shown(first).single().newestMillis)
+    }
+
+    @Test
+    fun aPushThatCannotBeReadStillNotifiesOnce() {
+        runBlocking { NotificationRouter.notifyUnfetched(first, PushedEvent(ROOM, "\$lost")) }
+        await { ROOM in messages() }
+        val told = messages().getValue(ROOM).notification
+        assertEquals("New message", NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(told)!!.messages.single().text.toString())
+        assertTrue(PushLog.lines(first).last().endsWith("shown without its text"))
+    }
+
+    @Test
+    fun thePushHistoryKeepsTheLatest() {
+        repeat(70) { PushLog.add(first, "push $it") }
+        val lines = PushLog.lines(first)
+        assertEquals(60, lines.size)
+        assertTrue(lines.last().endsWith(" push 69"))
     }
 
     // On 35 the calling library asks this unprocessed build for a field that Android doesn't have; it rings without it.

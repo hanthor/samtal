@@ -1180,6 +1180,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             StatusLine("Kept out of the list", "${listed.count { it.archived }} archived, ${trashed.value.size} in the trash, ${listed.count { it.hiddenByLabel }} by labels"),
             StatusLine("Message requests", "${_messageRequests.value.size}"),
             StatusLine("Push", push.distributor?.let { (if (it == accountContext.packageName) "Google Play services" else "UnifiedPush") + if (push.endpoint != null) "" else ", not registered yet" } ?: "None: checked in the background"),
+            StatusLine("Recent pushes", dev.send.matrix.notifications.PushLog.lines(appContext).takeLast(20).joinToString("\n", prefix = "\n").ifBlank { "none yet" }),
         )
     }
 
