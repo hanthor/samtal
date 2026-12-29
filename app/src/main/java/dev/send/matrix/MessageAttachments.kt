@@ -512,10 +512,44 @@ private fun StickerImage(attachment: MatrixAttachment, loadMedia: MediaLoader, m
 }
 
 /**
+ * Whether a WebP file's [header] (its first 21 bytes) declares animation. Only an extended
+ * (VP8X) WebP can be animated, and its flags byte — the first byte of the VP8X chunk's data,
+ * at offset 20 — carries the animation bit; a simple VP8/VP8L file is always a still. Reading
+ * those 21 bytes is what lets a still WebP sticker (most of them) take the decoded-bitmap path
+ * below instead of being decoded afresh as a drawable on every visit.
+ */
+internal fun isAnimatedWebP(header: ByteArray): Boolean =
+    header.size >= 21 &&
+        header.copyOfRange(0, 4).contentEquals("RIFF".toByteArray()) &&
+        header.copyOfRange(8, 12).contentEquals("WEBP".toByteArray()) &&
+        header.copyOfRange(12, 16).contentEquals("VP8X".toByteArray()) &&
+        header[20].toInt() and 0x02 != 0
+
+/** [isAnimatedWebP] of [file] itself; an unreadable file is not animated, so it fails as a still. */
+internal fun isAnimatedWebP(file: File): Boolean = runCatching {
+    file.inputStream().use { input ->
+        val header = ByteArray(21)
+        var read = 0
+        while (read < header.size) {
+            val count = input.read(header, read, header.size - read)
+            if (count < 0) break
+            read += count
+        }
+        isAnimatedWebP(header.copyOf(read))
+    }
+}.getOrDefault(false)
+
+/**
  * The picture of an image or sticker, decoded at [targetPx] — the size it will be shown at:
  * animated pictures (GIF, animated WebP/PNG) play in place through [android.graphics.ImageDecoder];
  * everything else is the decoded preview bitmap. A spinner while it loads, an image icon when it
  * can't be shown.
+ *
+ * A WebP is only known animated once its file is here ([isAnimatedWebP]): an animated one passes
+ * through to the drawable path unchanged, while a still one is decoded once into
+ * [MediaBitmapCache] and shown as a bitmap, so scrolling back to it (or reopening the sticker
+ * grid) neither reloads nor re-decodes it. Classifying every WebP as animated by MIME type alone
+ * skipped that cache — and the preview decode — for the common still sticker.
  */
 @Composable
 internal fun AnimatedOrStillImage(
@@ -525,13 +559,38 @@ internal fun AnimatedOrStillImage(
     modifier: Modifier = Modifier,
     targetPx: Int = BUBBLE_PREVIEW_PX,
 ) {
-    val animated = attachment.mimetype == "image/gif" || attachment.mimetype == "image/webp" || attachment.mimetype == "image/apng"
-    if (animated) {
+    val mimetype = attachment.mimetype?.lowercase()
+    val maybeAnimated = mimetype == "image/gif" || mimetype == "image/webp" || mimetype == "image/apng"
+    if (maybeAnimated) {
+        val webP = mimetype == "image/webp"
+        // The same key rememberMediaPreview uses for this source at this size, so a still WebP
+        // decoded either way is shared; an animated one is never put there, so a hit is a still.
+        val cacheKey = "${attachment.sourceJson}@$targetPx"
+        var bitmap by remember(cacheKey) {
+            mutableStateOf<ImageBitmap?>(if (webP) MediaBitmapCache.get(cacheKey)?.asImageBitmap() else null)
+        }
         var file by remember(attachment.sourceJson) { mutableStateOf<File?>(null) }
         var failed by remember(attachment.sourceJson) { mutableStateOf(false) }
-        LaunchedEffect(attachment.sourceJson) {
+        LaunchedEffect(attachment.sourceJson, targetPx) {
+            if (bitmap != null || file != null) return@LaunchedEffect
             try {
-                file = loadMedia(attachment.sourceJson, attachment.filename)
+                val loaded = loadMedia(attachment.sourceJson, attachment.filename)
+                if (!webP) {
+                    file = loaded
+                } else {
+                    // Null bitmap with animated=false is a still that would not decode.
+                    val (animated, decoded) = withContext(Dispatchers.IO) {
+                        if (isAnimatedWebP(loaded)) true to null else false to decodePreview(loaded, targetPx)
+                    }
+                    when {
+                        animated -> file = loaded
+                        decoded != null -> {
+                            MediaBitmapCache.put(cacheKey, decoded)
+                            bitmap = decoded.asImageBitmap()
+                        }
+                        else -> failed = true
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -539,7 +598,9 @@ internal fun AnimatedOrStillImage(
             }
         }
         val loaded = file
+        val still = bitmap
         when {
+            still != null -> Image(bitmap = still, contentDescription = null, contentScale = contentScale, modifier = modifier)
             loaded != null -> AnimatedImage(loaded, contentScale, modifier, targetPx)
             failed -> Icon(Icons.Outlined.ImageIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
             else -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
