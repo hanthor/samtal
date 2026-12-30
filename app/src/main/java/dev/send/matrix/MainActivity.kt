@@ -194,7 +194,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         else savedInstanceState?.getString(MessageNotifier.EXTRA_ACCOUNT_ID)?.let { shownAccount.value = it }
         // A recreated activity restores the conversation it showed; only a fresh launch follows the intent.
         if (savedInstanceState == null) {
-            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptContactRow(intent) && !acceptPerson(intent) && !acceptRequests(intent) && !acceptPlace(intent)) acceptShare(intent)
+            if (!acceptCall(intent) && !acceptConversation(intent) && !acceptNewChat(intent) && !acceptContactRow(intent) && !acceptPerson(intent) && !acceptRequests(intent) && !acceptChats(intent) && !acceptPlace(intent)) acceptShare(intent)
             // The window that asked was closed while the browser was open.
             if (BrowserSignIns.waiting != null) acceptSsoCallback(intent.data)
         } else {
@@ -358,7 +358,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         // Conversation and call requests are consumed into UI state, so they don't replace the launch intent.
-        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptContactRow(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptPlace(intent) || acceptShare(intent)) return
+        if (acceptCall(intent) || acceptConversation(intent) || acceptNewChat(intent) || acceptContactRow(intent) || acceptPerson(intent) || acceptRequests(intent) || acceptChats(intent) || acceptPlace(intent) || acceptShare(intent)) return
         setIntent(intent)
         acceptSsoCallback(intent.data)
     }
@@ -402,6 +402,13 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         if (intent?.action != ACTION_OPEN_REQUESTS) return false
         if (!showAccountOf(intent)) return true
         pendingRequests.value = true
+        return true
+    }
+
+    /** A group of notifications from several conversations: the list they are in. */
+    private fun acceptChats(intent: android.content.Intent?): Boolean {
+        if (intent?.action != ACTION_OPEN_CHATS) return false
+        if (showAccountOf(intent)) pendingPlace.value = Place.Chats
         return true
     }
 
@@ -490,6 +497,16 @@ open class MainActivity : ComponentActivity(), AccountWindow {
     internal companion object {
         /** Opens New chat; also in res/xml/shortcuts.xml. */
         const val ACTION_OPEN_REQUESTS = "dev.send.matrix.action.OPEN_REQUESTS"
+        /** Opens the conversation list. */
+        const val ACTION_OPEN_CHATS = "dev.send.matrix.action.OPEN_CHATS"
+
+        /** The conversation list of [context]'s account. */
+        internal fun chatsIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CHATS)
+                // Data of its own for each account keeps their intents apart.
+                .setData(Uri.Builder().scheme("dev.send.matrix").authority("chats").appendPath(context.accountId()).build())
+                .putExtra(MessageNotifier.EXTRA_ACCOUNT_ID, context.accountId()).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         /** Opens the search; also in res/xml/shortcuts.xml. */
         const val ACTION_SEARCH = "dev.send.matrix.action.SEARCH"
         /** Opens New call; also in res/xml/shortcuts.xml. */
@@ -505,7 +522,7 @@ open class MainActivity : ComponentActivity(), AccountWindow {
 }
 
 /** Places in Send that Android can lead to. */
-internal enum class Place { Search, NewCall, Settings, Notifications, Profile, Security, SignOut }
+internal enum class Place { Chats, Search, NewCall, Settings, Notifications, Profile, Security, SignOut }
 
 /** The place [intent] asks for; null for any other intent. */
 internal fun placeIn(intent: android.content.Intent?): Place? = when {
@@ -1035,6 +1052,7 @@ private fun SendApp(
         // The list takes these from here.
         if (placeRequested == Place.Search || placeRequested == Place.NewCall) return@LaunchedEffect
         when (placeRequested) {
+            Place.Chats -> Unit
             Place.Profile -> showProfile = true
             Place.Security -> showSecurity = true
             Place.SignOut -> { signOutError = ""; showSignOut = true }

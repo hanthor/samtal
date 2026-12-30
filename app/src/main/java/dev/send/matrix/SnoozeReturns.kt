@@ -162,7 +162,7 @@ internal object SnoozeReturns {
                 .setAutoCancel(true)
                 .build(),
         )
-        AccountGroups.posted(context)
+        AccountGroups.posted(context, context.accountKey(room.id), MessageNotifier.NOTIFICATION_ID)
     }
 
     internal suspend fun run(context: Context): Boolean {
