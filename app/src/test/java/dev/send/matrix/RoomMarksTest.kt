@@ -401,6 +401,56 @@ class RoomMarksTest {
         assertEquals(family, marks.labels["!room0"])
     }
 
+    @Test
+    fun bridgesAndFeaturesAreNotCopiedByAnAnswerThatChangesNothing() {
+        fun event(type: String, content: JSONObject) =
+            JSONObject().put("type", type).put("state_key", "net.maunium://1").put("content", content)
+        // One features content object for every room, as the classic sync's reader hands it over.
+        val features = JSONObject().put("reply", 2)
+        val bridge = JSONObject().put("protocol", JSONObject().put("id", "whatsapp"))
+        val rooms = JSONObject()
+        repeat(2_777) { i ->
+            rooms.put(
+                "!room$i",
+                JSONObject().put("initial", true).put(
+                    "required_state",
+                    JSONArray().put(event("m.bridge", bridge)).put(event(ROOM_FEATURES_TYPE, features)),
+                ),
+            )
+        }
+        val answer = JSONObject().put("rooms", rooms)
+        val marks = RoomMarks().updatedBy(answer)
+        assertEquals(2_777, marks.bridges.size)
+        assertEquals(2_777, marks.features.size)
+        assertEquals("whatsapp", marks.bridge("!room2776")?.id)
+        // The rooms of one bridge share the one parsed set of features.
+        assertSame(marks.features("!room0"), marks.features("!room2776"))
+        // The same answer again changes nothing, and copies neither map.
+        val again = marks.updatedBy(answer)
+        assertSame(marks.bridges, again.bridges)
+        assertSame(marks.features, again.features)
+        // One conversation's bridge taken back copies that map once; the rest keep the maps they had,
+        // and the features, which the answer said nothing of, are not copied at all.
+        val cleared = JSONObject().put(
+            "rooms",
+            JSONObject().put(
+                "!room0",
+                JSONObject().put("initial", false).put("required_state", JSONArray().put(event("m.bridge", JSONObject()))),
+            ),
+        )
+        val after = marks.updatedBy(cleared)
+        assertNull(after.bridge("!room0"))
+        assertEquals(2_776, after.bridges.size)
+        assertSame(marks.bridges["!room1"], after.bridges["!room1"])
+        assertSame(marks.features, after.features)
+        // A room sent anew without its state ends both, as before.
+        val anew = marks.updatedBy(
+            JSONObject().put("rooms", JSONObject().put("!room1", JSONObject().put("initial", true).put("required_state", JSONArray()))),
+        )
+        assertNull(anew.bridge("!room1"))
+        assertNull(anew.features("!room1"))
+    }
+
     /** A first classic sync of a large account from a server that ignores the filter, made as it is read. */
     private class LargeSync(private val rooms: Int, private val members: Int) : java.io.Reader() {
         var length = 0L
