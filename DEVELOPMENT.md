@@ -227,6 +227,8 @@ the tag, so each candidate is a signed, R8-tested GitHub pre-release. Without a
 changelog file for its version code, the release notes list the commits since
 the previous tag. *Run workflow* cuts one right away; with "dry run" it only
 shows the tag it would create.
+Merges close together queue up (`queue: max`), so none is dropped while a release is
+being built; a commit that a newer candidate already contains gets none of its own.
 
 Nothing has to be tagged by hand, also not to skip numbers: the next candidate is
 never below the version in `dev/release/next-at-least`. Android refuses to go back to
