@@ -592,6 +592,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Chat themes, timed mutes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
     val chatSettings: StateFlow<Map<String, ChatSettings>?> = _chatSettings.asStateFlow()
     private val chatSettingsLock = Mutex()
+    /** When [chatSettings] was last read from the server, by [SystemClock.elapsedRealtime], and by which session. */
+    @Volatile private var chatSettingsReadAt: Pair<Client, Long>? = null
     /** The store's copy when [chatSettings] were last read: once sync brings another, some device changed them. */
     private val trashLock = Mutex()
     private val _starredEvents = MutableStateFlow<Map<String, List<String>>>(emptyMap())
@@ -2992,7 +2994,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun refreshChatSettings(): Map<String, ChatSettings> = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         chatSettingsLock.withLock {
-            readChatSettings().also { if (client === sdk) showChatSettings(it) }
+            readChatSettings().also {
+                if (client === sdk) {
+                    showChatSettings(it)
+                    chatSettingsReadAt = sdk to android.os.SystemClock.elapsedRealtime()
+                }
+            }
         }
     }
 
@@ -3081,9 +3088,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Whether [roomId]'s messages don't notify for now: muted for a time, or snoozed whatever arrives. */
     internal suspend fun isHeldBack(roomId: String): Boolean {
-        catchUpChatSettings()
+        if (!chatSettingsAreFresh()) catchUpChatSettings()
         val now = System.currentTimeMillis()
         return _chatSettings.value?.get(roomId)?.let { it.mutedAt(now) || it.snooze?.holdsBackAt(now) == true } == true
+    }
+
+    private fun chatSettingsAreFresh(): Boolean = chatSettingsReadAt?.let { (sdk, at) ->
+        sdk === client && android.os.SystemClock.elapsedRealtime() - at < CHAT_SETTINGS_FRESH_MS
+    } == true
+
+    /**
+     * Has [isHeldBack] ready before it is asked. A new process has read no settings yet, so the first notification would
+     * wait for the server after its event was fetched; this asks while the event is on its way.
+     */
+    internal suspend fun readAheadForNotification() {
+        if (!chatSettingsAreFresh()) catchUpChatSettings()
     }
 
     // ---- Trash: Messages' Delete moves a conversation to Trash for 30 days (account data dev.send.trash) ----
@@ -5508,6 +5527,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         const val CHAT_SETTINGS_EVENT_TYPE = "dev.send.chats"
         /** How often the open app looks for changes made on other devices, in the store that sync fills. */
         private const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
+        private const val CHAT_SETTINGS_FRESH_MS = 30_000L
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val AVATAR_MIMETYPE = "image/jpeg"
