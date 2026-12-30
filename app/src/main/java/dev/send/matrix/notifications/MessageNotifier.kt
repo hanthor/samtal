@@ -210,7 +210,7 @@ internal object MessageNotifier {
                 }
                 .build(),
         )
-        AccountGroups.posted(context)
+        AccountGroups.posted(context, context.accountKey(request.roomId), REQUEST_ID)
     }
 
     fun cancelRequest(context: Context, roomId: String) {
@@ -364,7 +364,7 @@ internal object MessageNotifier {
         builder.ofAccount(context, detail = status ?: str(R.string.thread).takeIf { threadRoot != null })
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         NotificationManagerCompat.from(context).notify(context.accountKey(tag(roomId, threadRoot)), NOTIFICATION_ID, builder.build())
-        AccountGroups.posted(context)
+        AccountGroups.posted(context, context.accountKey(tag(roomId, threadRoot)), NOTIFICATION_ID)
     }
 
     /** Opens [roomId] in [BubbleActivity]; the bubble's icon is the conversation's avatar. */

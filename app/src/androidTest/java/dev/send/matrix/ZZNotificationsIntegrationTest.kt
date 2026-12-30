@@ -20,6 +20,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import dev.send.matrix.notifications.MessageNotifier
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.GooglePush
@@ -247,7 +249,19 @@ class ZZNotificationsIntegrationTest {
                     val before = GooglePush.gateway
                     GooglePush.gateway = PushGateway(gateway, "unused")
                     try {
+                        // An incomplete replacement must not leave the old endpoint marked as working.
+                        repeat(2) {
+                            runBlocking { PushRegistration.onNewEndpoint(context, google) }
+                            assertTrue(!PushRegistration.status.value.pushActive)
+                            assertNotNull(PushRegistration.status.value.error)
+                            assertTrue("the old pusher is kept for cleanup", pushers(token).any { it.getString("pushkey") == endpoint })
+                        }
+                        waitFor("background sync scheduled", 10_000, { "work=${WorkManager.getInstance(context).getWorkInfosForUniqueWork("background-sync").get()}" }) {
+                            WorkManager.getInstance(context).getWorkInfosForUniqueWork("background-sync").get().any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
+                        }
                         runBlocking { PushRegistration.onNewEndpoint(context, google, PublicKeySet("public", "secret")) }
+                        assertTrue(PushRegistration.status.value.pushActive)
+                        assertNull(PushRegistration.status.value.error)
                         val data = checkNotNull(pushers(token).firstOrNull { it.getString("pushkey") == google }) { "pushers=${pushers(token)}" }.getJSONObject("data")
                         assertEquals(gateway, data.getString("url"))
                         assertEquals("public", data.getJSONObject("default_payload").getString("p256dh"))

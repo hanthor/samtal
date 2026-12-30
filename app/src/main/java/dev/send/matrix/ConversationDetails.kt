@@ -670,14 +670,16 @@ internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -
             Column {
                 Avatar(name = person.name, size = 240.dp, url = person.avatarUrl, shape = RoundedCornerShape(28.dp))
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(person.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(contact?.name ?: person.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    val address = person.bridgeIdentifiers.firstOrNull() ?: contactAddress(person.userId) ?: person.userId.takeUnless { it.endsWith(":beeper.local") }
                     Text(
-                        listOfNotNull(person.userId, roleLabel(person)).joinToString(" · "),
+                        listOfNotNull(address, roleLabel(person)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
                     val note = if (noContactsApp) str(R.string.no_contacts_app_is_available) else if (person.contactName != null) person.displayName else contact?.let { str(R.string.in_your_contacts_as, it.name) }
-                    if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    // Bridges often call someone by their number, which is shown above already.
+                    if (note != null && note != address) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     if (findContacts != null) TextButton(onClick = findContacts, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(str(R.string.show_their_name_from_your_contacts)) }
                 }
             }

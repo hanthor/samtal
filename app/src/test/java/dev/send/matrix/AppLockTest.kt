@@ -138,6 +138,7 @@ class AppLockTest {
             "widget row" to Intent(context, MainActivity::class.java).setAction(MessageNotifier.ACTION_OPEN_CONVERSATION).putExtra(MessageNotifier.EXTRA_ROOM_ID, maya),
             "new chat (launcher shortcut, widget)" to Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_NEW_CHAT),
             "message request" to Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_REQUESTS),
+            "group of notifications" to MainActivity.chatsIntent(context),
             "call back" to IncomingCalls.callBackIntent(context, maya, video = false),
             "share" to ShareTarget.openIntent(context, share.id),
             "bubble" to MessageNotifier.bubbleIntent(context, maya),

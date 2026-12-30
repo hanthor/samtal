@@ -223,13 +223,54 @@ class AccountNotificationsTest {
     }
 
     @Test
-    fun oneAccountIsNotNamedOrGrouped() {
+    fun oneAccountIsNotNamedAndOneNotificationHasNoSummary() {
         registry.left(second)
         MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")
-        val only = messages().getValue(ROOM).notification
-        assertNull(only.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
-        assertNull(only.group)
+        assertNull(messages().getValue(ROOM).notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertTrue(summaries().isEmpty())
+    }
+
+    private fun tapped(account: String = FIRST_ACCOUNT): Intent =
+        shadowOf(shown().single { it.tag == account && it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }.notification.contentIntent).savedIntent
+
+    private fun from(room: String, eventId: String) = message(eventId).copy(roomId = room)
+
+    @Test
+    fun theGroupOfSeveralRoomsOpensTheListAndOfOneRoomThatRoom() {
+        registry.left(second)
+        MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")
+        // A thread is of the same room.
+        MessageNotifier.showMessage(first, message("\$2").copy(threadRoot = "\$root"), "@alice:example.org")
+        assertEquals(MessageNotifier.ACTION_OPEN_CONVERSATION, tapped().action)
+        assertEquals(ROOM, tapped().getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
+
+        MessageNotifier.showMessage(first, from(OTHER, "\$3"), "@alice:example.org")
+        assertEquals(MainActivity.ACTION_OPEN_CHATS, tapped().action)
+        assertNull(tapped().getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
+        // Each notification still opens its own.
+        assertEquals(mapOf(ROOM to ROOM, "$ROOM thread \$root" to ROOM, OTHER to OTHER), messages().mapValues { shadowOf(it.value.notification.contentIntent).savedIntent.getStringExtra(MessageNotifier.EXTRA_ROOM_ID) })
+
+        MessageNotifier.cancel(first, OTHER)
+        assertEquals("one room is left", ROOM, tapped().getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
+        MessageNotifier.cancel(first, ROOM)
+        assertTrue(shown().isEmpty())
+    }
+
+    @Test
+    fun anInvitationWithAMessageOpensTheList() {
+        registry.left(second)
+        MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")
+        MessageNotifier.showRequest(first, ParsedNotification.Request(OTHER, "@sam:example.org", "Sam", "Sam", direct = true))
+        assertEquals(MainActivity.ACTION_OPEN_CHATS, tapped().action)
+    }
+
+    @Test
+    fun eachAccountsGroupOpensItsOwnList() {
+        MessageNotifier.showMessage(work, message("\$1"), "@a.moreau:work.example.com")
+        assertEquals(ROOM, tapped(second).getStringExtra(MessageNotifier.EXTRA_ROOM_ID))
+        MessageNotifier.showMessage(work, from(OTHER, "\$2"), "@a.moreau:work.example.com")
+        assertEquals(MainActivity.ACTION_OPEN_CHATS, tapped(second).action)
+        assertEquals(second, tapped(second).getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID))
     }
 
     @Test
@@ -378,5 +419,6 @@ class AccountNotificationsTest {
 
     private companion object {
         const val ROOM = "!climbing:example.org"
+        const val OTHER = "!baking:example.org"
     }
 }
