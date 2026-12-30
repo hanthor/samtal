@@ -4,6 +4,7 @@ import java.io.IOException
 import java.io.Reader
 import java.io.StringReader
 import java.net.URLEncoder
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -117,40 +118,74 @@ internal data class RoomMarks(
         return next.copy(labels = labels ?: next.labels, mutes = mutes ?: next.mutes, done = done ?: next.done)
     }
 
-    private fun withBridgesFrom(rooms: JSONObject): RoomMarks {
-        val next = bridges.toMutableMap()
+    /**
+     * [base] with what [rooms] say anew: [read] turns one state event into its key and value (a null value
+     * takes that key out), or null for an event that says nothing here. At most one copy of the whole map,
+     * made only when a conversation actually changes, and a conversation whose events leave it as it was
+     * keeps the map it had. Copying both maps on every answer, changed or not, made the steady state — an
+     * answer a minute, changing one conversation or none — copy a large account's thousands of bridge and
+     * feature entries each time, and left the unchanged check in `publish` comparing them entry by entry.
+     * A room sent anew (`initial`) comes with all its state, any other only with what changed.
+     */
+    private fun <V> withRoomsFrom(
+        rooms: JSONObject,
+        base: Map<String, Map<String, V>>,
+        read: (JSONObject) -> Pair<String, V?>?,
+    ): Map<String, Map<String, V>> {
+        var next: MutableMap<String, Map<String, V>>? = null
         for (roomId in rooms.keys()) {
             val room = rooms.optJSONObject(roomId) ?: continue
-            // A room sent anew comes with all its state, any other only with what changed.
-            val networks = if (room.optBoolean("initial")) mutableMapOf() else next[roomId].orEmpty().toMutableMap()
+            val initial = room.optBoolean("initial")
+            val before = base[roomId]
+            var said: MutableMap<String, V>? = if (initial) mutableMapOf() else null
             for (event in room.optJSONArray("required_state").objects()) {
-                val type = event.optString("type")
-                if (type !in BRIDGE_EVENT_TYPES) continue
-                val key = "$type ${event.optString("state_key")}"
-                val network = parseBridge(event.optJSONObject("content"), event.optString("sender"))
-                if (network == null) networks -= key else networks[key] = network
+                val (key, value) = read(event) ?: continue
+                if ((said ?: before.orEmpty())[key] == value) continue
+                said = (said ?: before.orEmpty().toMutableMap()).also {
+                    if (value == null) it.remove(key) else it[key] = value
+                }
             }
-            if (networks.isEmpty()) next -= roomId else next[roomId] = networks
+            if (!initial && said == null) continue
+            val wanted = said?.takeIf { it.isNotEmpty() }
+            if (wanted == before) continue
+            next = (next ?: base.toMutableMap()).also {
+                if (wanted == null) it.remove(roomId) else it[roomId] = wanted
+            }
         }
-        return copy(bridges = next)
+        return next ?: base
+    }
+
+    private fun withBridgesFrom(rooms: JSONObject): RoomMarks {
+        val next = withRoomsFrom(rooms, bridges) { event ->
+            val type = event.optString("type")
+            if (type !in BRIDGE_EVENT_TYPES) {
+                null
+            } else {
+                "$type ${event.optString("state_key")}" to parseBridge(event.optJSONObject("content"), event.optString("sender"))
+            }
+        }
+        return if (next === bridges) this else copy(bridges = next)
     }
 
     private fun withFeaturesFrom(rooms: JSONObject): RoomMarks {
-        val next = features.toMutableMap()
-        // Most rooms of one bridge say the same, so they share it.
+        // Most rooms of one bridge say the same, so they share it; and where the reader already handed the
+        // same content object to every room that said it (the classic sync's, which keeps one copy of a
+        // repeated long list), that content is parsed once, not once a conversation.
         val known = HashMap<RoomFeatures, RoomFeatures>()
-        for (roomId in rooms.keys()) {
-            val room = rooms.optJSONObject(roomId) ?: continue
-            val said = if (room.optBoolean("initial")) mutableMapOf() else next[roomId].orEmpty().toMutableMap()
-            for (event in room.optJSONArray("required_state").objects()) {
-                if (event.optString("type") != ROOM_FEATURES_TYPE) continue
-                val key = event.optString("state_key")
-                val parsed = parseRoomFeatures(event.optJSONObject("content"))
-                if (parsed == null) said -= key else said[key] = known.getOrPut(parsed) { parsed }
-            }
-            if (said.isEmpty()) next -= roomId else next[roomId] = said
+        val parsedByContent = IdentityHashMap<JSONObject, RoomFeatures?>()
+        fun parse(content: JSONObject?): RoomFeatures? {
+            if (content == null) return null
+            if (parsedByContent.containsKey(content)) return parsedByContent[content]
+            return parseRoomFeatures(content)?.let { known.getOrPut(it) { it } }.also { parsedByContent[content] = it }
         }
-        return copy(features = next)
+        val next = withRoomsFrom(rooms, features) { event ->
+            if (event.optString("type") != ROOM_FEATURES_TYPE) {
+                null
+            } else {
+                event.optString("state_key") to parse(event.optJSONObject("content"))
+            }
+        }
+        return if (next === features) this else copy(features = next)
     }
 
     fun toJson(): JSONObject = toJsonWithoutFeatures().also { json ->
