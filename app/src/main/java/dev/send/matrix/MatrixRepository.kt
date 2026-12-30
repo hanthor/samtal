@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import dev.send.matrix.notifications.notificationText
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -1463,6 +1464,49 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         video = ring.callIntent == RtcCallIntent.VIDEO,
                         expiresAtMillis = ring.expirationTs.toLong(),
                         sentAtMillis = event.timestamp().toLong(),
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "$eventId could not be read by itself", error)
+            null
+        }
+    }
+
+    /**
+     * The message [eventId] asked for by itself: one request, where [fetchNotification] syncs first and can take many
+     * seconds. A push already says the server's rules let it notify, but the server can't apply the finer ones to what it
+     * can't read, so this answers only where every message of the conversation notifies. Null for anything else, for a
+     * message whose room key isn't here yet, and whenever this can't tell; [fetchNotification] can.
+     */
+    internal suspend fun readMessage(roomId: String, eventId: String): ParsedNotification.Message? = withContext(Dispatchers.IO) {
+        try {
+            val sdk = requireClient()
+            sdk.getRoom(roomId)?.use inRoom@{ room ->
+                val mode = requireNotificationSettings()
+                    .getRoomNotificationSettings(roomId, room.isEncrypted(), room.activeMembersCount() <= 2uL).mode
+                if (mode != RoomNotificationMode.ALL_MESSAGES || !roomMarks.current().allowNotification(roomId, mention = false)) return@inRoom null
+                room.loadOrFetchEvent(eventId).use inEvent@{ event ->
+                    val content = (event.content() as? TimelineEventContent.MessageLike)?.content ?: return@inEvent null
+                    val body = notificationText(content) ?: return@inEvent null
+                    val senderId = event.senderId()
+                    if (senderId in sdk.ignoredUsers()) return@inEvent null
+                    // A name that isn't at hand can mean loading every member; the sync is quicker than that.
+                    val senderName = room.heroes().firstOrNull { it.userId == senderId }?.displayName?.takeIf { it.isNotBlank() }
+                        ?: withTimeoutOrNull(SENDER_NAME_TIMEOUT_MS) { room.memberDisplayName(senderId) }?.takeIf { it.isNotBlank() }
+                        ?: return@inEvent null
+                    ParsedNotification.Message(
+                        roomId = roomId,
+                        eventId = eventId,
+                        senderId = senderId,
+                        senderName = senderName,
+                        roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: senderName,
+                        isGroup = !room.isDirect(),
+                        body = body,
+                        timestampMillis = event.timestamp().toLong(),
+                        threadRoot = event.threadRootEventId(),
                     )
                 }
             }
@@ -5528,6 +5572,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         /** How often the open app looks for changes made on other devices, in the store that sync fills. */
         private const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
         private const val CHAT_SETTINGS_FRESH_MS = 30_000L
+        private const val SENDER_NAME_TIMEOUT_MS = 2_000L
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val AVATAR_MIMETYPE = "image/jpeg"
