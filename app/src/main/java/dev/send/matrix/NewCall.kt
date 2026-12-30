@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.FilledTonalIconButton
@@ -21,10 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -63,22 +57,7 @@ internal fun NewCallScreen(rooms: List<MatrixRoom>, onCall: (room: MatrixRoom, v
         topBar = {
             Column {
                 ListScreenTopBar(str(R.string.new_call), onBack)
-                if (rooms.isNotEmpty()) Surface(shape = CircleShape, color = colors.surface, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    TextField(
-                        value = typed,
-                        onValueChange = { typed = it },
-                        placeholder = { Text(str(R.string.search_people)) },
-                        trailingIcon = if (typed.isEmpty()) null else ({ IconButton(onClick = { typed = "" }) { Icon(Icons.Filled.Close, contentDescription = str(R.string.clear)) } }),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    )
-                }
+                if (rooms.isNotEmpty()) ListSearchField(typed, { typed = it }, str(R.string.search_people))
             }
         },
     ) { innerPadding ->

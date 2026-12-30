@@ -1380,6 +1380,8 @@
     </plurals>
     <string name="and_a_message">%1$s et un message</string>
     <string name="share_to">Partager avec</string>
+    <string name="search_conversations_and_people">Rechercher des conversations et des personnes</string>
+    <string name="this_starts_a_new_chat_with">Une nouvelle discussion chiffrée avec %1$s va commencer.</string>
     <string name="no_conversations_yet">Aucune conversation pour l’instant.</string>
     <string name="send_to">Envoyer à %1$s ?</string>
     <plurals name="items_couldnt_be_read_and_wont_be">

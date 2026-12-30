@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -56,8 +58,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,6 +71,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -77,6 +82,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 
 internal fun actionsFor(message: MatrixMessage, features: RoomFeatures? = null, now: Long = System.currentTimeMillis()): MessageActionSet {
     val readable = !message.deleted && message.decryptionFailure == null && message.call == null
@@ -241,7 +247,10 @@ internal fun ConversationSearchBar(
     }
 }
 
-/** Forward (and share) picker: Messages' list rows for the conversations in [rooms]. */
+/**
+ * Forward (and share) picker: Messages' list rows for the conversations in [rooms], and a search over them. With
+ * [people] it also finds those one has no conversation with yet.
+ */
 @Composable
 internal fun ForwardScreen(
     rooms: List<MatrixRoom>,
@@ -253,39 +262,82 @@ internal fun ForwardScreen(
     emptyText: String = str(R.string.no_other_conversations),
     /** Above the conversations: whose they are. */
     header: (@Composable () -> Unit)? = null,
+    people: PeopleSource? = null,
+    /** People the search doesn't offer. */
+    hiddenPeople: Set<String> = emptySet(),
+    onPickPerson: (KnownPerson) -> Unit = {},
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val typed = query.trim()
     BackHandler(onBack = onBack)
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
+    // Finding people reads the members of every group, so only once something is searched for.
+    var searched by remember { mutableStateOf(false) }
+    LaunchedEffect(typed) { if (typed.isNotEmpty()) searched = true }
+    val known by remember(people, searched) { people?.known?.takeIf { searched } ?: flowOf(emptyList()) }.collectAsState(emptyList())
+    val contacts by PhoneContacts.people.collectAsState()
+    val directory = rememberDirectorySearch(people, typed)
+    val found = remember(typed, rooms, people, known, contacts, directory.found, hiddenPeople) {
+        findRecipients(typed, rooms, known, contacts?.values.orEmpty(), directory.found, hiddenPeople)
+            .let { if (people == null) FoundRecipients(it.rooms) else it }
+    }
+    val list = rememberLazyListState()
     val colors = MaterialTheme.colorScheme
     Scaffold(
         containerColor = colors.surfaceContainer,
         topBar = {
-            Row(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    Text(preview, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
+                    Column(Modifier.padding(start = 8.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        Text(preview, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
+                if (rooms.isNotEmpty() || people != null) ListSearchField(
+                    query,
+                    onValue = {
+                        query = it
+                        // The best matches are on top, wherever the list was.
+                        list.requestScrollToItem(0)
+                    },
+                    placeholder = str(if (people == null) R.string.search_conversations else R.string.search_conversations_and_people),
+                    modifier = Modifier.testTag("recipient-search"),
+                )
             }
         },
     ) { padding ->
         ContentSheet(padding) {
-            LazyColumn(contentPadding = sheetContentPadding(padding)) {
+            LazyColumn(Modifier.imePadding(), state = list, contentPadding = sheetContentPadding(padding)) {
                 if (header != null) item(key = "header") { header() }
-                if (rooms.isEmpty()) {
-                    item {
+                if (found.isEmpty) {
+                    item(key = "empty") {
                         Text(
-                            emptyText,
+                            when {
+                                typed.isEmpty() -> emptyText
+                                directory.searching -> str(R.string.searching)
+                                people != null -> str(R.string.nobody_found_by_that_name_a_full)
+                                else -> str(R.string.no_conversations_match, typed)
+                            },
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
                         )
                     }
                 }
-                items(rooms, key = { it.id }) { room ->
+                items(found.rooms, key = { it.id }) { room ->
                     ConversationRow(room = room, muted = room.id in mutedRoomIds, onClick = { onPick(room) })
                 }
+                val inset = Modifier.padding(horizontal = 12.dp)
+                found.typedId?.let { person ->
+                    item(key = "typed id") {
+                        PersonRow(person.name, person.userId, enabled = true, onClick = { onPickPerson(person) }, inset) { Avatar(name = person.name, size = 48.dp) }
+                    }
+                }
+                peopleSection(str(R.string.people_you_know), found.people, enabled = true, from = { null }, onPick = onPickPerson, modifier = inset)
+                peopleSection(str(R.string.from_the_directory), found.directory, enabled = true, from = { null }, onPick = onPickPerson, modifier = inset)
             }
         }
     }
