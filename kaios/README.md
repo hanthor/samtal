@@ -3,7 +3,7 @@
 A small Matrix and Beeper client for a flip phone with a 240×320 screen and no touch, such as the TCL Flip 4 5G. It is a
 web app on [matrix-js-sdk](https://github.com/matrix-org/matrix-js-sdk), with the SDK's Rust encryption as WebAssembly.
 
-**It has not run on a KaiOS phone, or signed in to Beeper.** It has been driven in desktop Chromium at 240×320 against a
+**It has not run on a KaiOS phone, or signed in to Beeper.** It has been driven in Chromium and in Firefox 123 (the engine line of KaiOS 4) at 240×320 against a
 local Synapse: password sign-in, recovery key, encrypted messages both ways, a restart, and a made-up bridged room.
 
 ## Run it

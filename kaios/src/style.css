@@ -23,7 +23,10 @@ input { width: 100%; padding: 5px; font: inherit; color: inherit; background: no
 input:focus { border-color: var(--accent); outline: none; }
 .note { padding: 8px; color: var(--dim); font-size: 13px; }
 .error { color: #c0362c; }
-.chat { display: flex; flex-direction: column; gap: 3px; padding: 5px; }
+/* A conversation scrolls on its own, so that the message box stays at the bottom. */
+main:has(.composer) { display: flex; flex-direction: column; }
+.chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 5px; }
+.chat > :first-child { margin-top: auto; }
 .msg { max-width: 85%; align-self: flex-start; padding: 4px 8px; border-radius: 12px; background: var(--theirs); overflow-wrap: anywhere; white-space: pre-wrap; }
 .msg.mine { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
 .msg small { display: block; font-size: 11px; opacity: 0.75; }

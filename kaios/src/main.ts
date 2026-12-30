@@ -305,8 +305,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
   };
   const draw = () => {
     const events = messagesOf(room);
-    const bottom = list.parentElement;
-    const atEnd = !bottom || bottom.scrollHeight - bottom.scrollTop - bottom.clientHeight < 40;
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
     const reports = deliveries(room);
     list.replaceChildren(
@@ -329,7 +328,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
       }),
     );
     if (focused) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
-    else if (atEnd && bottom) bottom.scrollTop = bottom.scrollHeight;
+    else if (atEnd) list.scrollTop = list.scrollHeight;
     const last = events.at(-1);
     if (last && !last.status && last.getId() !== read && !document.hidden) {
       read = last.getId()!;
@@ -352,8 +351,8 @@ function chat(room: Room, limit: number, archived: boolean): void {
   onChange = draw;
   show(screen);
   draw();
+  list.scrollTop = list.scrollHeight;
   input.focus();
-  input.scrollIntoView();
 }
 
 const session = savedSession();
