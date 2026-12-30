@@ -23,6 +23,7 @@ import dev.send.matrix.notifications.GoogleUnregistrations
 import dev.send.matrix.notifications.NotificationsDialog
 import dev.send.matrix.notifications.PushGateway
 import dev.send.matrix.notifications.PushRegistration
+import dev.send.matrix.notifications.pushCheckNeeded
 import dev.send.matrix.notifications.PushStatus
 import dev.send.matrix.notifications.automaticDistributor
 import dev.send.matrix.notifications.notificationSummary
@@ -38,6 +39,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -281,6 +283,51 @@ class GooglePushTest {
         PushRegistration.start(app)
         await("registered") { registrations().size > again }
         assertEquals(kept, registrations().last().getStringExtra("token"))
+    }
+
+    @Test
+    fun thePeriodicCheckReplacesAGoogleEndpointTheHomeserverDropped() {
+        val first = subscribed()
+        PushRegistration.pusherListed = { _, _ -> false }
+        val asked = registrations().size
+        runBlocking { PushRegistration.recheck(app) }
+        assertNull(prefs().getString("endpoint", null))
+        assertTrue(PushRegistration.awaitsEndpoint(app))
+        answerUnregistrations()
+        await("registered anew") { registrations().size > asked }
+        assertTrue(registrations().last().getStringExtra("token") != first)
+    }
+
+    @Test
+    fun thePeriodicCheckLeavesAPusherThatIsThereOrCannotBeAskedAbout() {
+        subscribed()
+        val asked = registrations().size
+        listOf(true, null).forEach { answer ->
+            PushRegistration.pusherListed = { _, _ -> answer }
+            runBlocking { PushRegistration.recheck(app) }
+            assertEquals(ENDPOINT, prefs().getString("endpoint", null))
+            assertEquals(asked, registrations().size)
+        }
+    }
+
+    @Test
+    fun thePeriodicCheckAsksAnotherDistributorAgainAndKeepsItsEndpoint() {
+        installNtfy()
+        PushRegistration.useDistributor(app, NTFY)
+        prefs().edit().putString("endpoint", "https://ntfy.example.org/up1").commit()
+        PushRegistration.pusherListed = { _, _ -> false }
+        val asked = registrations().size
+        runBlocking { PushRegistration.recheck(app) }
+        assertEquals(asked + 1, registrations().size)
+        assertEquals("https://ntfy.example.org/up1", prefs().getString("endpoint", null))
+    }
+
+    @Test
+    fun thePeriodicCheckRunsWithPushAndOutlastsARegistration() {
+        assertEquals(true, pushCheckNeeded(signedIn = true, backgroundChosen = false, hasEndpoint = true))
+        assertNull("registering anew", pushCheckNeeded(signedIn = true, backgroundChosen = false, hasEndpoint = false))
+        assertEquals(false, pushCheckNeeded(signedIn = true, backgroundChosen = true, hasEndpoint = true))
+        assertEquals(false, pushCheckNeeded(signedIn = false, backgroundChosen = false, hasEndpoint = false))
     }
 
     @Test
