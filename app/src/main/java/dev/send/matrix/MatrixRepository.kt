@@ -1513,6 +1513,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     } ?: return@inEvent declined("no name in time")
                     // Someone without a name goes by their ID, as the notification client shows them.
                     val senderName = found.getOrNull()?.takeIf { it.isNotBlank() } ?: senderId
+                    val senderPicture = room.heroes().firstOrNull { it.userId == senderId }?.avatarUrl
+                        ?: withTimeoutOrNull(SENDER_NAME_TIMEOUT_MS) { runCatching { room.memberAvatarUrl(senderId) }.getOrNull() }
                     logPerfStep("alone: named")
                     ParsedNotification.Message(
                         roomId = roomId,
@@ -1524,6 +1526,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         body = body,
                         timestampMillis = event.timestamp().toLong(),
                         threadRoot = event.threadRootEventId(),
+                        senderAvatarUrl = senderPicture,
                     )
                 }
             }
@@ -2562,6 +2565,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.w(TAG, "No name for $roomId", error)
+            null
+        }
+    }
+
+    /** The picture the list shows for [roomId] (`mxc://` or a contact's), also before the list has been read. */
+    internal suspend fun pictureOf(roomId: String): String? = withContext(Dispatchers.IO) {
+        _joinedRooms.value.firstOrNull { it.id == roomId }?.avatarUrl ?: try {
+            client?.getRoom(roomId)?.use { room ->
+                val info = room.roomInfo()
+                val bridge = roomMarks.current().bridge(roomId)
+                val contact = contactOf(room, roomId, info, bridge, room.displayName().orEmpty().ifBlank { roomId })
+                contactPictureOf(contact) ?: info.avatarUrl ?: contact?.avatarUrl
+                    ?: if (room.isDirect()) info.heroes.singleOrNull()?.avatarUrl else null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "No picture for $roomId", error)
             null
         }
     }

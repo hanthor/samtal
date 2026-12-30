@@ -4,6 +4,8 @@ import kotlinx.coroutines.sync.withLock
 import dev.send.matrix.AccountRegistry
 import dev.send.matrix.SendSettings
 import android.content.Context
+import android.graphics.Bitmap
+import dev.send.matrix.AppLock
 import android.os.SystemClock
 import android.util.Log
 import dev.send.matrix.AccountContext
@@ -20,8 +22,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.NotificationItem
 
 /**
@@ -34,6 +38,8 @@ internal object NotificationRouter {
     private const val KEY_SINCE = "notify_since"
     private const val KEY_NOTIFIED = "notified_events"
     private const val NOTIFIED_LIMIT = 300
+    private const val PICTURE_WAIT_MS = 2_000L
+    private const val PICTURE_SIZE_PX = 144
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notifiedLock = Any()
@@ -127,7 +133,7 @@ internal object NotificationRouter {
             body = str(R.string.new_message), timestampMillis = System.currentTimeMillis(),
         )
         val quiet = runCatching { isQuiet(context, repository.ownUserId(), message) }.getOrDefault(false)
-        MessageNotifier.showMessage(context, message, runCatching { repository.ownUserId() }.getOrNull(), silent = quiet)
+        MessageNotifier.showMessage(context, message, runCatching { repository.ownUserId() }.getOrNull(), silent = quiet, pictures = pictures(context, repository, message))
         PushLog.add(context, "shown without its text")
     }
 
@@ -217,7 +223,35 @@ internal object NotificationRouter {
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
         if (skip) return
         val named = message.asListed(repository.listedAs(message.roomId))
-        sharedRooms.withLock { showOnce(context, named, ownUserId) }
+        val pictures = pictures(context, repository, named)
+        sharedRooms.withLock { showOnce(context, named, ownUserId, pictures) }
+    }
+
+    /**
+     * The pictures for [message]'s notification. One that isn't there in time is left for the next message: the
+     * notification matters more than its picture.
+     */
+    private suspend fun pictures(context: Context, repository: MatrixRepository, message: ParsedNotification.Message): MessagePictures {
+        if (AppLock.rules(context).contentFor(message.roomId) == NotificationContent.Hidden) return MessagePictures()
+        suspend fun load(url: String?): Bitmap? = url?.let {
+            withTimeoutOrNull(PICTURE_WAIT_MS) {
+                try {
+                    repository.avatarBitmap(it, PICTURE_SIZE_PX)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "No picture for the notification of ${message.eventId}", error)
+                    null
+                }
+            }
+        }
+        return coroutineScope {
+            val room = async { load(repository.pictureOf(message.roomId)) }
+            val sender = async { load(message.senderAvatarUrl) }
+            // In a 1:1 the conversation's picture is the other person's, where they have none of their own here.
+            val conversation = room.await()
+            MessagePictures(sender = sender.await() ?: conversation.takeUnless { message.isGroup }, conversation = conversation)
+        }
     }
 
     /**
@@ -225,18 +259,18 @@ internal object NotificationRouter {
      * over when it is the one this person writes from there ([SendSettings.sendAs]), without another sound, or when
      * the first had to be quiet and it doesn't.
      */
-    internal fun showOnce(context: Context, message: ParsedNotification.Message, ownUserId: String?) {
+    internal fun showOnce(context: Context, message: ParsedNotification.Message, ownUserId: String?, pictures: MessagePictures = MessagePictures()) {
         if (!claim(context, message.eventId)) return
         val quiet = isQuiet(context, ownUserId, message)
         val told = AccountRegistry.get(context).state.value.accounts.filter { it.id != context.accountId() }
             .firstOrNull { isNotified(AccountContext(context, it.id), message.eventId) }
-        if (told == null) return MessageNotifier.showMessage(context, message, ownUserId, silent = quiet)
+        if (told == null) return MessageNotifier.showMessage(context, message, ownUserId, silent = quiet, pictures = pictures)
         val other = AccountContext(context, told.id)
         val sounded = !isQuiet(other, told.userId, message)
         val writesHere = SendSettings.get(context).sendAs.value[message.roomId] == context.accountId() && MessageNotifier.shows(other, message.roomId, message.threadRoot)
         if (!writesHere && (sounded || quiet)) return
         MessageNotifier.cancelThread(other, message.roomId, message.threadRoot)
-        MessageNotifier.showMessage(context, message, ownUserId, silent = sounded || quiet)
+        MessageNotifier.showMessage(context, message, ownUserId, silent = sounded || quiet, pictures = pictures)
     }
 
     /** Whether the quiet hours of [accountId] keep [parsed] silent now. */

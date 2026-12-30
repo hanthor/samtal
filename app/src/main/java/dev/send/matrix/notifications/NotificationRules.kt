@@ -41,7 +41,7 @@ internal data class NotificationRules(
     fun apply(message: ParsedNotification.Message): ParsedNotification.Message = when (contentFor(message.roomId)) {
         NotificationContent.Full -> message
         NotificationContent.Name -> message.copy(body = HIDDEN_BODY)
-        NotificationContent.Hidden -> message.copy(body = HIDDEN_BODY, senderId = HIDDEN_ID, senderName = "Samtal", roomName = "Samtal", isGroup = false)
+        NotificationContent.Hidden -> message.copy(body = HIDDEN_BODY, senderId = HIDDEN_ID, senderName = "Samtal", roomName = "Samtal", isGroup = false, senderAvatarUrl = null)
     }
 
     /** The user's own reply, as it is added to its conversation's notification. */
