@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -192,8 +193,7 @@ class AccessibilityUiTest {
      * [text] is on screen, inside the window horizontally, not cut by an ancestor's clip, and laid out whole: no
      * ellipsized line, no line dropped by maxLines and no line wider than the text's own box.
      */
-    private fun assertShownWhole(text: String) {
-        val interaction = composeRule.onNodeWithText(text, useUnmergedTree = true)
+    private fun assertShownWhole(text: String, interaction: SemanticsNodeInteraction = composeRule.onNodeWithText(text, useUnmergedTree = true)) {
         interaction.assertIsDisplayed()
         val node = interaction.fetchSemanticsNode()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -299,14 +299,15 @@ class AccessibilityUiTest {
     @Test
     fun settingsAtDoubleFontScale() {
         showSettings(ThemeChoice.Light, fontScale = 2f)
-        assertShownWhole("Settings")
+        // A large top bar holds its title twice, the small one hidden until it collapses; the large one comes last.
+        assertShownWhole("Settings", composeRule.onAllNodesWithText("Settings", useUnmergedTree = true).onLast())
         // At this size the rows further down start below the fold.
-        listOf("Hear outgoing and incoming message sounds", "Choose theme").forEach { row ->
+        listOf("Message sounds", "Theme").forEach { row ->
             composeRule.onNodeWithText(row).performScrollTo()
             assertShownWhole(row)
         }
         assertTarget("Back")
-        composeRule.onNode(hasText("Choose theme") and hasClickAction()).assertTouchTarget("Choose theme row")
+        composeRule.onNode(hasText("Theme") and hasClickAction()).assertTouchTarget("Theme row")
         assertClickablesLabelled()
         shot("a11y-font200-settings")
     }
@@ -339,7 +340,7 @@ class AccessibilityUiTest {
     @Test
     fun darkSettings() {
         showSettings(ThemeChoice.Dark, fontScale = 1f)
-        composeRule.onNodeWithText("Choose theme").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Theme").performScrollTo().assertIsDisplayed()
         shot("dark-settings")
     }
 }

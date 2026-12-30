@@ -98,10 +98,10 @@ class PixelExperienceTest {
     fun timesFollowThePhonesClock() {
         val evening = java.time.LocalDate.of(2026, 3, 2).atTime(9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
-        assertEquals(listOf("Later today, 18:00", "Later tonight, 21:00", "Tomorrow, 08:00", "Tomorrow, 13:00"), scheduleOptions(context, evening).map { it.label })
+        assertEquals(listOf("Later today, 17:00", "Later tonight, 21:00", "Tomorrow, 08:00"), scheduleOptions(context, evening).map { it.label })
         assertEquals("09:00", clockTime(context, evening))
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        assertEquals("Later today, 6:00 PM", scheduleOptions(context, evening).first().label.replace('\u202f', ' '))
+        assertEquals("Later today, 5:00 PM", scheduleOptions(context, evening).first().label.replace('\u202f', ' '))
     }
 
     @Test

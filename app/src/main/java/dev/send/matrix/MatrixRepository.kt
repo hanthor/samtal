@@ -450,7 +450,13 @@ private val VerificationFlow.inProgress: Boolean
     }
 
 /** A finished voice recording ready for upload. */
-data class VoiceRecording(val file: File, val durationMillis: Long, val waveform: List<Float>)
+data class VoiceRecording(
+    val file: File,
+    val durationMillis: Long,
+    val waveform: List<Float>,
+    /** An emoji chosen to go with it, sent as the voice message's caption. */
+    val effect: String? = null,
+)
 
 /** One account: its session, conversations and everything kept for it. [get] is the account in view. */
 class MatrixRepository(context: Context, internal val accountId: String = FIRST_ACCOUNT) {
@@ -4322,6 +4328,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     suspend fun linkPreview(url: String): LinkPreview? {
         linkPreviews.get(url)?.let { return it.orElse(null) }
+        if (!previewsMayDownload(appContext)) return null
         return linkPreviewRequests.get(url) { fetchLinkPreview(url) }
     }
 
@@ -4572,7 +4579,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun sendVoiceMessage(timeline: Timeline, room: Room, recording: VoiceRecording) = withContext(Dispatchers.IO) {
         try {
             roomMarks.current().features(room.id())?.let { requireCarried(it, FEATURE_VOICE, VOICE_MIMETYPE, recording.file.length()) }
-            val params = UploadParameters(UploadSource.File(recording.file.absolutePath), null, null, null, null, null)
+            val params = UploadParameters(UploadSource.File(recording.file.absolutePath), recording.effect, null, null, null, null)
             val info = AudioInfo(Duration.ofMillis(recording.durationMillis), recording.file.length().toULong(), VOICE_MIMETYPE)
             timeline.sendVoiceMessage(params, info, recording.waveform).use { it.join() }
         } finally {

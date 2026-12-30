@@ -403,8 +403,11 @@ internal fun ConversationSelectionBar(
     actions: ConversationListActions,
     archivedView: Boolean,
     mutedForNowIds: Set<String> = emptySet(),
+    /** How many conversations are pinned, for the limit on pinning more. */
+    pinned: Int = 0,
 ) {
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     var showMenu by remember { mutableStateOf(false) }
     Surface(color = colors.surfaceContainer, modifier = Modifier.statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -417,7 +420,15 @@ internal fun ConversationSelectionBar(
             )
             if (!archivedView) {
                 val unpin = selected.isNotEmpty() && selected.all { it.pinned }
-                IconButton(onClick = { actions.setPinned(selected, !unpin); state.clearSelection() }) {
+                IconButton(onClick = {
+                    // Refused whole, with the selection kept to choose again.
+                    if (!unpin && !canPinMore(selected, pinned)) scope.launch {
+                        state.snackbar.showSnackbar(plural(R.plurals.you_can_pin_up_to_conversations, MAX_PINNED))
+                    } else {
+                        actions.setPinned(selected, !unpin)
+                        state.clearSelection()
+                    }
+                }) {
                     Icon(if (unpin) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = if (unpin) str(R.string.unpin_conversation) else str(R.string.pin_conversation))
                 }
                 val unsnooze = selected.isNotEmpty() && selected.all { it.snoozedUntilMillis != null }

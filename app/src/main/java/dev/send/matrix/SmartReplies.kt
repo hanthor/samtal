@@ -17,11 +17,13 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /** A message older than this isn't answered with a quick word any more. */
@@ -79,9 +81,40 @@ internal fun smartReplies(message: MatrixMessage?, nowMillis: Long, largeRoom: B
     return REPLY_RULES.firstOrNull { it.pattern.containsMatchIn(text) }?.replies?.toList().orEmpty()
 }
 
-/** Messages' suggested replies over the composer; picking one puts it there, ready to change or send. */
+/**
+ * Sends a suggested [reply] as the Send button would a typed one: held first while Undo send is on. One that can't
+ * be held stays in the composer.
+ */
+internal fun sendSuggestedReply(
+    reply: String,
+    hold: ((HeldDraft) -> Unit)?,
+    onDraft: (String) -> Unit,
+    onSendMentioning: ((MatrixMessage?, List<RoomPerson>) -> Unit)?,
+    onSend: (MatrixMessage?) -> Unit,
+    onProblem: (String) -> Unit,
+) {
+    if (hold != null) {
+        try {
+            hold(HeldDraft(reply, emptyList(), null, emptyList()))
+        } catch (failure: Exception) {
+            onDraft(reply)
+            onProblem(failure.message ?: str(R.string.message_could_not_be_sent))
+        }
+    } else {
+        // What is sent is read from the draft.
+        onDraft(reply)
+        if (onSendMentioning != null) onSendMentioning(null, emptyList()) else onSend(null)
+    }
+}
+
+/**
+ * Messages' suggested replies over the composer. Picking one puts it there, ready to change or send; with Settings →
+ * Smart replies → Send immediately, it goes to [onSendNow].
+ */
 @Composable
-internal fun SmartReplyRow(replies: List<String>, onPick: (String) -> Unit) {
+internal fun SmartReplyRow(replies: List<String>, onPick: (String) -> Unit, onSendNow: (String) -> Unit = onPick) {
+    val context = LocalContext.current
+    val sendsAtOnce by remember { SendSettings.get(context) }.smartReplySends.collectAsState()
     // What was offered stays in place while the row folds away.
     var shown by remember { mutableStateOf(replies) }
     LaunchedEffect(replies) { if (replies.isNotEmpty()) shown = replies }
@@ -95,7 +128,9 @@ internal fun SmartReplyRow(replies: List<String>, onPick: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
         ) {
             replies.ifEmpty { shown }.forEach { reply ->
-                SuggestionChip(onClick = { onPick(reply) }, label = { Text(reply, style = MaterialTheme.typography.bodyLarge) }, shape = CircleShape)
+                SuggestionChip(
+                    // Not from a row that is folding away: a second tap would send twice.
+                    onClick = { if (replies.isNotEmpty()) (if (sendsAtOnce) onSendNow else onPick)(reply) }, label = { Text(reply, style = MaterialTheme.typography.bodyLarge) }, shape = CircleShape)
             }
         }
     }

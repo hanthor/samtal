@@ -3,6 +3,7 @@ package dev.send.matrix
 import android.app.Application
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -206,7 +207,8 @@ class NudgesTest {
                 )
             }
         }
-        compose.onNodeWithText("Quiet hours").assertIsDisplayed()
+        compose.onNodeWithText("Quiet hours").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Suggestions").performScrollTo().performClick()
         compose.onNodeWithText("Replies and follow-ups").performClick()
         saveScreenshot(compose, "nudges-settings")
         compose.onNodeWithText("Suggest messages to reply to").assertIsOn().performClick().assertIsOff()

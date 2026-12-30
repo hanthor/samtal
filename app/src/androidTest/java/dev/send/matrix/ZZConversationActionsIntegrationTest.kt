@@ -208,7 +208,7 @@ class ZZConversationActionsIntegrationTest {
         val scheduledText = "Scheduled from Alice $stamp"
         composeRule.onNode(hasSetTextAction()).performTextInput(scheduledText)
         composeRule.onNodeWithContentDescription("Send").performTouchInput { longClick() }
-        waitForUi("the Schedule send sheet", 10_000, ::conversationState) { hasNodeWithText("Schedule send") && hasNodeWithText("Pick date and time") }
+        waitForUi("the Schedule send sheet", 10_000, ::conversationState) { hasNodeWithText("Schedule send", substring = true) && hasNodeWithText("Pick date and time") }
         composeRule.auditShot("live-schedule-send")
         androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
         waitForUi("the sheet to close", 10_000, ::conversationState) { !hasNodeWithText("Pick date and time") }

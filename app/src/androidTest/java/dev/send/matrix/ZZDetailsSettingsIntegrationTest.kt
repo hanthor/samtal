@@ -171,7 +171,7 @@ class ZZDetailsSettingsIntegrationTest {
         composeRule.onNodeWithContentDescription("Account").performClick()
         waitForUi("the account menu", 10_000, ::state) { hasNodeWithText("Settings") }
         composeRule.onNodeWithText("Settings").performClick()
-        waitForUi("Settings", 10_000, ::state) { hasNodeWithText("Choose theme") }
+        waitForUi("Settings", 10_000, ::state) { hasNodeWithText("Chat & messaging") }
         composeRule.onNodeWithText("Devices").performScrollTo().performClick()
         waitForUi("the probe in Devices", 60_000, ::state) { hasNodeWithText(probeName) }
         composeRule.auditShot("live-devices")

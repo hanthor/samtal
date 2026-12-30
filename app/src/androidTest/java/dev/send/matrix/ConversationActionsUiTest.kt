@@ -172,7 +172,7 @@ class ConversationActionsUiTest {
 
         // Hold Send: Messages' Schedule send sheet with quick times and a date/time picker.
         composeRule.onNodeWithContentDescription("Send").performTouchInput { longClick() }
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Schedule send").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Schedule send", substring = true).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("Pick date and time").assertIsDisplayed()
         composeRule.auditShot("schedule-send")
         composeRule.onNodeWithText(option.label).performClick()
@@ -626,6 +626,7 @@ class ConversationActionsUiTest {
         composeRule.onNodeWithContentDescription("Stop recording").performClick()
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithContentDescription("Play recording").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("No emoji").assertIsDisplayed()
         // Attach closes the panel and leaves the clip in the composer for the send button.
         composeRule.onNodeWithText("Attach").performClick()
         composeRule.mainClock.advanceTimeBy(500)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -87,6 +88,31 @@ internal fun DeletedBubble(isFromMe: Boolean, shape: Shape, isLastInGroup: Boole
                 Spacer(Modifier.width(8.dp))
                 Text(str(R.string.message_deleted), style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
             }
+        }
+    }
+}
+
+/** Whether [message] draws a text bubble, which holds its quote; media, polls and places alone don't. */
+internal fun hasTextBubble(message: MatrixMessage): Boolean = when {
+    message.poll != null || message.unshown != null || message.location != null || message.live != null -> false
+    message.attachment != null || message.viewOnce != null -> message.text.isNotBlank()
+    else -> true
+}
+
+/** The quote of a reply that is only a photo, voice message, poll or place, in a bubble of its own above it. */
+@Composable
+internal fun StandaloneReplyQuote(quote: ReplyQuote, isFromMe: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
+        contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (isFromMe) colors.primaryContainer else colors.surfaceContainer,
+            modifier = modifier.widthIn(max = 280.dp),
+        ) {
+            ReplyQuoteBlock(quote, isFromMe, onClick, onLongClick, Modifier.padding(6.dp))
         }
     }
 }

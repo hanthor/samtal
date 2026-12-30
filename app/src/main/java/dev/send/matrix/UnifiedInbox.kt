@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -410,17 +411,21 @@ internal fun mergeHits(states: List<Pair<String, MessageSearchState>>): MessageS
 
 /** A conversation's picture in a list, with small marks of its accounts where several of them are in it. */
 @Composable
-internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) {
+internal fun RowAvatar(room: MatrixRoom, pictureModifier: Modifier = Modifier) = ConversationAvatar(room, pictureModifier, size = 52.dp, mark = 18.dp)
+
+/** The conversation's picture with its network's and, with several accounts, its accounts' marks. */
+@Composable
+internal fun ConversationAvatar(room: MatrixRoom, pictureModifier: Modifier, size: Dp, mark: Dp) {
     val accounts = LocalRowAccounts.current
     val accountId = splitAccountKey(room.id).first
     val entry = accounts?.entries?.firstOrNull { it.id == accountId }
     if (entry == null) {
-        BridgedAvatar(room.bridge, mark = 18.dp) { Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } }
+        BridgedAvatar(room.bridge, mark = 18.dp) { Box(pictureModifier) { Avatar(name = room.name, size = size, url = room.avatarUrl) } }
         return
     }
     Box {
         // The network's mark makes room for the accounts'.
-        OfAccount(accountId) { BridgedAvatar(room.bridge, mark = 18.dp, at = if (room.alsoIn.isEmpty()) Alignment.BottomEnd else Alignment.TopEnd) { Box(pictureModifier) { Avatar(name = room.name, size = 52.dp, url = room.avatarUrl) } } }
+        OfAccount(accountId) { BridgedAvatar(room.bridge, mark = mark, at = if (room.alsoIn.isEmpty()) Alignment.BottomEnd else Alignment.TopEnd) { Box(pictureModifier) { Avatar(name = room.name, size = size, url = room.avatarUrl) } } }
         val others = room.alsoIn.mapNotNull { other -> accounts.entries.firstOrNull { it.id == splitAccountKey(other.id).first } }
         if (others.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clearAndSetSemantics { contentDescription = str(R.string.in_accounts, (listOf(entry) + others).joinToString(" ${str(R.string.and_2)} ") { accounts.labelOf(it.id) }) }) {
             // The account it opens in is in front; more than two wouldn't leave anything of the picture.

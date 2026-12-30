@@ -2,6 +2,13 @@ package dev.send.matrix
 
 import android.content.Context
 import android.text.format.DateUtils
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.Brightness4
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,8 +71,8 @@ sealed interface ScheduledAction {
 internal data class ScheduleOption(val label: String, val sendAtMillis: Long)
 
 /**
- * Messages' quick times: later today at 6 PM and tonight at 9 PM while they are still at least a few minutes
- * away, then tomorrow morning at 8 and tomorrow afternoon at 1 (times in the device's time zone).
+ * Messages' quick times: later today at 5 PM and tonight at 9 PM while they are still at least a few minutes
+ * away, then tomorrow morning at 8 (times in the device's time zone).
  */
 internal fun scheduleOptions(context: Context, nowMillis: Long = System.currentTimeMillis()): List<ScheduleOption> {
     fun at(dayOffset: Int, hour: Int): Long = Calendar.getInstance().apply {
@@ -79,10 +86,9 @@ internal fun scheduleOptions(context: Context, nowMillis: Long = System.currentT
     val soonest = nowMillis + MIN_SCHEDULE_LEAD_MS
     fun option(day: String, at: Long) = ScheduleOption("$day, ${DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME)}", at)
     return listOfNotNull(
-        option(str(R.string.later_today), at(0, 18)).takeIf { it.sendAtMillis >= soonest },
+        option(str(R.string.later_today), at(0, 17)).takeIf { it.sendAtMillis >= soonest },
         option(str(R.string.later_tonight), at(0, 21)).takeIf { it.sendAtMillis >= soonest },
         option(str(R.string.tomorrow), at(1, 8)),
-        option(str(R.string.tomorrow), at(1, 13)),
     )
 }
 
@@ -106,8 +112,8 @@ internal fun scheduleLabel(context: Context, sendAtMillis: Long, nowMillis: Long
 private fun dayNumber(millis: Long): Long = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
 /**
- * Messages' "Schedule send" sheet (long-press Send): quick times, or "Pick date and time" through the Material
- * date and time pickers. [onPick] gets the chosen time; a time less than a minute away is refused in place.
+ * A sheet of quick times, or "Pick date and time" through the Material date and time pickers, for reminders and
+ * snoozing. [onPick] gets the chosen time; a time less than a minute away is refused in place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +128,6 @@ internal fun ScheduleSendSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     var pickingDate by remember { mutableStateOf(false) }
-    var pickedDay by remember { mutableStateOf<Long?>(null) }
     var tooSoon by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -147,37 +152,91 @@ internal fun ScheduleSendSheet(
             footer()
         }
     }
-    if (pickingDate) {
+    if (pickingDate) PickDateAndTime(confirm, onPick, onTooSoon = { tooSoon = true }, onDone = { pickingDate = false })
+}
+
+/** "CST", or "GMT+1": the phone's time zone as it is named now. */
+internal fun timeZoneName(zone: java.util.TimeZone = java.util.TimeZone.getDefault(), nowMillis: Long = System.currentTimeMillis()): String =
+    zone.getDisplayName(zone.inDaylightTime(java.util.Date(nowMillis)), java.util.TimeZone.SHORT)
+
+/** Messages' "Schedule send" dialog (long-press Send, or its attachment tile). */
+@Composable
+internal fun ScheduleSendDialog(
+    onPick: (sendAtMillis: Long) -> Unit,
+    onDismiss: () -> Unit,
+    options: List<ScheduleOption> = LocalContext.current.let { context -> remember { scheduleOptions(context) } },
+) {
+    var pickingDate by remember { mutableStateOf(false) }
+    var tooSoon by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(str(R.string.schedule_send_in_zone, timeZoneName())) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // Nothing is stored on the server: this phone has to send it.
+                Text(str(R.string.schedule_send_note), modifier = Modifier.padding(bottom = 16.dp))
+                options.forEach { option ->
+                    val hour = remember(option) { Calendar.getInstance().apply { timeInMillis = option.sendAtMillis }.get(Calendar.HOUR_OF_DAY) }
+                    val icon = when {
+                        hour >= 20 -> Icons.Outlined.Brightness4
+                        hour >= 12 -> Icons.Outlined.Brightness6
+                        else -> Icons.Outlined.DarkMode
+                    }
+                    DialogRow(icon, option.label) { onPick(option.sendAtMillis) }
+                }
+                HorizontalDivider()
+                DialogRow(Icons.Outlined.Event, str(R.string.pick_date_and_time)) { pickingDate = true }
+                if (tooSoon) Text(str(R.string.choose_a_time_at_least_a_minute), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str(R.string.cancel)) } },
+    )
+    if (pickingDate) PickDateAndTime(str(R.string.schedule), onPick, onTooSoon = { tooSoon = true }, onDone = { pickingDate = false })
+}
+
+@Composable
+private fun DialogRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null)
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** The day, then the time; [onDone] once either was dismissed or a time chosen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickDateAndTime(confirm: String, onPick: (Long) -> Unit, onTooSoon: () -> Unit, onDone: () -> Unit) {
+    var pickedDay by remember { mutableStateOf<Long?>(null) }
+    val day = pickedDay
+    if (day == null) {
         val dateState = rememberDatePickerState(initialSelectedDateMillis = utcMidnightOfToday())
         DatePickerDialog(
-            onDismissRequest = { pickingDate = false },
+            onDismissRequest = onDone,
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickedDay = dateState.selectedDateMillis
-                        pickingDate = false
-                    },
-                    enabled = dateState.selectedDateMillis != null,
-                ) { Text(str(R.string.next)) }
+                TextButton(onClick = { pickedDay = dateState.selectedDateMillis }, enabled = dateState.selectedDateMillis != null) { Text(str(R.string.next)) }
             },
-            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text(str(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = onDone) { Text(str(R.string.cancel)) } },
         ) { DatePicker(state = dateState) }
-    }
-    pickedDay?.let { day ->
+    } else {
         val now = Calendar.getInstance()
         val timeState = rememberTimePickerState(initialHour = (now.get(Calendar.HOUR_OF_DAY) + 1) % 24, initialMinute = 0)
         AlertDialog(
-            onDismissRequest = { pickedDay = null },
+            onDismissRequest = onDone,
             title = { Text(str(R.string.pick_a_time)) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
                     val chosen = localDateTime(day, timeState.hour, timeState.minute)
-                    pickedDay = null
-                    if (chosen < System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS) tooSoon = true else onPick(chosen)
+                    onDone()
+                    if (chosen < System.currentTimeMillis() + MIN_SCHEDULE_LEAD_MS) onTooSoon() else onPick(chosen)
                 }) { Text(confirm) }
             },
-            dismissButton = { TextButton(onClick = { pickedDay = null }) { Text(str(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = onDone) { Text(str(R.string.cancel)) } },
         )
     }
 }

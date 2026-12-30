@@ -324,7 +324,7 @@ private fun LookPreview(look: ChatLook, photos: WallpaperPhotos?, modifier: Modi
             WallpaperBackdrop(look.wallpaper, photos, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
                 PreviewBubble(str(R.string.picnic_on_sunday), colors.surfaceContainerHighest, colors.onSurface, Modifier.align(Alignment.Start))
-                PreviewBubble(str(R.string.ill_bring_the_cake), colors.primary, colors.onPrimary, Modifier.align(Alignment.End))
+                PreviewBubble(str(R.string.ill_bring_the_cake), colors.primaryContainer, colors.onPrimaryContainer, Modifier.align(Alignment.End))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.weight(1f).height(36.dp).background(colors.surfaceContainer, CircleShape))
                     Box(Modifier.size(36.dp).background(colors.tertiaryContainer, CircleShape))

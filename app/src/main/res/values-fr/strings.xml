@@ -550,8 +550,7 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">Pendant 1 heure</string>
     <string name="today_only">Aujourd’hui seulement</string>
-    <string name="until_you_turn_this_off">Jusqu’à ce que vous l’arrêtiez</string>
-    <string name="custom">Personnalisé</string>
+    <string name="custom">Durée personnalisée</string>
     <string name="live_location">Position en direct</string>
     <string name="while_you_share_where_you_are">Pendant que vous partagez votre position</string>
     <string name="sharing_your_live_location">Partage de votre position en direct</string>
@@ -594,12 +593,10 @@
     <string name="not_sharing_your_location">Vous ne partagez pas votre position</string>
     <string name="share">Partager</string>
     <string name="stop_sharing_your_location">Arrêter de partager votre position ?</string>
-    <string name="people_in_this_conversation_will_no_longer">Les personnes de cette conversation ne verront plus où vous êtes.</string>
+    <string name="people_in_this_conversation_will_no_longer">Les personnes de cette conversation ne pourront plus voir votre position en direct. Les positions déjà envoyées restent dans l’historique de la conversation.</string>
     <string name="your_location_couldnt_be_found">Impossible de trouver votre position.</string>
     <string name="finding_your_location">Recherche de votre position…</string>
     <string name="accurate_to_about_m">Précision : environ %1$s m</string>
-    <string name="people_in_this_conversation_can_see_where">Les personnes de cette conversation peuvent voir où vous êtes, même quand Samtal est fermé, jusqu’à la fin de la durée choisie ou jusqu’à ce que vous arrêtiez.</string>
-    <string name="sends_where_you_are_now_once">Envoie une seule fois l’endroit où vous êtes maintenant.</string>
     <string name="for_text">Pendant %1$s</string>
     <string name="change_how_long">Modifier la durée</string>
     <string name="is_selected">Sélectionné</string>
@@ -607,6 +604,20 @@
     <string name="set_custom_duration">Définir une durée personnalisée</string>
     <string name="use_the_clock">Utiliser l’horloge</string>
     <string name="type_the_time">Saisir l’heure</string>
+    <string name="location_warning_live">Les personnes de cette conversation pourront voir votre **nom, votre photo** et votre **position en temps réel**.</string>
+    <string name="location_warning_once">Les personnes de cette conversation pourront voir votre **nom, votre photo** et **où vous êtes maintenant**.</string>
+    <string name="learn_more_location">En savoir plus</string>
+    <string name="battery_only_you">Batterie %1$s %% · non partagée</string>
+    <string name="copy_map_link">Copier le lien de la carte</string>
+    <string name="map_link_copied">Lien vers votre position actuelle copié. Il ne vous suit pas.</string>
+    <string name="location_intro_title">Partagez votre position dans les discussions</string>
+    <string name="location_intro_body">Aidez les autres à vous trouver sans quitter Samtal.</string>
+    <string name="location_intro_data">Si les cartes des rues sont activées, la carte vient d’OpenFreeMap et le service d’adresses de votre téléphone indique votre adresse.</string>
+    <string name="location_intro_how">Fonctionnement du partage de position</string>
+    <string name="location_intro_real_time">La position en temps réel est envoyée pendant la durée choisie, même quand Samtal est fermé. Elle n’est disponible que dans les conversations chiffrées de bout en bout. Votre serveur voit que vous partagez et pour combien de temps, mais pas où vous êtes.</string>
+    <string name="location_intro_once">La position unique envoie une seule fois l’endroit où vous êtes.</string>
+    <string name="location_intro_stop">Arrêtez à tout moment depuis le bandeau en haut de la conversation ou depuis la notification. Il n’y a pas de lien public : votre position est visible dans la conversation.</string>
+    <string name="location_intro_continue">Continuer</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">Ce téléphone n’a plus de verrouillage de l’écran : Samtal ne peut donc pas vérifier que c’est bien vous. Configurez-en un pour continuer.</string>
@@ -1303,8 +1314,6 @@
     <string name="show_street_maps">Afficher les plans des rues</string>
     <string name="maps_of_shared_places_come_from_openfreemap">Les cartes des lieux partagés viennent d’OpenFreeMap, qui apprend alors quelle zone vous regardez. Sans elles, Samtal dessine un croquis.</string>
     <string name="bubbles">Bulles</string>
-    <string name="hear_outgoing_and_incoming_message_sounds">Sons des messages envoyés et reçus</string>
-    <string name="pinch_to_zoom_conversation_text">Pincer pour zoomer sur le texte des conversations</string>
     <string name="show_expressive_animations">Afficher les animations expressives</string>
     <string name="suggest_replies">Suggérer des réponses</string>
     <string name="choose_theme">Choisir le thème</string>
@@ -1739,4 +1748,81 @@
     <string name="bridge_unavailable">Indisponible</string>
     <string name="this_account_has_no_bridges">Ce compte n’a aucune passerelle.</string>
     <string name="the_bridges_couldnt_be_listed">Impossible d’afficher la liste des passerelles.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Programmer l’envoi (%1$s)</string>
+    <string name="schedule_send_note">Pour l’envoi, gardez ce téléphone allumé et connecté. Samtal conserve le message sur ce téléphone jusque-là.</string>
+    <string name="take_photo">Prendre une photo</string>
+    <string name="zoom_level">Zoom %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Impossible d’ouvrir l’appareil photo.</string>
+    <string name="the_photo_could_not_be_taken">Impossible de prendre la photo.</string>
+    <string name="the_video_could_not_be_recorded">Impossible d’enregistrer la vidéo.</string>
+    <string name="no_emoji">Aucun emoji</string>
+    <string name="add_emoji_to_the_voice_message">Ajouter %1$s au message vocal</string>
+||||||| parent of 0e4fd83 (Align settings with Google Messages (#246))
+    <string name="connectivity">Connectivité</string>
+    <string name="chat_and_messaging">Discussions et messages</string>
+    <string name="connection_downloads_and_sending">Connexion, téléchargements et envoi</string>
+    <string name="safety_and_privacy">Sécurité et confidentialité</string>
+    <string name="spam_and_content_protection">Protection contre le spam et les contenus</string>
+    <string name="blocked_people_and_message_requests">Personnes bloquées et demandes de message</string>
+    <string name="what_others_can_see">Ce que les autres voient</string>
+    <string name="profile_read_receipts_and_typing">Profil, confirmations de lecture et indicateurs de saisie</string>
+    <string name="notifications_and_sound">Notifications et sons</string>
+    <string name="message_sounds">Sons des messages</string>
+    <string name="play_sounds_when_sending_or_receiving">Émettre un son à l’envoi et à la réception des messages</string>
+    <string name="display">Affichage</string>
+    <string name="theme">Thème</string>
+    <string name="pinch_to_zoom">Pincer pour zoomer</string>
+    <string name="resize_message_text_with_a_pinch">Redimensionner le texte des messages en pinçant</string>
+    <string name="reactions_and_effects">Réactions et effets</string>
+    <string name="expressive_animations">Animations expressives</string>
+    <string name="animations">Animations</string>
+    <string name="smart_features_and_suggestions">Fonctionnalités intelligentes et suggestions</string>
+    <string name="suggestions">Suggestions</string>
+    <string name="smart_replies_and_nudges">Réponses suggérées et rappels</string>
+    <string name="smart_replies">Réponses suggérées</string>
+    <string name="show_suggested_reply_options">Afficher des propositions de réponse</string>
+    <string name="suggestions_are_made_on_this_phone">Les suggestions sont créées sur ce téléphone et vous seul les voyez tant que vous n’en envoyez pas.</string>
+    <string name="when_you_select_a_reply">Lorsque vous choisissez une réponse</string>
+    <string name="edit_before_sending">Modifier avant d’envoyer</string>
+    <string name="create_draft">Créer un brouillon</string>
+    <string name="send_immediately">Envoyer immédiatement</string>
+    <string name="send_directly">Envoyer directement</string>
+    <string name="show_all_previews">Afficher tous les aperçus</string>
+    <string name="show_only_web_link_previews">Afficher uniquement les aperçus de liens</string>
+    <string name="show_only_street_maps">Afficher uniquement les plans</string>
+    <string name="only_download_previews_on_wi_fi">Télécharger les aperçus en Wi-Fi uniquement</string>
+    <string name="not_over_mobile_data_or_metered">Pas avec les données mobiles ni une connexion limitée</string>
+    <string name="voice_message_transcription">Transcription des messages vocaux</string>
+    <string name="show_transcripts_of_voice_messages">Proposer la transcription des messages vocaux</string>
+    <string name="voice_messages_are_transcribed_on_this_phone">La transcription aide quand vous ne pouvez pas écouter. Elle est faite par la reconnaissance vocale de ce téléphone ; l’audio n’est envoyé nulle part.</string>
+    <string name="this_phone_cant_transcribe_itself">Ce téléphone n’a pas de reconnaissance vocale locale : seules les transcriptions envoyées avec un message s’affichent.</string>
+    <string name="connection">Connexion</string>
+    <string name="homeserver">Serveur d’accueil</string>
+    <string name="connection_connected">Connecté</string>
+    <string name="connection_connecting">Connexion en cours…</string>
+    <string name="connection_not_connected">Hors connexion</string>
+    <string name="auto_download">Téléchargement automatique</string>
+    <string name="auto_download_over_mobile_data">Télécharger avec les données mobiles</string>
+    <string name="photos_videos_and_gifs_in_conversations">Photos, vidéos et GIF des conversations, y compris en Wi-Fi limité</string>
+    <string name="auto_download_while_roaming">Télécharger en itinérance</string>
+    <string name="charges_may_apply">Des frais peuvent s’appliquer</string>
+    <string name="download">Télécharger</string>
+    <string name="samtal_sends_over_matrix_no_sms">Samtal envoie via Matrix. Il n’y a ni RCS, ni SMS, ni MMS, donc pas de numéro de SIM, de réglages opérateur ni d’alertes d’urgence ici ; Android affiche lui-même les alertes. Les messages indiquent toujours s’ils ont été envoyés et lus, et une discussion à plusieurs est un groupe.</string>
+    <string name="invitations_from_people_you_dont_know_wait">Les invitations à discuter attendent dans les demandes de message jusqu’à ce que vous les acceptiez. Bloquer une personne arrête ses messages.</string>
+    <string name="samtal_doesnt_scan_messages">Samtal n’analyse ni les messages ni les images à la recherche de spam, d’arnaques ou de contenu sensible, ni sur ce téléphone ni dans le cloud : il n’y a donc pas de niveau de protection et rien n’est flouté.</string>
+    <string name="the_name_and_photo_others_see">Le nom et la photo que voient les autres</string>
+    <string name="customize">Personnaliser</string>
+    <string name="about_this_app">À propos de l’application</string>
+    <string name="section_sending">Envoi</string>
+    <string name="setting_on">Activé</string>
+||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
+    <string name="search_conversations">Rechercher des conversations</string>
+    <string name="pin_a_conversation">Épingler une conversation</string>
+    <string name="how_to_pin_a_conversation">Appuyez de manière prolongée sur une conversation, puis sur Épingler pour la garder ici</string>
+    <plurals name="you_can_pin_up_to_conversations">
+        <item quantity="one">Vous pouvez épingler %1$d conversation au maximum</item>
+        <item quantity="many">Vous pouvez épingler %1$d conversations au maximum</item>
+        <item quantity="other">Vous pouvez épingler %1$d conversations au maximum</item>
+    </plurals>
 </resources>

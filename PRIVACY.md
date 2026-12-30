@@ -115,6 +115,16 @@ Automatic previews) and Samtal draws its own sketch and asks no one. Map areas
 you have seen are kept in Samtal's private storage so they load faster, and are
 deleted when you sign out.
 
+### Addresses of your own place
+
+When you are about to share your place, or look at your own live share, and
+"Show street maps" is on, Samtal asks Android's address service for the street
+address, to show it to you. That service belongs to your phone's maker or its
+services provider (on most phones Google), may send your coordinates over the
+internet, and follows its own privacy policy. Samtal doesn't send the address or
+your battery level to anyone. "Copy map link" puts an OpenStreetMap link to that
+spot on your clipboard; whoever opens it gives OpenStreetMap the spot.
+
 ### Single sign-on
 
 If you sign in with single sign-on, or your homeserver asks you to confirm a
@@ -293,9 +303,10 @@ password, if your homeserver asks for it, goes only to your homeserver.
 ## Permissions
 
 - **Internet**: to talk to your homeserver and the servers above.
-- **Camera** (asked when needed): to scan a sign-in QR code and for video
-  calls.
-- **Microphone** (asked when needed): for voice messages and calls. Android
+- **Camera** (asked when needed): to scan a sign-in QR code, for video calls,
+  and to take photos and videos to attach.
+- **Microphone** (asked when needed): for voice messages, videos you record and
+  calls. Android
   also asks for it to transcribe a voice message, which records nothing.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.
@@ -307,11 +318,9 @@ password, if your homeserver asks for it, goes only to your homeserver.
   sends it, encrypted like any message, only after you tap Send. "Approximate"
   works too. Opening a shared place hands it to your maps app.
   With Real-time location, Samtal keeps sending where you are for the time you
-  pick (an hour, the rest of the day, a time of your own, or until you turn it
-  off), also while it is closed, behind a notification that can stop it. The places are encrypted; that you share, since when and for how
+  pick (an hour, the rest of the day, or a time of your own), also while it is closed, behind a notification that can stop it. The places are encrypted; that you share, since when and for how
   long is not, so your homeserver sees it. Sharing ends when you stop it, when
-  the time is up or when you sign out. Matrix needs an end time for every share,
-  so "until you turn this off" ends after a year at the latest.
+  the time is up or when you sign out.
 
 Samtal does not ask for storage or phone-state access. To send a contact you
 pick one in your phone's own contacts list, and Samtal gets that one name and

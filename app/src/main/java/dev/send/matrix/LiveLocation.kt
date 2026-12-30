@@ -80,15 +80,13 @@ class LiveLocationActions(
 internal enum class LiveDuration(@StringRes private val labelRes: Int) {
     Hour(R.string.for_1_hour),
     Today(R.string.today_only),
-    UntilOff(R.string.until_you_turn_this_off),
     Custom(R.string.custom);
     val label: String get() = str(labelRes)
 
-    /** The share's length when it starts at [now]. Matrix wants an end to every share: a year stands in for none. */
+    /** The share's length when it starts at [now]. */
     fun from(now: ZonedDateTime, customMinutes: Int): Duration = when (this) {
         Hour -> 1.hours
         Today -> java.time.Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toKotlinDuration()
-        UntilOff -> 365.days
         Custom -> customMinutes.minutes
     }
 }

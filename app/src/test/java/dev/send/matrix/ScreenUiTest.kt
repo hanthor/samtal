@@ -686,8 +686,9 @@ class ScreenUiTest {
             )
         }
         shot("settings")
-        compose.onNodeWithText("Bubbles").performClick()
-        compose.onNodeWithText("Pinch to zoom conversation text").performClick()
+        compose.onNodeWithText("Bubbles").performScrollTo().performClick()
+        compose.onNodeWithText("Pinch to zoom").performScrollTo().performClick()
+        compose.onNodeWithText("Reactions & effects").performScrollTo().performClick()
         compose.onNodeWithText("Show expressive animations").performClick()
         assertEquals(listOf("bubbles", "zoom:false", "effects:true"), calls)
     }

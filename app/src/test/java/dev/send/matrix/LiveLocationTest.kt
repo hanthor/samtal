@@ -17,6 +17,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -102,7 +106,8 @@ class LiveLocationTest {
         assertEquals(5.minutes, LiveDuration.Custom.from(evening, 5))
         // The night the clocks go forward is an hour shorter.
         assertEquals(23.hours, LiveDuration.Today.from(ZonedDateTime.of(2026, 3, 29, 0, 0, 0, 0, ZoneId.of("Europe/Berlin")), 5))
-        assertEquals("Sharing until turned off", sharingUntil(context, now + LiveDuration.UntilOff.from(evening, 5).inWholeMilliseconds, now))
+        // A share another app made without an end in sight.
+        assertEquals("Sharing until turned off", sharingUntil(context, now + 365 * 24 * 3_600_000L, now))
         assertEquals("Sharing until ${clockTime(context, now + 60_000)}", sharingUntil(context, now + 60_000, now))
         assertEquals(listOf("2 h 15 min", "1 h", "30 min"), listOf(135, 60, 30).map(::durationLabel))
     }
@@ -124,9 +129,9 @@ class LiveLocationTest {
         saveScreenshot(compose, "live-share")
         compose.onNodeWithText("Send").performClick()
         compose.onNodeWithText("For 1 hour").performClick()
-        for (label in listOf("Today only", "Until you turn this off")) compose.onNodeWithText(label).assertIsDisplayed()
+        for (label in listOf("Today only", "Custom duration")) compose.onNodeWithText(label).assertIsDisplayed()
         saveScreenshot(compose, "live-durations")
-        compose.onNodeWithText("Custom").performClick()
+        compose.onNodeWithText("Custom duration").performClick()
         compose.onNodeWithText("Set custom duration").assertIsDisplayed()
         saveScreenshot(compose, "live-custom")
         compose.onNodeWithText("Set").performClick()
@@ -177,8 +182,46 @@ class LiveLocationTest {
         saveScreenshot(compose, "live-map")
         compose.onNodeWithText("Stop").performClick()
         assertEquals(emptyList<String>(), calls)
-        compose.onNodeWithText("Stop sharing").performClick()
+        compose.onNodeWithText("People in this conversation will no longer be able to see your live location.", substring = true).assertIsDisplayed()
+        compose.onNode(hasText("Stop") and hasAnyAncestor(isDialog())).performClick()
         assertEquals(listOf("stop"), calls)
+    }
+
+    @Test
+    fun theOwnCardNamesTheAddressAndCopiesALinkToTheSpot() {
+        show {
+            CompositionLocalProvider(LocalStreetMaps provides true, LocalPlaceNames provides { _, _ -> "1 Example Street" }) {
+                Surface { LiveLocationContent(listOf(share("Me", own = true)), now, {}, null) }
+            }
+        }
+        compose.onNodeWithText("1 Example Street").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy map link").performClick()
+        val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertEquals("https://www.openstreetmap.org/?mlat=52.520000&mlon=13.405000#map=17/52.520000/13.405000", clip.getItemAt(0).text.toString())
+    }
+
+    @Test
+    fun noAddressIsAskedForWithStreetMapsOff() {
+        show { CompositionLocalProvider(LocalPlaceNames provides { _, _ -> error("asked") }) { ShareLocationContent(find = { berlin }, onSend = {}) } }
+        compose.onNodeWithText("Accurate to about 12 m").assertIsDisplayed()
+    }
+
+    @Test
+    fun theSheetWarnsWhatOthersSeeAndKeepsTheBatteryToItself() {
+        shadowOf(context.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 71)
+        show { ShareLocationContent(find = { berlin }, onSend = {}, onShareLive = { _, _ -> }) }
+        compose.onNodeWithText("real-time location", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Battery 71% · not shared").assertIsDisplayed()
+    }
+
+    @Test
+    fun theIntroExplainsSharingBeforeItIsUsed() {
+        show { Surface { LocationIntroContent { calls += "continue" } } }
+        compose.onNodeWithText("Share your location in chats").assertIsDisplayed()
+        compose.onNodeWithText("How location sharing works").assertExists()
+        saveScreenshot(compose, "location-intro")
+        compose.onNodeWithText("Continue").performClick()
+        assertEquals(listOf("continue"), calls)
     }
 
     @Test

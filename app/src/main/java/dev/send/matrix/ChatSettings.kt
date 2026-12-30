@@ -22,6 +22,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -226,12 +227,23 @@ internal enum class ChatTheme(@StringRes private val labelRes: Int, private val 
     val label: String get() = str(labelRes)
 
     /** This theme's colours on top of [base], light or dark like it. */
-    fun over(base: ColorScheme): ColorScheme = (if (base.surface.luminance() < 0.5f) dark else light)?.over(base) ?: base
+    fun over(base: ColorScheme): ColorScheme {
+        val isDark = base.surface.luminance() < 0.5f
+        if (this == Default) return if (isDark) base else base.withAccentBubbles()
+        return (if (isDark) dark else light)?.over(base) ?: base
+    }
 
     companion object {
         fun of(name: String?): ChatTheme = entries.firstOrNull { it.name == name } ?: Default
     }
 }
+
+/**
+ * Messages fills own bubbles in the light theme with the wallpaper's accent itself (tone 80, which every scheme
+ * carries as `inversePrimary`), not the pale `primaryContainer`; the text on it is darkened to stay readable.
+ */
+private fun ColorScheme.withAccentBubbles(): ColorScheme =
+    copy(primaryContainer = inversePrimary, onPrimaryContainer = lerp(onPrimaryContainer, Color.Black, 0.5f))
 
 /** Draws [content] in a conversation's chat theme; a change fades from the old colours to the new ones. */
 @Composable

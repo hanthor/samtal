@@ -158,7 +158,7 @@ internal fun NudgesPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { NudgeStore.get(context) }
     val settings by store.settings.collectAsState()
-    SettingsPage(str(R.string.nudges), onBack) {
+    SettingsPage(str(R.string.nudges), onBack, large = true) {
         SettingsGroup(Modifier.padding(top = 4.dp)) {
             row { SettingsSwitchRow(str(R.string.suggest_messages_to_reply_to), settings.reply, { store.setKinds(it, settings.followUp) }, summary = str(R.string.questions_you_havent_answered)) }
             row { SettingsSwitchRow(str(R.string.suggest_messages_to_follow_up_on), settings.followUp, { store.setKinds(settings.reply, it) }, summary = str(R.string.questions_you_havent_had_an_answer_to)) }

@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -53,7 +54,7 @@ class NotificationsUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Background sync every 15 minutes").assertIsDisplayed()
+        composeRule.onNodeWithText("Background sync every 15 minutes").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Notifications").performClick()
         composeRule.runOnIdle { assertTrue(opened) }
     }

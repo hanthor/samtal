@@ -141,6 +141,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -539,17 +540,8 @@ internal fun ConversationScreen(
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA)) { uris ->
         if (uris.isNotEmpty()) stage(uris)
     }
-    // The camera app writes into a file of ours; its path survives this process being killed meanwhile.
+    // The camera app writes a video message into a file of ours; its path survives this process being killed meanwhile.
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val file = cameraPath?.let(::File) ?: return@rememberLauncherForActivityResult
-        cameraPath = null
-        if (taken && file.length() > 0) attachments += SharedFile(file, file.name, "image/jpeg")
-        else {
-            file.delete()
-            file.parentFile?.delete()
-        }
-    }
     val videoCamera = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { taken ->
         val file = cameraPath?.let(::File) ?: return@rememberLauncherForActivityResult
         cameraPath = null
@@ -571,18 +563,10 @@ internal fun ConversationScreen(
     val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) recordVideo() else composerHint = str(R.string.camera_access_is_needed_to_record_a)
     }
-    fun takePhoto() {
-        try {
-            val file = newCameraFile(context)
-            cameraPath = file.absolutePath
-            camera.launch(cameraUri(context, file))
-        } catch (failure: android.content.ActivityNotFoundException) {
-            composerHint = str(R.string.no_camera_app_is_available)
-        }
-    }
-    // Send declares CAMERA (for calls and QR sign-in), so Android wants it granted before opening the camera app.
+    var inAppCamera by rememberSaveable { mutableStateOf(false) }
+    // Send declares CAMERA (for calls and QR sign-in), so Android wants it granted before opening a camera.
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) takePhoto() else composerHint = str(R.string.camera_access_is_needed_to_take_photos)
+        if (granted) inAppCamera = true else composerHint = str(R.string.camera_access_is_needed_to_take_photos)
     }
     val contactPicker = rememberLauncherForActivityResult(PickPhoneNumber()) { picked ->
         if (picked != null) scope.launch {
@@ -608,7 +592,7 @@ internal fun ConversationScreen(
         when (shortcut) {
             AttachmentShortcut.Gallery -> mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             AttachmentShortcut.Camera ->
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePhoto()
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { playback.stop(); keyboard?.hide(); inAppCamera = true }
                 else cameraPermission.launch(Manifest.permission.CAMERA)
             AttachmentShortcut.Files -> documentPicker.launch(arrayOf("*/*"))
             AttachmentShortcut.Gifs -> panel = ComposerPane.Gifs
@@ -1198,7 +1182,7 @@ internal fun ConversationScreen(
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
                         MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
-                        SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft)
+                        SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft, onSendNow = { sendSuggestedReply(it, undoSend?.hold, onDraft, onSendMentioning, onSend) { problem -> composerHint = problem } })
                         if (attachments.isNotEmpty() && editing == null) {
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, onEdit = { editingPhoto = it }, modifier = Modifier.padding(bottom = 8.dp))
                         }
@@ -1208,7 +1192,7 @@ internal fun ConversationScreen(
                             // Messages composer: 56dp pill with attach, field, emoji and gallery actions.
                             Surface(
                                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = pillEnd, bottomEnd = pillEnd),
+                                shape = composerPillShape(pillEnd, underContext = (editTarget != null || updateTarget != null || replyTarget != null) && attachments.isEmpty()),
                                 color = colors.surfaceContainer,
                             ) {
                                 val clip = recordedClip
@@ -1482,8 +1466,9 @@ internal fun ConversationScreen(
                                 },
                                 onStop = { stopLockedRecording() },
                                 onTogglePlay = ::togglePlayRecording,
-                                onAttach = {
-                                    if (recordedClip != null || stopLockedRecording()) {
+                                onAttach = { effect ->
+                                    if (recordedClip != null) {
+                                        recordedClip = recordedClip?.copy(effect = effect)
                                         playback.stop()
                                         recordingAttached = true
                                     }
@@ -1506,7 +1491,7 @@ internal fun ConversationScreen(
                             AttachmentPanel(
                                 shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls?.create != null, features = features),
                                 onPick = ::pickShortcut,
-                                modifier = Modifier.heightIn(max = 320.dp),
+                                modifier = Modifier.heightIn(max = 376.dp),
                             )
                         }
                         else -> ComposerPanelSurface {
@@ -2047,8 +2032,13 @@ internal fun ConversationScreen(
         )
     }
     if (showSchedulePicker) {
-        ScheduleSendSheet(onPick = ::scheduleDraft, onDismiss = { showSchedulePicker = false })
+        ScheduleSendDialog(onPick = ::scheduleDraft, onDismiss = { showSchedulePicker = false })
     }
+    if (inAppCamera) InAppCamera(
+        onCaptured = { attachments += it },
+        onGallery = { inAppCamera = false; mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        onDismiss = { inAppCamera = false },
+    )
     scheduledSheetFor?.let { pending ->
         ScheduledMessageSheet(
             message = pending,
@@ -2192,6 +2182,9 @@ private fun MessageItem(
                         onAction = onDecryptionAction,
                     ) }
                     else -> {
+                        message.replyTo?.takeUnless { hasTextBubble(message) }?.let { quote ->
+                            StandaloneReplyQuote(quote, message.own, onClick = { onQuote(quote.eventId) }, onLongClick = onLongPress, modifier = Modifier.part(0))
+                        }
                         if (attachment != null) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
@@ -2401,3 +2394,9 @@ internal fun captionedPhoto(attachments: List<SharedFile>, text: String): Shared
 internal const val SENDER_AVATAR_TAG = "sender-avatar"
 internal const val HEADER_AVATAR_TAG = "header-avatar"
 internal const val COMPOSER_TRAY_TAG = "composer-attachments"
+
+/** The composer's pill; its top corners are nearly square [underContext], the reply or edit it then belongs to. */
+private fun composerPillShape(end: Dp, underContext: Boolean): RoundedCornerShape {
+    val top = if (underContext) 6.dp else 28.dp
+    return RoundedCornerShape(topStart = top, bottomStart = 28.dp, topEnd = minOf(top, end), bottomEnd = end)
+}

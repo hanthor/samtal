@@ -15,15 +15,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,29 +52,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import org.matrix.rustcomponents.sdk.RoomListServiceState
 import kotlinx.coroutines.launch
 
 internal const val PROFILE_NAME_TAG = "profileName"
@@ -67,46 +87,29 @@ private fun LanguageRow() {
     SettingsRow(
         str(R.string.language),
         picked?.let { locale -> locale.getDisplayName(locale).replaceFirstChar { it.titlecase(locale) } } ?: str(R.string.the_phones_language),
+        icon = Icons.Outlined.Language,
         onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))) } },
     )
 }
 
-/** Account menu → Settings, laid out like Messages settings. */
-private fun swipeSummary(actions: SwipeActions): String =
-    if (actions.start == actions.end) actions.start.label else str(R.string.right_left, actions.start.label, actions.end.label)
+/** Settings → Swipe actions, in a line. */
+private fun swipeSummary(actions: SwipeActions): String = str(R.string.right_left, actions.start.label, actions.end.label)
 
-/** Messages' Settings → Swipe actions: a choice for each direction. */
-@Composable
-internal fun SwipeActionsPage(actions: SwipeActions, onChange: (SwipeActions) -> Unit, onBack: () -> Unit) {
-    SettingsPage(str(R.string.swipe_actions), onBack) {
-        SectionLabel(str(R.string.swipe_right))
-        SettingsGroup {
-            SwipeAction.entries.forEach { choice ->
-                row { SettingsRadioRow(choice.label, selected = actions.start == choice) { onChange(actions.copy(start = choice)) } }
-            }
-        }
-        SectionLabel(str(R.string.swipe_left))
-        SettingsGroup {
-            SwipeAction.entries.forEach { choice ->
-                row { SettingsRadioRow(choice.label, selected = actions.end == choice) { onChange(actions.copy(end = choice)) } }
-            }
-        }
-    }
+private fun previewsSummary(links: Boolean, maps: Boolean): String = str(
+    when {
+        links && maps -> R.string.show_all_previews
+        links -> R.string.show_only_web_link_previews
+        maps -> R.string.show_only_street_maps
+        else -> R.string.dont_show_previews
+    },
+)
+
+/** The pages that open from Settings. */
+private enum class SettingsSubpage {
+    Messaging, Protection, Visibility, Reactions, Swipes, Suggestions, SmartReplies, Nudges, Previews, Transcripts, QuietHours, Developer, Bridges
 }
 
-@Composable
-private fun SettingsRadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
+/** Account menu → Settings, laid out like Messages settings: groups under headings, the details on pages of their own. */
 @Composable
 internal fun SettingsScreen(
     notificationSummary: String,
@@ -161,135 +164,92 @@ internal fun SettingsScreen(
     status: (suspend () -> List<StatusLine>)? = null,
     /** How a Beeper account's bridges are connected; null, for any other account, leaves the row out. */
     bridges: (suspend () -> List<BridgeStatus>)? = null,
+    /** Opens the name and photo others see; null leaves the row out. */
+    onProfile: (() -> Unit)? = null,
+    /** How the connection to the homeserver is; null leaves the row out. */
+    connection: StateFlow<RoomListServiceState>? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
-    var choosingQuality by rememberSaveable { mutableStateOf(false) }
-    var choosingUndo by rememberSaveable { mutableStateOf(false) }
-    var choosingPreviews by rememberSaveable { mutableStateOf(false) }
-    var choosingSwipes by rememberSaveable { mutableStateOf(false) }
-    if (choosingSwipes) {
-        SwipeActionsPage(swipeActions, onSwipeActions, onBack = { choosingSwipes = false })
-        return
-    }
-    var showingQuietHours by rememberSaveable { mutableStateOf(false) }
-    if (showingQuietHours && accountId != null) {
-        QuietHoursPage(accountId, conversations, onBack = { showingQuietHours = false })
-        return
-    }
-    var showingNudges by rememberSaveable { mutableStateOf(false) }
-    if (showingNudges) {
-        NudgesPage(onBack = { showingNudges = false })
-        return
-    }
-    var showingDeveloper by rememberSaveable { mutableStateOf(false) }
-    if (showingDeveloper && status != null) {
-        DeveloperOptionsPage(status, onBack = { showingDeveloper = false })
-        return
-    }
-    var showingBridges by rememberSaveable { mutableStateOf(false) }
-    if (showingBridges && bridges != null) {
-        BridgesPage(bridges, onBack = { showingBridges = false })
-        return
-    }
-    if (choosingPreviews) {
-        // Messages: Automatic previews is its own page of switches.
-        SettingsPage(str(R.string.automatic_previews), onBack = { choosingPreviews = false }) {
-            SettingsGroup(Modifier.padding(top = 4.dp)) {
-                row { SettingsSwitchRow(str(R.string.show_web_link_previews), linkPreviews, onLinkPreviews) }
-            }
-            Text(
-                str(R.string.previews_are_fetched_by_your_homeserver_which),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 28.dp),
-            )
-            SettingsGroup(Modifier.padding(top = 16.dp)) {
-                row { SettingsSwitchRow(str(R.string.show_street_maps), streetMaps, onStreetMaps) }
-            }
-            Text(
-                str(R.string.maps_of_shared_places_come_from_openfreemap),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 28.dp),
-            )
-        }
-        return
+    var page by rememberSaveable { mutableStateOf<SettingsSubpage?>(null) }
+    // Kept here, so that coming back from a page finds the list where it was left.
+    val saved = rememberSaveableStateHolder()
+    val close = { page = null }
+    when (page) {
+        SettingsSubpage.Messaging -> return MessagingSettingsPage(
+            accountId, connection, photoQuality, onPhotoQuality, undoSendSeconds, onUndoSend, contactRows, onContactRows, onBack = close,
+        )
+        SettingsSubpage.Protection -> return ProtectionSettingsPage(onBlocked, onBack = close)
+        SettingsSubpage.Visibility -> return VisibilitySettingsPage(onProfile, readReceipts, onReadReceipts, typingIndicators, onTypingIndicators, onBack = close)
+        SettingsSubpage.Reactions -> return ReactionsSettingsPage(expressive, onExpressive, onBack = close)
+        SettingsSubpage.Swipes -> return SwipeActionsPage(swipeActions, onSwipeActions, onBack = close)
+        SettingsSubpage.Suggestions -> return SuggestionsSettingsPage(
+            smartReplies, onSmartReplies = { page = SettingsSubpage.SmartReplies }, onNudges = { page = SettingsSubpage.Nudges }, onBack = close,
+        )
+        SettingsSubpage.SmartReplies -> return SmartRepliesSettingsPage(smartReplies, onSmartReplies, onBack = { page = SettingsSubpage.Suggestions })
+        SettingsSubpage.Nudges -> return NudgesPage(onBack = { page = SettingsSubpage.Suggestions })
+        SettingsSubpage.Previews -> return PreviewsSettingsPage(linkPreviews, onLinkPreviews, streetMaps, onStreetMaps, onBack = close)
+        SettingsSubpage.Transcripts -> return TranscriptsSettingsPage(onBack = close)
+        SettingsSubpage.QuietHours -> if (accountId != null) return QuietHoursPage(accountId, conversations, onBack = close)
+        SettingsSubpage.Developer -> if (status != null) return DeveloperOptionsPage(status, onBack = close)
+        SettingsSubpage.Bridges -> if (bridges != null) return BridgesPage(bridges, onBack = close)
+        null -> Unit
     }
     // Then it is among what is only this account's.
     val several = LocalAccountChoice.current?.several == true
-    SettingsPage(str(R.string.settings), onBack) {
-        SettingsGroup(Modifier.padding(top = 4.dp)) {
-            row { SettingsRow(str(R.string.notifications), notificationSummary, onClick = onNotifications) }
-            if (accountId != null && !several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
-            if (onBubbles != null) row { SettingsRow(str(R.string.bubbles), onClick = onBubbles) }
-            row { SettingsSwitchRow(str(R.string.hear_outgoing_and_incoming_message_sounds), sounds, onSounds) }
-            row { SettingsSwitchRow(str(R.string.pinch_to_zoom_conversation_text), pinchToZoom, onPinchToZoom) }
-            row { SettingsSwitchRow(str(R.string.show_expressive_animations), expressive, onExpressive) }
-            row { SettingsSwitchRow(str(R.string.suggest_replies), smartReplies, onSmartReplies) }
-            row {
-                val context = LocalContext.current
-                val nudges by remember { NudgeStore.get(context) }.settings.collectAsState()
-                SettingsRow(str(R.string.nudges), nudgeSummary(nudges), onClick = { showingNudges = true })
+    saved.SaveableStateProvider("settings") {
+        SettingsPage(str(R.string.settings), onBack, large = true) {
+            SectionLabel(str(R.string.connectivity))
+            SettingsGroup {
+                row { SettingsRow(str(R.string.chat_and_messaging), str(R.string.connection_downloads_and_sending), icon = Icons.Outlined.ChatBubbleOutline, onClick = { page = SettingsSubpage.Messaging }) }
             }
-            row { LanguageRow() }
-            row { SettingsRow(str(R.string.choose_theme), theme.label, onClick = { choosingTheme = true }) }
-            row { SettingsSwitchRow(str(R.string.wallpaper_colors), wallpaperColors, onWallpaperColors, summary = str(R.string.use_the_colors_of_your_phones_wallpaper)) }
-            row {
-                val context = LocalContext.current
-                val settings = remember { SendSettings.get(context) }
-                val marks by settings.networkMarks.collectAsState()
-                SettingsSwitchRow(str(R.string.show_network_on_pictures), marks, settings::setNetworkMarks, summary = str(R.string.a_small_icon_of_the_network_on))
+            SectionLabel(str(R.string.safety_and_privacy))
+            SettingsGroup {
+                row { SettingsRow(str(R.string.spam_and_content_protection), str(R.string.blocked_people_and_message_requests), icon = Icons.Outlined.Shield, onClick = { page = SettingsSubpage.Protection }) }
+                row { SettingsRow(str(R.string.what_others_can_see), str(R.string.profile_read_receipts_and_typing), icon = Icons.Outlined.Visibility, onClick = { page = SettingsSubpage.Visibility }) }
+                if (onPrivacy != null) row { SettingsRow(str(R.string.privacy), privacySummary, icon = Icons.Outlined.Lock, onClick = onPrivacy) }
             }
-            row { SettingsRow(str(R.string.automatic_previews), previewsLabel(linkPreviews), onClick = { choosingPreviews = true }) }
-            row { SettingsRow(str(R.string.swipe_actions), swipeSummary(swipeActions), onClick = { choosingSwipes = true }) }
-        }
-        SettingsGroup {
-            row { SettingsRow(str(R.string.photo_quality), photoQuality.label, onClick = { choosingQuality = true }) }
-            row { SettingsRow(str(R.string.undo_send), if (undoSendSeconds == 0) str(R.string.off) else str(R.string.messages_wait, undoSendLabel(undoSendSeconds)), onClick = { choosingUndo = true }) }
-            row { SettingsSwitchRow(str(R.string.send_read_receipts), readReceipts, onReadReceipts) }
-            row { SettingsSwitchRow(str(R.string.show_typing_indicators), typingIndicators, onTypingIndicators) }
-            if (onContactRows != null) {
-                row { SettingsSwitchRow(str(R.string.show_samtal_in_your_contacts), contactRows, onContactRows, summary = str(R.string.adds_a_row_to_contacts_with_a, str(R.string.message_on_samtal))) }
+            SectionLabel(str(R.string.notifications_and_sound))
+            SettingsGroup {
+                row { SettingsRow(str(R.string.notifications), notificationSummary, icon = Icons.Outlined.Notifications, onClick = onNotifications) }
+                if (accountId != null && !several) row { QuietHoursRow(accountId) { page = SettingsSubpage.QuietHours } }
+                row { SettingsSwitchRow(str(R.string.message_sounds), sounds, onSounds, summary = str(R.string.play_sounds_when_sending_or_receiving), icon = Icons.Outlined.MusicNote) }
+                if (onBubbles != null) row { SettingsRow(str(R.string.bubbles), icon = Icons.Outlined.PictureInPictureAlt, onClick = onBubbles) }
+            }
+            SectionLabel(str(R.string.display))
+            SettingsGroup {
+                row { SettingsRow(str(R.string.theme), theme.label, icon = Icons.Outlined.Palette, onClick = { choosingTheme = true }) }
+                row { SettingsSwitchRow(str(R.string.wallpaper_colors), wallpaperColors, onWallpaperColors, summary = str(R.string.use_the_colors_of_your_phones_wallpaper), icon = Icons.Outlined.Wallpaper) }
+                row { SettingsSwitchRow(str(R.string.pinch_to_zoom), pinchToZoom, onPinchToZoom, summary = str(R.string.resize_message_text_with_a_pinch), icon = Icons.Outlined.FormatSize) }
+                row { SettingsRow(str(R.string.reactions_and_effects), str(R.string.expressive_animations), icon = Icons.Outlined.EmojiEmotions, onClick = { page = SettingsSubpage.Reactions }) }
+                row { SettingsRow(str(R.string.swipe_actions), swipeSummary(swipeActions), icon = Icons.Outlined.Swipe, onClick = { page = SettingsSubpage.Swipes }) }
+                row { LanguageRow() }
+            }
+            SectionLabel(str(R.string.smart_features_and_suggestions))
+            SettingsGroup {
+                row { SettingsRow(str(R.string.suggestions), str(R.string.smart_replies_and_nudges), icon = Icons.Outlined.AutoAwesome, onClick = { page = SettingsSubpage.Suggestions }) }
+                row { SettingsRow(str(R.string.automatic_previews), previewsSummary(linkPreviews, streetMaps), icon = Icons.Outlined.Link, onClick = { page = SettingsSubpage.Previews }) }
+                row { TranscriptsRow { page = SettingsSubpage.Transcripts } }
+            }
+            SectionLabel(str(R.string.account))
+            AccountHeading()
+            SettingsGroup {
+                if (accountId != null && several) row { QuietHoursRow(accountId) { page = SettingsSubpage.QuietHours } }
+                row { SettingsRow(str(R.string.security), securitySummary, icon = Icons.Outlined.Security, onClick = onSecurity) }
+                row { SettingsRow(str(R.string.devices), str(R.string.sessions_signed_in_to_your_account), icon = Icons.Outlined.Devices, onClick = onDevices) }
+                if (bridges != null) row { SettingsRow(str(R.string.bridges), icon = Icons.Outlined.Hub, onClick = { page = SettingsSubpage.Bridges }) }
+                row { SettingsRow(str(R.string.archived), icon = Icons.Outlined.Archive, onClick = onArchived) }
+                row { SettingsRow(str(R.string.trash), str(R.string.deleted_conversations_kept_for_30_days), icon = Icons.Outlined.Delete, onClick = onTrash) }
+            }
+            SectionLabel(str(R.string.about_this_app))
+            SettingsGroup {
+                row {
+                    val context = LocalContext.current
+                    SettingsRow(str(R.string.about_licenses), str(R.string.samtal_agpl_3_0, remember { appVersion(context) }), icon = Icons.Outlined.Info, onClick = onAbout)
+                }
+                if (status != null) row { SettingsRow(str(R.string.developer_options), str(R.string.sync_status_and_debug_log), icon = Icons.Outlined.BugReport, onClick = { page = SettingsSubpage.Developer }) }
             }
         }
-        AccountHeading(Modifier.padding(top = 8.dp))
-        SettingsGroup {
-            if (accountId != null && several) row { QuietHoursRow(accountId) { showingQuietHours = true } }
-            row { SettingsRow(str(R.string.security), securitySummary, onClick = onSecurity) }
-            if (onPrivacy != null) row { SettingsRow(str(R.string.privacy), privacySummary, onClick = onPrivacy) }
-            row { SettingsRow(str(R.string.devices), str(R.string.sessions_signed_in_to_your_account), onClick = onDevices) }
-            if (bridges != null) row { SettingsRow(str(R.string.bridges), onClick = { showingBridges = true }) }
-            row { SettingsRow(str(R.string.spam_blocked), onClick = onBlocked) }
-            row { SettingsRow(str(R.string.archived), onClick = onArchived) }
-            row { SettingsRow(str(R.string.trash), str(R.string.deleted_conversations_kept_for_30_days), onClick = onTrash) }
-        }
-        SettingsGroup {
-            row {
-                val context = LocalContext.current
-                SettingsRow(str(R.string.about_licenses), str(R.string.samtal_agpl_3_0, remember { appVersion(context) }), onClick = onAbout)
-            }
-            if (status != null) row { SettingsRow(str(R.string.developer_options), str(R.string.sync_status_and_debug_log), onClick = { showingDeveloper = true }) }
-        }
-    }
-    if (choosingQuality) {
-        ChoiceDialog(
-            title = str(R.string.photo_quality),
-            options = PhotoQuality.entries.map { it.label },
-            summaries = PhotoQuality.entries.map { it.summary },
-            selected = photoQuality.ordinal,
-            onSelect = { index -> choosingQuality = false; onPhotoQuality(PhotoQuality.entries[index]) },
-            onDismiss = { choosingQuality = false },
-        )
-    }
-    if (choosingUndo) {
-        ChoiceDialog(
-            title = str(R.string.undo_send),
-            options = UNDO_SEND_CHOICES.map(::undoSendLabel),
-            selected = UNDO_SEND_CHOICES.indexOf(undoSendSeconds),
-            onSelect = { index -> choosingUndo = false; onUndoSend(UNDO_SEND_CHOICES[index]) },
-            onDismiss = { choosingUndo = false },
-        )
     }
     if (choosingTheme) {
         ChoiceDialog(
@@ -364,8 +324,6 @@ internal fun openBubbleSettings(context: android.content.Context) {
         android.widget.Toast.makeText(context, str(R.string.this_device_doesnt_support_bubbles), android.widget.Toast.LENGTH_LONG).show()
     }
 }
-
-private fun previewsLabel(on: Boolean) = if (on) str(R.string.show_web_link_previews) else str(R.string.dont_show_previews)
 
 /** Account card → profile: display name and photo others see, and the Matrix ID with copy. */
 @Composable

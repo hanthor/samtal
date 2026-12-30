@@ -9,10 +9,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,7 +78,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -329,22 +328,25 @@ internal fun DeleteMessageDialog(onDelete: () -> Unit, onDismiss: () -> Unit, co
     )
 }
 
-/** Strip above the composer while replying to or editing a message, with a cancel button. */
+/**
+ * What is being replied to or edited, with a cancel button: the top of the composer's pill, which squares its top
+ * corners to meet it.
+ */
 @Composable
 internal fun ComposerContextBar(title: String, text: String, cancelDescription: String, onCancel: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+        color = colors.surfaceContainer,
+        // As wide as the pill below, which leaves room for the round button beside it.
+        modifier = Modifier.fillMaxWidth().padding(end = 64.dp, bottom = 2.dp),
     ) {
         Row(
-            Modifier.height(IntrinsicSize.Min).padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.padding(start = 20.dp, top = 8.dp, end = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(4.dp).heightIn(min = 40.dp).fillMaxHeight().background(colors.primary, RoundedCornerShape(2.dp)))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = cancelDescription) }
@@ -361,11 +363,13 @@ internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: S
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.surface),
+        // A rim in the sheet's colour keeps the badge apart from the bubble it overlaps.
+        border = BorderStroke(2.dp, colors.surface),
         modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = str(R.string.see_who_reacted), onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = str(R.string.reactions) },
     ) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // One reaction makes a round badge, as in Messages.
+        Row(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             reactions.forEach { emoji ->
                 androidx.compose.runtime.key(emoji) {
                     val pop = remember { Animatable(if (emoji in settled) 1f else 0f) }
@@ -376,7 +380,7 @@ internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: S
                     val count = count(emoji)
                     Text(
                         if (count > 1) "$emoji $count" else emoji,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         modifier = Modifier.graphicsLayer {
                             scaleX = pop.value
                             scaleY = pop.value

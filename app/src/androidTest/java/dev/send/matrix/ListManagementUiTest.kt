@@ -217,9 +217,11 @@ class ListManagementUiTest {
         composeRule.onNodeWithText("Swipe right").assertIsDisplayed()
         composeRule.onNodeWithText("Swipe left").assertIsDisplayed()
         composeRule.onAllNodesWithText("Archive").assertCountEquals(2)
-        composeRule.onAllNodesWithText("Delete")[1].performClick()
+        composeRule.onAllNodesWithText("Customize")[1].performClick()
+        composeRule.onNodeWithText("Trash").performClick()
         composeRule.runOnIdle { assertEquals(SwipeActions(start = SwipeAction.Archive, end = SwipeAction.Delete), chosen.value) }
-        composeRule.onAllNodesWithText("None")[0].performClick()
+        composeRule.onAllNodesWithText("Customize")[0].performClick()
+        composeRule.onNodeWithText("Off").performClick()
         composeRule.runOnIdle { assertEquals(SwipeActions(start = SwipeAction.None, end = SwipeAction.Delete), chosen.value) }
         composeRule.auditShot("swipe-actions-settings")
     }
@@ -241,6 +243,9 @@ class ListManagementUiTest {
         // Pinned first with its pin, archived out of the list, marked-unread dot, count badge.
         assertTrue(top("Family") < top("Maya"))
         composeRule.onNodeWithContentDescription("Pinned").assertIsDisplayed()
+        // Pictured above the list, with a free place beside it; search floats next to Start chat.
+        composeRule.onNodeWithContentDescription("Pin a conversation").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Search conversations").assertIsDisplayed()
         composeRule.onAllNodesWithText("Book club").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Marked unread").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("2 unread").assertIsDisplayed()

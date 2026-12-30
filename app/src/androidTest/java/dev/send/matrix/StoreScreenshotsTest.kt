@@ -187,7 +187,7 @@ class StoreScreenshotsTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Choose theme").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat & messaging").assertIsDisplayed()
         composeRule.auditShot("store-5-settings")
     }
 

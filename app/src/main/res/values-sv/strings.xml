@@ -535,8 +535,7 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">I 1 timme</string>
     <string name="today_only">Bara idag</string>
-    <string name="until_you_turn_this_off">Tills du stänger av detta</string>
-    <string name="custom">Anpassat</string>
+    <string name="custom">Anpassad tid</string>
     <string name="live_location">Liveplats</string>
     <string name="while_you_share_where_you_are">Medan du delar var du är</string>
     <string name="sharing_your_live_location">Delar din liveplats</string>
@@ -577,12 +576,10 @@
     <string name="not_sharing_your_location">Delar inte din plats</string>
     <string name="share">Dela</string>
     <string name="stop_sharing_your_location">Sluta dela din plats?</string>
-    <string name="people_in_this_conversation_will_no_longer">Personerna i konversationen ser inte längre var du är.</string>
+    <string name="people_in_this_conversation_will_no_longer">Personerna i konversationen kan inte längre se din plats i realtid. Platser som redan skickats finns kvar i konversationens historik.</string>
     <string name="your_location_couldnt_be_found">Din plats kunde inte hittas.</string>
     <string name="finding_your_location">Hittar din plats…</string>
     <string name="accurate_to_about_m">Noggrannhet cirka %1$s m</string>
-    <string name="people_in_this_conversation_can_see_where">Personerna i konversationen kan se var du är, även när Samtal är stängt, tills tiden är ute eller du slutar dela.</string>
-    <string name="sends_where_you_are_now_once">Skickar var du är nu, en gång.</string>
     <string name="for_text">I %1$s</string>
     <string name="change_how_long">Ändra hur länge</string>
     <string name="is_selected">Valt</string>
@@ -590,6 +587,20 @@
     <string name="set_custom_duration">Ställ in anpassad tid</string>
     <string name="use_the_clock">Använd klockan</string>
     <string name="type_the_time">Skriv tiden</string>
+    <string name="location_warning_live">Personerna i konversationen kommer att kunna se ditt **namn, foto** och din **plats i realtid**.</string>
+    <string name="location_warning_once">Personerna i konversationen kommer att kunna se ditt **namn, foto** och **var du är nu**.</string>
+    <string name="learn_more_location">Läs mer</string>
+    <string name="battery_only_you">Batteri %1$s %% · delas inte</string>
+    <string name="copy_map_link">Kopiera kartlänk</string>
+    <string name="map_link_copied">En kartlänk till där du är nu har kopierats. Den följer inte med dig.</string>
+    <string name="location_intro_title">Dela din plats i chattar</string>
+    <string name="location_intro_body">Gör det lätt för andra att hitta dig utan att lämna Samtal.</string>
+    <string name="location_intro_data">När gatukartor är på kommer kartan från OpenFreeMap och telefonens adresstjänst anger din adress.</string>
+    <string name="location_intro_how">Så fungerar platsdelning</string>
+    <string name="location_intro_real_time">Plats i realtid skickar var du är under den tid du väljer, även när Samtal är stängt. Det fungerar bara i totalsträckskrypterade konversationer. Din hemserver ser att du delar och hur länge, men inte var du är.</string>
+    <string name="location_intro_once">Engångsplats skickar var du är nu, en gång.</string>
+    <string name="location_intro_stop">Sluta när du vill från bannern överst i konversationen eller från aviseringen. Det finns ingen offentlig länk: din plats syns i konversationen.</string>
+    <string name="location_intro_continue">Fortsätt</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">Den här telefonen har inte längre något skärmlås, så Samtal kan inte kontrollera att det är du. Ställ in ett för att fortsätta.</string>
@@ -1275,8 +1286,6 @@
     <string name="show_street_maps">Visa gatukartor</string>
     <string name="maps_of_shared_places_come_from_openfreemap">Kartor över delade platser kommer från OpenFreeMap, som då får veta vilket område du tittar på. Utan dem ritar Samtal en skiss.</string>
     <string name="bubbles">Bubblor</string>
-    <string name="hear_outgoing_and_incoming_message_sounds">Spela upp ljud för skickade och mottagna meddelanden</string>
-    <string name="pinch_to_zoom_conversation_text">Nyp för att zooma konversationstext</string>
     <string name="show_expressive_animations">Visa uttrycksfulla animationer</string>
     <string name="suggest_replies">Föreslå svar</string>
     <string name="choose_theme">Välj tema</string>
@@ -1698,4 +1707,80 @@
     <string name="bridge_unavailable">Inte tillgänglig</string>
     <string name="this_account_has_no_bridges">Det här kontot har inga bryggor.</string>
     <string name="the_bridges_couldnt_be_listed">Det gick inte att lista bryggorna.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Schemalägg sändning (%1$s)</string>
+    <string name="schedule_send_note">Håll telefonen påslagen och ansluten så att meddelandet kan skickas. Samtal sparar det på den här telefonen till dess.</string>
+    <string name="take_photo">Ta foto</string>
+    <string name="zoom_level">Zoom %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Det gick inte att öppna kameran.</string>
+    <string name="the_photo_could_not_be_taken">Det gick inte att ta fotot.</string>
+    <string name="the_video_could_not_be_recorded">Det gick inte att spela in videon.</string>
+    <string name="no_emoji">Ingen emoji</string>
+    <string name="add_emoji_to_the_voice_message">Lägg till %1$s i röstmeddelandet</string>
+||||||| parent of 0e4fd83 (Align settings with Google Messages (#246))
+    <string name="connectivity">Anslutningar</string>
+    <string name="chat_and_messaging">Chatt och meddelanden</string>
+    <string name="connection_downloads_and_sending">Anslutning, nedladdningar och sändning</string>
+    <string name="safety_and_privacy">Säkerhet och integritet</string>
+    <string name="spam_and_content_protection">Skydd mot skräppost och innehåll</string>
+    <string name="blocked_people_and_message_requests">Blockerade personer och meddelandeförfrågningar</string>
+    <string name="what_others_can_see">Vad andra kan se</string>
+    <string name="profile_read_receipts_and_typing">Profil, läskvitton och skrivindikatorer</string>
+    <string name="notifications_and_sound">Aviseringar och ljud</string>
+    <string name="message_sounds">Meddelandeljud</string>
+    <string name="play_sounds_when_sending_or_receiving">Spela upp ljud när meddelanden skickas och tas emot</string>
+    <string name="display">Visning</string>
+    <string name="theme">Tema</string>
+    <string name="pinch_to_zoom">Nyp för att zooma</string>
+    <string name="resize_message_text_with_a_pinch">Ändra textstorleken i meddelanden med en nypgest</string>
+    <string name="reactions_and_effects">Reaktioner och effekter</string>
+    <string name="expressive_animations">Uttrycksfulla animationer</string>
+    <string name="animations">Animationer</string>
+    <string name="smart_features_and_suggestions">Smarta funktioner och förslag</string>
+    <string name="suggestions">Förslag</string>
+    <string name="smart_replies_and_nudges">Svarsförslag och påminnelser</string>
+    <string name="smart_replies">Svarsförslag</string>
+    <string name="show_suggested_reply_options">Visa föreslagna svar</string>
+    <string name="suggestions_are_made_on_this_phone">Förslagen skapas på den här telefonen och bara du ser dem tills du skickar ett.</string>
+    <string name="when_you_select_a_reply">När du väljer ett svar</string>
+    <string name="edit_before_sending">Redigera före sändning</string>
+    <string name="create_draft">Skapa utkast</string>
+    <string name="send_immediately">Skicka direkt</string>
+    <string name="send_directly">Skicka utan ändringar</string>
+    <string name="show_all_previews">Visa alla förhandsvisningar</string>
+    <string name="show_only_web_link_previews">Visa bara förhandsvisningar av webblänkar</string>
+    <string name="show_only_street_maps">Visa bara gatukartor</string>
+    <string name="only_download_previews_on_wi_fi">Hämta förhandsvisningar endast via Wi-Fi</string>
+    <string name="not_over_mobile_data_or_metered">Inte via mobildata eller andra uppmätta anslutningar</string>
+    <string name="voice_message_transcription">Transkribering av röstmeddelanden</string>
+    <string name="show_transcripts_of_voice_messages">Visa transkriptioner av röstmeddelanden</string>
+    <string name="voice_messages_are_transcribed_on_this_phone">Transkriptioner hjälper när du inte kan lyssna. De görs av telefonens egen taligenkänning; ljudet skickas ingenstans.</string>
+    <string name="this_phone_cant_transcribe_itself">Telefonen saknar taligenkänning på enheten, så bara transkriptioner som skickats med ett meddelande kan visas.</string>
+    <string name="connection">Anslutning</string>
+    <string name="homeserver">Hemserver</string>
+    <string name="connection_connected">Ansluten</string>
+    <string name="connection_connecting">Ansluter …</string>
+    <string name="connection_not_connected">Inte ansluten</string>
+    <string name="auto_download">Automatisk hämtning</string>
+    <string name="auto_download_over_mobile_data">Hämta automatiskt via mobildata</string>
+    <string name="photos_videos_and_gifs_in_conversations">Foton, videor och GIF:ar i konversationer, även på uppmätt Wi-Fi</string>
+    <string name="auto_download_while_roaming">Hämta automatiskt vid roaming</string>
+    <string name="charges_may_apply">Avgifter kan tillkomma</string>
+    <string name="download">Hämta</string>
+    <string name="samtal_sends_over_matrix_no_sms">Samtal skickar via Matrix. Det finns inget RCS, sms eller mms, och därför inget SIM-nummer, inga operatörsinställningar och inga nödlarm här; Android visar nödlarm själv. Meddelanden visar alltid om de skickats och lästs, och en chatt med flera personer är en grupp.</string>
+    <string name="invitations_from_people_you_dont_know_wait">Chattinbjudningar väntar bland meddelandeförfrågningarna tills du godkänner dem. Om du blockerar någon slutar deras meddelanden komma.</string>
+    <string name="samtal_doesnt_scan_messages">Samtal söker inte igenom meddelanden eller bilder efter skräppost, bedrägerier eller känsligt innehåll, varken på telefonen eller i molnet. Därför finns ingen skyddsnivå och inget görs suddigt.</string>
+    <string name="the_name_and_photo_others_see">Namnet och fotot som andra ser</string>
+    <string name="customize">Anpassa</string>
+    <string name="about_this_app">Om appen</string>
+    <string name="section_sending">Sändning</string>
+    <string name="setting_on">På</string>
+||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
+    <string name="search_conversations">Sök konversationer</string>
+    <string name="pin_a_conversation">Fäst en konversation</string>
+    <string name="how_to_pin_a_conversation">Håll ned på en konversation och tryck sedan på Fäst för att behålla den här</string>
+    <plurals name="you_can_pin_up_to_conversations">
+        <item quantity="one">Du kan fästa högst %1$d konversation</item>
+        <item quantity="other">Du kan fästa högst %1$d konversationer</item>
+    </plurals>
 </resources>

@@ -24,6 +24,14 @@ class TimelineLayoutTest {
         senderName: String? = null,
     ) = MatrixMessage(id, sender, "Hi", own, at.toInstant(ZoneOffset.UTC).toEpochMilli(), emptyList(), call = call, senderName = senderName)
 
+    @Test
+    fun aReplyWithoutTextGetsItsQuoteInABubbleOfItsOwn() {
+        val photo = MatrixAttachment(AttachmentKind.Image, "lake.jpg", "image/jpeg", sizeBytes = null, durationMillis = null, width = null, height = null, sourceJson = "{}", thumbnailSourceJson = null)
+        assertTrue(hasTextBubble(message("1")))
+        assertFalse(hasTextBubble(message("2").copy(text = "", attachment = photo)))
+        assertTrue(hasTextBubble(message("3").copy(text = "Look", attachment = photo)))
+    }
+
     private fun together(older: MatrixMessage?, newer: MatrixMessage?, firstUnread: String? = null) =
         sameCluster(older, newer, firstUnread, ZoneOffset.UTC)
 
@@ -78,7 +86,7 @@ class TimelineLayoutTest {
     @Test
     fun attachmentShortcutsFollowWhatTheConversationSupports() {
         assertEquals(
-            listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Real-time location", "One-time location", "Contacts", "Schedule send"),
+            listOf("Gallery", "Camera", "GIFs", "Stickers", "Files", "Real-time location", "Contacts", "Schedule send", "One-time location"),
             attachmentShortcuts(stickers = true, schedule = true, location = true, liveLocation = true).map { it.label },
         )
         assertEquals(listOf("Gallery", "Camera", "Files", "Contacts"), attachmentShortcuts(stickers = false, schedule = false).map { it.label })

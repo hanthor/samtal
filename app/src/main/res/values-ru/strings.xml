@@ -565,7 +565,6 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">На 1 час</string>
     <string name="today_only">Только сегодня</string>
-    <string name="until_you_turn_this_off">Пока не выключите</string>
     <string name="custom">Другое время</string>
     <string name="live_location">Геоданные в реальном времени</string>
     <string name="while_you_share_where_you_are">Пока вы показываете, где находитесь</string>
@@ -611,12 +610,10 @@
     <string name="not_sharing_your_location">Вы не показываете своё местоположение</string>
     <string name="share">Поделиться</string>
     <string name="stop_sharing_your_location">Перестать показывать местоположение?</string>
-    <string name="people_in_this_conversation_will_no_longer">Участники этого чата больше не будут видеть, где вы.</string>
+    <string name="people_in_this_conversation_will_no_longer">Участники этого чата больше не смогут видеть ваше местоположение в реальном времени. Уже отправленные точки останутся в истории чата.</string>
     <string name="your_location_couldnt_be_found">Не удалось определить ваше местоположение.</string>
     <string name="finding_your_location">Определение местоположения…</string>
     <string name="accurate_to_about_m">Точность около %1$s м</string>
-    <string name="people_in_this_conversation_can_see_where">Участники этого чата смогут видеть, где вы, даже когда Samtal закрыт, пока не выйдет время или вы не остановите показ.</string>
-    <string name="sends_where_you_are_now_once">Один раз отправляет место, где вы сейчас.</string>
     <string name="for_text">На %1$s</string>
     <string name="change_how_long">Изменить время</string>
     <string name="is_selected">Выбрано</string>
@@ -624,6 +621,20 @@
     <string name="set_custom_duration">Укажите длительность</string>
     <string name="use_the_clock">Выбрать на циферблате</string>
     <string name="type_the_time">Ввести время</string>
+    <string name="location_warning_live">Участники этого чата смогут видеть ваши **имя, фото** и **местоположение в реальном времени**.</string>
+    <string name="location_warning_once">Участники этого чата смогут видеть ваши **имя, фото** и то, **где вы сейчас**.</string>
+    <string name="learn_more_location">Подробнее</string>
+    <string name="battery_only_you">Заряд %1$s %% · не передаётся</string>
+    <string name="copy_map_link">Копировать ссылку на карту</string>
+    <string name="map_link_copied">Ссылка на ваше текущее место скопирована. Она не будет перемещаться вместе с вами.</string>
+    <string name="location_intro_title">Показывайте местоположение в чатах</string>
+    <string name="location_intro_body">Помогите другим найти вас, не выходя из Samtal.</string>
+    <string name="location_intro_data">Если карты улиц включены, карта загружается из OpenFreeMap, а адрес определяет служба адресов вашего телефона.</string>
+    <string name="location_intro_how">Как работает показ местоположения</string>
+    <string name="location_intro_real_time">Местоположение в реальном времени передаётся в течение выбранного времени, даже когда Samtal закрыт. Это работает только в чатах со сквозным шифрованием. Ваш сервер видит, что вы делитесь и как долго, но не видит, где вы.</string>
+    <string name="location_intro_once">Разовое местоположение один раз отправляет место, где вы сейчас.</string>
+    <string name="location_intro_stop">Остановить можно в любой момент через баннер вверху чата или уведомление. Публичной ссылки нет: ваше местоположение видно в чате.</string>
+    <string name="location_intro_continue">Продолжить</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">На этом телефоне больше нет блокировки экрана, поэтому Samtal не может проверить, что это вы. Настройте её, чтобы продолжить.</string>
@@ -1331,8 +1342,6 @@
     <string name="show_street_maps">Показывать карты улиц</string>
     <string name="maps_of_shared_places_come_from_openfreemap">Карты отправленных мест загружаются из OpenFreeMap, и этот сервис узнаёт, какую область вы смотрите. Без них Samtal рисует схему.</string>
     <string name="bubbles">Всплывающие чаты</string>
-    <string name="hear_outgoing_and_incoming_message_sounds">Звуки отправки и получения сообщений</string>
-    <string name="pinch_to_zoom_conversation_text">Менять размер текста в чате двумя пальцами</string>
     <string name="show_expressive_animations">Показывать выразительную анимацию</string>
     <string name="suggest_replies">Предлагать ответы</string>
     <string name="choose_theme">Выберите тему</string>
@@ -1780,4 +1789,82 @@
     <string name="bridge_unavailable">Недоступно</string>
     <string name="this_account_has_no_bridges">У этой учётной записи нет мостов.</string>
     <string name="the_bridges_couldnt_be_listed">Не удалось получить список мостов.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Отправить позже (%1$s)</string>
+    <string name="schedule_send_note">Чтобы сообщение отправилось, не выключайте телефон и оставайтесь в сети. До этого времени Samtal хранит его на этом телефоне.</string>
+    <string name="take_photo">Сделать фото</string>
+    <string name="zoom_level">Зум %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Не удалось открыть камеру.</string>
+    <string name="the_photo_could_not_be_taken">Не удалось сделать фото.</string>
+    <string name="the_video_could_not_be_recorded">Не удалось записать видео.</string>
+    <string name="no_emoji">Без эмодзи</string>
+    <string name="add_emoji_to_the_voice_message">Добавить %1$s к голосовому сообщению</string>
+||||||| parent of 0e4fd83 (Align settings with Google Messages (#246))
+    <string name="connectivity">Подключения</string>
+    <string name="chat_and_messaging">Чаты и сообщения</string>
+    <string name="connection_downloads_and_sending">Подключение, загрузки и отправка</string>
+    <string name="safety_and_privacy">Безопасность и конфиденциальность</string>
+    <string name="spam_and_content_protection">Защита от спама и контента</string>
+    <string name="blocked_people_and_message_requests">Заблокированные и запросы на переписку</string>
+    <string name="what_others_can_see">Что видят другие</string>
+    <string name="profile_read_receipts_and_typing">Профиль, отчёты о прочтении и индикаторы набора</string>
+    <string name="notifications_and_sound">Уведомления и звук</string>
+    <string name="message_sounds">Звуки сообщений</string>
+    <string name="play_sounds_when_sending_or_receiving">Воспроизводить звуки при отправке и получении сообщений</string>
+    <string name="display">Экран</string>
+    <string name="theme">Тема</string>
+    <string name="pinch_to_zoom">Масштабирование щипком</string>
+    <string name="resize_message_text_with_a_pinch">Изменять размер текста сообщений жестом щипка</string>
+    <string name="reactions_and_effects">Реакции и эффекты</string>
+    <string name="expressive_animations">Выразительные анимации</string>
+    <string name="animations">Анимация</string>
+    <string name="smart_features_and_suggestions">Умные функции и подсказки</string>
+    <string name="suggestions">Подсказки</string>
+    <string name="smart_replies_and_nudges">Быстрые ответы и напоминания</string>
+    <string name="smart_replies">Быстрые ответы</string>
+    <string name="show_suggested_reply_options">Показывать варианты ответа</string>
+    <string name="suggestions_are_made_on_this_phone">Подсказки создаются на этом телефоне и видны только вам, пока вы их не отправите.</string>
+    <string name="when_you_select_a_reply">При выборе ответа</string>
+    <string name="edit_before_sending">Изменить перед отправкой</string>
+    <string name="create_draft">Создать черновик</string>
+    <string name="send_immediately">Отправить сразу</string>
+    <string name="send_directly">Отправить без изменений</string>
+    <string name="show_all_previews">Показывать все превью</string>
+    <string name="show_only_web_link_previews">Только превью веб-ссылок</string>
+    <string name="show_only_street_maps">Только карты улиц</string>
+    <string name="only_download_previews_on_wi_fi">Загружать превью только по Wi-Fi</string>
+    <string name="not_over_mobile_data_or_metered">Не через мобильную сеть и другие лимитные подключения</string>
+    <string name="voice_message_transcription">Расшифровка голосовых сообщений</string>
+    <string name="show_transcripts_of_voice_messages">Показывать расшифровки голосовых сообщений</string>
+    <string name="voice_messages_are_transcribed_on_this_phone">Расшифровки помогают, когда нельзя слушать. Их делает распознавание речи на этом телефоне; аудио для этого никуда не отправляется.</string>
+    <string name="this_phone_cant_transcribe_itself">На этом телефоне нет локального распознавания речи, поэтому видны только расшифровки, присланные с сообщением.</string>
+    <string name="connection">Подключение</string>
+    <string name="homeserver">Домашний сервер</string>
+    <string name="connection_connected">Подключено</string>
+    <string name="connection_connecting">Подключение…</string>
+    <string name="connection_not_connected">Нет подключения</string>
+    <string name="auto_download">Автозагрузка</string>
+    <string name="auto_download_over_mobile_data">Автозагрузка по мобильной сети</string>
+    <string name="photos_videos_and_gifs_in_conversations">Фото, видео и GIF в чатах, в том числе по лимитному Wi-Fi</string>
+    <string name="auto_download_while_roaming">Автозагрузка в роуминге</string>
+    <string name="charges_may_apply">Возможна дополнительная плата</string>
+    <string name="download">Скачать</string>
+    <string name="samtal_sends_over_matrix_no_sms">Samtal отправляет сообщения через Matrix. Здесь нет RCS, SMS и MMS, а значит, нет номера SIM, настроек оператора и экстренных оповещений: их показывает сам Android. В сообщениях всегда видно, отправлены и прочитаны ли они, а переписка с несколькими людьми является группой.</string>
+    <string name="invitations_from_people_you_dont_know_wait">Приглашения в чат ждут в запросах на переписку, пока вы их не примете. Блокировка прекращает сообщения от человека.</string>
+    <string name="samtal_doesnt_scan_messages">Samtal не проверяет сообщения и картинки на спам, мошенничество и деликатный контент ни на телефоне, ни в облаке, поэтому уровня защиты нет и ничего не размывается.</string>
+    <string name="the_name_and_photo_others_see">Имя и фото, которые видят другие</string>
+    <string name="customize">Настроить</string>
+    <string name="about_this_app">О приложении</string>
+    <string name="section_sending">Отправка</string>
+    <string name="setting_on">Вкл.</string>
+||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
+    <string name="search_conversations">Поиск бесед</string>
+    <string name="pin_a_conversation">Закрепить беседу</string>
+    <string name="how_to_pin_a_conversation">Нажмите и удерживайте беседу, затем выберите «Закрепить», чтобы она была здесь</string>
+    <plurals name="you_can_pin_up_to_conversations">
+        <item quantity="one">Можно закрепить не более %1$d беседы</item>
+        <item quantity="few">Можно закрепить не более %1$d бесед</item>
+        <item quantity="many">Можно закрепить не более %1$d бесед</item>
+        <item quantity="other">Можно закрепить не более %1$d беседы</item>
+    </plurals>
 </resources>
