@@ -1,0 +1,8 @@
+[
+  {"name": "by default everything is shown", "fn": "notificationRules", "in": {"content": "Full", "appLock": false, "lockedRooms": [], "roomId": "!a:x"}, "out": {"content": "Full", "actions": true, "shortcut": true}},
+  {"name": "name only", "fn": "notificationRules", "in": {"content": "Name", "appLock": false, "lockedRooms": [], "roomId": "!a:x"}, "out": {"content": "Name", "actions": true, "shortcut": true}},
+  {"name": "neither", "fn": "notificationRules", "in": {"content": "Hidden", "appLock": false, "lockedRooms": [], "roomId": "!a:x"}, "out": {"content": "Hidden", "actions": true, "shortcut": false}},
+  {"name": "app lock leaves actions to the app", "fn": "notificationRules", "in": {"content": "Full", "appLock": true, "lockedRooms": [], "roomId": "!a:x"}, "out": {"content": "Full", "actions": false, "shortcut": false}},
+  {"name": "a locked conversation is never named", "fn": "notificationRules", "in": {"content": "Full", "appLock": false, "lockedRooms": ["!a:x"], "roomId": "!a:x"}, "out": {"content": "Hidden", "actions": true, "shortcut": false}},
+  {"name": "another conversation beside a locked one", "fn": "notificationRules", "in": {"content": "Full", "appLock": false, "lockedRooms": ["!a:x"], "roomId": "!b:x"}, "out": {"content": "Full", "actions": true, "shortcut": true}}
+]
