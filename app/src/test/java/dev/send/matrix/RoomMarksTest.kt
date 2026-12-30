@@ -257,7 +257,7 @@ class RoomMarksTest {
         store.setLabels((0 until 50).map { "!m$it" }, add = setOf("u.Trip"), remove = emptySet())
         assertEquals(1, kept)
         assertEquals(1, shownHere)
-        assertEquals(50, store.current().labels.values.count { "u.Trip" in it })
+        assertEquals(51, store.current().labels.values.count { "u.Trip" in it }) // The fifty, and !c, which had it already.
         // What was kept is the whole of it, as a start without a connection would read it.
         assertEquals(store.current().labels, store().current().labels)
     }
