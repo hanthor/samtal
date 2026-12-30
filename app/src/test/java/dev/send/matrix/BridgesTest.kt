@@ -245,20 +245,35 @@ class BridgesTest {
 
     @Test
     fun theMarkIsTheNetworksPictureOrItsLetter() {
+        // Pictures of this test's own, so a mark another test kept does not answer for it.
+        val whatsapp = network("whatsapp", "WhatsApp").copy(avatarUrl = "mxc://example.org/mark-picture")
+        val signal = network("signal", "Signal").copy(avatarUrl = "mxc://example.org/mark-missing")
         val asked = mutableListOf<String>()
+        val shown = androidx.compose.runtime.mutableStateOf(true)
         compose.setContent {
             CompositionLocalProvider(LocalAvatarLoader provides { url, size ->
                 asked += url
-                if ("signal" in url) error("not there") else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                if ("missing" in url) error("not there") else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             }) {
-                Column { NetworkMark(network("whatsapp", "WhatsApp"), 18.dp); NetworkMark(network("signal", "Signal"), 18.dp) }
+                if (shown.value) Column { NetworkMark(whatsapp, 18.dp); NetworkMark(signal, 18.dp) }
             }
         }
         compose.waitForIdle()
-        assertEquals(setOf("mxc://maunium.net/whatsapp", "mxc://maunium.net/signal"), asked.toSet())
+        assertEquals(setOf("mxc://example.org/mark-picture", "mxc://example.org/mark-missing"), asked.toSet())
         compose.onNodeWithText("W", useUnmergedTree = true).assertDoesNotExist()
         compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Signal").assertCountEquals(1)
+        // The rows scroll away and back, as a thousand bridged rows do: the mark that was
+        // fetched is kept and not fetched or decoded again, while the one that failed is
+        // asked for again, as before.
+        asked.clear()
+        shown.value = false
+        compose.waitForIdle()
+        shown.value = true
+        compose.waitForIdle()
+        assertEquals(listOf("mxc://example.org/mark-missing"), asked)
+        compose.onAllNodesWithContentDescription("WhatsApp").assertCountEquals(1)
+        println("network mark re-entry: 2 marks shown again, loader asked ${asked.size} time(s) (the failed one only)")
     }
 
     @Test

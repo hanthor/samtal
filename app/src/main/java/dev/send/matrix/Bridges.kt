@@ -148,15 +148,36 @@ internal fun nameWithoutBot(name: String, hasOwnName: Boolean, members: List<Nam
 internal fun bridgeEncryptionSummary(network: BridgedNetwork): String =
     str(R.string.messages_are_encrypted_to_the_bridge_not, network.name)
 
+/**
+ * Decoded network marks by URL and size, as avatars are kept ([Avatar]): there are only a
+ * handful of networks, but a mark sits on every bridged row, and without this each row that
+ * scrolled back into the list fetched the same thumbnail through the SDK and decoded it
+ * again — a thousand bridged rows meant a thousand fetches and decodes of perhaps ten
+ * pictures, and the letter flashed in place of the mark meanwhile. Bounded like avatars,
+ * though marks are small (18 dp on a row); a failure is not kept, so it is retried when the
+ * mark is next shown, as before.
+ */
+private val NetworkPictures = ByteBoundedCache<ImageBitmap>(2L * 1024 * 1024, 64) { it.width.toLong() * it.height * 4 }
+
 /** The picture a network's bridge gives, once it is there; null without one. */
 @Composable
 private fun networkPicture(network: BridgedNetwork, size: Dp): ImageBitmap? {
     val loader = LocalAvatarLoader.current
     val pixels = with(LocalDensity.current) { size.roundToPx() }
     val url = network.avatarUrl
-    val picture by produceState<ImageBitmap?>(null, url, loader, pixels) {
-        value = if (url == null || loader == null) null else try {
-            loader(url, pixels)?.asImageBitmap()
+    val key = url?.let { "$it@$pixels" }
+    val picture by produceState<ImageBitmap?>(key?.let { NetworkPictures.get(it) }, key, loader) {
+        val kept = key?.let { NetworkPictures.get(it) }
+        if (kept != null) {
+            value = kept
+            return@produceState
+        }
+        if (url == null || loader == null || key == null) {
+            value = null
+            return@produceState
+        }
+        value = try {
+            loader(url, pixels)?.asImageBitmap()?.also { NetworkPictures.put(key, it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
