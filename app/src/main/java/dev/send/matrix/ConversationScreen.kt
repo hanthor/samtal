@@ -539,17 +539,8 @@ internal fun ConversationScreen(
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA)) { uris ->
         if (uris.isNotEmpty()) stage(uris)
     }
-    // The camera app writes into a file of ours; its path survives this process being killed meanwhile.
+    // The camera app writes a video message into a file of ours; its path survives this process being killed meanwhile.
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val file = cameraPath?.let(::File) ?: return@rememberLauncherForActivityResult
-        cameraPath = null
-        if (taken && file.length() > 0) attachments += SharedFile(file, file.name, "image/jpeg")
-        else {
-            file.delete()
-            file.parentFile?.delete()
-        }
-    }
     val videoCamera = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { taken ->
         val file = cameraPath?.let(::File) ?: return@rememberLauncherForActivityResult
         cameraPath = null
@@ -571,18 +562,10 @@ internal fun ConversationScreen(
     val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) recordVideo() else composerHint = str(R.string.camera_access_is_needed_to_record_a)
     }
-    fun takePhoto() {
-        try {
-            val file = newCameraFile(context)
-            cameraPath = file.absolutePath
-            camera.launch(cameraUri(context, file))
-        } catch (failure: android.content.ActivityNotFoundException) {
-            composerHint = str(R.string.no_camera_app_is_available)
-        }
-    }
-    // Send declares CAMERA (for calls and QR sign-in), so Android wants it granted before opening the camera app.
+    var inAppCamera by rememberSaveable { mutableStateOf(false) }
+    // Send declares CAMERA (for calls and QR sign-in), so Android wants it granted before opening a camera.
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) takePhoto() else composerHint = str(R.string.camera_access_is_needed_to_take_photos)
+        if (granted) inAppCamera = true else composerHint = str(R.string.camera_access_is_needed_to_take_photos)
     }
     val contactPicker = rememberLauncherForActivityResult(PickPhoneNumber()) { picked ->
         if (picked != null) scope.launch {
@@ -608,7 +591,7 @@ internal fun ConversationScreen(
         when (shortcut) {
             AttachmentShortcut.Gallery -> mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             AttachmentShortcut.Camera ->
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePhoto()
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { playback.stop(); keyboard?.hide(); inAppCamera = true }
                 else cameraPermission.launch(Manifest.permission.CAMERA)
             AttachmentShortcut.Files -> documentPicker.launch(arrayOf("*/*"))
             AttachmentShortcut.Gifs -> panel = ComposerPane.Gifs
@@ -1482,8 +1465,9 @@ internal fun ConversationScreen(
                                 },
                                 onStop = { stopLockedRecording() },
                                 onTogglePlay = ::togglePlayRecording,
-                                onAttach = {
-                                    if (recordedClip != null || stopLockedRecording()) {
+                                onAttach = { effect ->
+                                    if (recordedClip != null) {
+                                        recordedClip = recordedClip?.copy(effect = effect)
                                         playback.stop()
                                         recordingAttached = true
                                     }
@@ -1506,7 +1490,7 @@ internal fun ConversationScreen(
                             AttachmentPanel(
                                 shortcuts = attachmentShortcuts(stickers = stickers != null, schedule = onSchedule != null && editing == null, location = onSendLocation != null, liveLocation = live?.onShare != null, poll = polls?.create != null, features = features),
                                 onPick = ::pickShortcut,
-                                modifier = Modifier.heightIn(max = 320.dp),
+                                modifier = Modifier.heightIn(max = 376.dp),
                             )
                         }
                         else -> ComposerPanelSurface {
@@ -2047,8 +2031,13 @@ internal fun ConversationScreen(
         )
     }
     if (showSchedulePicker) {
-        ScheduleSendSheet(onPick = ::scheduleDraft, onDismiss = { showSchedulePicker = false })
+        ScheduleSendDialog(onPick = ::scheduleDraft, onDismiss = { showSchedulePicker = false })
     }
+    if (inAppCamera) InAppCamera(
+        onCaptured = { attachments += it },
+        onGallery = { inAppCamera = false; mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        onDismiss = { inAppCamera = false },
+    )
     scheduledSheetFor?.let { pending ->
         ScheduledMessageSheet(
             message = pending,

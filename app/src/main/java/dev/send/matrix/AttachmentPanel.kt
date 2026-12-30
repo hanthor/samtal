@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -51,7 +52,9 @@ import java.time.format.DateTimeFormatter
 
 internal const val ATTACHMENT_PANEL_TAG = "attachment-panel"
 
-/** The composer's + panel, in Messages' order. */
+private val LIVE_GREEN = Color(0xFF1E9E5A)
+
+/** The composer's + panel, in Messages' order; Poll, which Messages lacks, comes last. */
 internal enum class AttachmentShortcut(@StringRes private val labelRes: Int, val icon: ImageVector) {
     Gallery(R.string.gallery, Icons.Outlined.Image),
     Camera(R.string.camera, Icons.Outlined.PhotoCamera),
@@ -59,10 +62,10 @@ internal enum class AttachmentShortcut(@StringRes private val labelRes: Int, val
     Stickers(R.string.stickers, Icons.AutoMirrored.Outlined.StickyNote2),
     Files(R.string.files, Icons.Outlined.AttachFile),
     LiveLocation(R.string.real_time_location, Icons.Outlined.ShareLocation),
-    Location(R.string.one_time_location, Icons.Outlined.LocationOn),
     Contacts(R.string.contacts, Icons.Outlined.Contacts),
-    Poll(R.string.poll, Icons.Outlined.Poll),
     Schedule(R.string.schedule_send, Icons.Outlined.Schedule),
+    Location(R.string.one_time_location, Icons.Outlined.LocationOn),
+    Poll(R.string.poll, Icons.Outlined.Poll),
     ;
 
     val label: String get() = str(labelRes)
@@ -129,7 +132,11 @@ private fun ShortcutButton(shortcut: AttachmentShortcut, onClick: () -> Unit, mo
         Box(
             Modifier.width(72.dp).height(56.dp).clip(CircleShape).background(colors.surface),
             contentAlignment = Alignment.Center,
-        ) { Icon(shortcut.icon, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(24.dp)) }
+        ) {
+            // Messages colors the live location's glyph green.
+            val tint = if (shortcut == AttachmentShortcut.LiveLocation) LIVE_GREEN else colors.onSurface
+            Icon(shortcut.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        }
         Text(
             shortcut.label,
             style = MaterialTheme.typography.labelMedium,

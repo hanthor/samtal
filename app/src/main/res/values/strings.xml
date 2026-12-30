@@ -1710,4 +1710,14 @@
     <string name="bridge_unavailable">Unavailable</string>
     <string name="this_account_has_no_bridges">This account has no bridges.</string>
     <string name="the_bridges_couldnt_be_listed">The bridges couldn’t be listed.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Schedule send (%1$s)</string>
+    <string name="schedule_send_note">To send, keep this phone on and connected. Samtal holds the message on this phone until then.</string>
+    <string name="take_photo">Take photo</string>
+    <string name="zoom_level">Zoom %1$s×</string>
+    <string name="the_camera_could_not_be_opened">The camera couldn’t be opened.</string>
+    <string name="the_photo_could_not_be_taken">The photo couldn’t be taken.</string>
+    <string name="the_video_could_not_be_recorded">The video couldn’t be recorded.</string>
+    <string name="no_emoji">No emoji</string>
+    <string name="add_emoji_to_the_voice_message">Add %1$s to the voice message</string>
 </resources>

@@ -7,6 +7,9 @@ The short version is in the [README](../README.md); what is still missing is in 
 ## Messaging
 - Text, photos, videos, files and hold-to-record voice messages (slide up to
   record hands-free), with an in-app photo/video viewer.
+  A recording can take an emoji with it, sent as its caption.
+- A camera in the app for photos and videos, with the zoom steps the phone's
+  camera has.
 - Voice message transcripts, made on the phone itself; phones without
   on-device speech recognition don't show the option.
 - Translate: long-press a message in another language; the original is one tap
@@ -112,7 +115,8 @@ The short version is in the [README](../README.md); what is still missing is in 
   It still goes out if you close Samtal meanwhile.
 - Hold Send to schedule a message for later (quick times or a date and
   time); it waits on your phone, shows under the conversation with Send now /
-  Update / Delete, and goes out encrypted when the time comes.
+  Update / Delete, and goes out encrypted when the time comes. Matrix has no
+  server to hold it: the phone must be on and connected then.
 
 ## Conversation list
 - Snippets, relative times and unread badges; search across every conversation's

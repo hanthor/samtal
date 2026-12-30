@@ -1709,4 +1709,14 @@
     <string name="bridge_unavailable">Nicht verfügbar</string>
     <string name="this_account_has_no_bridges">Dieses Konto hat keine Bridges.</string>
     <string name="the_bridges_couldnt_be_listed">Die Bridges konnten nicht aufgelistet werden.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Sendezeit planen (%1$s)</string>
+    <string name="schedule_send_note">Zum Senden muss dieses Telefon eingeschaltet und verbunden bleiben. Samtal behält die Nachricht bis dahin auf diesem Telefon.</string>
+    <string name="take_photo">Foto aufnehmen</string>
+    <string name="zoom_level">Zoom %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Die Kamera konnte nicht geöffnet werden.</string>
+    <string name="the_photo_could_not_be_taken">Das Foto konnte nicht aufgenommen werden.</string>
+    <string name="the_video_could_not_be_recorded">Das Video konnte nicht aufgenommen werden.</string>
+    <string name="no_emoji">Kein Emoji</string>
+    <string name="add_emoji_to_the_voice_message">%1$s zur Sprachnachricht hinzufügen</string>
 </resources>

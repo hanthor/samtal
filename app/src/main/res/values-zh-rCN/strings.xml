@@ -1668,4 +1668,14 @@
     <string name="bridge_unavailable">不可用</string>
     <string name="this_account_has_no_bridges">此账号没有任何桥接。</string>
     <string name="the_bridges_couldnt_be_listed">无法列出桥接。</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">定时发送（%1$s）</string>
+    <string name="schedule_send_note">要发送消息，请让此手机保持开机并连接网络。在此之前，Samtal 会将消息保存在此手机上。</string>
+    <string name="take_photo">拍照</string>
+    <string name="zoom_level">变焦 %1$s×</string>
+    <string name="the_camera_could_not_be_opened">无法打开相机。</string>
+    <string name="the_photo_could_not_be_taken">无法拍摄照片。</string>
+    <string name="the_video_could_not_be_recorded">无法录制视频。</string>
+    <string name="no_emoji">不添加表情</string>
+    <string name="add_emoji_to_the_voice_message">在语音消息中添加 %1$s</string>
 </resources>

@@ -165,7 +165,7 @@ class VoiceRecordingTest {
         frames(500)
         sent.clear()
         lock()
-        compose.onNodeWithText("Attach").assertIsEnabled()
+        compose.onNodeWithText("Attach").assertIsNotEnabled()
         assertTrue(capture.recording)
         shot("voice-locked")
         compose.onNodeWithText("Noise cancellation ON").performClick()
@@ -180,13 +180,15 @@ class VoiceRecordingTest {
         compose.onNodeWithContentDescription("Play recording").assertIsDisplayed()
         compose.onNodeWithContentDescription("Stop recording").assertIsNotEnabled()
         shot("voice-stopped-dark")
-        compose.onNodeWithText("Attach").performClick()
+        compose.onNodeWithContentDescription("Add \uD83E\uDD73 to the voice message").performClick()
+        frames(300)
+        compose.onNodeWithText("Attach").assertIsEnabled().performClick()
         frames(700)
         compose.onAllNodesWithText("Restart").assertCountEquals(0)
         shot("voice-attached-dark")
         compose.onNodeWithContentDescription("Send voice message").performClick()
         frames(300)
-        assertEquals(1, sent.size)
+        assertEquals(listOf<String?>("\uD83E\uDD73"), sent.map { it.effect })
     }
 
     @Test

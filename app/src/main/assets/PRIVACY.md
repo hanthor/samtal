@@ -303,9 +303,10 @@ password, if your homeserver asks for it, goes only to your homeserver.
 ## Permissions
 
 - **Internet**: to talk to your homeserver and the servers above.
-- **Camera** (asked when needed): to scan a sign-in QR code and for video
-  calls.
-- **Microphone** (asked when needed): for voice messages and calls. Android
+- **Camera** (asked when needed): to scan a sign-in QR code, for video calls,
+  and to take photos and videos to attach.
+- **Microphone** (asked when needed): for voice messages, videos you record and
+  calls. Android
   also asks for it to transcribe a voice message, which records nothing.
 - **Notifications**: to show messages and incoming calls.
 - **Full-screen intent**: to show an incoming call over the lock screen.

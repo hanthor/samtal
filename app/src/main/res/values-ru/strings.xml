@@ -1791,4 +1791,14 @@
     <string name="bridge_unavailable">Недоступно</string>
     <string name="this_account_has_no_bridges">У этой учётной записи нет мостов.</string>
     <string name="the_bridges_couldnt_be_listed">Не удалось получить список мостов.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Отправить позже (%1$s)</string>
+    <string name="schedule_send_note">Чтобы сообщение отправилось, не выключайте телефон и оставайтесь в сети. До этого времени Samtal хранит его на этом телефоне.</string>
+    <string name="take_photo">Сделать фото</string>
+    <string name="zoom_level">Зум %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Не удалось открыть камеру.</string>
+    <string name="the_photo_could_not_be_taken">Не удалось сделать фото.</string>
+    <string name="the_video_could_not_be_recorded">Не удалось записать видео.</string>
+    <string name="no_emoji">Без эмодзи</string>
+    <string name="add_emoji_to_the_voice_message">Добавить %1$s к голосовому сообщению</string>
 </resources>

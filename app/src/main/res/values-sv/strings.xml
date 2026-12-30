@@ -1709,4 +1709,14 @@
     <string name="bridge_unavailable">Inte tillgänglig</string>
     <string name="this_account_has_no_bridges">Det här kontot har inga bryggor.</string>
     <string name="the_bridges_couldnt_be_listed">Det gick inte att lista bryggorna.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Schemalägg sändning (%1$s)</string>
+    <string name="schedule_send_note">Håll telefonen påslagen och ansluten så att meddelandet kan skickas. Samtal sparar det på den här telefonen till dess.</string>
+    <string name="take_photo">Ta foto</string>
+    <string name="zoom_level">Zoom %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Det gick inte att öppna kameran.</string>
+    <string name="the_photo_could_not_be_taken">Det gick inte att ta fotot.</string>
+    <string name="the_video_could_not_be_recorded">Det gick inte att spela in videon.</string>
+    <string name="no_emoji">Ingen emoji</string>
+    <string name="add_emoji_to_the_voice_message">Lägg till %1$s i röstmeddelandet</string>
 </resources>

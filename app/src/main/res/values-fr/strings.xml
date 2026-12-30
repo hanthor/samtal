@@ -1750,4 +1750,14 @@
     <string name="bridge_unavailable">Indisponible</string>
     <string name="this_account_has_no_bridges">Ce compte n’a aucune passerelle.</string>
     <string name="the_bridges_couldnt_be_listed">Impossible d’afficher la liste des passerelles.</string>
+    <!-- Camera, voice emoji, Schedule send dialog -->
+    <string name="schedule_send_in_zone">Programmer l’envoi (%1$s)</string>
+    <string name="schedule_send_note">Pour l’envoi, gardez ce téléphone allumé et connecté. Samtal conserve le message sur ce téléphone jusque-là.</string>
+    <string name="take_photo">Prendre une photo</string>
+    <string name="zoom_level">Zoom %1$s×</string>
+    <string name="the_camera_could_not_be_opened">Impossible d’ouvrir l’appareil photo.</string>
+    <string name="the_photo_could_not_be_taken">Impossible de prendre la photo.</string>
+    <string name="the_video_could_not_be_recorded">Impossible d’enregistrer la vidéo.</string>
+    <string name="no_emoji">Aucun emoji</string>
+    <string name="add_emoji_to_the_voice_message">Ajouter %1$s au message vocal</string>
 </resources>

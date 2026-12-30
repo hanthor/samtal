@@ -57,8 +57,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -311,7 +312,8 @@ internal fun LockedRecordingPanel(
     onRestart: () -> Unit,
     onStop: () -> Unit,
     onTogglePlay: () -> Unit,
-    onAttach: () -> Unit,
+    /** Gets the emoji chosen to go with the clip, if any. */
+    onAttach: (effect: String?) -> Unit,
     modifier: Modifier = Modifier,
     /** Whether background noise is taken out; null where the phone can't. */
     noiseCancellation: Boolean? = null,
@@ -321,6 +323,7 @@ internal fun LockedRecordingPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     val state = if (clip != null) RecorderState.Stopped else if (recording) RecorderState.Recording else RecorderState.Ready
+    var effect by remember(clip?.file) { mutableStateOf<String?>(null) }
     LaunchedEffect(playing) {
         while (playing) {
             playback.tick()
@@ -337,23 +340,21 @@ internal fun LockedRecordingPanel(
                     Text(str(R.string.cancel))
                 }
             }
-            // One height for all three, so that the panel doesn't jump between them.
-            Crossfade(state, Modifier.heightIn(min = 232.dp), animationSpec = SendMotion.effectsDefault(), label = "recorder") { shown ->
+            // One height with or without the emoji row under it, so that the panel doesn't jump between states.
+            Crossfade(state, animationSpec = SendMotion.effectsDefault(), label = "recorder") { shown ->
                 Column(
-                    Modifier.fillMaxWidth().heightIn(min = 232.dp).padding(horizontal = 12.dp, vertical = 16.dp),
+                    Modifier.fillMaxWidth().heightIn(min = if (shown == RecorderState.Stopped) 160.dp else 232.dp).padding(horizontal = 12.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = if (shown == RecorderState.Recording) Arrangement.Top else Arrangement.Center,
                 ) {
                     when (shown) {
                         RecorderState.Ready -> {
-                            Box(Modifier.size(88.dp).background(colors.tertiaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Mic, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(44.dp))
-                            }
+                            RecorderIllustration()
                             Text(str(R.string.tap_to_record_your_voice), style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.padding(top = 20.dp))
                         }
                         RecorderState.Recording -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+                                Box(Modifier.size(12.dp).background(colors.error, CircleShape))
                                 Spacer(Modifier.width(10.dp))
                                 Text(recordingClock(elapsedMillis), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
                             }
@@ -364,12 +365,13 @@ internal fun LockedRecordingPanel(
                             }
                         }
                         RecorderState.Stopped -> if (clip != null) ClipPlayer(
-                            clip, playback, playing, onTogglePlay, Modifier.padding(horizontal = 4.dp), buttonSize = 56.dp, waveformHeight = 72.dp,
+                            clip, playback, playing, onTogglePlay, Modifier.padding(horizontal = 4.dp), buttonSize = 56.dp, waveformHeight = 72.dp, time = ::recordingClock,
                         )
                     }
                 }
             }
         }
+        if (state == RecorderState.Stopped) VoiceEffectRow(effect, { effect = it }, Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(8.dp))
         // Messages: three equal pills in their own row under the panel.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -389,7 +391,7 @@ internal fun LockedRecordingPanel(
             Button(
                 onClick = if (ready) onStart else onStop,
                 enabled = state != RecorderState.Stopped,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                colors = ButtonDefaults.buttonColors(containerColor = if (ready) colors.onSurfaceVariant else colors.error, contentColor = if (ready) colors.surface else colors.onError),
                 modifier = pill,
             ) {
                 Crossfade(ready, animationSpec = SendMotion.effectsDefault(), label = "recordStop") { toStart ->
@@ -397,7 +399,7 @@ internal fun LockedRecordingPanel(
                     else Icon(Icons.Filled.Stop, contentDescription = str(R.string.stop_recording), modifier = Modifier.size(28.dp))
                 }
             }
-            Button(onClick = onAttach, enabled = state != RecorderState.Ready, modifier = pill, contentPadding = pillPadding) {
+            Button(onClick = { onAttach(effect) }, enabled = state == RecorderState.Stopped, modifier = pill, contentPadding = pillPadding) {
                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
                 PillLabel(str(R.string.attach))
@@ -418,6 +420,7 @@ private fun ClipPlayer(
     modifier: Modifier,
     buttonSize: androidx.compose.ui.unit.Dp,
     waveformHeight: androidx.compose.ui.unit.Dp,
+    time: (Long) -> String = ::formatDuration,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -433,7 +436,7 @@ private fun ClipPlayer(
             pending = colors.outline,
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(waveformHeight).semantics { contentDescription = str(R.string.audio_recording_waveform) },
         )
-        Text(formatDuration(if (playing) playback.positionMillis else clip.durationMillis), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        Text(time(if (playing) playback.positionMillis else clip.durationMillis), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
     }
 }
 
@@ -483,6 +486,7 @@ internal fun AttachedRecordingBar(clip: VoiceRecording, playback: VoicePlayback,
         Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHighest, modifier = Modifier.weight(1f)) {
             ClipPlayer(clip, playback, playing, onTogglePlay, Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), buttonSize = 40.dp, waveformHeight = 32.dp)
         }
+        clip.effect?.let { Text(it, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp)) }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Close, contentDescription = str(R.string.delete_recording), tint = colors.onSurfaceVariant) }
     }
 }
