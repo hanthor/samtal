@@ -126,6 +126,8 @@ internal class RoomThreads(room: Room, private val describe: (TimelineItemConten
 internal class ThreadReads(private val load: () -> String?, private val save: (String) -> Unit) {
     /** The newest reply of somebody else in each unread thread, by room and thread; null until loaded. */
     private var kept: MutableMap<String, Map<String, Long>>? = null
+    /** Whether [waiting] already shows [kept], so a change that changes nothing needn't copy it out anew. */
+    private var published = false
     private val _waiting = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
     val waiting: StateFlow<Map<String, Map<String, Long>>> = _waiting.asStateFlow()
     private val _read = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -136,8 +138,20 @@ internal class ThreadReads(private val load: () -> String?, private val save: (S
         val all = kept ?: parse(load()).also { kept = it }
         val before = all[roomId].orEmpty()
         val after = change(before)
+        if (after == before) {
+            // Asked through here so that what was kept is loaded ([anyUnread], for every conversation the
+            // list converts): that first load still has to be shown, after it a no-op copies nothing.
+            if (!published) {
+                published = true
+                _waiting.value = all.toMap()
+            }
+            return@synchronized
+        }
         if (after.isEmpty()) all.remove(roomId) else all[roomId] = after
-        if (after != before) save(org.json.JSONObject(all.mapValues { org.json.JSONObject(it.value) }).toString())
+        // The whole of it is serialised, sealed and rewritten, so callers that clear many threads at once
+        // ([markAllRead], [anyUnread]) come through here once for all of them, not once per thread.
+        save(org.json.JSONObject(all.mapValues { org.json.JSONObject(it.value) }).toString())
+        published = true
         _waiting.value = all.toMap()
     }
 
@@ -152,20 +166,28 @@ internal class ThreadReads(private val load: () -> String?, private val save: (S
     }
 
     /** Everything in the conversation was marked as read. */
-    fun markAllRead(roomId: String, upToMillis: Long) = _waiting.value[roomId].orEmpty().keys.forEach { markRead(roomId, it, upToMillis) }
+    fun markAllRead(roomId: String, upToMillis: Long) {
+        val roots = _waiting.value[roomId].orEmpty().keys.toSet()
+        if (roots.isEmpty()) return
+        synchronized(this) { _read.value += roots.associateWith { maxOf(upToMillis, _read.value[it] ?: 0) } }
+        change(roomId) { threads -> threads.filterNot { (root, at) -> root in roots && at <= upToMillis } }
+    }
 
     /** Whether a thread of [roomId] waits to be read; [readAt] tells when a thread was last read according to its receipts. */
     suspend fun anyUnread(roomId: String, readAt: suspend (rootId: String) -> Long): Boolean {
         change(roomId) { it }
+        val seen = HashMap<String, Long>()
         for ((root, at) in _waiting.value[roomId].orEmpty()) {
-            val seen = maxOf(readAt(root), _read.value[root] ?: 0)
-            if (seen >= at) change(roomId) { threads -> threads.filterNot { (id, newest) -> id == root && newest <= seen } }
+            val read = maxOf(readAt(root), _read.value[root] ?: 0)
+            if (read >= at) seen[root] = read
         }
+        if (seen.isNotEmpty()) change(roomId) { threads -> threads.filterNot { (id, newest) -> seen[id]?.let { newest <= it } == true } }
         return _waiting.value[roomId].orEmpty().isNotEmpty()
     }
 
     fun clear() = synchronized(this) {
         kept = null
+        published = false
         _waiting.value = emptyMap()
         _read.value = emptyMap()
     }

@@ -232,6 +232,37 @@ class RoomMarksTest {
     }
 
     @Test
+    fun aLabelOverManyConversationsIsKeptAndShownOnce() = runBlocking {
+        repeat(50) { server.tags["!m$it"] = mutableSetOf("u.Family") }
+        var kept = 0
+        var shownHere = 0
+        val store = RoomMarkStore({ user }, server::api, { saved }, { saved = it; kept++ }, { shownHere++ })
+        store.refresh()
+        store.setLabelSettings("u.Family", LabelSettings(hidden = true))
+        // A rename touches every conversation twice, and the settings twice: keeping the marks seals and
+        // rewrites the whole of them and showing them republishes the whole list, so that is done once for
+        // the rename, not once per touch (106 times here, hundreds of kilobytes each at a large account).
+        kept = 0; shownHere = 0
+        store.renameLabel("u.Family", "Home")
+        assertEquals(1, kept)
+        assertEquals(1, shownHere)
+        assertEquals(52, store.current().labels.values.count { "u.Home" in it })
+        assertEquals(mapOf("u.Home" to LabelSettings(hidden = true)), store.current().labelSettings)
+        kept = 0; shownHere = 0
+        store.deleteLabel("u.Home")
+        assertEquals(1, kept)
+        assertEquals(1, shownHere)
+        assertTrue(store.current().labels.values.none { "u.Home" in it })
+        kept = 0; shownHere = 0
+        store.setLabels((0 until 50).map { "!m$it" }, add = setOf("u.Trip"), remove = emptySet())
+        assertEquals(1, kept)
+        assertEquals(1, shownHere)
+        assertEquals(51, store.current().labels.values.count { "u.Trip" in it }) // The fifty, and !c, which had it already.
+        // What was kept is the whole of it, as a start without a connection would read it.
+        assertEquals(store.current().labels, store().current().labels)
+    }
+
+    @Test
     fun aRefusedChangeIsTakenBack() {
         val store = store()
         runBlocking { store.refresh() }
@@ -372,6 +403,9 @@ class RoomMarksTest {
         assertSame(marks.labels, again.labels)
         assertSame(marks.mutes, again.mutes)
         assertSame(marks.done, again.done)
+        assertSame(marks.bridges, again.bridges)
+        assertSame(marks.features, again.features)
+        assertSame(marks, again)
         // Marks taken back leave the map; the last event of a kind is the one that counts.
         val cleared = JSONObject()
             .put(
