@@ -31,6 +31,8 @@ jobs:
         run: python -m unittest discover -s dev/calls -p 'test_*.py' -v
       - name: dev/compare tests
         run: python -m unittest discover -s dev/compare -p 'test_*.py' -v
+      - name: dev/perf tests
+        run: python -m unittest discover -s dev/perf -p 'test_*.py' -v
       - name: dev/notices tests
         run: python -m unittest discover -s dev/notices -p 'test_*.py' -v
       - name: dev/release tests
