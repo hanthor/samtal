@@ -1,7 +1,6 @@
 package dev.send.matrix.notifications
 
 import android.Manifest
-import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
@@ -61,10 +60,10 @@ internal fun Context.accountLabel(): String? = accountLabel(AccountRegistry.get(
 /** Whether the account of this context may notify and ring. */
 internal fun Context.accountNotifies(): Boolean = AccountRegistry.get(this).account(accountId())?.notifies != false
 
-/** Keeps an account's notifications together and, with several accounts, names this one in them. */
+/** Keeps an account's notifications together. They don't say which account they are of; [detail] is what they add. */
 internal fun NotificationCompat.Builder.ofAccount(context: Context, detail: String? = null): NotificationCompat.Builder {
     setGroup(groupKey(context)).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-    return setSubText(listOfNotNull(detail, context.accountLabel()).joinToString(" · ").ifEmpty { null })
+    return setSubText(detail)
 }
 
 private fun groupKey(context: Context) = "account-${context.accountId()}"
@@ -111,15 +110,13 @@ internal object AccountGroups {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         // Invitations are of no conversation yet.
         val room = children.map { if (it.id == MessageNotifier.NOTIFICATION_ID) splitAccountKey(it.tag).second.substringBefore(" thread ") else null }.distinct().singleOrNull()
-        val label = context.accountLabel()
         val up = summary(context)
         // Android limits how often an app may post, so only a summary that would differ is posted again.
-        if (up != null && up.extras.getString(EXTRA_SUMMARY_ROOM) == room && up.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() == label) return
+        if (up != null && up.extras.getString(EXTRA_SUMMARY_ROOM) == room) return
         val open = if (room != null) MessageNotifier.conversationIntent(context, room) else MainActivity.chatsIntent(context)
         val summary = NotificationCompat.Builder(context, MessageNotifier.CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setColor(MessageNotifier.ACCENT)
-            .setSubText(label)
             .setGroup(groupKey(context))
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)

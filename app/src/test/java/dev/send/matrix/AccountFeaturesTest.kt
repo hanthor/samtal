@@ -162,7 +162,7 @@ class AccountFeaturesTest {
         SnoozeReturns.bringBack(work, theirs, now)
         val back = shown().getValue("$second|$ROOM")
         assertEquals(setOf("$second|$ROOM"), shown().keys)
-        assertEquals("Snoozed until now · work.example.com", back.subText())
+        assertEquals("Snoozed until now", back.subText())
         assertEquals(setOf(second), summaries())
         assertEquals(second, shadowOf(back.notification.contentIntent).savedIntent.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID))
         assertEquals(listOf(ROOM), theirs.unread)
@@ -202,8 +202,8 @@ class AccountFeaturesTest {
             compose.waitForIdle()
         }
         // Nobody is signed in here, so it fails; which account says so shows who tried.
-        await("the account that snoozes") { shown().getValue("$second|$ROOM").subText() == "Couldn't snooze · work.example.com" }
-        assertEquals("example.org", shown().getValue(ROOM).subText())
+        await("the account that snoozes") { shown().getValue("$second|$ROOM").subText() == "Couldn't snooze" }
+        assertNull(shown().getValue(ROOM).subText())
     }
 
     // --- Quiet hours
@@ -360,7 +360,7 @@ class AccountFeaturesTest {
         val thread = MessageNotifier.tag(ROOM, "\$root")
         assertEquals(setOf(ROOM, thread, "$second|$ROOM", "$second|$thread"), shown().keys)
         val theirs = shown().getValue("$second|$thread")
-        assertEquals("Thread · work.example.com", theirs.subText())
+        assertEquals("Thread", theirs.subText())
         val intents = theirs.notification.actions.filter { it.title != "Snooze" }.map { shadowOf(it.actionIntent).savedIntent } + shadowOf(theirs.notification.contentIntent).savedIntent
         assertTrue(intents.all { it.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID) == second && it.getStringExtra(MessageNotifier.EXTRA_THREAD_ROOT) == "\$root" })
         // Read in one account: the other's thread, and this one's conversation, are still new.

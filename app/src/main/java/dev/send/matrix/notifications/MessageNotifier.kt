@@ -15,6 +15,7 @@ import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.net.Uri
 import android.service.notification.StatusBarNotification
@@ -41,6 +42,9 @@ import dev.send.matrix.avatarPalette
 import dev.send.matrix.plural
 import dev.send.matrix.splitAccountKey
 import dev.send.matrix.str
+
+/** The pictures of a message's notification; null where there is none, and a letter stands in. */
+internal data class MessagePictures(val sender: Bitmap? = null, val conversation: Bitmap? = null)
 
 /**
  * Renders conversations as `MessagingStyle` notifications on the "Messages" channel, one per room (tagged with
@@ -76,7 +80,11 @@ internal object MessageNotifier {
     private val contactPictures = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 16
     }
-    private class PublishedShortcut(val roomName: String, val personKey: String?, val personName: String?, val atMillis: Long)
+    /** Conversations' pictures by account and room, for what is posted again without loading them. */
+    private val conversationPictures = object : LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 32
+    }
+    private class PublishedShortcut(val roomName: String, val personKey: String?, val personName: String?, val atMillis: Long, val picture: Bitmap?)
     private val publishedShortcuts = HashMap<String, PublishedShortcut>()
     internal const val ACCENT = 0xFF7A3158.toInt()
     private const val BUBBLE_HEIGHT_DP = 600
@@ -104,10 +112,12 @@ internal object MessageNotifier {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     /** [silent]: no sound, vibration or pop-up (quiet hours). */
-    fun showMessage(context: Context, received: ParsedNotification.Message, ownUserId: String?, silent: Boolean = false) {
+    fun showMessage(context: Context, received: ParsedNotification.Message, ownUserId: String?, silent: Boolean = false, pictures: MessagePictures = MessagePictures()) {
         val rules = AppLock.rules(context)
         val message = rules.apply(received.withContactName(context))
-        val sender = person(context, message.senderId, message.senderName)
+        val visible = if (rules.contentFor(message.roomId) == NotificationContent.Hidden) MessagePictures() else pictures
+        remember(context, message.roomId, visible.conversation)
+        val sender = person(context, message.senderId, message.senderName, visible.sender)
         val active = activeNotification(context, tag(message.roomId, message.threadRoot))
         val style = active?.let { messagingStyle(it) }
             ?: NotificationCompat.MessagingStyle(Person.Builder().setName(str(R.string.you)).setKey(ownUserId ?: "self").build())
@@ -163,7 +173,6 @@ internal object MessageNotifier {
             context.accountKey(reminder.eventId), REMINDER_ID,
             builder()
                 .setContentTitle(title)
-                .setSubText(context.accountLabel())
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -223,7 +232,7 @@ internal object MessageNotifier {
         val manager = NotificationManagerCompat.from(context)
         val active = manager.activeNotifications.firstOrNull { it.id == REQUEST_ID && it.tag == context.accountKey(roomId) } ?: return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        manager.notify(context.accountKey(roomId), REQUEST_ID, NotificationCompat.Builder(context, active.notification).setSubText(listOfNotNull(status, context.accountLabel()).joinToString(" · ")).setOnlyAlertOnce(true).build())
+        manager.notify(context.accountKey(roomId), REQUEST_ID, NotificationCompat.Builder(context, active.notification).setSubText(status).setOnlyAlertOnce(true).build())
     }
 
     /** Takes away everything about new messages in [roomId], in its threads as well. */
@@ -274,6 +283,7 @@ internal object MessageNotifier {
         manager.activeNotifications.filter { it.id == REMINDER_ID && it.tag != null && splitAccountKey(it.tag).first == context.accountId() }.forEach { manager.cancel(it.tag, it.id) }
         val shortcut = listOf(context.accountKey(roomId))
         synchronized(publishedShortcuts) { publishedShortcuts.remove(context.accountKey(roomId)) }
+        synchronized(conversationPictures) { conversationPictures.remove(context.accountKey(roomId)) }
         ShortcutManagerCompat.removeDynamicShortcuts(context, shortcut)
         ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcut)
     }
@@ -296,6 +306,7 @@ internal object MessageNotifier {
             ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
         ).map { it.id }.filter { splitAccountKey(it).first == account }
         synchronized(publishedShortcuts) { ids.forEach { publishedShortcuts.remove(it) } }
+        synchronized(conversationPictures) { conversationPictures.keys.removeAll { splitAccountKey(it).first == account } }
         if (ids.isEmpty()) return
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
         ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
@@ -386,7 +397,7 @@ internal object MessageNotifier {
             // Bubble intents must be mutable so the system can add its own flags when it expands the bubble.
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
-        return NotificationCompat.BubbleMetadata.Builder(target, IconCompat.createWithAdaptiveBitmap(avatarBitmap(name, adaptive = true)))
+        return NotificationCompat.BubbleMetadata.Builder(target, IconCompat.createWithAdaptiveBitmap(conversationIcon(context, roomId, name)))
             .setDesiredHeight(BUBBLE_HEIGHT_DP)
             .setAutoExpandBubble(false)
             .setSuppressNotification(false)
@@ -436,8 +447,29 @@ internal object MessageNotifier {
      * Pushes (or refreshes and ranks up) [roomId]'s long-lived conversation shortcut when the user sends there, so
      * recent conversations show in the system share sheet; [dmUserId] gives a DM its person like a notification does.
      */
-    fun publishConversationShortcut(context: Context, roomId: String, roomName: String, dmUserId: String?) {
-        if (AppLock.rules(context).allowsShortcut(roomId)) publishShortcut(context, roomId, roomName, dmUserId?.let { person(context, it, roomName) })
+    fun publishConversationShortcut(context: Context, roomId: String, roomName: String, dmUserId: String?, picture: Bitmap? = null) {
+        if (!AppLock.rules(context).allowsShortcut(roomId)) return
+        remember(context, roomId, picture)
+        publishShortcut(context, roomId, roomName, dmUserId?.let { person(context, it, roomName, picture ?: conversationPicture(context, roomId)) })
+    }
+
+    private fun remember(context: Context, roomId: String, picture: Bitmap?) {
+        if (picture != null) synchronized(conversationPictures) { conversationPictures[context.accountKey(roomId)] = picture }
+    }
+
+    private fun conversationPicture(context: Context, roomId: String): Bitmap? =
+        synchronized(conversationPictures) { conversationPictures[context.accountKey(roomId)] }
+
+    /** A square for the launcher to mask: the conversation's picture within the part that stays, or its letter. */
+    private fun conversationIcon(context: Context, roomId: String, name: String): Bitmap {
+        val picture = conversationPicture(context, roomId) ?: return avatarBitmap(name, adaptive = true)
+        val size = 216
+        val inset = size / 6
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(avatarPalette(name).first.toArgb())
+        canvas.drawBitmap(picture, null, Rect(inset, inset, size - inset, size - inset), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return bitmap
     }
 
     /**
@@ -463,19 +495,22 @@ internal object MessageNotifier {
         // Pushing a shortcut is an IPC and a 216px icon; in a burst the same one went out per message.
         val key = context.accountKey(roomId)
         val now = System.currentTimeMillis()
+        val picture = conversationPicture(context, roomId)
         synchronized(publishedShortcuts) {
             val published = publishedShortcuts[key]
             if (published != null && published.roomName == roomName && published.personKey == person?.key &&
                 published.personName == person?.name?.toString() && now - published.atMillis < SHORTCUT_REPUBLISH_MS &&
+                // A picture that came, or another one (the same one loaded again is just republished).
+                published.picture === picture &&
                 // Unless it went away since (sign-out, the system trimming them): then it goes out again.
                 ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == key }
             ) return
-            publishedShortcuts[key] = PublishedShortcut(roomName, person?.key, person?.name?.toString(), now)
+            publishedShortcuts[key] = PublishedShortcut(roomName, person?.key, person?.name?.toString(), now, picture)
         }
         val shortcut = ShortcutInfoCompat.Builder(context, key)
             .setShortLabel(roomName)
-            .setLongLabel(listOfNotNull(roomName, context.accountLabel()).joinToString(" · "))
-            .setIcon(IconCompat.createWithAdaptiveBitmap(avatarBitmap(roomName, adaptive = true)))
+            .setLongLabel(roomName)
+            .setIcon(IconCompat.createWithAdaptiveBitmap(conversationIcon(context, roomId, roomName)))
             .setIntent(conversationIntent(context, roomId))
             .setLongLived(true)
             .setLocusId(LocusIdCompat(key))
@@ -488,12 +523,12 @@ internal object MessageNotifier {
     }
 
     /** Someone in the phone's contacts is named as that contact, so that Do Not Disturb lets through whom it should. */
-    private fun person(context: Context, userId: String, name: String): Person =
+    private fun person(context: Context, userId: String, name: String, picture: Bitmap? = null): Person =
         Person.Builder()
             .setKey(userId)
             .setUri(PhoneContacts.find(context, userId)?.lookupUri?.toString())
             .setName(name)
-            .setIcon(IconCompat.createWithBitmap(contactPicture(context, userId) ?: avatarBitmap(name, adaptive = false)))
+            .setIcon(IconCompat.createWithBitmap(contactPicture(context, userId) ?: picture ?: avatarBitmap(name, adaptive = false)))
             .build()
 
     private fun contactPicture(context: Context, userId: String): Bitmap? =

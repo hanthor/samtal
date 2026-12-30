@@ -36,6 +36,8 @@ internal sealed interface ParsedNotification {
         val threadRoot: String? = null,
         /** Whether it mentions this account (or a keyword of its push rules); null when the SDK doesn't say. */
         val mention: Boolean? = null,
+        /** The sender's picture (`mxc://`), as they have it in this conversation. */
+        val senderAvatarUrl: String? = null,
     ) : ParsedNotification
 
     /** Sync delivered the event before its room key; [undecrypted] is what to show if decryption still fails. */
@@ -113,6 +115,7 @@ internal fun parseNotification(item: NotificationItem, roomId: String): ParsedNo
             timestampMillis = timestamp,
             threadRoot = threadRoot,
             mention = item.hasMention,
+            senderAvatarUrl = item.senderInfo.avatarUrl,
         )
         when (val content = (timelineEvent.content() as? TimelineEventContent.MessageLike)?.content) {
             is MessageLikeEventContent.RoomEncrypted -> ParsedNotification.Encrypted(message(UNDECRYPTED_BODY))

@@ -1753,7 +1753,7 @@ private fun SendApp(
                                 // Also when the conversation was left meanwhile.
                                 if (repository.drafts.value[roomId] == sentText) repository.setDraft(roomId, "")
                                 // Recently messaged conversations are offered in the system share sheet.
-                                rooms.firstOrNull { it.id == roomId }?.let { MessageNotifier.publishConversationShortcut(repository.accountContext, it.id, it.name, it.dmUserId) }
+                                rooms.firstOrNull { it.id == roomId }?.let { offerToShare(repository, it.id, it.name, it.dmUserId, it.avatarUrl) }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) { error = failure.message ?: str(R.string.message_could_not_be_sent) }
@@ -1831,7 +1831,7 @@ private fun SendApp(
                 undoSend = UndoSendActions(
                     held = scheduledMessages.filter { it.roomId == activeRoomId && it.threadRoot == null && it.held && !it.failed },
                     hold = if (undoSendSeconds == 0) null else ({ draft ->
-                        shownRoom?.let { MessageNotifier.publishConversationShortcut(activity, it.id, it.name, it.dmUserId) }
+                        shownRoom?.let { scope.launch { offerToShare(repository, it.id, it.name, it.dmUserId, it.avatarUrl) } }
                         // Last, and the draft goes only once the message is safe here.
                         scheduledStore.hold(shownRoomId, draft, undoSendSeconds * 1_000L)
                         repository.setDraft(shownRoomId, "")
@@ -2109,7 +2109,7 @@ private fun SendApp(
                             val id = roomId()
                             val (targetRoom, targetTimeline) = openConversation(id, name, direct)
                             repository.sendShared(targetTimeline, targetRoom, share.text, share.files)
-                            MessageNotifier.publishConversationShortcut(repository.accountContext, id, name, dmUserId)
+                            offerToShare(repository, id, name, dmUserId, rooms.firstOrNull { it.id == id }?.avatarUrl)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -3177,3 +3177,17 @@ internal fun conversationTimestamp(context: android.content.Context, timestampMi
     return DateUtils.formatDateTime(context, timestampMillis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or yearFlag)
 }
 
+/** Offers the conversation just written to in the share sheet, under its picture where that can be had. */
+private suspend fun offerToShare(repository: MatrixRepository, roomId: String, name: String, dmUserId: String?, avatarUrl: String?) {
+    val picture = avatarUrl?.let {
+        try {
+            repository.avatarBitmap(it, 144)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("MainActivity", "No picture for $roomId", error)
+            null
+        }
+    }
+    MessageNotifier.publishConversationShortcut(repository.accountContext, roomId, name, dmUserId, picture)
+}

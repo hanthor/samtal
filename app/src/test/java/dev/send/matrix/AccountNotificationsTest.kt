@@ -1,17 +1,17 @@
 package dev.send.matrix
 
-import dev.send.matrix.notifications.PushedEvent
-import dev.send.matrix.notifications.PushLog
-import androidx.core.app.NotificationCompat
 import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.app.NotificationCompat
 import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.send.matrix.calls.SystemCall
@@ -27,16 +28,18 @@ import dev.send.matrix.calls.SystemCallEnd
 import dev.send.matrix.calls.TelecomCalls
 import dev.send.matrix.notifications.IncomingCalls
 import dev.send.matrix.notifications.MessageNotifier
+import dev.send.matrix.notifications.MessagePictures
 import dev.send.matrix.notifications.NotificationActionReceiver
 import dev.send.matrix.notifications.NotificationRouter
 import dev.send.matrix.notifications.NotificationsDialog
 import dev.send.matrix.notifications.ParsedNotification
+import dev.send.matrix.notifications.PushLog
 import dev.send.matrix.notifications.PushRegistration
+import dev.send.matrix.notifications.PushedEvent
 import dev.send.matrix.notifications.accountLabel
-import org.junit.Assert.assertSame
-import dev.send.matrix.notifications.asListed
-import dev.send.matrix.notifications.accountTag
 import dev.send.matrix.notifications.accountNotifies
+import dev.send.matrix.notifications.accountTag
+import dev.send.matrix.notifications.asListed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -98,8 +102,8 @@ class AccountNotificationsTest {
         assertEquals(setOf(ROOM, "$second|$ROOM"), both.keys)
         val own = both.getValue(ROOM).notification
         val other = both.getValue("$second|$ROOM").notification
-        assertEquals("example.org", own.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
-        assertEquals("work.example.com", other.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+        // Neither says which account it is of, nor does what stands for each group.
+        assertTrue(shown().all { it.subText() == null })
         assertNotEquals(own.group, other.group)
         assertNotEquals(own.shortcutId, other.shortcutId)
         assertEquals(setOf(FIRST_ACCOUNT, second), summaries().toSet())
@@ -167,8 +171,8 @@ class AccountNotificationsTest {
         val read = messages().getValue("$second|$ROOM").notification.actions.first { it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ }
         NotificationActionReceiver().onReceive(app, shadowOf(read.actionIntent).savedIntent)
         // Nobody is signed in here, so it fails; which account says so shows who tried.
-        await { messages().getValue("$second|$ROOM").subText() == "Couldn't mark as read · work.example.com" }
-        assertEquals("example.org", messages().getValue(ROOM).subText())
+        await { messages().getValue("$second|$ROOM").subText() == "Couldn't mark as read" }
+        assertNull(messages().getValue(ROOM).subText())
     }
 
     @Test
@@ -223,11 +227,29 @@ class AccountNotificationsTest {
     }
 
     @Test
-    fun oneAccountIsNotNamedAndOneNotificationHasNoSummary() {
+    fun oneNotificationOfOneAccountHasNoSummary() {
         registry.left(second)
         MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org")
         assertNull(messages().getValue(ROOM).notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertTrue(summaries().isEmpty())
+    }
+
+    private fun solid(color: Int) = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+
+    private fun senderPicture(tag: String = ROOM): Int {
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(messages().getValue(tag).notification)!!
+        return (style.messages.last().person!!.icon!!.loadDrawable(app) as BitmapDrawable).bitmap.getPixel(72, 72)
+    }
+
+    @Test
+    fun theSendersPictureIsOnTheirMessage() {
+        registry.left(second)
+        MessageNotifier.showMessage(first, message("\$1"), "@alice:example.org", pictures = MessagePictures(sender = solid(Color.RED), conversation = solid(Color.BLUE)))
+        assertEquals(Color.RED, senderPicture())
+        // Posted again without loading anything, it keeps what it had.
+        MessageNotifier.showSentReply(first, ROOM, "On my way")
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(messages().getValue(ROOM).notification)!!
+        assertEquals(Color.RED, (style.messages.first().person!!.icon!!.loadDrawable(app) as BitmapDrawable).bitmap.getPixel(72, 72))
     }
 
     private fun tapped(account: String = FIRST_ACCOUNT): Intent =
@@ -330,7 +352,7 @@ class AccountNotificationsTest {
         IncomingCalls.onIncomingCall(work, ring("\$b"))
         assertEquals(setOf(ROOM, "$second|$ROOM"), IncomingCalls.ringing.value.keys)
         val notification = shown().first { it.id == IncomingCalls.NOTIFICATION_ID && it.tag == "$second|$ROOM" }.notification
-        assertEquals("Climbing · work.example.com", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+        assertEquals("Climbing", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
         val answer = IncomingCalls.answerIntent(work, ring("\$b"))
         assertEquals(second, answer.getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID))
         assertEquals(second, IncomingCalls.putCall(Intent(), ring("\$b"), second).getStringExtra(MessageNotifier.EXTRA_ACCOUNT_ID))
