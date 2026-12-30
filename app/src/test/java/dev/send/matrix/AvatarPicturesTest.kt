@@ -2,10 +2,19 @@ package dev.send.matrix
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +30,33 @@ class AvatarPicturesTest {
     private fun jpeg(width: Int, height: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun aPictureKeptAtAnotherSizeShowsWhileThisOneLoads() {
+        val url = "mxc://example.org/moving-picture"
+        var opened by mutableStateOf(false)
+        var asked = 0
+        compose.setContent {
+            // The list's size loads; the header's never answers, as on the first frames of an opening room.
+            CompositionLocalProvider(LocalAvatarLoader provides { _, size ->
+                if (++asked > 1) awaitCancellation()
+                Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            }) {
+                SendTheme(ThemeChoice.Light) {
+                    if (opened) Avatar(name = "Maya", size = 40.dp, url = url) else Avatar(name = "Maya", size = 52.dp, url = url)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("M").assertDoesNotExist()
+        opened = true
+        compose.waitForIdle()
+        assertEquals(2, asked)
+        compose.onNodeWithText("M").assertDoesNotExist()
     }
 
     @Test

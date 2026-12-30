@@ -78,6 +78,9 @@ internal class ByteBoundedCache<V>(private val maxBytes: Long, private val maxCo
         return value
     }
 
+    /** The biggest of those whose key [matches], without counting it as shown. */
+    fun biggest(matches: (String) -> Boolean): V? = entries.entries.filter { matches(it.key) }.maxByOrNull { sizeOf(it.value) }?.value
+
     fun put(key: String, value: V) {
         entries.remove(key)?.let { bytes -= sizeOf(it) }
         val cost = sizeOf(value)
@@ -97,6 +100,9 @@ internal fun Avatar(name: String, size: Dp, url: String? = null, shape: Shape = 
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val key = url?.let { "$it@$sizePx" }
     var image by remember(key) { mutableStateOf(key?.let { AvatarBitmaps.get(it) }) }
+    // The same picture kept at another size stands in while this one loads: the list's circle is bigger than
+    // the header's, and without it the picture moving into an opening room turns into an initial on the way.
+    val standIn = remember(key) { if (image == null && url != null) AvatarBitmaps.biggest { it.substringBeforeLast('@') == url } else null }
     LaunchedEffect(key, loader) {
         if (key == null || url == null || loader == null || image != null) return@LaunchedEffect
         try {
@@ -107,7 +113,7 @@ internal fun Avatar(name: String, size: Dp, url: String? = null, shape: Shape = 
             note("Avatar", "Avatar $url unavailable: ${failure.message}")
         }
     }
-    val bitmap = image
+    val bitmap = image ?: standIn
     if (bitmap != null) {
         Image(
             bitmap = bitmap,
