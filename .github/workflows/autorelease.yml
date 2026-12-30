@@ -1,7 +1,7 @@
 name: Autorelease
 
 # Cuts the next release candidate automatically: once `Android CI` is green on `main`, this tags that commit
-# `vMAJOR.MINOR.PATCH-rc.N` (the next N after the newest tag, or `-rc.1` of the next patch after a final release)
+# `vMAJOR.MINOR.PATCH-rc.N` (the next N after the newest tag, or `-rc.1` of the next patch after a final release or `-rc.98`)
 # and starts release.yml on the tag, which builds, signs, re-tests on the R8 build and publishes a GitHub
 # pre-release. A failed test or release run gets one more try; if that fails too, an issue says so, and the next
 # release that comes out closes it. A commit that a v* tag already has is left alone. The number is never below
@@ -110,24 +110,28 @@ jobs:
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # The first candidate of the patch after $1.$2.$3.
+          next_patch() {
+            local minor=$2 patch=$(( $3 + 1 ))
+            if [ "$patch" -gt 99 ]; then patch=0; minor=$(( minor + 1 )); fi
+            if [ "$minor" -gt 99 ]; then
+              echo "::error::$latest leaves no room for a patch or minor bump in the version scheme; tag the next version by hand." >&2
+              return 1
+            fi
+            echo "v$1.$minor.$patch-rc.1"
+          }
           if [ -z "$latest" ]; then
             next=v0.1.0-rc.1
           elif [[ "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)-rc\.([0-9]+)$ ]]; then
             rc=$(( BASH_REMATCH[4] + 1 ))
             if [ "$rc" -gt 98 ]; then
-              echo "::error::$latest is the last release candidate the version scheme allows (rc.98); cut v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]} by hand."
-              exit 1
+              # The version scheme has no higher candidate; go on with the next patch, without a final release.
+              next="$(next_patch "${BASH_REMATCH[@]:1:3}")"
+            else
+              next="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}-rc.$rc"
             fi
-            next="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}-rc.$rc"
           elif [[ "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            patch=$(( BASH_REMATCH[3] + 1 ))
-            minor=${BASH_REMATCH[2]}
-            if [ "$patch" -gt 99 ]; then patch=0; minor=$(( minor + 1 )); fi
-            if [ "$minor" -gt 99 ]; then
-              echo "::error::$latest leaves no room for a patch or minor bump in the version scheme; tag the next version by hand."
-              exit 1
-            fi
-            next="v${BASH_REMATCH[1]}.$minor.$patch-rc.1"
+            next="$(next_patch "${BASH_REMATCH[@]:1:3}")"
           else
             echo "::error::The newest tag '$latest' is not vMAJOR.MINOR.PATCH[-rc.N]."
             exit 1

@@ -152,6 +152,13 @@ class NextTagTest(unittest.TestCase):
         self.assertEqual("v0.1.0-rc.10", self.next_tag("v0.1.0-rc.8", "v0.1.0-rc.9"))
         self.assertEqual("v0.1.1-rc.1", self.next_tag("v0.1.0-rc.9", "v0.1.0"))
 
+    def test_after_the_last_candidate_comes_the_next_patch(self):
+        self.assertEqual("v0.1.0-rc.98", self.next_tag("v0.1.0-rc.97"))
+        self.assertEqual("v0.1.1-rc.1", self.next_tag("v0.1.0-rc.98"))
+        self.assertEqual("v0.1.1-rc.2", self.next_tag("v0.1.0-rc.98", "v0.1.1-rc.1"))
+        self.assertEqual("v0.2.0-rc.1", self.next_tag("v0.1.99-rc.98"))
+        self.assertIsNone(self.next_tag("v0.99.99-rc.98"))
+
     def test_a_commit_that_is_already_released_is_left_alone(self):
         # The tests of an older commit can end after those of a newer one.
         for at in ("v0.1.0-rc.9", "v0.1.0-rc.9~1"):
