@@ -83,7 +83,8 @@ internal data class RoomMarks(
         var next = withBridgesFrom(answered).withFeaturesFrom(answered)
         val accountData = response.optJSONObject("extensions")?.optJSONObject("account_data") ?: return next
         accountData.optJSONArray("global").objects().lastOrNull { it.optString("type") == LABELS_EVENT_TYPE }?.let {
-            next = next.copy(labelSettings = parseLabelSettings(it.optJSONObject("content")))
+            val settings = parseLabelSettings(it.optJSONObject("content"))
+            if (settings != next.labelSettings) next = next.copy(labelSettings = settings)
         }
         val rooms = accountData.optJSONObject("rooms") ?: return next
         // One copy of each map for the whole answer, made only if something in it changes: copying the whole
@@ -118,39 +119,52 @@ internal data class RoomMarks(
     }
 
     private fun withBridgesFrom(rooms: JSONObject): RoomMarks {
-        val next = bridges.toMutableMap()
+        // Copied only once a conversation's networks actually change, as with the labels below: an answer that
+        // says nothing new about bridges (nearly every one, a minute apart) used to copy the whole map of
+        // thousands of conversations, and a fresh map for every conversation in it, only for the equality
+        // check that decides whether to keep the marks to walk all of it again.
+        var next: MutableMap<String, Map<String, BridgedNetwork>>? = null
         for (roomId in rooms.keys()) {
             val room = rooms.optJSONObject(roomId) ?: continue
             // A room sent anew comes with all its state, any other only with what changed.
-            val networks = if (room.optBoolean("initial")) mutableMapOf() else next[roomId].orEmpty().toMutableMap()
+            var networks: MutableMap<String, BridgedNetwork>? = if (room.optBoolean("initial")) mutableMapOf() else null
             for (event in room.optJSONArray("required_state").objects()) {
                 val type = event.optString("type")
                 if (type !in BRIDGE_EVENT_TYPES) continue
+                val said = networks ?: (next ?: bridges)[roomId].orEmpty().toMutableMap().also { networks = it }
                 val key = "$type ${event.optString("state_key")}"
                 val network = parseBridge(event.optJSONObject("content"), event.optString("sender"))
-                if (network == null) networks -= key else networks[key] = network
+                if (network == null) said -= key else said[key] = network
             }
-            if (networks.isEmpty()) next -= roomId else next[roomId] = networks
+            val saidAll = networks ?: continue
+            val wanted = saidAll.ifEmpty { null }
+            if ((next ?: bridges)[roomId] == wanted) continue
+            (next ?: bridges.toMutableMap().also { next = it }).let { if (wanted == null) it.remove(roomId) else it[roomId] = wanted }
         }
-        return copy(bridges = next)
+        return next?.let { copy(bridges = it) } ?: this
     }
 
     private fun withFeaturesFrom(rooms: JSONObject): RoomMarks {
-        val next = features.toMutableMap()
+        // Copied only on an actual change, as in [withBridgesFrom].
+        var next: MutableMap<String, Map<String, RoomFeatures>>? = null
         // Most rooms of one bridge say the same, so they share it.
         val known = HashMap<RoomFeatures, RoomFeatures>()
         for (roomId in rooms.keys()) {
             val room = rooms.optJSONObject(roomId) ?: continue
-            val said = if (room.optBoolean("initial")) mutableMapOf() else next[roomId].orEmpty().toMutableMap()
+            var said: MutableMap<String, RoomFeatures>? = if (room.optBoolean("initial")) mutableMapOf() else null
             for (event in room.optJSONArray("required_state").objects()) {
                 if (event.optString("type") != ROOM_FEATURES_TYPE) continue
+                val roomSaid = said ?: (next ?: features)[roomId].orEmpty().toMutableMap().also { said = it }
                 val key = event.optString("state_key")
                 val parsed = parseRoomFeatures(event.optJSONObject("content"))
-                if (parsed == null) said -= key else said[key] = known.getOrPut(parsed) { parsed }
+                if (parsed == null) roomSaid -= key else roomSaid[key] = known.getOrPut(parsed) { parsed }
             }
-            if (said.isEmpty()) next -= roomId else next[roomId] = said
+            val saidAll = said ?: continue
+            val wanted = saidAll.ifEmpty { null }
+            if ((next ?: features)[roomId] == wanted) continue
+            (next ?: features.toMutableMap().also { next = it }).let { if (wanted == null) it.remove(roomId) else it[roomId] = wanted }
         }
-        return copy(features = next)
+        return next?.let { copy(features = it) } ?: this
     }
 
     fun toJson(): JSONObject = toJsonWithoutFeatures().also { json ->
@@ -242,6 +256,9 @@ internal class RoomMarkStore(
     private var keptAt: Long? = null
     /** Whether the homeserver has Beeper's `inbox_state` endpoint; null until it said. */
     private var inboxState: Boolean? = null
+    /** Marks changed here but not yet shown or kept, while a change over many conversations is under way; see [batched]. */
+    private var deferred: RoomMarks? = null
+    private var deferring = 0
 
     /** The marks as far as they are known, without asking the homeserver. */
     @Synchronized
@@ -249,6 +266,8 @@ internal class RoomMarkStore(
         val user = userId() ?: return RoomMarks()
         if (owner != user) {
             owner = user
+            deferred = null
+            deferring = 0
             position = null
             window = 0
             keptAt = null
@@ -277,6 +296,8 @@ internal class RoomMarkStore(
     @Synchronized
     fun close() {
         owner = null
+        deferred = null
+        deferring = 0
         position = null
         keptAt = null
         inboxState = null
@@ -286,7 +307,10 @@ internal class RoomMarkStore(
     private fun publish(user: String, next: RoomMarks, position: String?, window: Int) {
         val before = replace(user, next, position, window) ?: return
         if (before == next) return
-        changed((before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it) != next.bridge(it) })
+        // The same map object says no bridge moved, without walking every conversation's to find that out.
+        val renamed = if (before.bridges === next.bridges) emptySet()
+        else (before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it) != next.bridge(it) }
+        changed(renamed)
     }
 
     /** Keeps [next]; returns what was there before, or null when the session ended meanwhile. */
@@ -420,7 +444,7 @@ internal class RoomMarkStore(
 
     /** Puts [add] on the conversations and takes [remove] off. Other tags, such as those Element sets, stay as they are. */
     suspend fun setLabels(roomIds: List<String>, add: Set<String>, remove: Set<String>) = request { user ->
-        for (roomId in roomIds) relabel(user, roomId, add, remove)
+        batched(user) { for (roomId in roomIds) relabel(user, roomId, add, remove) }
     }
 
     /** Takes the [BEEPER_MUTE_EVENT_TYPE] mute off [roomId]; nothing to do for a room that has none. */
@@ -433,7 +457,7 @@ internal class RoomMarkStore(
     }
 
     private fun relabel(user: String, roomId: String, add: Set<String>, remove: Set<String>) {
-        val labels = current().labels[roomId].orEmpty()
+        val labels = known().labels[roomId].orEmpty()
         for (tag in add - labels) {
             tagApi("PUT", user, roomId, tag)
             show(user) { marks -> marks.withLabels(roomId) { it + tag } }
@@ -451,14 +475,16 @@ internal class RoomMarkStore(
     }
 
     suspend fun setLabelSettings(tag: String, settings: LabelSettings) = request { user ->
-        val before = current().labelSettings
-        // Shown at once; taken back if the homeserver refuses it.
-        show(user) { it.copy(labelSettings = before + (tag to settings)) }
-        try {
-            writeSettings(user) { it + (tag to settings) }
-        } catch (failure: Throwable) {
-            show(user) { it.copy(labelSettings = before) }
-            throw failure
+        batched(user) {
+            val before = known().labelSettings
+            // Shown at once; taken back if the homeserver refuses it.
+            show(user) { it.copy(labelSettings = before + (tag to settings)) }
+            try {
+                writeSettings(user) { it + (tag to settings) }
+            } catch (failure: Throwable) {
+                show(user) { it.copy(labelSettings = before) }
+                throw failure
+            }
         }
     }
 
@@ -466,16 +492,21 @@ internal class RoomMarkStore(
     suspend fun renameLabel(tag: String, name: String) = request { user ->
         val renamed = labelTag(name)
         if (renamed == tag) return@request
-        // First, so that nothing the label hides or silences shows up in between.
-        current().labelSettings[tag]?.let { settings -> writeSettings(user) { it + (renamed to settings) } }
-        for (roomId in current().labels.filterValues { tag in it }.keys) relabel(user, roomId, setOf(renamed), setOf(tag))
-        if (tag in current().labelSettings) writeSettings(user) { it - tag }
+        batched(user) {
+            // First, so that nothing the label hides or silences shows up in between: the list is shown anew
+            // only once the whole rename is done, with the settings already under the new name.
+            known().labelSettings[tag]?.let { settings -> writeSettings(user) { it + (renamed to settings) } }
+            for (roomId in known().labels.filterValues { tag in it }.keys) relabel(user, roomId, setOf(renamed), setOf(tag))
+            if (tag in known().labelSettings) writeSettings(user) { it - tag }
+        }
     }
 
     /** Takes a label off every conversation; the conversations stay. */
     suspend fun deleteLabel(tag: String) = request { user ->
-        for (roomId in current().labels.filterValues { tag in it }.keys) relabel(user, roomId, emptySet(), setOf(tag))
-        if (tag in current().labelSettings) writeSettings(user) { it - tag }
+        batched(user) {
+            for (roomId in known().labels.filterValues { tag in it }.keys) relabel(user, roomId, emptySet(), setOf(tag))
+            if (tag in known().labelSettings) writeSettings(user) { it - tag }
+        }
     }
 
     /** Changes the settings the homeserver has now, which another device may have changed meanwhile. */
@@ -493,8 +524,29 @@ internal class RoomMarkStore(
         show(user) { it.copy(labelSettings = next) }
     }
 
+    /** The marks as they will be shown, including a change over many conversations still under way. */
+    private fun known(): RoomMarks = deferred ?: current()
+
     private fun show(user: String, change: (RoomMarks) -> RoomMarks) {
-        publish(user, change(current()), position, window)
+        if (deferring > 0) deferred = change(known()) else publish(user, change(current()), position, window)
+    }
+
+    /**
+     * Runs a change that shows itself many times over — a label put on, renamed or taken off many
+     * conversations, twice per conversation for a rename — and shows and keeps the marks once at the end.
+     * Keeping them serialises, seals and rewrites the whole of them (hundreds of kilobytes at thousands of
+     * conversations) and showing them republishes the whole conversation list, so per conversation that was
+     * hundreds of times the work of the change itself. What the homeserver already took is shown and kept
+     * even when a later step of the change is refused.
+     */
+    private fun batched(user: String, block: () -> Unit) {
+        deferring++
+        try {
+            block()
+        } finally {
+            deferring--
+            if (deferring == 0) deferred?.also { deferred = null }?.let { publish(user, it, position, window) }
+        }
     }
 
     private suspend fun request(block: suspend (user: String) -> Unit) = withContext(Dispatchers.IO) {

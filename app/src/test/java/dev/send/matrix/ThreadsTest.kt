@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +118,30 @@ class ThreadsTest {
         again.note("!a", "\$3", 301, own = false)
         again.markAllRead("!a", 400)
         assertFalse(again.anyUnread("!a", never))
+    }
+
+    @Test
+    fun clearingManyThreadsIsKeptOnce() = runBlocking {
+        var stored: String? = null
+        var saves = 0
+        val reads = ThreadReads({ stored }, { stored = it; saves++ })
+        repeat(50) { reads.note("!a", "\$$it", 100L + it, own = false) }
+        // Keeping them serialises, seals and rewrites the whole of what waits, so clearing fifty threads
+        // is one keeping, not fifty.
+        saves = 0
+        reads.markAllRead("!a", 1_000)
+        assertEquals(1, saves)
+        assertFalse(reads.anyUnread("!a") { 0 })
+        repeat(50) { reads.note("!a", "\$$it", 2_000L + it, own = false) }
+        saves = 0
+        assertFalse(reads.anyUnread("!a") { 3_000 })
+        assertEquals(1, saves)
+        // And asking about a conversation with nothing waiting copies and keeps nothing: the list asks
+        // for every conversation it converts.
+        val waiting = reads.waiting.value
+        assertFalse(reads.anyUnread("!b") { 0 })
+        assertEquals(1, saves)
+        assertSame(waiting, reads.waiting.value)
     }
 
     @Test
