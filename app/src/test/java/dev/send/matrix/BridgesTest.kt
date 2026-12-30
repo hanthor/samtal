@@ -358,7 +358,6 @@ class BridgesTest {
             notifications = NotificationLevel.All, canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false,
             dmUserId = "@whatsapp_1:example.org", dmIdentity = null, bridge = network("whatsapp", "WhatsApp"), directByBridge = true,
         )
-        var shown = false
         compose.setContent {
             SendTheme(ThemeChoice.Light) {
                 ConversationDetailsScreen(
@@ -367,13 +366,10 @@ class BridgesTest {
                         load = { details }, setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
                     ),
                     onCall = {}, onSearch = {}, onStarred = null, onMedia = {}, onOpenMedia = {}, onBack = {},
-                    addPeople = true, onAddPeopleShown = { shown = true },
                 )
             }
         }
         compose.waitForIdle()
-        assertTrue(shown)
-        compose.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).assertDoesNotExist()
         compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("1 other person"))
         compose.onNodeWithText("Create group").assertDoesNotExist()
     }

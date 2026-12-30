@@ -290,11 +290,14 @@ class DetailsSettingsUiTest {
     }
 
     @Test
-    fun addPeopleInTheConversationMenuAsksWhomToInvite() {
+    fun addPeopleInTheDetailsAsksWhomToInvite() {
         val fake = FakeDetails(groupDetails)
         showConversation(fake)
         composeRule.onNodeWithContentDescription("More options").performClick()
         composeRule.auditShot("conversation-menu-group")
+        composeRule.onNodeWithText("Details").performClick()
+        waitForText("4 people")
+        scrollDetailsTo("Add people")
         composeRule.onNodeWithText("Add people").performClick()
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(ADD_PEOPLE_INPUT_TAG).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).performTextInput("@carol:example.org")
