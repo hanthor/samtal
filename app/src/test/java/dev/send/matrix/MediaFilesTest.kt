@@ -208,6 +208,7 @@ class MediaFilesTest {
         val now = System.currentTimeMillis()
         val opened = bounded.get("one", "video.mp4") { it.writeBytes(photo) }
         val untouched = bounded.get("two", "video.mp4") { it.writeBytes(photo) }
+        delay(200) // Let the background trims from publishing settle before the times are set.
         assertTrue(opened.setLastModified(now - 3 * 60 * 60_000))
         assertTrue(untouched.setLastModified(now - 2 * 60 * 60_000))
         // Opening it again marks it used, so the other file goes instead, older or not.
