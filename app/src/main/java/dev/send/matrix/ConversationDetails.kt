@@ -173,14 +173,11 @@ internal fun ConversationDetailsScreen(
     onMedia: () -> Unit,
     onOpenMedia: (MatrixMessage) -> Unit,
     onBack: () -> Unit,
-    /** Opened from ⋮ → Add people: asks whom to add as soon as the details are loaded, then reports [onAddPeopleShown]. */
-    addPeople: Boolean = false,
     /** What this account chose for the conversation: chat theme, timed mute and snooze. */
     settings: ChatSettings = ChatSettings(),
     onChatTheme: () -> Unit = {},
     /** Whether the phone can translate by itself; without it there is nothing to choose. */
     canTranslate: Boolean = false,
-    onAddPeopleShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -228,16 +225,6 @@ internal fun ConversationDetailsScreen(
                 snackbar.showSnackbar(message)
             }
         }
-    }
-    LaunchedEffect(addPeople, details) {
-        val loaded = details ?: return@LaunchedEffect
-        if (!addPeople) return@LaunchedEffect
-        onAddPeopleShown()
-        // A Matrix group around a bridge's contact wouldn't reach the other network.
-        if (loaded.directByBridge) return@LaunchedEffect
-        if (loaded.direct) dialog = DetailsDialog.CreateGroup
-        else if (loaded.canInvite) dialog = DetailsDialog.AddPeople
-        else scope.launch { snackbar.showSnackbar(str(R.string.only_this_groups_admins_can_add_people)) }
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) change(str(R.string.the_group_photo_couldnt_be_changed), str(R.string.group_photo_updated)) { actions.setAvatar(uri) }

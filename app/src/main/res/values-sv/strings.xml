@@ -211,7 +211,6 @@
 
     <!-- ConversationDetails -->
     <string name="details_couldnt_be_loaded">Informationen kunde inte läsas in.</string>
-    <string name="only_this_groups_admins_can_add_people">Bara gruppens administratörer kan lägga till personer.</string>
     <string name="the_group_photo_couldnt_be_changed">Gruppfotot kunde inte ändras.</string>
     <string name="group_photo_updated">Gruppfotot har uppdaterats</string>
     <string name="change_group_photo">Byt gruppfoto</string>
@@ -1350,6 +1349,8 @@
     </plurals>
     <string name="and_a_message">%1$s och ett meddelande</string>
     <string name="share_to">Dela till</string>
+    <string name="search_conversations_and_people">Sök konversationer och personer</string>
+    <string name="this_starts_a_new_chat_with">Det här startar en ny krypterad chatt med %1$s.</string>
     <string name="no_conversations_yet">Inga konversationer än.</string>
     <string name="send_to">Skicka till %1$s?</string>
     <plurals name="items_couldnt_be_read_and_wont_be">

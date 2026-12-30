@@ -253,7 +253,7 @@ internal fun shareTargets(rooms: List<MatrixRoom>, ignoredUsers: Set<String>, ex
 /**
  * Incoming share: the Forward picker over the conversations, then "Send to <name>?" listing exactly what
  * goes out. A direct-share [SharePayload.shortcutRoomId] that is still among [rooms] skips the picker. Nothing is
- * sent until Send is tapped; Back on the picker, or Cancel on a direct share, drops the share.
+ * sent, and no chat started with someone new, until Send is tapped; Back on the picker, or Cancel on a direct share, drops the share.
  */
 @Composable
 internal fun ShareFlow(
@@ -262,9 +262,15 @@ internal fun ShareFlow(
     mutedRoomIds: Set<String>,
     onSend: (MatrixRoom) -> Unit,
     onDiscard: () -> Unit,
+    /** Whom the search finds besides [rooms]; null keeps it to those. */
+    people: PeopleSource? = null,
+    hiddenPeople: Set<String> = emptySet(),
+    /** Sends to someone there is no conversation with yet. */
+    onSendToPerson: (KnownPerson) -> Unit = {},
 ) {
     val direct = share.shortcutRoomId?.let { id -> rooms.firstOrNull { it.id == id } }
     var picked by remember(share.id) { mutableStateOf<MatrixRoom?>(null) }
+    var person by remember(share.id) { mutableStateOf<KnownPerson?>(null) }
     if (direct == null) {
         Box(Modifier.testTag("share-picker")) {
             ForwardScreen(
@@ -276,8 +282,22 @@ internal fun ShareFlow(
                 title = str(R.string.share_to),
                 emptyText = str(R.string.no_conversations_yet),
                 header = LocalAccountChoice.current?.takeIf { it.several }?.let { choice -> { AccountPicker(choice.onPick, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) } },
+                people = people,
+                hiddenPeople = hiddenPeople,
+                onPickPerson = { person = it },
             )
         }
+    }
+    val someone = person
+    if (someone != null) {
+        ShareConfirmDialog(
+            share = share,
+            recipient = someone.name,
+            onSend = { onSendToPerson(someone) },
+            onCancel = { person = null },
+            newChatWith = someone.userId,
+        )
+        return
     }
     val target = picked ?: direct ?: return
     ShareConfirmDialog(
@@ -290,7 +310,14 @@ internal fun ShareFlow(
 }
 
 @Composable
-internal fun ShareConfirmDialog(share: SharePayload, recipient: String, onSend: () -> Unit, onCancel: () -> Unit) {
+internal fun ShareConfirmDialog(
+    share: SharePayload,
+    recipient: String,
+    onSend: () -> Unit,
+    onCancel: () -> Unit,
+    /** Sending starts a chat with this Matrix ID, which is shown, as anyone can have any name. */
+    newChatWith: String? = null,
+) {
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onCancel,
@@ -300,6 +327,9 @@ internal fun ShareConfirmDialog(share: SharePayload, recipient: String, onSend: 
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (newChatWith != null) {
+                    Text(str(R.string.this_starts_a_new_chat_with, newChatWith), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
                 if (share.files.isNotEmpty()) {
                     Text(shareSummary(share), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     for (file in share.files) SharedFileRow(file)

@@ -74,7 +74,7 @@ internal class PeopleSource(
     val known: Flow<List<KnownPerson>>,
     /** Asks the homeservers' directories for a name. */
     val search: suspend (typed: String) -> List<KnownPerson>,
-    val open: (accountId: String, roomId: String, name: String) -> Unit,
+    val open: (accountId: String, roomId: String, name: String) -> Unit = { _, _, _ -> },
     /** Writing to a phone number; null where that isn't offered. */
     val phone: PhoneChats? = null,
 )
@@ -266,13 +266,13 @@ internal suspend fun searchDirectories(repositories: List<MatrixRepository>, typ
 }
 
 /** [people] under [title]; [from] is the account a chat with one of them would be from, where that is to be shown. */
-internal fun LazyListScope.peopleSection(title: String, people: List<KnownPerson>, enabled: Boolean, from: (KnownPerson) -> AccountEntry?, onPick: (KnownPerson) -> Unit) {
+internal fun LazyListScope.peopleSection(title: String, people: List<KnownPerson>, enabled: Boolean, from: (KnownPerson) -> AccountEntry?, onPick: (KnownPerson) -> Unit, modifier: Modifier = Modifier) {
     if (people.isEmpty()) return
     item(key = "header $title") {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = modifier.padding(horizontal = 4.dp, vertical = 12.dp))
     }
     items(people, key = { "$title ${it.userId}" }) { person ->
-        PersonRow(person.name, person.userId, enabled, onClick = { onPick(person) }, from = from(person)) {
+        PersonRow(person.name, person.userId, enabled, onClick = { onPick(person) }, modifier, from = from(person)) {
             val picture = @Composable { Avatar(name = person.name, size = 48.dp, url = person.avatarUrl) }
             if (person.pictureFrom == null) picture() else OfAccount(person.pictureFrom, picture)
         }
@@ -280,10 +280,10 @@ internal fun LazyListScope.peopleSection(title: String, people: List<KnownPerson
 }
 
 @Composable
-internal fun PersonRow(name: String, userId: String, enabled: Boolean, onClick: () -> Unit, from: AccountEntry? = null, picture: @Composable () -> Unit) {
+internal fun PersonRow(name: String, userId: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, from: AccountEntry? = null, picture: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

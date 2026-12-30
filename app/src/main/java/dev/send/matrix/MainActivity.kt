@@ -2099,29 +2099,42 @@ private fun SendApp(
             // confirm; the content goes out through the encrypted send paths and that conversation opens.
             val share = activity.pendingShare.value
             if (share != null && sessionLive) {
+                /** Sends what was shared to the conversation [roomId] finds or makes, and opens it. */
+                fun sendTo(name: String, direct: Boolean, dmUserId: String?, roomId: suspend () -> String) {
+                    activity.pendingShare.value = null
+                    scope.launch {
+                        error = ""
+                        pendingUploads += 1
+                        try {
+                            val id = roomId()
+                            val (targetRoom, targetTimeline) = openConversation(id, name, direct)
+                            repository.sendShared(targetTimeline, targetRoom, share.text, share.files)
+                            MessageNotifier.publishConversationShortcut(repository.accountContext, id, name, dmUserId)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            error = failure.message ?: str(R.string.couldnt_share_to, name)
+                        } finally {
+                            pendingUploads -= 1
+                            ShareTarget.discard(activity, share.id)
+                        }
+                    }
+                }
                 ShareFlow(
                     share = share,
                     rooms = shareTargets(ownRooms, ignoredUsers),
                     mutedRoomIds = mutedRoomIds,
-                    onSend = { target ->
-                        activity.pendingShare.value = null
-                        scope.launch {
-                            error = ""
-                            pendingUploads += 1
-                            try {
-                                val (targetRoom, targetTimeline) = openConversation(target.id, target.name, target.direct)
-                                repository.sendShared(targetTimeline, targetRoom, share.text, share.files)
-                                MessageNotifier.publishConversationShortcut(repository.accountContext, target.id, target.name, target.dmUserId)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                error = failure.message ?: str(R.string.couldnt_share_to, target.name)
-                            } finally {
-                                pendingUploads -= 1
-                                ShareTarget.discard(activity, share.id)
-                            }
-                        }
+                    onSend = { target -> sendTo(target.name, target.direct, target.dmUserId) { target.id } },
+                    // From the account the share is from, so only whom that one knows and its own homeserver's directory.
+                    people = remember(repository) {
+                        PeopleSource(known = knownPeople(activity.applicationContext, listOf(repository)), search = { typed -> searchDirectories(listOf(repository), typed) })
                     },
+                    // Whoever is blocked, or has a locked conversation, isn't offered as someone new either.
+                    hiddenPeople = remember(rooms, ownRooms, ignoredUsers, account) {
+                        val open = ownRooms.mapTo(HashSet()) { it.id }
+                        rooms.filter { it.id !in open }.mapNotNullTo(HashSet(ignoredUsers)) { it.dmUserId }.apply { account?.userId?.let(::add) }
+                    },
+                    onSendToPerson = { person -> sendTo(person.name, true, person.userId) { repository.directRoomWith(person.userId) } },
                     onDiscard = {
                         activity.pendingShare.value = null
                         ShareTarget.discard(activity, share.id)
@@ -2828,9 +2841,6 @@ private fun BubbleOpeningPane(error: String, onClose: () -> Unit) {
     }
 }
 
-/** A pause in typing before the homeserver's directory is asked. */
-private const val DIRECTORY_PAUSE_MS = 400L
-
 @Composable
 private fun NewConversationScreen(
     value: String,
@@ -2854,14 +2864,7 @@ private fun NewConversationScreen(
     val contacts by PhoneContacts.people.collectAsState()
     val known by remember(people) { people?.known ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList())
     val knownById = remember(known) { known.associateBy { it.userId } }
-    /** What the directories have for the text it is paired with. */
-    var directory by remember { mutableStateOf<Pair<String, List<KnownPerson>>>("" to emptyList()) }
-    LaunchedEffect(typed, people) {
-        if (people == null || typed.removePrefix("@").length < 2) return@LaunchedEffect
-        delay(DIRECTORY_PAUSE_MS)
-        directory = typed to people.search(typed)
-    }
-    val searching = people != null && typed.removePrefix("@").length >= 2 && directory.first != typed
+    val directory = rememberDirectorySearch(people, typed)
     val accountChoice = LocalAccountChoice.current
     /** In the one list of all accounts, whom it is with says which account to write from. */
     val anyAccount = accountChoice?.unified == true
@@ -3064,7 +3067,7 @@ private fun NewConversationScreen(
                 Spacer(Modifier.height(12.dp))
             }
             val left = known.filter { it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() && !(groupMode && it.bridged) && it.matches(typed) }
-            val more = if (directory.first != typed) emptyList() else directory.second.filter { it.userId !in knownById && it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() }
+            val more = directory.found.filter { it.userId !in knownById && it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() }
             if (typed.isBlank()) {
                 if (groupMode || known.isEmpty()) Text(
                     text = if (groupMode) {
@@ -3104,7 +3107,7 @@ private fun NewConversationScreen(
                 }
             } else if (phoneLookup?.takeIf { number != null }?.let { it.failed || it.byAccount.isNotEmpty() } != true && left.isEmpty() && more.isEmpty() && contacts?.values.orEmpty().none { matchesContact(it, typed) }) {
                 Text(
-                    text = if (searching || number != null && phoneLookup == null) str(R.string.searching) else str(R.string.nobody_found_by_that_name_a_full),
+                    text = if (directory.searching || number != null && phoneLookup == null) str(R.string.searching) else str(R.string.nobody_found_by_that_name_a_full),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )

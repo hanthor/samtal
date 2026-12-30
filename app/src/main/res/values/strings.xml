@@ -212,7 +212,6 @@
 
     <!-- ConversationDetails -->
     <string name="details_couldnt_be_loaded">Details couldn\'t be loaded.</string>
-    <string name="only_this_groups_admins_can_add_people">Only this group\'s admins can add people.</string>
     <string name="the_group_photo_couldnt_be_changed">The group photo couldn\'t be changed.</string>
     <string name="group_photo_updated">Group photo updated</string>
     <string name="change_group_photo">Change group photo</string>
@@ -1351,6 +1350,8 @@
     </plurals>
     <string name="and_a_message">%1$s and a message</string>
     <string name="share_to">Share to</string>
+    <string name="search_conversations_and_people">Search conversations and people</string>
+    <string name="this_starts_a_new_chat_with">This starts a new encrypted chat with %1$s.</string>
     <string name="no_conversations_yet">No conversations yet.</string>
     <string name="send_to">Send to %1$s?</string>
     <plurals name="items_couldnt_be_read_and_wont_be">

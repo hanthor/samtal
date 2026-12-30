@@ -8,11 +8,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -483,6 +486,16 @@ class ListManagementUiTest {
                         chat.filter { it.id in starred.value }.reversed()
                             .map { StarredMessage(it.id, it.senderName ?: it.sender, it.own, it.text, it.timestampMillis) }
                     },
+                    details = ConversationDetailsActions(
+                        load = {
+                            RoomDetails(
+                                roomId = "!a:example.org", name = "Alice", topic = null, avatarUrl = null, direct = true, encrypted = true,
+                                people = listOf(RoomPerson("@alice:example.org", "Alice", null)), notifications = NotificationLevel.All,
+                                canInvite = false, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = "@alice:example.org", dmIdentity = null,
+                            )
+                        },
+                        setNotifications = {}, invite = {}, rename = {}, setTopic = {}, setAvatar = {}, archive = {}, delete = {}, block = {}, message = {},
+                    ),
                 )
             }
         }
@@ -499,8 +512,11 @@ class ListManagementUiTest {
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
         composeRule.waitForIdle()
 
-        // ⋮ → Starred lists them; tapping one jumps back to it in the thread.
+        // Details → Starred lists them; tapping one jumps back to it in the thread.
         composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.waitUntil(5_000) { hasText("Starred") }
+        composeRule.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(androidx.compose.ui.test.hasText("Starred"))
         composeRule.onNodeWithText("Starred").performClick()
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().size == 2 }
         composeRule.auditShot("starred-messages")
@@ -508,7 +524,10 @@ class ListManagementUiTest {
         composeRule.runOnIdle { assertEquals(setOf("\$a1"), starred.value) }
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().size == 1 }
         composeRule.onAllNodesWithText("Are we still on for dinner tonight?").onLast().performClick()
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().isEmpty() }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithTag(DETAILS_LIST_TAG).fetchSemanticsNodes().isEmpty()
+        }
 
         // Select more: taps add messages; own-only selections can be deleted together (after confirming).
         longPress("Yes! Dinner at 7 works for me")
