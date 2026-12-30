@@ -16,12 +16,12 @@ import kotlin.math.sin
 /** Settings → Swipe actions: what swiping a conversation row does in each direction. */
 enum class SwipeAction(@StringRes private val labelRes: Int) {
     Archive(R.string.archive),
-    Delete(R.string.delete),
+    Delete(R.string.trash),
     /** Toggles read / unread (Messages' "Mark as read or unread"). */
     MarkRead(R.string.mark_as_read_or_unread),
     /** Asks until when, and takes the conversation out of the list. */
     Snooze(R.string.snooze),
-    None(R.string.none),
+    None(R.string.off),
     ;
 
     val label: String get() = str(labelRes)
@@ -112,6 +112,51 @@ class SendSettings private constructor(context: Context) {
     fun setSmartReplies(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SMART_REPLIES, enabled).apply()
         _smartReplies.value = enabled
+    }
+
+    private val _smartReplySends = MutableStateFlow(prefs.getBoolean(KEY_SMART_REPLY_SENDS, false))
+    /** A suggested reply goes out when picked; off, it goes into the composer to change first. */
+    val smartReplySends: StateFlow<Boolean> = _smartReplySends.asStateFlow()
+
+    fun setSmartReplySends(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SMART_REPLY_SENDS, enabled).apply()
+        _smartReplySends.value = enabled
+    }
+
+    private val _downloadOnMobile = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_MOBILE, true))
+    /** Photos and videos in a conversation show by themselves over mobile data and other metered connections. */
+    val downloadOnMobile: StateFlow<Boolean> = _downloadOnMobile.asStateFlow()
+
+    fun setDownloadOnMobile(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DOWNLOAD_MOBILE, enabled).apply()
+        _downloadOnMobile.value = enabled
+    }
+
+    private val _downloadRoaming = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_ROAMING, false))
+    /** The same while roaming. */
+    val downloadRoaming: StateFlow<Boolean> = _downloadRoaming.asStateFlow()
+
+    fun setDownloadRoaming(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DOWNLOAD_ROAMING, enabled).apply()
+        _downloadRoaming.value = enabled
+    }
+
+    private val _previewsWifiOnly = MutableStateFlow(prefs.getBoolean(KEY_PREVIEWS_WIFI_ONLY, false))
+    /** Link previews and street maps are fetched only over connections that aren't metered. */
+    val previewsWifiOnly: StateFlow<Boolean> = _previewsWifiOnly.asStateFlow()
+
+    fun setPreviewsWifiOnly(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PREVIEWS_WIFI_ONLY, enabled).apply()
+        _previewsWifiOnly.value = enabled
+    }
+
+    private val _transcripts = MutableStateFlow(prefs.getBoolean(KEY_TRANSCRIPTS, true))
+    /** Transcripts are offered under voice messages. */
+    val transcripts: StateFlow<Boolean> = _transcripts.asStateFlow()
+
+    fun setTranscripts(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TRANSCRIPTS, enabled).apply()
+        _transcripts.value = enabled
     }
 
     private val _streetMaps = MutableStateFlow(prefs.getBoolean(KEY_STREET_MAPS, true))
@@ -236,6 +281,11 @@ class SendSettings private constructor(context: Context) {
         private const val KEY_DETAILED_LOGS = "detailed_logs"
         private const val KEY_STREET_MAPS = "street_maps"
         private const val KEY_SMART_REPLIES = "smart_replies"
+        private const val KEY_SMART_REPLY_SENDS = "smart_reply_sends"
+        private const val KEY_DOWNLOAD_MOBILE = "download_on_mobile"
+        private const val KEY_DOWNLOAD_ROAMING = "download_roaming"
+        private const val KEY_PREVIEWS_WIFI_ONLY = "previews_wifi_only"
+        private const val KEY_TRANSCRIPTS = "voice_transcripts"
         private const val KEY_CONTACT_ROWS = "contact_rows"
         private const val KEY_CONTACT_ROWS_LOST = "contact_rows_lost"
         private const val KEY_PHOTO_QUALITY = "photo_quality"

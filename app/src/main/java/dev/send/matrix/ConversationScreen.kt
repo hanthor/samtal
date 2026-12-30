@@ -1181,7 +1181,7 @@ internal fun ConversationScreen(
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
                         MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
-                        SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft)
+                        SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft, onSendNow = { sendSuggestedReply(it, undoSend?.hold, onDraft, onSendMentioning, onSend) { problem -> composerHint = problem } })
                         if (attachments.isNotEmpty() && editing == null) {
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, onEdit = { editingPhoto = it }, modifier = Modifier.padding(bottom = 8.dp))
                         }

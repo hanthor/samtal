@@ -1402,7 +1402,7 @@ private fun SendApp(
     // asking a client that isn't there (and falling back) for every picture.
     val mediaPreviewLoader: MediaLoader? = remember(sessionLive) { if (sessionLive) { source, name -> repository.mediaPreviewFile(source, name) } else null }
     val mediaThumbnailLoader: MediaThumbnailLoader? = remember(sessionLive) { if (sessionLive) repository::mediaPreviewFile else null }
-    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides streetMaps, LocalMediaPreviewLoader provides mediaPreviewLoader, LocalMediaThumbnailLoader provides mediaThumbnailLoader) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalAvatarLoader provides avatarLoader, LocalStreetMaps provides (streetMaps && rememberPreviewsMayDownload()), LocalMediaPreviewLoader provides mediaPreviewLoader, LocalMediaThumbnailLoader provides mediaThumbnailLoader) {
     Box(Modifier.fillMaxSize()) {
     ReturnToCallHost(call = runningCall, onReturn = activity::showCall) { overlayModifier ->
     Surface(Modifier.fillMaxSize().then(overlayModifier), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -2169,6 +2169,8 @@ private fun SendApp(
                     accountId = account?.userId,
                     status = repository::status,
                     bridges = if (repository.isBeeperAccount) repository::bridgeStatuses else null,
+                    onProfile = { showProfile = true },
+                    connection = repository.roomListServiceState,
                     onBack = { showSettings = false },
                 )
             }

@@ -220,7 +220,7 @@ class ShowcaseTest {
                 onArchived = {}, onAbout = {}, onBack = {},
             )
         }
-        waitFor("Photo quality")
+        waitFor("Chat & messaging")
         shots("settings")
     }
 

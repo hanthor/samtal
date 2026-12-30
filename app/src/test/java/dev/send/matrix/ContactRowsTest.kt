@@ -504,6 +504,7 @@ class ContactRowsTest {
                 )
             }
         }
+        compose.onNodeWithText("Chat & messaging").performScrollTo().performClick()
         compose.onNodeWithText("Show Samtal in your contacts").performScrollTo().assertIsOff().performClick()
         compose.onNodeWithText("Show Samtal in your contacts").assertIsOn()
     }

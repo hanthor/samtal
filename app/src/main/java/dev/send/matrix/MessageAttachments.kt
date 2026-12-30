@@ -12,6 +12,9 @@ import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -349,6 +352,7 @@ internal fun AttachmentBubble(
         )
         AttachmentKind.Image, AttachmentKind.Video -> VisualMedia(
             attachment = attachment,
+            own = isFromMe,
             shape = shape,
             loadMedia = loadMedia,
             busy = busy,
@@ -389,7 +393,13 @@ internal class MediaPreview(val bitmap: ImageBitmap?, val failed: Boolean)
  * blurry in a bubble; videos are previewed through their thumbnail only.
  */
 @Composable
-internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: MediaLoader, targetPx: Int = BUBBLE_PREVIEW_PX): MediaPreview {
+internal fun rememberMediaPreview(
+    attachment: MatrixAttachment,
+    loadMedia: MediaLoader,
+    targetPx: Int = BUBBLE_PREVIEW_PX,
+    /** Nothing is fetched for now; what is in memory still shows. */
+    hold: Boolean = false,
+): MediaPreview {
     val isVideo = attachment.kind == AttachmentKind.Video
     val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { !isVideo }
     // No thumbnail of its own and big enough to matter: ask for one at preview size instead of the original.
@@ -398,8 +408,8 @@ internal fun rememberMediaPreview(attachment: MatrixAttachment, loadMedia: Media
     val cacheKey = previewSource?.let { "$it@$targetPx" }
     var preview by remember(cacheKey) { mutableStateOf<ImageBitmap?>(cacheKey?.let { MediaBitmapCache.get(it) }?.asImageBitmap()) }
     var failed by remember(cacheKey) { mutableStateOf(previewSource == null) }
-    LaunchedEffect(cacheKey) {
-        if (previewSource == null || cacheKey == null || preview != null) return@LaunchedEffect
+    LaunchedEffect(cacheKey, hold) {
+        if (hold || previewSource == null || cacheKey == null || preview != null) return@LaunchedEffect
         val filename = if (previewSource == attachment.sourceJson) attachment.filename else "thumbnail-${attachment.filename}"
         suspend fun decoded(load: MediaLoader, fromServer: Boolean = false) = withContext(Dispatchers.IO) {
             val file = load(previewSource, filename)
@@ -484,9 +494,13 @@ internal fun MediaTile(attachment: MatrixAttachment, loadMedia: MediaLoader, mod
 }
 
 @Composable
-private fun VisualMedia(attachment: MatrixAttachment, shape: Shape, loadMedia: MediaLoader, busy: Boolean, modifier: Modifier) {
+private fun VisualMedia(attachment: MatrixAttachment, own: Boolean, shape: Shape, loadMedia: MediaLoader, busy: Boolean, modifier: Modifier) {
     val isVideo = attachment.kind == AttachmentKind.Video
-    val loaded = rememberMediaPreview(attachment, loadMedia)
+    // Settings → Chat & messaging → Auto-download: otherwise it waits to be asked for.
+    val allowed = rememberAutoDownload()
+    var asked by rememberSaveable(attachment.sourceJson) { mutableStateOf(false) }
+    val held = !own && !allowed && !asked
+    val loaded = rememberMediaPreview(attachment, loadMedia, hold = held)
     val preview = loaded.bitmap
     val failed = loaded.failed
     val aspect = if (attachment.width != null && attachment.height != null && attachment.width > 0 && attachment.height > 0) {
@@ -505,8 +519,13 @@ private fun VisualMedia(attachment: MatrixAttachment, shape: Shape, loadMedia: M
         val bitmap = preview
         when {
             // GIFs (and other animated pictures) play in the bubble, as in Messages.
-            !isVideo && attachment.mimetype == "image/gif" -> AnimatedOrStillImage(attachment, loadMedia, ContentScale.Crop, Modifier.fillMaxSize())
+            !held && !isVideo && attachment.mimetype == "image/gif" -> AnimatedOrStillImage(attachment, loadMedia, ContentScale.Crop, Modifier.fillMaxSize())
             bitmap != null -> Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            held && !failed -> FilledTonalIconButton(
+                onClick = { asked = true },
+                // A video's play button has the middle.
+                modifier = Modifier.align(if (isVideo) Alignment.TopEnd else Alignment.Center).padding(8.dp),
+            ) { Icon(Icons.Outlined.Download, contentDescription = str(R.string.download)) }
             failed -> Icon(Icons.Outlined.ImageIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
             else -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
         }
@@ -790,9 +809,10 @@ private fun AudioRow(
                 val shown = if (playing) playback.positionMillis else attachment.durationMillis ?: 0L
                 Text(formatDuration(shown), style = MaterialTheme.typography.labelLarge)
             }
-            if (transcript != null) {
+            val offered by remember { SendSettings.get(context) }.transcripts.collectAsState()
+            if (offered && transcript != null) {
                 SentTranscript(messageId, transcript, content)
-            } else if (transcripts != null && attachment.kind == AttachmentKind.Voice) {
+            } else if (offered && transcripts != null && attachment.kind == AttachmentKind.Voice) {
                 TranscriptPart(transcripts, messageId, content) { loadMedia(attachment.sourceJson, attachment.filename) }
             }
         }

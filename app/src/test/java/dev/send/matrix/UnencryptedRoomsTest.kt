@@ -97,6 +97,7 @@ class UnencryptedRoomsTest {
     fun swipeChoicesAreAsTallAsOtherRowsAndSnoozeIsOne() {
         var chosen = SwipeActions()
         compose.setContent { SendTheme { SwipeActionsPage(chosen, { chosen = it }, onBack = {}) } }
+        compose.onAllNodesWithText("Customize").onFirst().performClick()
         compose.onAllNodes(isSelectable()).onFirst().assertHeightIsAtLeast(56.dp)
         compose.onAllNodes(hasText("Snooze") and isSelectable()).onFirst().performClick()
         compose.runOnIdle { assertEquals(SwipeAction.Snooze, chosen.start) }

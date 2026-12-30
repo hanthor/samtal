@@ -413,10 +413,10 @@ class DetailsSettingsUiTest {
     fun settingsOfferThemePreviewsAndSounds() {
         val picked = mutableListOf<String>()
         showSettings(theme = ThemeChoice.Light, picked = picked)
-        composeRule.onNodeWithText("Hear outgoing and incoming message sounds").assertIsDisplayed()
+        composeRule.onNodeWithText("Message sounds").performScrollTo().assertIsDisplayed()
         composeRule.auditShot("settings")
-        composeRule.onNodeWithText("Hear outgoing and incoming message sounds").performClick()
-        composeRule.onNodeWithText("Choose theme").performScrollTo().performClick()
+        composeRule.onNodeWithText("Message sounds").performClick()
+        composeRule.onNodeWithText("Theme").performScrollTo().performClick()
         waitForText("System default")
         composeRule.auditShot("settings-theme")
         composeRule.onNodeWithText("Dark").performClick()
@@ -426,7 +426,7 @@ class DetailsSettingsUiTest {
         composeRule.auditShot("settings-previews")
         composeRule.onNode(hasText("Show web link previews") and hasClickAction()).performClick()
         composeRule.onNodeWithContentDescription("Back").performClick()
-        waitForText("Choose theme")
+        waitForText("Theme")
         composeRule.onNodeWithText("Devices").performScrollTo().performClick()
         composeRule.onNodeWithText("About & licenses").performScrollTo().performClick()
         composeRule.runOnIdle {
@@ -437,7 +437,7 @@ class DetailsSettingsUiTest {
     @Test
     fun settingsDarkVariant() {
         showSettings(theme = ThemeChoice.Dark, picked = mutableListOf())
-        composeRule.onNodeWithText("Choose theme").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Theme").performScrollTo().assertIsDisplayed()
         composeRule.auditShot("settings-dark")
     }
 

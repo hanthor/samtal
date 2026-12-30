@@ -2,6 +2,7 @@ package dev.send.matrix
 
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -82,7 +83,7 @@ private fun dayNames(days: Set<DayOfWeek>, locale: Locale) = week(locale).filter
 internal fun QuietHoursRow(accountId: String, onClick: () -> Unit) {
     val context = LocalContext.current
     val schedules by remember { QuietHoursStore.get(context) }.schedules.collectAsState()
-    SettingsRow(str(R.string.quiet_hours), quietHoursSummary(context, schedules[accountId] ?: QuietHours()), onClick = onClick)
+    SettingsRow(str(R.string.quiet_hours), quietHoursSummary(context, schedules[accountId] ?: QuietHours()), icon = Icons.Outlined.Bedtime, onClick = onClick)
 }
 
 /** Settings → Quiet hours, for [accountId]. */

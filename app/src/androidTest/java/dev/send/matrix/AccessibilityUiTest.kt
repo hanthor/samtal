@@ -301,12 +301,12 @@ class AccessibilityUiTest {
         showSettings(ThemeChoice.Light, fontScale = 2f)
         assertShownWhole("Settings")
         // At this size the rows further down start below the fold.
-        listOf("Hear outgoing and incoming message sounds", "Choose theme").forEach { row ->
+        listOf("Message sounds", "Theme").forEach { row ->
             composeRule.onNodeWithText(row).performScrollTo()
             assertShownWhole(row)
         }
         assertTarget("Back")
-        composeRule.onNode(hasText("Choose theme") and hasClickAction()).assertTouchTarget("Choose theme row")
+        composeRule.onNode(hasText("Theme") and hasClickAction()).assertTouchTarget("Theme row")
         assertClickablesLabelled()
         shot("a11y-font200-settings")
     }
@@ -339,7 +339,7 @@ class AccessibilityUiTest {
     @Test
     fun darkSettings() {
         showSettings(ThemeChoice.Dark, fontScale = 1f)
-        composeRule.onNodeWithText("Choose theme").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Theme").performScrollTo().assertIsDisplayed()
         shot("dark-settings")
     }
 }

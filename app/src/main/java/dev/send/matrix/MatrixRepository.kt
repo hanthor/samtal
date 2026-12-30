@@ -4255,6 +4255,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     suspend fun linkPreview(url: String): LinkPreview? {
         linkPreviews.get(url)?.let { return it.orElse(null) }
+        if (!previewsMayDownload(appContext)) return null
         return linkPreviewRequests.get(url) { fetchLinkPreview(url) }
     }
 

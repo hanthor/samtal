@@ -20,8 +20,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -42,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -113,7 +119,7 @@ internal fun SettingsRow(
 
 /** A settings row with a switch; the whole row toggles it. */
 @Composable
-internal fun SettingsSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, summary: String? = null) {
+internal fun SettingsSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, summary: String? = null, icon: ImageVector? = null) {
     val haptics = rememberHaptics()
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -124,6 +130,10 @@ internal fun SettingsSwitchRow(title: String, checked: Boolean, onChange: (Boole
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(16.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -133,19 +143,41 @@ internal fun SettingsSwitchRow(title: String, checked: Boolean, onChange: (Boole
     }
 }
 
-/** Secondary screen frame: back arrow + title on the surface-container background, scrolling body. */
+/**
+ * Secondary screen frame: back arrow + title on the surface-container background, scrolling body. A [large] title
+ * stands on its own line and folds into the bar as the page scrolls, as in Messages' settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     snackbar: SnackbarHostState? = null,
+    large: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val leaving = rememberPredictiveBack(onBack = onBack)
+    val collapsing = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.predictiveBack(leaving),
+        modifier = Modifier.predictiveBack(leaving).then(if (large) Modifier.nestedScroll(collapsing.nestedScrollConnection) else Modifier),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { ListScreenTopBar(title, onBack) },
+        topBar = {
+            if (large) {
+                LargeTopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back)) }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                    scrollBehavior = collapsing,
+                )
+            } else {
+                ListScreenTopBar(title, onBack)
+            }
+        },
         snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
     ) { padding ->
         Column(

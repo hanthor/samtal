@@ -2,6 +2,7 @@ package dev.send.matrix
 
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -55,7 +56,7 @@ class LanguagesTest(private val language: String, private val settings: String) 
             )
         }
         compose.onNodeWithText(settings).assertIsDisplayed()
-        compose.onNodeWithText(str(R.string.language)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.language)).performScrollTo().assertIsDisplayed()
         saveScreenshot(compose, "$language-settings")
     }
 

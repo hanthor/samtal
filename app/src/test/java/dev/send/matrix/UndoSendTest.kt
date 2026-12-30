@@ -345,6 +345,7 @@ class UndoSendTest {
             )
         } }
         assertEquals("off unless asked for", 0, SendSettings.get(context).undoSendSeconds.value)
+        compose.onNodeWithText("Chat & messaging").performScrollTo().performClick()
         compose.onNodeWithText("Undo send").performScrollTo().performClick()
         listOf("5 seconds", "10 seconds", "30 seconds").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNodeWithText("10 seconds").performClick()
