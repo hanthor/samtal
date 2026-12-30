@@ -39,18 +39,16 @@ class PinnedHomeTest {
     }
 
     @Test
-    fun aPinnedConversationIsPicturedOnceAndItsFreePlaceSaysHowToPin() {
+    fun aPinnedConversationIsPicturedOnceWithNoFreePlace() {
         show(listOf(room("Ines", pinned = true), room("Lumi")))
         // Once: a second node with the name would fail here.
         compose.onNodeWithText("Ines").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Pin a conversation").performClick()
-        compose.onNodeWithText("Touch and hold a conversation, then tap Pin to keep it here").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pin a conversation").assertDoesNotExist()
     }
 
     @Test
     fun pinningASeventhIsRefusedAndUnpinningIsNot() {
         show((1..6).map { room("Pin$it", pinned = true) } + room("Lumi"))
-        compose.onNodeWithContentDescription("Pin a conversation").assertDoesNotExist()
         compose.onNodeWithText("Lumi").performTouchInput { longClick() }
         compose.onNodeWithContentDescription("Pin").performClick()
         compose.onNodeWithText("You can pin up to 6 conversations").assertIsDisplayed()

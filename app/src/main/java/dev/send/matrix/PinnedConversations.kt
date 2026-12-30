@@ -1,9 +1,7 @@
 package dev.send.matrix
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,22 +29,17 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.NotificationsPaused
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -57,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 /** The list item that holds the pinned pictures. */
 internal const val PINNED_TILES_KEY = "pinned-tiles"
@@ -95,7 +87,7 @@ internal fun PinnedConversations(
     mutedRoomIds: Set<String>,
     mutedForNowIds: Set<String>,
     state: ConversationListState,
-    /** Whether the list can pin: the free place says how. */
+    /** Whether the list can pin: then a long press selects. */
     canPin: Boolean,
     openRoomId: String?,
     onOpen: (MatrixRoom) -> Unit,
@@ -119,7 +111,6 @@ internal fun PinnedConversations(
                         onDismissNudge = if (onDismissNudge != null && !state.selecting && room.nudge != null) ({ onDismissNudge(room) }) else null,
                     )
                 }
-                if (canPin && rooms.size < MAX_PINNED) FreePlace(tile, state)
             }
         }
         Box(Modifier.fillMaxWidth().height(28.dp).background(colors.surface, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)))
@@ -235,27 +226,6 @@ private fun TileMark(icon: ImageVector, description: String) {
 
 /** The new incoming message a pinned picture shows; null once read, and for what was written here. */
 internal fun tilePreview(room: MatrixRoom): String? = room.lastMessage.takeIf { room.unreadCount > 0 && !room.lastMessageOwn && !room.hasDraft }
-
-/** The dashed circle with a pin where the next pinned conversation goes; tapping it says how to put one there. */
-@Composable
-private fun FreePlace(width: Dp, state: ConversationListState) {
-    val colors = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    Box(Modifier.width(width).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(TILE_PICTURE).clip(CircleShape).background(colors.surfaceContainerHigh)
-                .clickable(role = Role.Button) { scope.launch { state.snackbar.showSnackbar(str(R.string.how_to_pin_a_conversation)) } },
-            contentAlignment = Alignment.Center,
-        ) {
-            val outline = colors.outline
-            Canvas(Modifier.size(TILE_PICTURE)) {
-                val line = 1.dp.toPx()
-                drawCircle(outline, radius = (size.minDimension - line) / 2, style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
-            }
-            Icon(Icons.Outlined.PushPin, contentDescription = str(R.string.pin_a_conversation), tint = colors.onSurface, modifier = Modifier.size(28.dp))
-        }
-    }
-}
 
 /** Messages' floating pills over the list: search, and "Start chat", which [expanded] shows with its words. */
 @Composable

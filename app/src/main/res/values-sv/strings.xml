@@ -1778,8 +1778,6 @@
     <string name="setting_on">På</string>
 ||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
     <string name="search_conversations">Sök konversationer</string>
-    <string name="pin_a_conversation">Fäst en konversation</string>
-    <string name="how_to_pin_a_conversation">Håll ned på en konversation och tryck sedan på Fäst för att behålla den här</string>
     <plurals name="you_can_pin_up_to_conversations">
         <item quantity="one">Du kan fästa högst %1$d konversation</item>
         <item quantity="other">Du kan fästa högst %1$d konversationer</item>
