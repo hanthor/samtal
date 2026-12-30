@@ -1319,6 +1319,8 @@
     </plurals>
     <string name="and_a_message">%1$s 和一条消息</string>
     <string name="share_to">分享给</string>
+    <string name="search_conversations_and_people">搜索对话和联系人</string>
+    <string name="this_starts_a_new_chat_with">这将与 %1$s 开始新的加密聊天。</string>
     <string name="no_conversations_yet">还没有对话。</string>
     <string name="send_to">要发送给 %1$s 吗？</string>
     <plurals name="items_couldnt_be_read_and_wont_be">

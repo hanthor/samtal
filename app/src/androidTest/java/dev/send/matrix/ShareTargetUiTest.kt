@@ -17,12 +17,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -136,6 +138,19 @@ class ShareTargetUiTest {
         composeRule.onNodeWithText("Send").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("!family:example.org"), sent)
+    }
+
+    @Test
+    fun searchNarrowsTheConversations() {
+        show(stage(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello")))
+        composeRule.onNode(hasSetTextAction()).performTextInput("fam")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Family").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Alice").assertCountEquals(0)
+        composeRule.auditShot("share-search")
+        composeRule.onNodeWithText("Family").performClick()
+        composeRule.onNodeWithText("Send to Family?").assertIsDisplayed()
+        assertTrue(sent.isEmpty())
     }
 
     @Test

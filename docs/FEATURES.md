@@ -187,6 +187,9 @@ The short version is in the [README](../README.md); what is still missing is in 
 - New chat lists everyone your accounts share a room with and searches your servers' user
   directories by name. It opens the conversation you already have with someone, from the
   account that has it, and asks which account only when several would do.
+- Sharing into Samtal has the same search, over your conversations and the people you have none
+  with yet: picking one of those starts an encrypted chat once you tap Send. Forwarding searches
+  your conversations.
 - All accounts in one list, until you pick one of them: by time, a conversation that several of
   them are in marked with their pictures; search, Archived, Snoozed, Trash, message requests and the widget
   include every account, and a conversation says which one you write from. The

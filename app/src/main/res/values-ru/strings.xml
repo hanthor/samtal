@@ -1412,6 +1412,8 @@
     </plurals>
     <string name="and_a_message">%1$s и сообщение</string>
     <string name="share_to">Куда отправить</string>
+    <string name="search_conversations_and_people">Поиск бесед и людей</string>
+    <string name="this_starts_a_new_chat_with">Начнётся новый зашифрованный чат с %1$s.</string>
     <string name="no_conversations_yet">Чатов пока нет.</string>
     <string name="send_to">Отправить в чат «%1$s»?</string>
     <plurals name="items_couldnt_be_read_and_wont_be">

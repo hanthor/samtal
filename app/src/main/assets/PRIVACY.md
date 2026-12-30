@@ -74,6 +74,9 @@ can remain.
 - **Devices.** The Devices page lists your sessions and signs other sessions
   out through your homeserver; the password you type to confirm goes only to
   your homeserver.
+- **Searching for people.** What you type to find someone in New chat, or in the
+  search when you share into Samtal, is also searched for in your homeserver's
+  user directory.
 - **Background sync.** Without push notifications Samtal checks your homeserver
   for new messages about every 15 minutes.
 
