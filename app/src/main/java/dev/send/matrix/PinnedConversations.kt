@@ -203,7 +203,7 @@ private fun PinnedTile(
             textAlign = TextAlign.Center,
             maxLines = if (largeFont) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 7.dp).sendSharedBounds(sharedTitleKey(room.id)),
+            modifier = Modifier.fillMaxWidth().padding(top = 7.dp).sendSharedBounds(sharedTitleKey(room.id)),
         )
         // What a row would say beside the name.
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -218,7 +218,7 @@ private fun PinnedTile(
             Text(draft, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         room.nudge?.let { nudge ->
-            Text(nudge.text, style = MaterialTheme.typography.labelMedium, color = colors.primary, textAlign = TextAlign.Center)
+            Text(nudge.text, style = MaterialTheme.typography.labelMedium, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (onDismissNudge != null) {
                 IconButton(onClick = onDismissNudge) {
                     Icon(Icons.Filled.Close, contentDescription = str(R.string.dismiss_suggestion), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
