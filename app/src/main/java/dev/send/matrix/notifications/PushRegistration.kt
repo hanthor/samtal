@@ -78,6 +78,9 @@ internal data class PushStatus(
  * deliver ([GooglePush]). Where neither works — or until registration succeeds — [BackgroundSyncWorker] runs every 15 minutes. While the process is alive, the SDK
  * sync's notification handler delivers notifications either way.
  *
+ * A homeserver drops a pusher whose endpoint its gateway reports gone, without telling the phone, and nothing would
+ * wake the app again: [PushCheckWorker] asks every few hours and registers anew.
+ *
  * Each account has a registration (UnifiedPush's "instance"), an endpoint and a pusher of its own; the distributor is
  * the same for all of them.
  */
@@ -97,6 +100,8 @@ internal object PushRegistration {
     /** Kept with the first account's, for all of them: background sync was chosen over push. */
     private const val KEY_BACKGROUND = "background_chosen"
     private const val BACKGROUND_SYNC_WORK = "background-sync"
+    private const val PUSH_CHECK_WORK = "push-check"
+    private const val PUSH_CHECK_HOURS = 3L
     /** Gateway for endpoints whose push server has no Matrix gateway of its own (UnifiedPush spec). */
     const val DEFAULT_MATRIX_GATEWAY = "https://matrix.gateway.unifiedpush.org/_matrix/push/v1/notify"
 
@@ -273,14 +278,7 @@ internal object PushRegistration {
      */
     private fun checkThenRegister(context: Context, endpoint: String) {
         scope.launch {
-            val listed = try {
-                pusherListed(context, endpoint)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.w(TAG, "The pushers could not be read", error)
-                null
-            }
+            val listed = listed(context, endpoint)
             synchronized(registering) {
                 // Signed out, or push was changed, while asking.
                 if (prefs(context).getString(KEY_ENDPOINT, null) != endpoint) return@synchronized
@@ -290,6 +288,37 @@ internal object PushRegistration {
             updateBackgroundSync(context)
             refreshStatus(context)
         }
+    }
+
+    /**
+     * [checkThenRegister] for a process that nobody opened: registers only when the homeserver has dropped the pusher.
+     * A Google endpoint is then dead and is given up; another distributor's is asked for again.
+     */
+    internal suspend fun recheck(context: Context) {
+        val endpoint = prefs(context).getString(KEY_ENDPOINT, null) ?: return
+        if (listed(context, endpoint) != false) return
+        synchronized(registering) {
+            if (prefs(context).getString(KEY_ENDPOINT, null) != endpoint) return
+            PushLog.add(context, "the homeserver dropped the push registration: registering again")
+            if (GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) giveUp(context)
+            register(context)
+        }
+        updateBackgroundSync(context)
+        refreshStatus(context)
+    }
+
+    /** Whether the account still waits for the endpoint that [register] asked for. */
+    internal fun awaitsEndpoint(context: Context): Boolean =
+        prefs(context).getString(KEY_ENDPOINT, null) == null && prefs(context).getString(KEY_STALE, null) != null &&
+            prefs(context).getString(KEY_ERROR, null) == null
+
+    private suspend fun listed(context: Context, endpoint: String): Boolean? = try {
+        pusherListed(context, endpoint)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "The pushers could not be read", error)
+        null
     }
 
     /** Asks the saved distributor for an endpoint; it answers through [SendPushService.onNewEndpoint]. */
@@ -345,10 +374,27 @@ internal object PushRegistration {
 
     private fun accounts(context: Context): List<AccountContext> = AccountRegistry.get(context).state.value.accounts.map { AccountContext(context, it.id) }
 
-    /** Background sync runs while an account that is signed in has no push. */
+    /** Background sync runs while an account that is signed in has no push; [PushCheckWorker] while one has. */
     private fun updateBackgroundSync(context: Context) {
-        val needed = accounts(context).any { MatrixRepository.get(it).isSignedIn && prefs(it).getString(KEY_ENDPOINT, null) == null }
-        if (needed) scheduleBackgroundSync(context) else cancelBackgroundSync(context)
+        val signedIn = accounts(context).filter { MatrixRepository.get(it).isSignedIn }
+        if (signedIn.any { prefs(it).getString(KEY_ENDPOINT, null) == null }) scheduleBackgroundSync(context) else cancelBackgroundSync(context)
+        val check = pushCheckNeeded(
+            signedIn = signedIn.isNotEmpty(),
+            backgroundChosen = devicePrefs(context).getBoolean(KEY_BACKGROUND, false),
+            hasEndpoint = signedIn.any { prefs(it).getString(KEY_ENDPOINT, null) != null },
+        )
+        when (check) {
+            true -> schedulePushCheck(context)
+            false -> WorkManager.getInstance(context).cancelUniqueWork(PUSH_CHECK_WORK)
+            null -> Unit
+        }
+    }
+
+    private fun schedulePushCheck(context: Context) {
+        val request = PeriodicWorkRequestBuilder<PushCheckWorker>(PUSH_CHECK_HOURS, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PUSH_CHECK_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
     private fun scheduleBackgroundSync(context: Context) {
@@ -418,6 +464,16 @@ internal suspend fun discoverMatrixGateway(endpoint: String): String = withConte
         Log.i(TAG, "No Matrix gateway at $candidate", error)
     }
     PushRegistration.DEFAULT_MATRIX_GATEWAY
+}
+
+/**
+ * Whether [PushCheckWorker] should be scheduled; null leaves it as it is. It isn't cancelled just because no account
+ * has an endpoint: that is so while the worker itself registers anew, and cancelling would stop it half way.
+ */
+internal fun pushCheckNeeded(signedIn: Boolean, backgroundChosen: Boolean, hasEndpoint: Boolean): Boolean? = when {
+    !signedIn || backgroundChosen -> false
+    hasEndpoint -> true
+    else -> null
 }
 
 /** The app's UnifiedPush receiver: endpoints become pushers, messages become notifications. */
@@ -506,6 +562,36 @@ class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     .build(),
             )
         }
+    }
+}
+
+/**
+ * With push: every few hours, has each account's homeserver still got the pusher? See [PushRegistration.recheck].
+ * Waits for the new endpoint, so that the process lives until the new pusher is set.
+ */
+class PushCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = coroutineScope {
+        MatrixRepository.accountRepositories(applicationContext).map { async { check(it) } }.awaitAll()
+        // What failed is asked again in a few hours.
+        Result.success()
+    }
+
+    private suspend fun check(repository: MatrixRepository) {
+        try {
+            if (!repository.restore()) return
+            val account = repository.accountContext
+            PushRegistration.recheck(account)
+            withTimeoutOrNull(ENDPOINT_WAIT_MS) { while (PushRegistration.awaitsEndpoint(account)) delay(ENDPOINT_POLL_MS) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "The push registration could not be checked", error)
+        }
+    }
+
+    private companion object {
+        const val ENDPOINT_WAIT_MS = 90_000L
+        const val ENDPOINT_POLL_MS = 500L
     }
 }
 
