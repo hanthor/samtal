@@ -1,9 +1,15 @@
 package dev.send.matrix.notifications
 
 import android.content.Context
+import android.util.Log
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/** A step of handling a push, for dev/perf to time: the step's name only. */
+internal fun logPerfStep(step: String) {
+    Log.i("SamtalPerf", step)
+}
 
 /**
  * What became of the latest pushes, for the debug log: logcat rarely reaches back to a message that was missed.

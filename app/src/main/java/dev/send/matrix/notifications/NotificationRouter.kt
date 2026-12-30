@@ -81,16 +81,30 @@ internal object NotificationRouter {
             return false
         }
         CallTimings.shared.arrival(eventId, "session open")
+        logPerfStep("session open")
         if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
         return coroutineScope {
+            val ahead = launch { repository.readAheadForNotification() }
             // The notification client syncs before it answers. That suits messages; a ring can't wait for it, and mostly needn't.
             val ring = launch { repository.readRing(roomId, eventId)?.takeIf { it.expiresAtMillis > System.currentTimeMillis() }?.let { CallTimings.shared.arrival(eventId, "ring read"); route(context, it) } }
+            repository.readMessage(roomId, eventId)?.let { message ->
+                logPerfStep("event read")
+                ahead.join()
+                PushLog.add(context, "read by itself: handed to notifications")
+                route(context, message)
+                ring.cancel()
+                return@coroutineScope true
+            }
             val item = repository.fetchNotification(roomId, eventId)
             CallTimings.shared.arrival(eventId, "event read")
+            logPerfStep("event read")
             // Whichever comes second finds the ring claimed.
             val parsed = item?.let { parseNotification(it, roomId) }
             PushLog.add(context, if (parsed == null) "read: nothing to notify (push rules, or gone)" else "read: handed to notifications")
+            // Only a message waits for them; a ring goes on at once.
+            if (parsed is ParsedNotification.Message) ahead.join()
+            if (parsed == null) ahead.cancel()
             parsed?.let { route(context, it) }
             ring.cancel()
             true

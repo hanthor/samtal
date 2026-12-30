@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import dev.send.matrix.notifications.logPerfStep
+import dev.send.matrix.notifications.notificationText
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -592,6 +594,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Chat themes, timed mutes and snoozes by room ID (account data [CHAT_SETTINGS_EVENT_TYPE]). */
     val chatSettings: StateFlow<Map<String, ChatSettings>?> = _chatSettings.asStateFlow()
     private val chatSettingsLock = Mutex()
+    /** When [chatSettings] was last read from the server, by [SystemClock.elapsedRealtime], and by which session. */
+    @Volatile private var chatSettingsReadAt: Pair<Client, Long>? = null
     /** The store's copy when [chatSettings] were last read: once sync brings another, some device changed them. */
     private val trashLock = Mutex()
     private val _starredEvents = MutableStateFlow<Map<String, List<String>>>(emptyMap())
@@ -1467,6 +1471,58 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            android.util.Log.w(TAG, "$eventId could not be read by itself", error)
+            null
+        }
+    }
+
+    /**
+     * The message [eventId] asked for by itself: one request, where [fetchNotification] syncs first and can take many
+     * seconds. A push already says the server's rules let it notify, but the server can't apply the finer ones to what it
+     * can't read, so this answers only where every message of the conversation notifies. Null for anything else, for a
+     * message whose room key isn't here yet, and whenever this can't tell; [fetchNotification] can.
+     */
+    internal suspend fun readMessage(roomId: String, eventId: String): ParsedNotification.Message? = withContext(Dispatchers.IO) {
+        try {
+            val sdk = requireClient()
+            fun declined(why: String): ParsedNotification.Message? = null.also { logPerfStep("alone: $why") }
+            sdk.getRoom(roomId)?.use inRoom@{ room ->
+                val mode = requireNotificationSettings()
+                    .getRoomNotificationSettings(roomId, room.isEncrypted(), room.activeMembersCount() <= 2uL).mode
+                logPerfStep("alone: mode read")
+                if (mode != RoomNotificationMode.ALL_MESSAGES) return@inRoom declined("not every message notifies")
+                if (!roomMarks.current().allowNotification(roomId, mention = false)) return@inRoom declined("labels")
+                room.loadOrFetchEvent(eventId).use inEvent@{ event ->
+                    logPerfStep("alone: event read")
+                    val content = (event.content() as? TimelineEventContent.MessageLike)?.content ?: return@inEvent declined("not a message")
+                    val body = notificationText(content) ?: return@inEvent declined("nothing to say")
+                    val senderId = event.senderId()
+                    if (senderId in sdk.ignoredUsers()) return@inEvent declined("ignored sender")
+                    // A name that isn't at hand can mean loading every member; the sync is quicker than waiting long for that.
+                    val heroName = room.heroes().firstOrNull { it.userId == senderId }?.displayName
+                    val found = if (!heroName.isNullOrBlank()) Result.success(heroName) else {
+                        withTimeoutOrNull(SENDER_NAME_TIMEOUT_MS) { Result.success(room.memberDisplayName(senderId)) }
+                    } ?: return@inEvent declined("no name in time")
+                    // Someone without a name goes by their ID, as the notification client shows them.
+                    val senderName = found.getOrNull()?.takeIf { it.isNotBlank() } ?: senderId
+                    logPerfStep("alone: named")
+                    ParsedNotification.Message(
+                        roomId = roomId,
+                        eventId = eventId,
+                        senderId = senderId,
+                        senderName = senderName,
+                        roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: senderName,
+                        isGroup = !room.isDirect(),
+                        body = body,
+                        timestampMillis = event.timestamp().toLong(),
+                        threadRoot = event.threadRootEventId(),
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logPerfStep("alone: failed")
             android.util.Log.w(TAG, "$eventId could not be read by itself", error)
             null
         }
@@ -2992,7 +3048,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun refreshChatSettings(): Map<String, ChatSettings> = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         chatSettingsLock.withLock {
-            readChatSettings().also { if (client === sdk) showChatSettings(it) }
+            readChatSettings().also {
+                if (client === sdk) {
+                    showChatSettings(it)
+                    chatSettingsReadAt = sdk to android.os.SystemClock.elapsedRealtime()
+                }
+            }
         }
     }
 
@@ -3081,9 +3142,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Whether [roomId]'s messages don't notify for now: muted for a time, or snoozed whatever arrives. */
     internal suspend fun isHeldBack(roomId: String): Boolean {
-        catchUpChatSettings()
+        if (!chatSettingsAreFresh()) catchUpChatSettings()
         val now = System.currentTimeMillis()
         return _chatSettings.value?.get(roomId)?.let { it.mutedAt(now) || it.snooze?.holdsBackAt(now) == true } == true
+    }
+
+    private fun chatSettingsAreFresh(): Boolean = chatSettingsReadAt?.let { (sdk, at) ->
+        sdk === client && android.os.SystemClock.elapsedRealtime() - at < CHAT_SETTINGS_FRESH_MS
+    } == true
+
+    /**
+     * Has [isHeldBack] ready before it is asked. A new process has read no settings yet, so the first notification would
+     * wait for the server after its event was fetched; this asks while the event is on its way.
+     */
+    internal suspend fun readAheadForNotification() {
+        if (!chatSettingsAreFresh()) catchUpChatSettings()
     }
 
     // ---- Trash: Messages' Delete moves a conversation to Trash for 30 days (account data dev.send.trash) ----
@@ -5508,6 +5581,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         const val CHAT_SETTINGS_EVENT_TYPE = "dev.send.chats"
         /** How often the open app looks for changes made on other devices, in the store that sync fills. */
         private const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
+        private const val CHAT_SETTINGS_FRESH_MS = 30_000L
+        private const val SENDER_NAME_TIMEOUT_MS = 2_000L
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val AVATAR_MIMETYPE = "image/jpeg"
