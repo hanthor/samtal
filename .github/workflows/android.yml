@@ -127,3 +127,50 @@ jobs:
       - name: Stop disposable local Synapse backend
         if: always()
         run: docker compose -f dev/matrix/compose.yaml down
+
+  # The APK as released (R8 with proguard-rules.pro alone, unsigned here), checked by ART's verifier: a method R8
+  # compiles wrongly crashes the app at start, and no other job loads the release build.
+  release-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Install Android API 37 SDK and the NDK
+        run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+      - uses: $/.github/actions/rtc-core
+        with:
+          abi: x86_64
+      - uses: $/.github/actions/rtc-core
+        with:
+          abi: arm64-v8a
+      - uses: $/.github/actions/rtc-core
+        with:
+          abi: armeabi-v7a
+      - name: Assemble the release APKs
+        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-release.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleRelease
+      - name: Upload the unsigned release APKs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Send-release-unsigned-APK
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enable Android emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: ART verifies every method in the release APK
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: dev/ci/verify-dex.sh "$(ls app/build/outputs/apk/release/*universal*.apk)"
