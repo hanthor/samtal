@@ -1,0 +1,57 @@
+name: KaiOS
+
+# Builds the KaiOS 4 app (kaios/README.md) and runs it in Firefox 123, its engine line, against a throwaway Synapse.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'kaios/**'
+      - 'spec/**'
+      - '.github/workflows/kaios.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaios-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  kaios:
+    # The last Ubuntu that the Playwright of Firefox 123 installs on.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: kaios
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      # The shared requirements' cases, once spec/ is on the branch.
+      - name: Shared vectors
+        run: if [ -f ../spec/run.mjs ]; then npm run spec; fi
+      - name: Install Firefox 123
+        run: npx --no-install playwright-core install --with-deps firefox
+      - name: Start a throwaway Synapse
+        run: e2e/synapse.sh
+      - name: Use the app against it
+        run: npm run e2e
+      - name: Show the server's log
+        if: failure()
+        run: docker logs --tail 200 samtal-kaios-synapse
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: Samtal-kaios-screenshots
+          path: kaios/e2e/shots/
+          if-no-files-found: ignore
+          retention-days: 14

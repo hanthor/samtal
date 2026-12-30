@@ -14,6 +14,15 @@ npm run build     # the site is in dist/
 npm run dev       # or try it on a computer: F1 and F2 are the soft keys
 ```
 
+## Test it
+
+CI (`.github/workflows/kaios.yml`) runs the build in Firefox 123 against a throwaway Synapse. The same here, with Docker:
+
+```sh
+npx playwright-core install --with-deps firefox   # once; Ubuntu 22.04 or older
+npm run build && e2e/synapse.sh && npm run e2e && e2e/synapse.sh stop
+```
+
 To use it on a phone, serve `dist/` over HTTPS on a host of its own and open it in the phone's browser. Keys and the
 session are stored for the whole host, so every page on the same host can read them.
 
