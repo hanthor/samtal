@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -361,11 +362,13 @@ internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: S
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.surface),
+        // A rim in the sheet's colour keeps the badge apart from the bubble it overlaps.
+        border = BorderStroke(2.dp, colors.surface),
         modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = str(R.string.see_who_reacted), onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = str(R.string.reactions) },
     ) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // One reaction makes a round badge, as in Messages.
+        Row(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             reactions.forEach { emoji ->
                 androidx.compose.runtime.key(emoji) {
                     val pop = remember { Animatable(if (emoji in settled) 1f else 0f) }
@@ -376,7 +379,7 @@ internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: S
                     val count = count(emoji)
                     Text(
                         if (count > 1) "$emoji $count" else emoji,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         modifier = Modifier.graphicsLayer {
                             scaleX = pop.value
                             scaleY = pop.value

@@ -2,7 +2,9 @@ package dev.send.matrix
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,6 +46,16 @@ class ThemeContrastTest {
     @Test fun chatThemesMeetAa() = ChatTheme.entries.forEach {
         check("light $it", it.over(PlumLightColors))
         check("dark $it", it.over(PlumDarkColors))
+    }
+
+    @Test fun ownBubblesTakeTheAccentInTheLightThemeOnly() {
+        assertEquals(PlumLightColors.inversePrimary, ChatTheme.Default.over(PlumLightColors).primaryContainer)
+        assertEquals(PlumDarkColors.primaryContainer, ChatTheme.Default.over(PlumDarkColors).primaryContainer)
+        // The reply snippet is drawn at 85% on its card, which is 8% of the text colour over the bubble.
+        val own = ChatTheme.Default.over(PlumLightColors)
+        val card = own.onPrimaryContainer.copy(alpha = 0.08f).compositeOver(own.primaryContainer)
+        val snippet = own.onPrimaryContainer.copy(alpha = 0.85f).compositeOver(card)
+        assertTrue(contrast(snippet, card) >= 4.5)
     }
 
     @Test fun darkPaletteMeetsAa() = check("dark", PlumDarkColors)

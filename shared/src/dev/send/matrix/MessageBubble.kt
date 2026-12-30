@@ -168,7 +168,7 @@ internal fun bubbleShape(isFromMe: Boolean, isFirstInGroup: Boolean, isLastInGro
 }
 
 /**
- * Messages' quoted message inside a reply bubble: sender and a two-line snippet on a tinted block with an
+ * Messages' quoted message inside a reply bubble: sender and up to three lines on a tinted block with an
  * accent bar. Tapping jumps to the original; a long press selects the reply like the rest of the bubble.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -200,7 +200,7 @@ internal fun ReplyQuoteBlock(quote: ReplyQuote, isFromMe: Boolean, onClick: () -
                 style = MaterialTheme.typography.bodyMedium,
                 // 85% keeps the snippet ≥4.5:1 on the dark own bubble (80% measured 4.48:1).
                 color = content.copy(alpha = 0.85f),
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }

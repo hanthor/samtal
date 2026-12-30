@@ -24,6 +24,14 @@ class TimelineLayoutTest {
         senderName: String? = null,
     ) = MatrixMessage(id, sender, "Hi", own, at.toInstant(ZoneOffset.UTC).toEpochMilli(), emptyList(), call = call, senderName = senderName)
 
+    @Test
+    fun aReplyWithoutTextGetsItsQuoteInABubbleOfItsOwn() {
+        val photo = MatrixAttachment(AttachmentKind.Image, "lake.jpg", "image/jpeg", sizeBytes = null, durationMillis = null, width = null, height = null, sourceJson = "{}", thumbnailSourceJson = null)
+        assertTrue(hasTextBubble(message("1")))
+        assertFalse(hasTextBubble(message("2").copy(text = "", attachment = photo)))
+        assertTrue(hasTextBubble(message("3").copy(text = "Look", attachment = photo)))
+    }
+
     private fun together(older: MatrixMessage?, newer: MatrixMessage?, firstUnread: String? = null) =
         sameCluster(older, newer, firstUnread, ZoneOffset.UTC)
 

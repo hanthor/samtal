@@ -2192,6 +2192,9 @@ private fun MessageItem(
                         onAction = onDecryptionAction,
                     ) }
                     else -> {
+                        message.replyTo?.takeUnless { hasTextBubble(message) }?.let { quote ->
+                            StandaloneReplyQuote(quote, message.own, onClick = { onQuote(quote.eventId) }, onLongClick = onLongPress, modifier = Modifier.part(0))
+                        }
                         if (attachment != null) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
