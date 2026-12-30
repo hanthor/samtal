@@ -1,5 +1,6 @@
 package dev.send.matrix
 
+import dev.send.matrix.notifications.logPerfStep
 import dev.send.matrix.notifications.notificationText
 import android.content.Context
 import android.content.SharedPreferences
@@ -1484,19 +1485,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal suspend fun readMessage(roomId: String, eventId: String): ParsedNotification.Message? = withContext(Dispatchers.IO) {
         try {
             val sdk = requireClient()
+            fun declined(why: String): ParsedNotification.Message? = null.also { logPerfStep("alone: $why") }
             sdk.getRoom(roomId)?.use inRoom@{ room ->
                 val mode = requireNotificationSettings()
                     .getRoomNotificationSettings(roomId, room.isEncrypted(), room.activeMembersCount() <= 2uL).mode
-                if (mode != RoomNotificationMode.ALL_MESSAGES || !roomMarks.current().allowNotification(roomId, mention = false)) return@inRoom null
+                logPerfStep("alone: mode read")
+                if (mode != RoomNotificationMode.ALL_MESSAGES) return@inRoom declined("not every message notifies")
+                if (!roomMarks.current().allowNotification(roomId, mention = false)) return@inRoom declined("labels")
                 room.loadOrFetchEvent(eventId).use inEvent@{ event ->
-                    val content = (event.content() as? TimelineEventContent.MessageLike)?.content ?: return@inEvent null
-                    val body = notificationText(content) ?: return@inEvent null
+                    logPerfStep("alone: event read")
+                    val content = (event.content() as? TimelineEventContent.MessageLike)?.content ?: return@inEvent declined("not a message")
+                    val body = notificationText(content) ?: return@inEvent declined("nothing to say")
                     val senderId = event.senderId()
-                    if (senderId in sdk.ignoredUsers()) return@inEvent null
+                    if (senderId in sdk.ignoredUsers()) return@inEvent declined("ignored sender")
                     // A name that isn't at hand can mean loading every member; the sync is quicker than that.
                     val senderName = room.heroes().firstOrNull { it.userId == senderId }?.displayName?.takeIf { it.isNotBlank() }
                         ?: withTimeoutOrNull(SENDER_NAME_TIMEOUT_MS) { room.memberDisplayName(senderId) }?.takeIf { it.isNotBlank() }
-                        ?: return@inEvent null
+                        ?: return@inEvent declined("no name")
+                    logPerfStep("alone: named")
                     ParsedNotification.Message(
                         roomId = roomId,
                         eventId = eventId,
@@ -1513,6 +1519,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            logPerfStep("alone: failed")
             android.util.Log.w(TAG, "$eventId could not be read by itself", error)
             null
         }
