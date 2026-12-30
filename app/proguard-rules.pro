@@ -52,6 +52,14 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
+# --- ConversationScreen (R8 miscompiles it)
+# Optimizing this very large composable, R8 emitted code ART rejects, and the app died with VerifyError at start
+# (rc.91, AGP 9.4.0). Without allowoptimization R8 leaves the method alone; it may still be renamed or removed.
+# dev/ci/verify-dex.sh checks the release APK in CI.
+-keepclassmembers,allowshrinking,allowobfuscation class dev.send.matrix.ConversationScreenKt {
+    *** ConversationScreen(...);
+}
+
 # Nothing else in Send needs a rule:
 # - Manifest components (activities, SendPushService, NotificationActionReceiver, the UnifiedPush connector's and
 #   zxing's own components, FileProvider, androidx.startup initializers) are kept from the merged manifest.
