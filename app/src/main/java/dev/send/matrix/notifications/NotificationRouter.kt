@@ -81,6 +81,7 @@ internal object NotificationRouter {
             return false
         }
         CallTimings.shared.arrival(eventId, "session open")
+        logPerfStep("session open")
         if (!context.accountNotifies()) return true
         if (isNotified(context, eventId)) return true
         return coroutineScope {
@@ -88,6 +89,7 @@ internal object NotificationRouter {
             val ring = launch { repository.readRing(roomId, eventId)?.takeIf { it.expiresAtMillis > System.currentTimeMillis() }?.let { CallTimings.shared.arrival(eventId, "ring read"); route(context, it) } }
             val item = repository.fetchNotification(roomId, eventId)
             CallTimings.shared.arrival(eventId, "event read")
+            logPerfStep("event read")
             // Whichever comes second finds the ring claimed.
             val parsed = item?.let { parseNotification(it, roomId) }
             PushLog.add(context, if (parsed == null) "read: nothing to notify (push rules, or gone)" else "read: handed to notifications")

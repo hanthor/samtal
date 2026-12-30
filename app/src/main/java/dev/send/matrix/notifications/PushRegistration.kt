@@ -444,6 +444,7 @@ class SendPushService : PushService() {
 
 /** A push says that [event] waits at the homeserver. */
 internal fun onPushed(context: Context, event: PushedEvent) {
+    logPerfStep("push received")
     PushLog.add(context, "push arrived")
     CallTimings.shared.arrived(event.eventId, "push")
     PushedEvents.fetch(context, event)
