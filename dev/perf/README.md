@@ -21,6 +21,9 @@ The built-in sender writes unencrypted messages, so use an unencrypted room. To 
 
 ## Run
 
+Leave the phone in the same state for the runs you compare: screen off and locked is how most messages arrive, and each
+sample records which it was. The harness sends the app to the background itself.
+
     dev/perf/push_latency.py -n 9 --name before --out before.json
     # install the build to measure with `adb install -r`, open it once, then
     dev/perf/push_latency.py -n 9 --name after --out after.json

@@ -133,13 +133,19 @@ class Phone:
 
     def close_app(self, package):
         """`am kill` closes only a process in the background, so leave the app first."""
-        self.shell("input keyevent KEYCODE_HOME")
+        # Not the Home key: on a locked phone it does nothing, and the app stays on top behind the lock screen.
+        self.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME")
         for _ in range(20):
             time.sleep(1)
             self.shell(f"am kill {package}")
             if not self.shell(f"pidof {package}", check=False).strip():
                 return
         raise RuntimeError(f"{package} is still running: something keeps it in the foreground (a call, live location?)")
+
+    def wakefulness(self):
+        """Awake, Dozing or Asleep: runs are only comparable when the screen was the same way."""
+        found = re.search(r"mWakefulness=(\w+)", self.shell("dumpsys power | grep -m1 mWakefulness=", check=False))
+        return found[1] if found else "unknown"
 
     def log(self, since):
         out = subprocess.run(
@@ -187,6 +193,7 @@ def sample(phone, config, package, timeout, number):
     time.sleep(3)
     offset = phone.clock_offset()
     text = f"perf test {number}"
+    screen = phone.wakefulness()
     start = phone.now()
     if config.get("SEND_COMMAND"):
         subprocess.run(shlex.split(config["SEND_COMMAND"]) + [text], check=True, timeout=60)
@@ -204,6 +211,7 @@ def sample(phone, config, package, timeout, number):
     if seen.get("woken", accepted) < accepted:
         result["woken"] = round((seen["woken"] - start) * 1000)
         result.pop("sent", None)
+    result["screen"] = screen
     return result
 
 
