@@ -34,9 +34,11 @@ jobs:
       matrix:
         abi: [arm64-v8a, armeabi-v7a, x86_64]
     steps:
-      - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v4
-      - uses: ./.github/actions/rtc-core
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: $/.github/actions/rtc-core
         with:
           abi: ${{ matrix.abi }}
 
@@ -45,6 +47,8 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Test against a LiveKit server
         run: dev/rtc-core/test.sh "$RUNNER_TEMP/rtc-core"

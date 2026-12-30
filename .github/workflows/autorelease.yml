@@ -8,7 +8,7 @@ name: Autorelease
 # the one in dev/release/next-at-least. Run by hand it always cuts one, and with
 # "final" it cuts vMAJOR.MINOR.PATCH itself, which needs the release key (DEVELOPMENT.md, "Releases").
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] every job requires a run from this repository (head_repository)
     workflows: ['Android CI']
     types: [completed]
     branches: [main]
@@ -23,10 +23,7 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
-  actions: write
-  issues: write
+permissions: {}
 
 concurrency:
   group: autorelease
@@ -34,6 +31,9 @@ concurrency:
 
 jobs:
   retry:
+    permissions:
+      contents: read
+      actions: write
     name: Give failed tests on main one more try
     # Only this repository's own runs: a fork's branch can be called main as well.
     if: >-
@@ -42,13 +42,18 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - run: dev/release/follow-run.sh "$RUN"
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
 
   tag:
+    permissions:
+      contents: write # pushes the release tag
+      actions: write # starts release.yml
     name: Tag the next release candidate
     needs: retry
     if: >-
@@ -58,11 +63,12 @@ jobs:
     outputs:
       tag: ${{ steps.next.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The commit CI just passed (workflow_dispatch: the branch's head), with every tag for `git describe`.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Choose the next tag
         id: next
         env:
@@ -142,8 +148,11 @@ jobs:
         env:
           TAG: ${{ steps.next.outputs.tag }}
           PREVIOUS: ${{ steps.next.outputs.previous }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # The checkout keeps no credentials; hand git the job token for the push.
+          gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           range=""
@@ -168,12 +177,17 @@ jobs:
         run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "refs/tags/$TAG"
 
   release:
+    permissions:
+      contents: read
+      actions: write
     name: See the release through
     needs: tag
     if: "!cancelled() && needs.tag.result == 'success' && needs.tag.outputs.tag != '' && inputs.dry_run != true"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Wait for the release, with one more try if it fails
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,6 +205,8 @@ jobs:
           gh release view "$TAG" --json url --jq '"::notice::Published " + .url'
 
   report:
+    permissions:
+      issues: write
     name: Tell when releases stop, and when they work again
     needs: [retry, tag, release]
     if: "!cancelled() && (contains(needs.*.result, 'failure') || needs.release.result == 'success')"
