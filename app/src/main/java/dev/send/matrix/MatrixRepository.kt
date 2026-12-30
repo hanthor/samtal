@@ -1546,11 +1546,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Asked on every publish of the list while Send is on screen; see [ReadNotificationGate]. */
+    private val readNotificationGate = ReadNotificationGate()
+
     /**
      * Takes away the message notifications whose newest message was read since, on this or another device. A snoozed
      * conversation's return isn't one of them ([MessageNotifier.shown]).
      */
     internal suspend fun clearReadNotifications() = withContext(Dispatchers.IO) {
+        if (!readNotificationGate.shouldCheck(_joinedRooms.value, System.currentTimeMillis())) return@withContext
         for (shown in MessageNotifier.shown(accountContext)) {
             if (hasReadSince(shown.roomId, shown.newestMillis, shown.threadRoot)) MessageNotifier.cancelThread(accountContext, shown.roomId, shown.threadRoot)
         }
