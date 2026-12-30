@@ -1,6 +1,7 @@
 name: KaiOS
 
-# Builds the KaiOS 4 app (kaios/README.md) and runs it in Firefox 123, its engine line, against a throwaway Synapse.
+# Builds the KaiOS 4 app (kaios/README.md) and runs it in Firefox 123, its engine line, against throwaway Synapse and
+# Spindle homeservers.
 on:
   push:
     branches: [main]
@@ -24,6 +25,10 @@ jobs:
     # The last Ubuntu that the Playwright of Firefox 123 installs on.
     runs-on: ubuntu-22.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [synapse, spindle]
     defaults:
       run:
         working-directory: kaios
@@ -41,17 +46,19 @@ jobs:
         run: if [ -f ../spec/run.mjs ]; then npm run spec; fi
       - name: Install Firefox 123
         run: npx --no-install playwright-core install --with-deps firefox
-      - name: Start a throwaway Synapse
-        run: e2e/synapse.sh
+      - name: Start a throwaway homeserver
+        env:
+          SERVER: ${{ matrix.server }}
+        run: e2e/server.sh "$SERVER"
       - name: Use the app against it
         run: npm run e2e
       - name: Show the server's log
         if: failure()
-        run: docker logs --tail 200 samtal-kaios-synapse
+        run: docker logs --tail 200 samtal-kaios-server
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: Samtal-kaios-screenshots
+          name: Samtal-kaios-screenshots-${{ matrix.server }}
           path: kaios/e2e/shots/
           if-no-files-found: ignore
           retention-days: 14

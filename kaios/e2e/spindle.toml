@@ -1,0 +1,17 @@
+# The disposable test server. Never for a server anyone else can reach: registration is open.
+[server]
+name = "kaios.test"
+bind = "0.0.0.0:8008"
+public_base_url = "http://127.0.0.1:__PORT__"
+
+[storage]
+path = "/var/lib/spindle"
+
+[registration]
+require_token = false
+
+[ratelimit]
+enabled = false
+
+[federation]
+enabled = false

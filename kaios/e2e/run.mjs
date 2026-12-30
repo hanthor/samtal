@@ -1,6 +1,6 @@
 // The built app in Firefox 123 (the engine line of KaiOS 4), at the phone's screen size, against a real homeserver.
 // The other people in the chats are matrix-js-sdk clients in this process, so what the app sends is read back by
-// someone else. Needs `npm run build`, a homeserver with open registration (e2e/synapse.sh) and Playwright's Firefox.
+// someone else. Needs `npm run build`, a homeserver with open registration (e2e/server.sh) and Playwright's Firefox.
 
 import { createClient, MatrixEventEvent } from "matrix-js-sdk";
 import { mkdirSync } from "node:fs";
@@ -148,8 +148,11 @@ async function main() {
     await page.keyboard.type(alice.username);
     await press("ArrowDown");
     await page.keyboard.type("wrong-password");
+    // The server's own refusal, not just any error on the screen.
+    const refused = page.waitForResponse((r) => r.url().endsWith("/login") && r.request().method() === "POST");
     await phone("MicrophoneToggle");
-    await see("Invalid username or password");
+    if ((await refused).status() !== 403) throw new Error("The wrong password was not refused");
+    await page.locator(".note.error").waitFor();
     step("a wrong password is refused");
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByLabel("Password").focus();

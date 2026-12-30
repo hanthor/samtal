@@ -16,11 +16,12 @@ npm run dev       # or try it on a computer: F1 and F2 are the soft keys
 
 ## Test it
 
-CI (`.github/workflows/kaios.yml`) runs the build in Firefox 123 against a throwaway Synapse. The same here, with Docker:
+CI (`.github/workflows/kaios.yml`) runs the build in Firefox 123 against a throwaway Synapse and a throwaway
+[Spindle](https://github.com/tuna-os/spindle). The same here, with Docker (`spindle` or `synapse`):
 
 ```sh
 npx playwright-core install --with-deps firefox   # once; Ubuntu 22.04 or older
-npm run build && e2e/synapse.sh && npm run e2e && e2e/synapse.sh stop
+npm run build && e2e/server.sh synapse && npm run e2e && e2e/server.sh stop
 ```
 
 To use it on a phone, serve `dist/` over HTTPS on a host of its own and open it in the phone's browser. Keys and the
