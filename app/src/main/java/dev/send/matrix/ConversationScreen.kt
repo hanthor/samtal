@@ -230,7 +230,7 @@ internal fun ConversationScreen(
     starredIds: Set<String> = emptySet(),
     /** Stars or unstars an event; null hides Star from the long-press menu. */
     onToggleStar: ((eventId: String, starred: Boolean) -> Unit)? = null,
-    /** Loads this conversation's starred messages for ⋮ → Starred; null hides the entry. */
+    /** Loads this conversation's starred messages for Details → Starred; null hides the entry. */
     loadStarred: (suspend () -> List<StarredMessage>)? = null,
     /** The conversation's avatar (`mxc://`) for the header and details. */
     avatarUrl: String? = null,
@@ -258,7 +258,7 @@ internal fun ConversationScreen(
     stickers: StickerActions? = null,
     /** Unread messages when the conversation was opened: an "Unread" line marks the first of them. */
     unreadCount: Int = 0,
-    /** The other person of a DM, whom ⋮ → Block blocks. */
+    /** The other person of a DM, shown by the header's picture. */
     dmUserId: String? = null,
     /** [isDirect] is only the bridge's word: nothing that needs the other person on Matrix is offered. */
     directByBridge: Boolean = false,
@@ -343,8 +343,6 @@ internal fun ConversationScreen(
     /** What is open under the composer in place of the keyboard. */
     var panel by remember { mutableStateOf<ComposerPane?>(null) }
     var notSent by remember { mutableStateOf<MatrixMessage?>(null) }
-    var menuDialog by remember { mutableStateOf<ConversationMenuDialog?>(null) }
-    var addPeople by remember { mutableStateOf(false) }
     var choosingTheme by remember { mutableStateOf(false) }
     var sharingLocation by remember { mutableStateOf(false) }
     /** The sheet shares the place for a while rather than once. */
@@ -1109,23 +1107,15 @@ internal fun ConversationScreen(
                                     SendMenuItem(str(R.string.search), choose { searching = true })
                                     return@SendDropdownMenu
                                 }
-                                // In a chat of two it starts a group with the other person, which a bridge's contact can't be in.
-                                if (details != null && !(isDirect && directByBridge)) SendMenuItem(str(R.string.add_people), choose { addPeople = true; showDetails = true })
+                                // What is wanted often; the rest (starred, theme, people, trash, leaving, blocking) is in the details.
                                 if (details != null) SendMenuItem(str(R.string.details), choose { showDetails = true })
-                                if (loadStarred != null) SendMenuItem(str(R.string.starred), choose { showStarred = true })
-                                if (!threads?.threads.isNullOrEmpty()) SendMenuItem(str(R.string.threads), choose { showThreads = true })
                                 SendMenuItem(str(R.string.search), choose { searching = true })
+                                if (!threads?.threads.isNullOrEmpty()) SendMenuItem(str(R.string.threads), choose { showThreads = true })
                                 if (readAloud != null && firstUnread != null && !recording) SendMenuItem(str(R.string.read_unread_aloud), choose {
                                     startReading(messages.dropWhile { it.id != firstUnread }.filter { !it.own }, nameSpeakers = !isDirect)
                                 })
-                                if (details != null) SendMenuItem(str(R.string.chat_theme), choose { choosingTheme = true })
                                 if (onToggleMute != null) SendMenuItem(if (muted) str(R.string.unmute) else str(R.string.mute), choose(onToggleMute))
-                                if (details != null) {
-                                    SendMenuItem(str(R.string.archive), choose(details.archive))
-                                    SendMenuItem(str(R.string.trash), choose { menuDialog = ConversationMenuDialog.Delete })
-                                    if (!isDirect) SendMenuItem(str(R.string.leave_group), choose { menuDialog = ConversationMenuDialog.Leave })
-                                    if (isDirect && dmUserId != null) SendMenuItem(str(R.string.block_report_spam), choose { menuDialog = ConversationMenuDialog.Block })
-                                }
+                                if (details != null) SendMenuItem(str(R.string.archive), choose(details.archive))
                             }
                         }
                     }
@@ -1785,17 +1775,6 @@ internal fun ConversationScreen(
             onDismiss = { notSent = null },
         )
     }
-    if (details != null) when (menuDialog) {
-        ConversationMenuDialog.Leave -> LeaveGroupDialog(onConfirm = { menuDialog = null; details.leave() }, onDismiss = { menuDialog = null })
-        ConversationMenuDialog.Delete -> TrashDialog(onConfirm = { menuDialog = null; details.delete() }, onDismiss = { menuDialog = null })
-        ConversationMenuDialog.Block -> if (dmUserId != null) {
-            BlockDialog(title, dmUserId, canReport = true, onConfirm = { report ->
-                menuDialog = null
-                if (report) details.reportSpam(dmUserId) else details.block(dmUserId)
-            }, onDismiss = { menuDialog = null })
-        }
-        null -> Unit
-    }
     confirmDeleteMany?.let { picked ->
         DeleteMessageDialog(
             count = picked.size,
@@ -1849,8 +1828,6 @@ internal fun ConversationScreen(
                 onMedia = { showMediaGrid = true },
                 onOpenMedia = { message -> openMedia(message) },
                 onBack = { showDetails = false },
-                addPeople = addPeople,
-                onAddPeopleShown = { addPeople = false },
                 settings = chatSettings,
                 canTranslate = phoneTranslations != null,
                 onChatTheme = { choosingTheme = true },
@@ -2072,8 +2049,6 @@ private val SELECTION_WIDTH = 52.dp
 
 /** Under the composer in place of the keyboard: the attachment shortcuts, or the emoji panel on one of its tabs. */
 private enum class ComposerPane(val tab: ComposerTab = ComposerTab.Emoji) { Attachments, Emoji, Gifs(ComposerTab.Gifs), Stickers(ComposerTab.Stickers) }
-
-private enum class ConversationMenuDialog { Delete, Leave, Block }
 
 /** [text] without its last character as the user sees it: an emoji sequence goes as a whole. */
 internal fun dropLastGrapheme(text: String): String {

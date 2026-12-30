@@ -107,6 +107,13 @@ class ScreenUiTest {
         setNotifications = {}, invite = { calls += "invite:$it" }, rename = {}, setTopic = {}, setAvatar = {},
         archive = { calls += "archive" }, delete = { calls += "delete" }, block = { calls += "block:$it" }, message = {},
     )
+    private val mayaDetails = RoomPerson("@maya:example.org", "Maya", null).let { maya ->
+        RoomDetails(
+            roomId = "!a:example.org", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
+            people = listOf(maya, RoomPerson("@me:example.org", "Me", null, isMe = true)), notifications = NotificationLevel.All,
+            canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = maya.userId, dmIdentity = null,
+        )
+    }
     private val stickers = StickerActions(loadPacks = { emptyList() }, send = { _, _ -> }, add = { error("unused") }, remove = {})
 
     private fun shot(name: String) {
@@ -205,20 +212,20 @@ class ScreenUiTest {
     private val missedCall = listOf(message("1", "").copy(call = CallEvent(video = false, outgoing = false)))
 
     @Test
-    fun aChatOfTwoOffersToCallBackAndToAddPeople() {
-        showChat(missedCall)
+    fun aChatOfTwoOffersToCallBackAndToCreateAGroup() {
+        showChat(missedCall, roomDetails = detailsActions(mayaDetails))
         compose.onNodeWithText("Call back").assertIsDisplayed()
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Add people").assertExists()
+        inDetails("Create group")
+        compose.onNodeWithTag(ADD_PEOPLE_INPUT_TAG).assertIsDisplayed()
     }
 
     @Test
     fun aChatOfTwoOnlyToItsBridgeOffersNeither() {
-        showChat(missedCall, directByBridge = true)
+        showChat(missedCall, directByBridge = true, roomDetails = detailsActions(mayaDetails.copy(directByBridge = true)))
         compose.onNodeWithText("Call back").assertDoesNotExist()
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Details").assertExists()
-        compose.onNodeWithText("Add people").assertDoesNotExist()
+        menu("Details")
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("1 other person"))
+        compose.onNodeWithText("Create group").assertDoesNotExist()
     }
 
     @Test
@@ -411,14 +418,31 @@ class ScreenUiTest {
         compose.onNodeWithText(item).performClick()
     }
 
+    /** ⋮ → Details, then the row that says [item]. */
+    private fun inDetails(item: String) {
+        menu("Details")
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText(item))
+        compose.onNodeWithText(item).performClick()
+    }
+
+    @Test
+    fun theMenuKeepsToWhatIsWantedOften() {
+        showChat(groupChat, direct = false)
+        compose.onNodeWithContentDescription("More options").performClick()
+        for (item in listOf("Details", "Search", "Mute", "Archive")) compose.onNodeWithText(item).assertIsDisplayed()
+        for (item in listOf("Add people", "Starred", "Chat theme", "Trash", "Leave group")) compose.onNodeWithText(item).assertDoesNotExist()
+        compose.onNodeWithText("Archive").performClick()
+        compose.runOnIdle { assertEquals(listOf("archive"), calls) }
+    }
+
     @Test
     fun blockingFromADirectChatReportsSpamUnlessUnticked() {
-        showChat()
-        menu("Block & report spam")
+        showChat(roomDetails = detailsActions(mayaDetails))
+        inDetails("Block & report spam")
         compose.onNodeWithText("Block Maya?").assertIsDisplayed()
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("Yes").performClick()
-        menu("Block & report spam")
+        compose.onNodeWithText("Block & report spam").performClick()
         compose.onNodeWithText("Report as spam").performClick()
         compose.onNodeWithText("Yes").performClick()
         compose.runOnIdle { assertEquals(listOf("report:@maya:example.org", "block:@maya:example.org"), calls) }
@@ -446,17 +470,17 @@ class ScreenUiTest {
     @Test
     fun trashAsksFirst() {
         showChat()
-        menu("Trash")
+        inDetails("Trash")
         compose.onNodeWithText("Move chat to trash?").assertIsDisplayed()
         compose.onNodeWithText("Move to trash").performClick()
         compose.runOnIdle { assertEquals(listOf("delete"), calls) }
     }
 
     @Test
-    fun theMenuOpensTheChatThemes() {
+    fun theDetailsOpenTheChatThemes() {
         showChat(settings = ChatSettings(theme = "Teal"))
         shot("theme-teal")
-        menu("Chat theme")
+        inDetails("Chat theme")
         compose.onNodeWithTag(CHAT_THEME_PAGE_TAG).assertIsDisplayed()
         compose.onNodeWithText("Apply").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Violet").performScrollTo().performClick()
@@ -608,15 +632,9 @@ class ScreenUiTest {
 
     @Test
     fun detailsShowThemeTimedMuteAndPeople() {
-        val maya = RoomPerson("@maya:example.org", "Maya", null)
-        val loaded = RoomDetails(
-            roomId = "!a:example.org", name = "Maya", topic = null, avatarUrl = null, direct = true, encrypted = true,
-            people = listOf(maya, RoomPerson("@me:example.org", "Me", null, isMe = true)), notifications = NotificationLevel.All,
-            canInvite = true, canRename = false, canSetTopic = false, canSetAvatar = false, dmUserId = maya.userId, dmIdentity = null,
-        )
         show {
             ConversationDetailsScreen(
-                title = "Maya", isDirect = true, avatarUrl = null, actions = detailsActions(loaded), refreshKey = 0, muted = false,
+                title = "Maya", isDirect = true, avatarUrl = null, actions = detailsActions(mayaDetails), refreshKey = 0, muted = false,
                 shared = SharedContentHolder(SharedContentState(emptyList(), true)), loadMedia = { _, _ -> error("unused") }, onCall = {}, onSearch = {}, onStarred = {}, starredCount = 1,
                 onMedia = {}, onOpenMedia = {}, onBack = {}, settings = ChatSettings(theme = "Violet", mutedUntilMillis = MUTE_FOREVER),
                 onChatTheme = { calls += "pickTheme" },
@@ -704,15 +722,13 @@ class ScreenUiTest {
     }
 
     @Test
-    fun aGroupsMenuOffersLeavingInsteadOfBlocking() {
+    fun aGroupsDetailsOfferLeavingInsteadOfBlocking() {
         showChat(groupChat, direct = false)
-        compose.onNodeWithContentDescription("More options").performClick()
+        inDetails("Leave group")
         compose.onNodeWithText("Block & report spam").assertDoesNotExist()
-        compose.onNodeWithText("Leave group").performClick()
         compose.onNodeWithText("Leave this group?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithContentDescription("More options").performClick()
-        // Opening it is covered on the emulator (DetailsSettingsUiTest): details draw with a native library.
+        compose.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("Add people"))
         compose.onNodeWithText("Add people").assertIsDisplayed()
         assertEquals(emptyList<String>(), calls)
     }

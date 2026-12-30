@@ -8,10 +8,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -227,7 +229,7 @@ class ZZListManagementIntegrationTest {
         waitFor("the timed mute gone on the homeserver", 60_000, { "server=${serverAccountData(MatrixRepository.CHAT_SETTINGS_EVENT_TYPE)}" }) { !mutedForNowOnServer() }
 
         // 5. Star Bob's message: dev.send.starred account data round-trips through sync, the bubble shows the star,
-        // and ⋮ → Starred lists it and jumps back to it.
+        // and Details → Starred lists it and jumps back to it.
         val starMe = "Star me $stamp"
         bobSends(pinRoom, starMe)
         composeRule.runOnUiThread { composeRule.activity.pendingConversation.value = pinRoom }
@@ -248,6 +250,9 @@ class ZZListManagementIntegrationTest {
             composeRule.onAllNodesWithContentDescription("Starred").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Details").performClick()
+        waitForUi("the details", 30_000, ::conversationState) { hasNodeWithText("Starred") }
+        composeRule.onNodeWithTag(DETAILS_LIST_TAG).performScrollToNode(hasText("Starred"))
         composeRule.onNodeWithText("Starred").performClick()
         waitForUi("the starred list", 30_000, ::conversationState) {
             composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().size == 1 &&
@@ -255,8 +260,9 @@ class ZZListManagementIntegrationTest {
         }
         composeRule.auditShot("live-starred")
         composeRule.onAllNodesWithText(starMe).onLast().performClick()
-        waitForUi("the starred list to close", 10_000, ::conversationState) {
-            composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().isEmpty()
+        waitForUi("the starred list and the details to close", 10_000, ::conversationState) {
+            composeRule.onAllNodesWithContentDescription("Unstar").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithTag(DETAILS_LIST_TAG).fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithContentDescription("Back").performClick()
         waitForUi("the conversation list", 30_000, ::roomsState) {

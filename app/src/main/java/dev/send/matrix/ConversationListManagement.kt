@@ -689,7 +689,7 @@ private fun TrashSelectionBar(count: Int, onClose: () -> Unit, onRestore: () -> 
 }
 
 /**
- * Conversation ⋮ → Starred: this conversation's starred messages, most recently starred first. Tapping one jumps to
+ * Conversation details → Starred: this conversation's starred messages, most recently starred first. Tapping one jumps to
  * it in the thread; the star unstars it.
  */
 @Composable
