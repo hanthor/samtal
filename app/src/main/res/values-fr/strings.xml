@@ -1818,8 +1818,6 @@
     <string name="setting_on">Activé</string>
 ||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
     <string name="search_conversations">Rechercher des conversations</string>
-    <string name="pin_a_conversation">Épingler une conversation</string>
-    <string name="how_to_pin_a_conversation">Appuyez de manière prolongée sur une conversation, puis sur Épingler pour la garder ici</string>
     <plurals name="you_can_pin_up_to_conversations">
         <item quantity="one">Vous pouvez épingler %1$d conversation au maximum</item>
         <item quantity="many">Vous pouvez épingler %1$d conversations au maximum</item>

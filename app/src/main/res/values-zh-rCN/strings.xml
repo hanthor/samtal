@@ -1736,8 +1736,6 @@
     <string name="setting_on">开启</string>
 ||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
     <string name="search_conversations">搜索对话</string>
-    <string name="pin_a_conversation">置顶对话</string>
-    <string name="how_to_pin_a_conversation">长按某个对话，然后点按“置顶”，即可将其保留在此处</string>
     <plurals name="you_can_pin_up_to_conversations">
         <item quantity="other">最多只能置顶 %1$d 个对话</item>
     </plurals>

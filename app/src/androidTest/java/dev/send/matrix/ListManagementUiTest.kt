@@ -243,8 +243,7 @@ class ListManagementUiTest {
         // Pinned first with its pin, archived out of the list, marked-unread dot, count badge.
         assertTrue(top("Family") < top("Maya"))
         composeRule.onNodeWithContentDescription("Pinned").assertIsDisplayed()
-        // Pictured above the list, with a free place beside it; search floats next to Start chat.
-        composeRule.onNodeWithContentDescription("Pin a conversation").assertIsDisplayed()
+        // Pictured above the list; search floats next to Start chat.
         composeRule.onNodeWithContentDescription("Search conversations").assertIsDisplayed()
         composeRule.onAllNodesWithText("Book club").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Marked unread").assertIsDisplayed()

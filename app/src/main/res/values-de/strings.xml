@@ -1777,8 +1777,6 @@
     <string name="setting_on">Ein</string>
 ||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
     <string name="search_conversations">Unterhaltungen durchsuchen</string>
-    <string name="pin_a_conversation">Unterhaltung anpinnen</string>
-    <string name="how_to_pin_a_conversation">Halte eine Unterhaltung gedrückt und tippe auf „Anpinnen“, damit sie hier bleibt</string>
     <plurals name="you_can_pin_up_to_conversations">
         <item quantity="one">Du kannst höchstens %1$d Unterhaltung anpinnen</item>
         <item quantity="other">Du kannst höchstens %1$d Unterhaltungen anpinnen</item>
