@@ -500,7 +500,14 @@ private fun VisualMedia(attachment: MatrixAttachment, own: Boolean, shape: Shape
     val allowed = rememberAutoDownload()
     var asked by rememberSaveable(attachment.sourceJson) { mutableStateOf(false) }
     val held = !own && !allowed && !asked
-    val loaded = rememberMediaPreview(attachment, loadMedia, hold = held)
+    // A GIF that may play is shown by AnimatedOrStillImage alone, which loads and decodes it
+    // itself; the still preview below is never drawn then. Loading it anyway fetched the
+    // original (or its thumbnail) a second time, decoded a bubble-sized first frame
+    // (720×720×4 ≈ 2.0 MB) and kept it in MediaBitmapCache, where a dozen GIFs filled the
+    // whole 24 MiB and evicted previews that are drawn. Held GIFs still show a cached
+    // preview behind the download button, as before.
+    val playingGif = !held && !isVideo && attachment.mimetype == "image/gif"
+    val loaded = rememberMediaPreview(attachment, loadMedia, hold = held || playingGif)
     val preview = loaded.bitmap
     val failed = loaded.failed
     val aspect = if (attachment.width != null && attachment.height != null && attachment.width > 0 && attachment.height > 0) {
@@ -519,7 +526,7 @@ private fun VisualMedia(attachment: MatrixAttachment, own: Boolean, shape: Shape
         val bitmap = preview
         when {
             // GIFs (and other animated pictures) play in the bubble, as in Messages.
-            !held && !isVideo && attachment.mimetype == "image/gif" -> AnimatedOrStillImage(attachment, loadMedia, ContentScale.Crop, Modifier.fillMaxSize())
+            playingGif -> AnimatedOrStillImage(attachment, loadMedia, ContentScale.Crop, Modifier.fillMaxSize())
             bitmap != null -> Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             held && !failed -> FilledTonalIconButton(
                 onClick = { asked = true },
