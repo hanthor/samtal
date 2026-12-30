@@ -683,9 +683,9 @@ internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -
             Column {
                 Avatar(name = person.name, size = 240.dp, url = person.avatarUrl, shape = RoundedCornerShape(28.dp))
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(person.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(contact?.name ?: person.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                     Text(
-                        listOfNotNull(person.userId, roleLabel(person)).joinToString(" · "),
+                        listOfNotNull(person.bridgeIdentifiers.firstOrNull() ?: contactAddress(person.userId) ?: person.userId.takeUnless { it.endsWith(":beeper.local") }, roleLabel(person)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
