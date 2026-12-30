@@ -51,6 +51,8 @@ class ReadNotificationsTest {
         val rooms = listOf(room("!a", marked = true))
         assertTrue(gate.shouldCheck(rooms, nowMillis = 0))
         assertFalse(gate.shouldCheck(rooms, nowMillis = 29_999))
+        // The caller waits this out, so the check happens even if no further publish comes to ask again.
+        assertEquals(1L, gate.recheckInMillis(nowMillis = 29_999))
         assertTrue(gate.shouldCheck(rooms, nowMillis = 30_000))
     }
 
