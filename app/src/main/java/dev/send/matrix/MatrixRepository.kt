@@ -1498,10 +1498,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     val body = notificationText(content) ?: return@inEvent declined("nothing to say")
                     val senderId = event.senderId()
                     if (senderId in sdk.ignoredUsers()) return@inEvent declined("ignored sender")
-                    // A name that isn't at hand can mean loading every member; the sync is quicker than that.
-                    val senderName = room.heroes().firstOrNull { it.userId == senderId }?.displayName?.takeIf { it.isNotBlank() }
-                        ?: withTimeoutOrNull(SENDER_NAME_TIMEOUT_MS) { room.memberDisplayName(senderId) }?.takeIf { it.isNotBlank() }
-                        ?: return@inEvent declined("no name")
+                    // A name that isn't at hand can mean loading every member; the sync is quicker than waiting long for that.
+                    val heroName = room.heroes().firstOrNull { it.userId == senderId }?.displayName
+                    val found = if (!heroName.isNullOrBlank()) Result.success(heroName) else {
+                        withTimeoutOrNull(SENDER_NAME_TIMEOUT_MS) { Result.success(room.memberDisplayName(senderId)) }
+                    } ?: return@inEvent declined("no name in time")
+                    // Someone without a name goes by their ID, as the notification client shows them.
+                    val senderName = found.getOrNull()?.takeIf { it.isNotBlank() } ?: senderId
                     logPerfStep("alone: named")
                     ParsedNotification.Message(
                         roomId = roomId,
