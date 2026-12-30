@@ -10,12 +10,14 @@ package dev.send.matrix
  * account brings many times over with nothing read in between. At twenty notifications up, a hundred
  * publishes were a hundred IPCs and up to eight thousand receipt reads to learn the same thing.
  *
- * What a check can find new is a conversation becoming read, which the list itself shows: its unread
- * count or marked-unread flag going, or a newer message arriving in one still unread. So a check runs
- * when the unread conversations have changed since the last one, and otherwise at most once in
- * [recheckMillis] — the bound covers what the list can't show, such as a conversation marked unread by
- * hand and read on another device (its flag stays), whose notification then goes at the next check
- * rather than this publish. Walking the list for this is a field read per conversation, no list built.
+ * What a check can find new is a conversation becoming read, which the list itself usually shows: its
+ * unread count or marked-unread flag going, or a newer message arriving in one still unread. So a check
+ * runs when the unread conversations have changed since the last one, and otherwise at most once in
+ * [recheckMillis]. The bound covers what the list can't show — a conversation marked unread by hand and
+ * read on another device (its flag stays), or a thread whose conversation was read elsewhere while the
+ * thread itself stays unread in the list — and the caller waits it out ([recheckInMillis]) rather than
+ * hoping for another publish, as none may come. Walking the list for this is a field read per
+ * conversation, no list built.
  */
 internal class ReadNotificationGate(private val recheckMillis: Long = RECHECK_MS) {
     private var lastFingerprint: Long? = null
@@ -30,6 +32,10 @@ internal class ReadNotificationGate(private val recheckMillis: Long = RECHECK_MS
         lastCheckedAtMillis = nowMillis
         return true
     }
+
+    /** How long after a no from [shouldCheck] until the bound lets a check run anyway. */
+    @Synchronized
+    fun recheckInMillis(nowMillis: Long): Long = (lastCheckedAtMillis + recheckMillis - nowMillis).coerceAtLeast(0)
 
     private companion object {
         const val RECHECK_MS = 30_000L

@@ -1556,7 +1556,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * conversation's return isn't one of them ([MessageNotifier.shown]).
      */
     internal suspend fun clearReadNotifications() = withContext(Dispatchers.IO) {
-        if (!readNotificationGate.shouldCheck(_joinedRooms.value, System.currentTimeMillis())) return@withContext
+        if (!readNotificationGate.shouldCheck(_joinedRooms.value, System.currentTimeMillis())) {
+            // Nothing newly read in the list: wait out the gate's bound, in case what was read is what the
+            // list can't show and no further publish comes to ask again. A publish meanwhile cancels this
+            // and asks for itself; leaving the screen cancels it too.
+            delay(readNotificationGate.recheckInMillis(System.currentTimeMillis()))
+            if (!readNotificationGate.shouldCheck(_joinedRooms.value, System.currentTimeMillis())) return@withContext
+        }
         for (shown in MessageNotifier.shown(accountContext)) {
             if (hasReadSince(shown.roomId, shown.newestMillis, shown.threadRoot)) MessageNotifier.cancelThread(accountContext, shown.roomId, shown.threadRoot)
         }
