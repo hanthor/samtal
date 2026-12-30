@@ -535,8 +535,7 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">Für 1 Stunde</string>
     <string name="today_only">Nur heute</string>
-    <string name="until_you_turn_this_off">Bis du es ausschaltest</string>
-    <string name="custom">Benutzerdefiniert</string>
+    <string name="custom">Eigene Dauer</string>
     <string name="live_location">Live-Standort</string>
     <string name="while_you_share_where_you_are">Während du teilst, wo du bist</string>
     <string name="sharing_your_live_location">Dein Live-Standort wird geteilt</string>
@@ -577,12 +576,10 @@
     <string name="not_sharing_your_location">Dein Standort wird nicht geteilt</string>
     <string name="share">Teilen</string>
     <string name="stop_sharing_your_location">Deinen Standort nicht mehr teilen?</string>
-    <string name="people_in_this_conversation_will_no_longer">Personen in dieser Unterhaltung sehen dann nicht mehr, wo du bist.</string>
+    <string name="people_in_this_conversation_will_no_longer">Personen in dieser Unterhaltung sehen deinen Live-Standort dann nicht mehr. Bereits gesendete Orte bleiben im Verlauf der Unterhaltung.</string>
     <string name="your_location_couldnt_be_found">Dein Standort konnte nicht ermittelt werden.</string>
     <string name="finding_your_location">Dein Standort wird ermittelt…</string>
     <string name="accurate_to_about_m">Auf etwa %1$s m genau</string>
-    <string name="people_in_this_conversation_can_see_where">Personen in dieser Unterhaltung können sehen, wo du bist, auch während Samtal geschlossen ist, bis die Zeit abgelaufen ist oder du das Teilen beendest.</string>
-    <string name="sends_where_you_are_now_once">Sendet einmalig, wo du gerade bist.</string>
     <string name="for_text">Für %1$s</string>
     <string name="change_how_long">Dauer ändern</string>
     <string name="is_selected">Ausgewählt</string>
@@ -590,6 +587,20 @@
     <string name="set_custom_duration">Eigene Dauer festlegen</string>
     <string name="use_the_clock">Uhr verwenden</string>
     <string name="type_the_time">Zeit eintippen</string>
+    <string name="location_warning_live">Personen in dieser Unterhaltung können deinen **Namen, dein Foto** und deinen **Echtzeit-Standort** sehen.</string>
+    <string name="location_warning_once">Personen in dieser Unterhaltung können deinen **Namen, dein Foto** und sehen, **wo du gerade bist**.</string>
+    <string name="learn_more_location">Mehr erfahren</string>
+    <string name="battery_only_you">Akku %1$s %% · wird nicht geteilt</string>
+    <string name="copy_map_link">Kartenlink kopieren</string>
+    <string name="map_link_copied">Kartenlink zu deinem jetzigen Standort kopiert. Er bewegt sich nicht mit dir.</string>
+    <string name="location_intro_title">Deinen Standort in Chats teilen</string>
+    <string name="location_intro_body">So finden dich andere leicht, ohne Samtal zu verlassen.</string>
+    <string name="location_intro_data">Bei eingeschalteten Straßenkarten kommt die Karte von OpenFreeMap, und der Adressdienst deines Telefons nennt deine Adresse.</string>
+    <string name="location_intro_how">So funktioniert die Standortfreigabe</string>
+    <string name="location_intro_real_time">Der Echtzeit-Standort sendet für die gewählte Zeit, wo du bist, auch während Samtal geschlossen ist. Er funktioniert nur in Ende-zu-Ende-verschlüsselten Unterhaltungen. Dein Homeserver sieht, dass und wie lange du teilst, aber nicht, wo du bist.</string>
+    <string name="location_intro_once">Der einmalige Standort sendet einmal, wo du gerade bist.</string>
+    <string name="location_intro_stop">Du kannst jederzeit über das Banner oben in der Unterhaltung oder die Benachrichtigung aufhören. Es gibt keinen öffentlichen Link: Dein Standort ist in der Unterhaltung sichtbar.</string>
+    <string name="location_intro_continue">Weiter</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">Dieses Smartphone hat keine Displaysperre mehr, deshalb kann Samtal nicht prüfen, ob du es bist. Richte eine ein, um fortzufahren.</string>

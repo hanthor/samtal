@@ -535,8 +535,7 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">I 1 timme</string>
     <string name="today_only">Bara idag</string>
-    <string name="until_you_turn_this_off">Tills du stänger av detta</string>
-    <string name="custom">Anpassat</string>
+    <string name="custom">Anpassad tid</string>
     <string name="live_location">Liveplats</string>
     <string name="while_you_share_where_you_are">Medan du delar var du är</string>
     <string name="sharing_your_live_location">Delar din liveplats</string>
@@ -577,12 +576,10 @@
     <string name="not_sharing_your_location">Delar inte din plats</string>
     <string name="share">Dela</string>
     <string name="stop_sharing_your_location">Sluta dela din plats?</string>
-    <string name="people_in_this_conversation_will_no_longer">Personerna i konversationen ser inte längre var du är.</string>
+    <string name="people_in_this_conversation_will_no_longer">Personerna i konversationen kan inte längre se din plats i realtid. Platser som redan skickats finns kvar i konversationens historik.</string>
     <string name="your_location_couldnt_be_found">Din plats kunde inte hittas.</string>
     <string name="finding_your_location">Hittar din plats…</string>
     <string name="accurate_to_about_m">Noggrannhet cirka %1$s m</string>
-    <string name="people_in_this_conversation_can_see_where">Personerna i konversationen kan se var du är, även när Samtal är stängt, tills tiden är ute eller du slutar dela.</string>
-    <string name="sends_where_you_are_now_once">Skickar var du är nu, en gång.</string>
     <string name="for_text">I %1$s</string>
     <string name="change_how_long">Ändra hur länge</string>
     <string name="is_selected">Valt</string>
@@ -590,6 +587,20 @@
     <string name="set_custom_duration">Ställ in anpassad tid</string>
     <string name="use_the_clock">Använd klockan</string>
     <string name="type_the_time">Skriv tiden</string>
+    <string name="location_warning_live">Personerna i konversationen kommer att kunna se ditt **namn, foto** och din **plats i realtid**.</string>
+    <string name="location_warning_once">Personerna i konversationen kommer att kunna se ditt **namn, foto** och **var du är nu**.</string>
+    <string name="learn_more_location">Läs mer</string>
+    <string name="battery_only_you">Batteri %1$s %% · delas inte</string>
+    <string name="copy_map_link">Kopiera kartlänk</string>
+    <string name="map_link_copied">En kartlänk till där du är nu har kopierats. Den följer inte med dig.</string>
+    <string name="location_intro_title">Dela din plats i chattar</string>
+    <string name="location_intro_body">Gör det lätt för andra att hitta dig utan att lämna Samtal.</string>
+    <string name="location_intro_data">När gatukartor är på kommer kartan från OpenFreeMap och telefonens adresstjänst anger din adress.</string>
+    <string name="location_intro_how">Så fungerar platsdelning</string>
+    <string name="location_intro_real_time">Plats i realtid skickar var du är under den tid du väljer, även när Samtal är stängt. Det fungerar bara i totalsträckskrypterade konversationer. Din hemserver ser att du delar och hur länge, men inte var du är.</string>
+    <string name="location_intro_once">Engångsplats skickar var du är nu, en gång.</string>
+    <string name="location_intro_stop">Sluta när du vill från bannern överst i konversationen eller från aviseringen. Det finns ingen offentlig länk: din plats syns i konversationen.</string>
+    <string name="location_intro_continue">Fortsätt</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">Den här telefonen har inte längre något skärmlås, så Samtal kan inte kontrollera att det är du. Ställ in ett för att fortsätta.</string>

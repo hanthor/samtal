@@ -57,15 +57,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -103,7 +104,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -190,7 +193,7 @@ internal fun openLocation(context: Context, location: SharedLocation) {
 private val LiveGreen = Color(0xFF188038)
 
 /** Someone on the drawn map. */
-private class MapPerson(val key: String, val name: String, val place: SharedLocation, val live: Boolean, val avatarUrl: String? = null)
+private class MapPerson(val key: String, val name: String, val place: SharedLocation, val live: Boolean, val avatarUrl: String? = null, val dot: Boolean = false)
 
 /** Where each place goes on a map drawn around all of them: fractions of its shorter side from the middle, north up. */
 internal fun placeOnMap(places: List<SharedLocation>): List<Offset> {
@@ -264,13 +267,13 @@ private fun PlaceMap(
                     val north by animateFloatAsState(person.place.latitude.toFloat(), SendMotion.spatialSlow(), visibilityThreshold = 1e-6f, label = "north")
                     val east by animateFloatAsState(person.place.longitude.toFloat(), SendMotion.spatialSlow(), visibilityThreshold = 1e-6f, label = "east")
                     Box(Modifier.graphicsLayer { onStreets.at(north.toDouble(), east.toDouble()).let { translationX = it.x; translationY = it.y } }) {
-                        LiveMarker(person.name, person.avatarUrl, markerSize, person.live)
+                        PersonMarker(person, markerSize)
                     }
                 } else {
                     // Offset's own threshold is half a pixel; these are fractions of the map.
                     val at by animateValueAsState(spot, Offset.VectorConverter, SendMotion.spatialSlow(), Offset(1e-3f, 1e-3f), label = "place")
                     Box(Modifier.graphicsLayer { translationX = at.x * side.toPx(); translationY = at.y * side.toPx() }) {
-                        LiveMarker(person.name, person.avatarUrl, markerSize, person.live)
+                        PersonMarker(person, markerSize)
                     }
                 }
             }
@@ -309,6 +312,10 @@ private fun openCopyright(context: Context) {
         Toast.makeText(context, str(R.string.no_browser_is_available), Toast.LENGTH_LONG).show()
     }
 }
+
+@Composable
+private fun PersonMarker(person: MapPerson, size: Dp) =
+    if (person.dot) PositionDot() else LiveMarker(person.name, person.avatarUrl, size, person.live)
 
 /** Someone's picture in a white ring; while they share live, rings spread from it. */
 @Composable
@@ -438,21 +445,28 @@ internal fun LiveLocationBanner(live: LiveLocationActions, modifier: Modifier = 
     ) {
         Surface(
             onClick = onOpen,
-            color = colors.surface,
+            color = colors.surfaceContainer,
             contentColor = colors.onSurface,
-            shape = CircleShape,
+            shape = RoundedCornerShape(28.dp),
             border = BorderStroke(1.dp, colors.outlineVariant),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Row(Modifier.heightIn(min = 48.dp).padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(32.dp).background(LiveGreen, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                Text(shown[0], style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+            Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SharingBadge()
+                Text(shown[0], style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp))
             }
         }
     }
 }
+
+/** A green pin in a dashed ring: a share that is running. */
+@Composable
+private fun SharingBadge() = Box(
+    Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface, CircleShape).drawBehind {
+        drawCircle(LiveGreen, radius = 11.dp.toPx(), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 3.dp.toPx()))))
+    },
+    contentAlignment = Alignment.Center,
+) { Icon(Icons.Filled.LocationOn, contentDescription = null, tint = LiveGreen, modifier = Modifier.size(14.dp)) }
 
 internal fun sharedSummary(context: Context, share: LiveShare, nowMillis: Long): String {
     val updated = share.updatedMillis ?: return str(R.string.waiting_for_the_first_place)
@@ -499,8 +513,8 @@ internal fun LiveLocationContent(running: List<LiveShare>, now: Long, onStop: ()
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth()) {
             PlaceMap(
-                Modifier.fillMaxWidth().height(mapHeight()),
-                people = running.mapNotNull { share -> share.location?.let { MapPerson(share.userId, share.name, it, live = true, me.avatarUrl.takeIf { share.own }) } },
+                Modifier.fillMaxWidth().height(fullMapHeight()),
+                people = running.mapNotNull { share -> share.location?.let { MapPerson(share.userId, share.name, it, live = true, dot = share.own) } },
                 markerSize = 48.dp,
                 live = true,
             )
@@ -515,9 +529,8 @@ internal fun LiveLocationContent(running: List<LiveShare>, now: Long, onStop: ()
                     }
                 }
             }
-            if (own != null) SharerRow(me.displayName ?: own.name, str(R.string.you), sharingUntil(context, own.endsMillis, now), me.avatarUrl) {
-                Button(onClick = { stopping = true }, colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) { Text(str(R.string.stop)) }
-            } else if (onShareBack != null) SharerRow(me.displayName ?: str(R.string.you), str(R.string.you), str(R.string.not_sharing_your_location), me.avatarUrl) {
+            if (own != null) OwnShareCard(own, now, me) { stopping = true }
+            else if (onShareBack != null) SharerRow(me.displayName ?: str(R.string.you), str(R.string.you), str(R.string.not_sharing_your_location), me.avatarUrl) {
                 Button(onClick = onShareBack) { Text(str(R.string.share)) }
             }
         }
@@ -526,9 +539,32 @@ internal fun LiveLocationContent(running: List<LiveShare>, now: Long, onStop: ()
         onDismissRequest = { stopping = false },
         title = { Text(str(R.string.stop_sharing_your_location)) },
         text = { Text(str(R.string.people_in_this_conversation_will_no_longer)) },
-        confirmButton = { TextButton(onClick = { stopping = false; onStop() }) { Text(str(R.string.stop_sharing)) } },
+        confirmButton = { TextButton(onClick = { stopping = false; onStop() }) { Text(str(R.string.stop)) } },
         dismissButton = { TextButton(onClick = { stopping = false }) { Text(str(R.string.cancel)) } },
     )
+}
+
+/** This account's own share: where it is, until when, a link to that spot and the way to stop. */
+@Composable
+private fun OwnShareCard(own: LiveShare, now: Long, me: OwnProfile, onStop: () -> Unit) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val address = rememberPlaceName(own.location)
+    Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHighest, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(name = me.displayName ?: own.name, size = 40.dp, url = me.avatarUrl)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(str(R.string.you), style = MaterialTheme.typography.titleMedium)
+                if (address != null) Text(address, style = MaterialTheme.typography.bodyMedium)
+                Text(sharingUntil(context, own.endsMillis, now), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            val place = own.location
+            IconButton(onClick = { if (place != null) copyMapLink(context, place) }, enabled = place != null) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = str(R.string.copy_map_link))
+            }
+            Button(onClick = onStop) { Text(str(R.string.stop)) }
+        }
+    }
 }
 
 @Composable
@@ -561,11 +597,23 @@ internal fun ShareLocationSheet(
     onDismiss: () -> Unit,
     onShareLive: ((SharedLocation, Duration) -> Unit)? = null,
     me: OwnProfile = OwnProfile(null, null),
-) = MapSheet(onDismiss) { ShareLocationContent(find, onSend, onShareLive, me) }
+) {
+    val context = LocalContext.current
+    var introduced by remember { mutableStateOf(locationIntroSeen(context)) }
+    if (introduced) MapSheet(onDismiss) { ShareLocationContent(find, onSend, onShareLive, me) }
+    else LocationIntroSheet(onDismiss) { setLocationIntroSeen(context); introduced = true }
+}
 
 /** Most of the sheet on a phone, less where the window is low. */
 @Composable
-private fun mapHeight(): Dp = minOf(360.dp, with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.42f)
+private fun mapHeight(): Dp = minOf(360.dp, windowHeight() * 0.42f)
+
+/** The live map takes most of the screen, with the cards under it. */
+@Composable
+private fun fullMapHeight(): Dp = windowHeight() * 0.62f
+
+@Composable
+private fun windowHeight(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
 
 @Composable
 internal fun ShareLocationContent(
@@ -590,80 +638,85 @@ internal fun ShareLocationContent(
         }
     }
     val found = (search as? LocationSearch.Found)?.location
-    Column(Modifier.fillMaxWidth().testTag(LOCATION_SHEET_TAG)) {
-        Box(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            // The map runs on under the card.
-            Box(Modifier.matchParentSize()) {
-                PlaceMap(
-                    Modifier.fillMaxSize(),
-                    people = if (onShareLive != null && found != null) listOf(MapPerson("you", me.displayName ?: str(R.string.you), found, live = true, me.avatarUrl)) else emptyList(),
-                    markerSize = 52.dp,
-                    live = true,
-                    pin = found.takeIf { onShareLive == null },
-                )
-            }
-            DragHandle(Modifier.align(Alignment.TopCenter))
-            Column {
-                Spacer(Modifier.height(mapHeight() - 40.dp))
-                Surface(shape = RoundedCornerShape(24.dp), color = colors.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (search is LocationSearch.Looking) LoadingShapes(size = 40.dp) else Avatar(name = me.displayName ?: str(R.string.you), size = 40.dp, url = me.avatarUrl)
-                        Column(Modifier.weight(1f).animateContentSize(SendMotion.sizeChange())) {
-                            Text(str(R.string.your_location), style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                when (val state = search) {
-                                    LocationSearch.Looking -> str(R.string.finding_your_location)
-                                    is LocationSearch.Found -> state.location.accuracyMeters?.let { str(R.string.accurate_to_about_m, it.roundToInt().coerceAtLeast(1)) } ?: state.location.label()
-                                    is LocationSearch.Failed -> state.reason
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (search is LocationSearch.Failed) colors.error else colors.onSurfaceVariant,
-                            )
-                            Text(
-                                if (onShareLive != null) str(R.string.people_in_this_conversation_can_see_where)
-                                else str(R.string.sends_where_you_are_now_once),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
+    val context = LocalContext.current
+    val address = rememberPlaceName(found)
+    val battery = remember { batteryPercent(context) }
+    val name = me.displayName ?: str(R.string.you)
+    var explaining by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().testTag(LOCATION_SHEET_TAG)) {
+        // The map runs on under the card.
+        Box(Modifier.matchParentSize()) {
+            PlaceMap(
+                Modifier.fillMaxSize(),
+                people = if (onShareLive != null && found != null) listOf(MapPerson("you", name, found, live = true, me.avatarUrl)) else emptyList(),
+                markerSize = 52.dp,
+                live = true,
+                pin = found.takeIf { onShareLive == null },
+            )
+        }
+        DragHandle(Modifier.align(Alignment.TopCenter))
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Spacer(Modifier.height(mapHeight() - 40.dp))
+            Surface(shape = RoundedCornerShape(24.dp), color = colors.surface, shadowElevation = 2.dp, modifier = Modifier.weight(1f, fill = false).fillMaxWidth().padding(12.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (search is LocationSearch.Looking) LoadingShapes(size = 48.dp) else Avatar(name = name, size = 48.dp, url = me.avatarUrl)
+                            Column(Modifier.weight(1f).animateContentSize(SendMotion.sizeChange())) {
+                                Text(me.displayName ?: str(R.string.your_location), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    when (val state = search) {
+                                        LocationSearch.Looking -> str(R.string.finding_your_location)
+                                        is LocationSearch.Found -> address
+                                            ?: state.location.accuracyMeters?.let { str(R.string.accurate_to_about_m, it.roundToInt().coerceAtLeast(1)) }
+                                            ?: state.location.label()
+                                        is LocationSearch.Failed -> state.reason
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (search is LocationSearch.Failed) colors.error else colors.onSurfaceVariant,
+                                )
+                                if (battery != null) Text(str(R.string.battery_only_you, battery), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        SharingWarning(live = onShareLive != null) { explaining = true }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (onShareLive != null) Box(Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { choosing = true }, contentPadding = PaddingValues(start = 20.dp, end = 12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                                Text(if (lasting == LiveDuration.Custom) str(R.string.for_text, durationLabel(customMinutes)) else lasting.label, maxLines = 2, modifier = Modifier.weight(1f))
+                                Icon(if (choosing) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, contentDescription = str(R.string.change_how_long))
+                            }
+                            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                                LiveDuration.entries.forEach { choice ->
+                                    DropdownMenuItem(
+                                        text = { Text(choice.label) },
+                                        onClick = {
+                                            choosing = false
+                                            if (choice == LiveDuration.Custom) settingCustom = true else lasting = choice
+                                        },
+                                        trailingIcon = if (choice == lasting) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.is_selected)) }) else null,
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                if (found != null) {
+                                    if (onShareLive != null) onShareLive(found, lasting.from(ZonedDateTime.now(), customMinutes)) else onSend(found)
+                                }
+                            },
+                            enabled = found != null,
+                            modifier = (if (onShareLive != null) Modifier else Modifier.weight(1f)).heightIn(min = 56.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Text(str(R.string.send), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onShareLive != null) Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { choosing = true }, contentPadding = PaddingValues(start = 20.dp, end = 12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    Text(if (lasting == LiveDuration.Custom) str(R.string.for_text, durationLabel(customMinutes)) else lasting.label, maxLines = 2, modifier = Modifier.weight(1f))
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = str(R.string.change_how_long))
-                }
-                DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
-                    LiveDuration.entries.forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(choice.label) },
-                            onClick = {
-                                choosing = false
-                                if (choice == LiveDuration.Custom) settingCustom = true else lasting = choice
-                            },
-                            trailingIcon = if (choice == lasting) ({ Icon(Icons.Filled.Check, contentDescription = str(R.string.is_selected)) }) else null,
-                        )
-                    }
-                }
-            }
-            Button(
-                onClick = {
-                    if (found != null) {
-                        if (onShareLive != null) onShareLive(found, lasting.from(ZonedDateTime.now(), customMinutes)) else onSend(found)
-                    }
-                },
-                enabled = found != null,
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(str(R.string.send), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
     }
+    if (explaining) LocationIntroSheet({ explaining = false }) { explaining = false }
     if (settingCustom) CustomDurationDialog(customMinutes, onDismiss = { settingCustom = false }) { minutes ->
         settingCustom = false
         customMinutes = minutes

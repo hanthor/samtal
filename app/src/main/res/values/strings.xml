@@ -536,8 +536,7 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">For 1 hour</string>
     <string name="today_only">Today only</string>
-    <string name="until_you_turn_this_off">Until you turn this off</string>
-    <string name="custom">Custom</string>
+    <string name="custom">Custom duration</string>
     <string name="live_location">Live location</string>
     <string name="while_you_share_where_you_are">While you share where you are</string>
     <string name="sharing_your_live_location">Sharing your live location</string>
@@ -578,12 +577,10 @@
     <string name="not_sharing_your_location">Not sharing your location</string>
     <string name="share">Share</string>
     <string name="stop_sharing_your_location">Stop sharing your location?</string>
-    <string name="people_in_this_conversation_will_no_longer">People in this conversation will no longer see where you are.</string>
+    <string name="people_in_this_conversation_will_no_longer">People in this conversation will no longer be able to see your live location. Places already sent stay in the conversation\'s history.</string>
     <string name="your_location_couldnt_be_found">Your location couldn\'t be found.</string>
     <string name="finding_your_location">Finding your location…</string>
     <string name="accurate_to_about_m">Accurate to about %1$s m</string>
-    <string name="people_in_this_conversation_can_see_where">People in this conversation can see where you are, also while Samtal is closed, until the time is up or you stop.</string>
-    <string name="sends_where_you_are_now_once">Sends where you are now, once.</string>
     <string name="for_text">For %1$s</string>
     <string name="change_how_long">Change how long</string>
     <string name="is_selected">Selected</string>
@@ -591,6 +588,20 @@
     <string name="set_custom_duration">Set custom duration</string>
     <string name="use_the_clock">Use the clock</string>
     <string name="type_the_time">Type the time</string>
+    <string name="location_warning_live">People in this conversation will be able to see your **name, photo** and **real-time location**.</string>
+    <string name="location_warning_once">People in this conversation will be able to see your **name, photo** and **where you are now**.</string>
+    <string name="learn_more_location">Learn more</string>
+    <string name="battery_only_you">Battery %1$s%% · not shared</string>
+    <string name="copy_map_link">Copy map link</string>
+    <string name="map_link_copied">Copied a map link to where you are now. It doesn\'t move with you.</string>
+    <string name="location_intro_title">Share your location in chats</string>
+    <string name="location_intro_body">Make it easy for people to find where you are without leaving Samtal.</string>
+    <string name="location_intro_data">With street maps on, the map comes from OpenFreeMap and your phone\'s address service names your address.</string>
+    <string name="location_intro_how">How location sharing works</string>
+    <string name="location_intro_real_time">Real-time location keeps sending where you are for the time you pick, also while Samtal is closed. It works only in end-to-end encrypted conversations. Your homeserver can see that you share and for how long, but not where you are.</string>
+    <string name="location_intro_once">One-time location sends where you are now, once.</string>
+    <string name="location_intro_stop">Stop at any time from the banner at the top of the conversation or from the notification. There is no public link: people see your location in the conversation.</string>
+    <string name="location_intro_continue">Continue</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">This phone no longer has a screen lock, so Samtal can\'t check that it\'s you. Set one up to go on.</string>

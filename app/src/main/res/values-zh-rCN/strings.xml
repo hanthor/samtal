@@ -520,8 +520,7 @@
     <!-- LiveLocation -->
     <string name="for_1_hour">1 小时</string>
     <string name="today_only">仅限今天</string>
-    <string name="until_you_turn_this_off">直到你将其关闭</string>
-    <string name="custom">自定义</string>
+    <string name="custom">自定义时长</string>
     <string name="live_location">实时位置</string>
     <string name="while_you_share_where_you_are">在你分享所在位置期间</string>
     <string name="sharing_your_live_location">正在分享你的实时位置</string>
@@ -560,12 +559,10 @@
     <string name="not_sharing_your_location">未分享你的位置</string>
     <string name="share">分享</string>
     <string name="stop_sharing_your_location">要停止分享你的位置吗？</string>
-    <string name="people_in_this_conversation_will_no_longer">此对话中的人将无法再看到你在哪里。</string>
+    <string name="people_in_this_conversation_will_no_longer">此对话中的人将无法再看到你的实时位置。已发送的位置仍保留在对话历史记录中。</string>
     <string name="your_location_couldnt_be_found">找不到你的位置。</string>
     <string name="finding_your_location">正在查找你的位置…</string>
     <string name="accurate_to_about_m">精确到约 %1$s 米</string>
-    <string name="people_in_this_conversation_can_see_where">此对话中的人可以看到你在哪里，即使 Samtal 已关闭，直到时间结束或你停止分享。</string>
-    <string name="sends_where_you_are_now_once">仅发送一次你现在的位置。</string>
     <string name="for_text">持续 %1$s</string>
     <string name="change_how_long">更改时长</string>
     <string name="is_selected">已选择</string>
@@ -573,6 +570,20 @@
     <string name="set_custom_duration">设置自定义时长</string>
     <string name="use_the_clock">使用时钟选择</string>
     <string name="type_the_time">输入时间</string>
+    <string name="location_warning_live">此对话中的人将能看到你的**姓名、照片**和**实时位置**。</string>
+    <string name="location_warning_once">此对话中的人将能看到你的**姓名、照片**和**你现在的位置**。</string>
+    <string name="learn_more_location">了解详情</string>
+    <string name="battery_only_you">电量 %1$s%% · 不会分享</string>
+    <string name="copy_map_link">复制地图链接</string>
+    <string name="map_link_copied">已复制指向你当前位置的地图链接。该链接不会随你移动。</string>
+    <string name="location_intro_title">在聊天中分享你的位置</string>
+    <string name="location_intro_body">无需离开 Samtal，就能让别人轻松找到你。</string>
+    <string name="location_intro_data">开启街道地图后，地图来自 OpenFreeMap，地址由手机的地址服务提供。</string>
+    <string name="location_intro_how">位置分享的工作方式</string>
+    <string name="location_intro_real_time">实时位置会在你选择的时长内持续发送你的位置，即使 Samtal 已关闭。仅适用于端到端加密的对话。你的服务器能看到你在分享以及时长，但看不到你在哪里。</string>
+    <string name="location_intro_once">单次位置仅发送一次你现在的位置。</string>
+    <string name="location_intro_stop">你可随时通过对话顶部的横幅或通知停止分享。没有公开链接：你的位置仅在对话中显示。</string>
+    <string name="location_intro_continue">继续</string>
 
     <!-- LockUi -->
     <string name="this_phone_no_longer_has_a_screen">此手机已没有屏幕锁定，因此 Samtal 无法确认是你本人。请设置屏幕锁定以继续。</string>
