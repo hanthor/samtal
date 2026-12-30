@@ -43,6 +43,9 @@ suite (`./gradlew :app:connectedDebugAndroidTest`) needs a running emulator or
 device (CI uses an API 35 x86_64 emulator) and the local Synapse backend from the
 next section. Release builds are signed in CI only; see "Releases".
 
+The rules every Samtal client shares (Matrix, Beeper, bridges, notifications) are in [`spec/`](spec/README.md);
+`SpecTest` runs its vectors with the other unit tests.
+
 ## Local Matrix homeserver
 
 The optional Synapse service provides a disposable backend for account sign-in, encrypted direct-room creation, and message/reaction testing. It binds to the workstation loopback only; do not expose it to a public network.
