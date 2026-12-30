@@ -28,6 +28,9 @@ permissions: {}
 concurrency:
   group: autorelease
   cancel-in-progress: false
+  # Every run waits its turn. By default only one does, and a later one replaces it: when the tests of an older commit
+  # end last, that drops the newest commit's run, and nothing releases it until the next merge.
+  queue: max
 
 jobs:
   retry:
