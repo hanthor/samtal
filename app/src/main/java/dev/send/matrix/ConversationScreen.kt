@@ -141,6 +141,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -1191,7 +1192,7 @@ internal fun ConversationScreen(
                             // Messages composer: 56dp pill with attach, field, emoji and gallery actions.
                             Surface(
                                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = pillEnd, bottomEnd = pillEnd),
+                                shape = composerPillShape(pillEnd, underContext = (editTarget != null || updateTarget != null || replyTarget != null) && attachments.isEmpty()),
                                 color = colors.surfaceContainer,
                             ) {
                                 val clip = recordedClip
@@ -2393,3 +2394,9 @@ internal fun captionedPhoto(attachments: List<SharedFile>, text: String): Shared
 internal const val SENDER_AVATAR_TAG = "sender-avatar"
 internal const val HEADER_AVATAR_TAG = "header-avatar"
 internal const val COMPOSER_TRAY_TAG = "composer-attachments"
+
+/** The composer's pill; its top corners are nearly square [underContext], the reply or edit it then belongs to. */
+private fun composerPillShape(end: Dp, underContext: Boolean): RoundedCornerShape {
+    val top = if (underContext) 6.dp else 28.dp
+    return RoundedCornerShape(topStart = top, bottomStart = 28.dp, topEnd = minOf(top, end), bottomEnd = end)
+}
