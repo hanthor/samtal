@@ -1857,4 +1857,14 @@
     <string name="about_this_app">О приложении</string>
     <string name="section_sending">Отправка</string>
     <string name="setting_on">Вкл.</string>
+||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
+    <string name="search_conversations">Поиск бесед</string>
+    <string name="pin_a_conversation">Закрепить беседу</string>
+    <string name="how_to_pin_a_conversation">Нажмите и удерживайте беседу, затем выберите «Закрепить», чтобы она была здесь</string>
+    <plurals name="you_can_pin_up_to_conversations">
+        <item quantity="one">Можно закрепить не более %1$d беседы</item>
+        <item quantity="few">Можно закрепить не более %1$d бесед</item>
+        <item quantity="many">Можно закрепить не более %1$d бесед</item>
+        <item quantity="other">Можно закрепить не более %1$d беседы</item>
+    </plurals>
 </resources>

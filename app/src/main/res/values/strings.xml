@@ -1776,4 +1776,12 @@
     <string name="about_this_app">About this app</string>
     <string name="section_sending">Sending</string>
     <string name="setting_on">On</string>
+||||||| parent of b08bbce (Pin conversations as Google Messages does, with floating search beside Start chat (#245))
+    <string name="search_conversations">Search conversations</string>
+    <string name="pin_a_conversation">Pin a conversation</string>
+    <string name="how_to_pin_a_conversation">Touch and hold a conversation, then tap Pin to keep it here</string>
+    <plurals name="you_can_pin_up_to_conversations">
+        <item quantity="one">You can pin up to %1$d conversation</item>
+        <item quantity="other">You can pin up to %1$d conversations</item>
+    </plurals>
 </resources>

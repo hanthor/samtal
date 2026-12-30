@@ -2497,15 +2497,18 @@ internal fun HomeScreen(
     val editLabels = !searching && listActions?.labels != null && groups.labels.isNotEmpty() && !severalAccounts
     val showsFilters = filters.isNotEmpty() || editLabels
     val showsRequests = messageRequests.isNotEmpty() && !searching && filter.isEmpty
+    // Messages: pinned conversations stand above the list as large pictures; narrowed down, they are rows like any other.
+    val (pinnedTiles, listRooms) = remember(visibleRooms, searching, filter) { splitPinned(visibleRooms, showTiles = !searching && filter.isEmpty) }
     // The rows above the conversations count too, or the first filter would arrive out of sight.
-    val rows = rememberTopAnchoredListState(Triple(showsFilters, showsRequests, visibleRooms.firstOrNull()?.id), LocalInboxScroll.current)
+    val rows = rememberTopAnchoredListState(listOf(showsFilters, showsRequests, pinnedTiles.isNotEmpty(), visibleRooms.firstOrNull()?.id), LocalInboxScroll.current)
     val fabExpanded = rememberFabExpanded(rows)
     // Built when the shown list changes, not on every recomposition: rememberUpdatedState's argument is
     // evaluated each time this screen recomposes, and at thousands of conversations that was a fresh
     // HashSet of every ID per recomposition.
     val shownIds by rememberUpdatedState(remember(visibleRooms) { visibleRooms.mapTo(HashSet()) { it.id } })
+    val tileIds by rememberUpdatedState(remember(pinnedTiles) { pinnedTiles.map { it.id } })
     LaunchedEffect(rows) {
-        snapshotFlow { rows.layoutInfo.visibleItemsInfo.mapNotNull { item -> (item.key as? String)?.takeIf { it in shownIds } } }
+        snapshotFlow { shownRooms(rows.layoutInfo.visibleItemsInfo.map { it.key }, shownIds, tileIds) }
             .collectLatest {
                 delay(ROWS_SETTLE_MS)
                 onRoomsShown(it)
@@ -2592,7 +2595,8 @@ internal fun HomeScreen(
         containerColor = colors.surfaceContainer,
         snackbarHost = { androidx.compose.material3.SnackbarHost(listState.snackbar) },
         topBar = { if (listActions != null && listState.selecting) {
-            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, mutedForNowIds = mutedForNowIds)
+            ConversationSelectionBar(selectedRooms, mutedRoomIds, listState, listActions, archivedView = false, mutedForNowIds = mutedForNowIds,
+                pinned = pinnedCount(if (severalAccounts) oneRowPerRoom(rooms, sendAs, openRoomId) else rooms, blockedUserIds, trashedRoomIds))
         } else {
             Crossfade(searching, animationSpec = SendMotion.effectsDefault(), label = "homeTopBar") { search ->
                 if (search) HomeSearchBar(query, { query = it }, StateFilters + groupFilters(groups, filter), filter, { searchSelection = it }, onClose = ::closeSearch)
@@ -2617,7 +2621,7 @@ internal fun HomeScreen(
         } },
         floatingActionButton = {
             if (!searching)
-            // Messages: "Start chat" collapses to its icon while scrolling down and expands scrolling up or at the top.
+            // Messages: search and "Start chat" side by side, as pills. "Start chat" collapses to its icon while scrolling down and expands scrolling up or at the top.
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (onCall != null) androidx.compose.material3.SmallFloatingActionButton(
                     onClick = { showingNewCall = true },
@@ -2626,15 +2630,7 @@ internal fun HomeScreen(
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(16.dp),
                 ) { Icon(Icons.Filled.Call, contentDescription = str(R.string.new_call)) }
-                CollapsingExtendedFab(
-                    expanded = fabExpanded,
-                    onClick = { showingNewChat = true },
-                    containerColor = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    icon = { Icon(StartChatGlyph, contentDescription = null) },
-                    text = { Text(str(R.string.start_chat), style = MaterialTheme.typography.titleMedium, maxLines = 1) },
-                )
+                HomeFabs(fabExpanded, onSearch = { searchSelection = listSelection; searching = true }, onStartChat = { showingNewChat = true })
             }
         },
     ) { innerPadding ->
@@ -2643,8 +2639,12 @@ internal fun HomeScreen(
         LazyColumn(
             state = rows,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = sheetContentPadding(innerPadding, bottom = if (onCall != null) 156.dp else 96.dp),
+            contentPadding = sheetContentPadding(innerPadding, top = if (pinnedTiles.isEmpty()) 8.dp else 0.dp, bottom = if (onCall != null) 156.dp else 96.dp),
         ) {
+            if (pinnedTiles.isNotEmpty()) item(key = PINNED_TILES_KEY, contentType = PINNED_TILES_KEY) {
+                PinnedConversations(pinnedTiles, mutedRoomIds, mutedForNowIds, listState, canPin = listActions != null, openRoomId = openRoomId, onOpen = onOpen,
+                    onDismissNudge = listActions?.let { actions -> { room -> actions.dismissNudge(room) } })
+            }
             if (onVerifyDevice != null && !verifyBannerDismissed) {
                 item(key = "verify-banner", contentType = "verify-banner") {
                     VerifyDeviceBanner(onVerify = onVerifyDevice, onDismiss = { verifyBannerDismissed = true }, account = verifyAccount)
@@ -2679,7 +2679,7 @@ internal fun HomeScreen(
                 }
             } else {
                 if (messagesFound) item(key = "rooms-title", contentType = "rooms-title") { SearchSectionTitle(str(R.string.conversations)) }
-                managedConversationRows(visibleRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
+                managedConversationRows(listRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
             }
             if (messageQuery.isNotEmpty()) messageHitRows(
                 foundMessages, searchableRooms, messageQuery,
