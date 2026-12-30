@@ -154,7 +154,7 @@ jobs:
         with:
           abi: armeabi-v7a
       - name: Assemble the release APKs
-        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-release.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleRelease
+        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-release.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleRelease -PsendAbiSplits=true
       - name: Upload the unsigned release APKs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
