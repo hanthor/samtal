@@ -386,5 +386,8 @@ internal fun wipeAccount(app: Context, id: String, step: (String) -> Unit = {}) 
         // The key alone opens nothing.
         Log.w("SendAccounts", "The key of a signed-out account could not be removed", failure)
     }
+    // After the entry is gone: the instance made for this account, if any, must not keep the deleted key cached
+    // for a later sign-in, nor what its sealed values were last kept as for files just emptied.
+    MatrixRepository.forgetSealedCaches(id)
     step("key")
 }
