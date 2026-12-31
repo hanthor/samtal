@@ -1,3 +1,4 @@
+import "./boot-sw";
 import {
   type MatrixClient,
   type MatrixEvent,
@@ -12,6 +13,7 @@ import { bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, wr
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
+import { type Verification, verifyWithDevice } from "./verify.ts";
 import { el, redraw, type Screen, show } from "./ui";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
@@ -183,16 +185,78 @@ async function open(session: Session): Promise<void> {
 
 function verify(): void {
   onChange = undefined;
-  form(
+  menu(
     "Verify this phone",
+    [
+      ["Compare emojis with another device", () => void verifyByEmoji()],
+      ["Type the recovery key", verifyByKey],
+      ["Skip for now", () => chats()],
+    ],
+    () => chats(),
+  );
+}
+
+async function verifyByEmoji(): Promise<void> {
+  let session: Verification | undefined;
+  let left = false;
+  const cancel = () => {
+    left = true;
+    session?.cancel();
+    verify();
+  };
+  const screen = (text: string, extra: Partial<Screen> = {}, lines: string[] = []) => {
+    if (left) return;
+    show({
+      title: "Verify this phone",
+      back: cancel,
+      left: { label: "Cancel", run: cancel },
+      render: (root) =>
+        root.append(el("p", { className: "note" }, text), ...lines.map((line) => el("p", { className: "note" }, line))),
+      ...extra,
+    });
+  };
+  screen("Open Beeper or your other Matrix app and accept the verification request.");
+  try {
+    session = await verifyWithDevice(client, {
+      compare: (sas) => {
+        const lines = sas.sas.emoji?.map(([emoji, name]) => `${emoji} ${name}`) ?? [sas.sas.decimal!.join(" ")];
+        screen(
+          "Same on both devices, in this order?",
+          {
+            ok: {
+              label: "They match",
+              run: () => {
+                screen("Waiting for the other device…");
+                void sas.confirm();
+              },
+            },
+            right: { label: "Differ", run: () => sas.mismatch() },
+          },
+          lines,
+        );
+      },
+      done: () => {
+        if (!left) chats();
+      },
+      failed: (why) => screen(why),
+    });
+    if (left) session.cancel();
+  } catch (error) {
+    screen(reason(error));
+  }
+}
+
+function verifyByKey(): void {
+  form(
+    "Recovery key",
     [{ label: "Recovery key or passphrase" }],
     "Verify",
     async ([key]) => {
       await unlock(client, key);
       chats();
     },
-    () => chats(),
-    "Without this, older encrypted messages stay unreadable. Back skips it.",
+    verify,
+    "Without this, older encrypted messages stay unreadable.",
   );
 }
 

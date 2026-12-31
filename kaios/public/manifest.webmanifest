@@ -3,16 +3,33 @@
   "short_name": "Samtal",
   "description": "Matrix and Beeper chats with end-to-end encryption.",
   "lang": "en-US",
-  "start_url": "./index.html",
+  "start_url": "/index.html",
   "display": "standalone",
   "theme_color": "#415f91",
   "background_color": "#ffffff",
   "icons": [
-    { "src": "./icon-56.png", "sizes": "56x56", "type": "image/png" },
-    { "src": "./icon-112.png", "sizes": "112x112", "type": "image/png" }
+    {
+      "src": "/icon-56.png",
+      "sizes": "56x56",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-112.png",
+      "sizes": "112x112",
+      "type": "image/png"
+    }
   ],
   "b2g_features": {
     "version": "0.1.0",
-    "developer": { "name": "hanthor", "url": "https://github.com/hanthor/samtal" }
+    "developer": {
+      "name": "hanthor",
+      "url": "https://github.com/hanthor/samtal"
+    },
+    "type": "privileged",
+    "origin": "samtal",
+    "serviceworker": {
+      "script_url": "/sw.js",
+      "update_via_cache": "none"
+    }
   }
 }

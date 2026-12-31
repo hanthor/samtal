@@ -157,6 +157,7 @@ async function main() {
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByLabel("Password").focus();
     await phone("MicrophoneToggle");
+    await page.getByText("Type the recovery key").click();
     await page.getByLabel("Recovery key or passphrase").fill("not the key");
     await press("Enter");
     await see("That recovery key is not the right one.");
@@ -209,6 +210,41 @@ async function main() {
     await page.getByText("Sign out", { exact: true }).last().click();
     await see("Matrix account");
     step("signed out");
+
+    // A second sign-in, verified by the other device instead of the key. It accepts and confirms by itself.
+    let theirs;
+    alice.client.on("crypto.verificationRequestReceived", async (request) => {
+      request.on("change", () => {
+        const verifier = request.verifier;
+        if (!verifier || theirs) return;
+        theirs = verifier;
+        verifier.on("show_sas", (sas) => {
+          theirs.emoji = sas.sas.emoji.map(([emoji]) => emoji);
+          void sas.confirm();
+        });
+        verifier.verify().catch(() => {});
+      });
+      await request.accept();
+    });
+    await page.getByText("Matrix account").click();
+    await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
+    await page.getByLabel("Username or @user:server").fill(alice.username);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await phone("MicrophoneToggle");
+    await page.getByText("Compare emojis").click();
+    await see("Same on both devices");
+    const shown = await page.locator("#screen").innerText();
+    await shot("emoji");
+    for (let i = 0; !theirs?.emoji && i < 50; i++) await pause(200);
+    if (!theirs?.emoji?.every((emoji) => shown.includes(emoji))) throw new Error("The emojis differ");
+    await phone("MicrophoneToggle");
+    await see("walk 25");
+    await page.getByText("Hiking group").click();
+    await message("walk 25").waitFor();
+    await phone("SoftLeft");
+    await message(/^walk 1Bob/).waitFor({ state: "attached" });
+    if (await page.getByText("Can't read").count()) throw new Error("Older messages can't be decrypted");
+    step("verified by comparing emojis, and older messages are decrypted");
     if (errors.length) throw new Error(`Errors in the page: ${errors.join("; ")}`);
   } catch (error) {
     await shot("failure");
