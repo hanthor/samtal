@@ -61,9 +61,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Whether [text] could hold a web link at all. Every link `Linkify.WEB_URLS` finds either carries
+ * a scheme (`://`, as in a bare host after one) or a dot with a letter or digit on both sides
+ * (the dot before its top-level domain, or inside an address); a sentence's full stop has neither.
+ * Most messages are plain words, and this runs for every bubble that scrolls into view, so they
+ * skip the `SpannableString` copy and the web-address pattern altogether.
+ */
+internal fun mayContainLink(text: String): Boolean {
+    if ("://" in text) return true
+    for (index in 1 until text.lastIndex) {
+        if (text[index] in ".。．" && text[index - 1].isLetterOrDigit() && text[index + 1].isLetterOrDigit()) return true
+    }
+    return false
+}
+
 /** Web links in [text], found the way Android's own text views do (`Linkify.WEB_URLS`). */
 internal fun findLinks(text: String): List<TextLink> {
-    if (text.isBlank()) return emptyList()
+    if (text.isBlank() || !mayContainLink(text)) return emptyList()
     val spannable = SpannableString(text)
     if (!Linkify.addLinks(spannable, Linkify.WEB_URLS)) return emptyList()
     return spannable.getSpans(0, spannable.length, URLSpan::class.java)

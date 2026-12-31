@@ -59,6 +59,11 @@ private fun isEmoji(cluster: String): Boolean {
 internal fun jumboEmoji(text: String): Int {
     val trimmed = text.trim()
     if (trimmed.isEmpty() || trimmed.length > 64) return 0
+    // Nothing below © (U+00A9, the lowest emoji) can be one, and the variation selector that makes
+    // a digit or © into one sits far above it, so plain ASCII words — most short messages, and
+    // this runs for every bubble that scrolls into view — never build an ICU BreakIterator or
+    // split into clusters only to be told they are not emoji.
+    if (trimmed.none { it >= '©' }) return 0
     val clusters = BreakIterator.getCharacterInstance().run {
         setText(trimmed)
         generateSequence(first()) { next().takeIf { it != BreakIterator.DONE } }.toList().zipWithNext { start, end -> trimmed.substring(start, end) }
