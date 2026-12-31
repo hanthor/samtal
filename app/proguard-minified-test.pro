@@ -31,3 +31,9 @@
 -keep class androidx.tracing.** { *; }
 -keep class androidx.concurrent.futures.** { *; }
 -keep class com.google.common.util.concurrent.ListenableFuture { *; }
+# Only what a test asks WorkManager: that background sync is scheduled. The rest, the workers above all, stays as
+# the release has it.
+-keep class androidx.work.WorkManager { *; }
+-keep class androidx.work.WorkManager$Companion { *; }
+-keep class androidx.work.WorkInfo { *; }
+-keep class androidx.work.WorkInfo$State { *; }
