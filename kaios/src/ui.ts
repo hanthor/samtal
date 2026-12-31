@@ -55,7 +55,9 @@ export function isShowing(screen: Screen): boolean {
   return current === screen;
 }
 
-function labels(): void {
+/** Renames the soft keys, for a screen whose keys depend on what has the focus. */
+export function labels(): void {
+  if (!current) return;
   $("sk-left").textContent = current.left?.label ?? "";
   $("sk-ok").textContent = current.ok?.label ?? "";
   $("sk-right").textContent = current.right?.label ?? "";
@@ -72,6 +74,8 @@ function move(step: number): void {
   next?.focus();
   next?.scrollIntoView({ block: "nearest" });
 }
+
+document.addEventListener("focusin", labels);
 
 // On a desktop the function keys F1 and F2 stand in for the soft keys.
 const LEFT = ["SoftLeft", "F1"];

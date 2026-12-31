@@ -13,6 +13,7 @@ import {
   saysDirect,
   SEND_STATUS_TYPE,
 } from "./rules/bridges.ts";
+import { clock } from "./media.ts";
 import { conversationState, INBOX_DONE_EVENT_TYPE, LABELS_EVENT_TYPE } from "./rules/marks.ts";
 import { isBeeper } from "./rules/servers.ts";
 
@@ -79,9 +80,20 @@ export function textOf(event: MatrixEvent, bridged: boolean): string {
   if (extras.viewLimit) return "View-once media. Open it in the app it came from.";
   if (extras.unfetchedType) return "Media not fetched yet";
   const { msgtype, body } = content;
-  if (msgtype === "m.image") return "📷 Photo";
+  if (event.getType() === "m.sticker") return "🖼 Sticker";
+  if (msgtype === "m.image") {
+    // As the specification has it: the text is a caption only beside a file name that differs.
+    let caption = content.filename && content.filename !== body ? String(body ?? "") : "";
+    const relayed = extras.profile?.name ? `${extras.profile.name}: ` : undefined;
+    if (relayed && caption.startsWith(relayed)) caption = caption.slice(relayed.length);
+    return caption ? `📷 Photo: ${caption}` : "📷 Photo";
+  }
   if (msgtype === "m.video") return "🎬 Video";
-  if (msgtype === "m.audio") return "🎤 Audio";
+  if (msgtype === "m.audio") {
+    const millis = Number(content.info?.duration ?? content["org.matrix.msc1767.audio"]?.duration ?? 0);
+    const kind = content["org.matrix.msc3245.voice"] ? "Voice message" : "Audio";
+    return millis > 0 ? `🎤 ${kind} ${clock(millis / 1000)}` : `🎤 ${kind}`;
+  }
   if (msgtype === "m.file") return "📎 File";
   return typeof body === "string" ? body : "";
 }

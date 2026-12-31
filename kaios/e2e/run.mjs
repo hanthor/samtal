@@ -3,10 +3,13 @@
 // someone else. Needs `npm run build`, a homeserver with open registration (e2e/server.sh) and Playwright's Firefox.
 
 import { createClient, MatrixEventEvent } from "matrix-js-sdk";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { firefox } from "playwright-core";
 import { runInNewContext } from "node:vm";
 import { preview } from "vite";
+
+import { decryptFile } from "../src/rules/files.ts";
 
 const HOMESERVER = process.env.HOMESERVER ?? "http://127.0.0.1:8008";
 const SHOTS = new URL("shots/", import.meta.url).pathname;
@@ -134,9 +137,53 @@ async function tapNotification() {
   step("a tapped notification brings the app forward on its chat, or opens it there");
 }
 
+/** A file as another client sends it into an encrypted room; `spoiled` names a hash that isn't its own. */
+async function attach(sender, roomId, content, plain, spoiled = false) {
+  const key = randomBytes(32);
+  const iv = Buffer.concat([randomBytes(8), Buffer.alloc(8)]);
+  const data = createCipheriv("aes-256-ctr", key, iv).update(plain);
+  const { content_uri } = await sender.client.uploadContent(data, { type: "application/octet-stream" });
+  const bare = (bytes) => bytes.toString("base64").replace(/=+$/, "");
+  const file = {
+    v: "v2",
+    url: content_uri,
+    key: { kty: "oct", alg: "A256CTR", k: key.toString("base64url"), ext: true, key_ops: ["encrypt", "decrypt"] },
+    iv: bare(iv),
+    hashes: { sha256: bare(createHash("sha256").update(spoiled ? "something else" : data).digest()) },
+  };
+  await sender.client.sendMessage(roomId, { ...content, file });
+}
+
+/** BRG-9: the files that the Android app's tests take from the bridges' own code. */
+async function beeperFiles() {
+  const samples = JSON.parse(readFileSync(new URL("../../app/src/test/resources/floe.json", import.meta.url), "utf8"));
+  const file = (sample, hash) => ({
+    v: "com.beeper.floe.v1",
+    floe_key: sample.key,
+    floe_header: sample.header,
+    ...(hash && { hashes: { sha256: hash } }),
+  });
+  const bytes = (sample) => new Uint8Array(Buffer.from(sample.data, "base64"));
+  for (const sample of samples) {
+    const expected = Buffer.from(Array.from({ length: sample.size }, (_, i) => (i * 7) % 251));
+    for (const hash of [undefined, sample.sha256]) {
+      if (!expected.equals(await decryptFile(bytes(sample), file(sample, hash)))) throw new Error(`A ${sample.size} byte file differs`);
+    }
+  }
+  const last = samples.at(-1);
+  const flipped = bytes(last);
+  flipped[flipped.length - 1] ^= 1;
+  for (const [data, hash] of [[flipped], [bytes(last).subarray(0, 8192)], [bytes(last), samples[0].sha256]]) {
+    const opened = await decryptFile(data, file(last, hash)).then(() => true, () => false);
+    if (opened) throw new Error("A spoiled file opened");
+  }
+  step("the files of Beeper's bridges open, and spoiled ones don't");
+}
+
 async function main() {
   mkdirSync(SHOTS, { recursive: true });
   await tapNotification();
+  await beeperFiles();
   const { alice, bob, chat, group, recovery } = await seed();
   const reply = "Sent from the flip phone";
   const received = new Promise((resolve) => {
@@ -299,6 +346,50 @@ async function main() {
     await pause(1000);
     if ((await notes()).some((n) => n.body === "nobody is told")) throw new Error("Notified although turned off");
     step("notifications can be turned off");
+
+    const picture = readFileSync(new URL("../public/icon-112.png", import.meta.url));
+    const photo = { msgtype: "m.image", body: "a.png", info: { mimetype: "image/png", w: 112, h: 112, size: picture.length } };
+    await page.locator(".row", { hasText: "nobody is told" }).click();
+    await title("Bob Berg");
+    await attach(bob, chat, { ...photo, body: "Our hut", filename: "hut.png" }, picture);
+    await attach(bob, chat, { ...photo, body: "spoiled.png" }, picture, true);
+    const bubbles = page.locator(".msg[data-media]");
+    await bubbles.nth(1).waitFor();
+    const loaded = () => page.waitForFunction(() => document.querySelector("img.photo")?.naturalWidth === 112);
+    const soft = (label) => page.locator("#sk-ok", { hasText: label }).waitFor();
+    const draft = page.getByLabel("Message");
+    await draft.fill("half a reply");
+    await press("ArrowUp");
+    await soft("View");
+    await phone("MicrophoneToggle");
+    await see("it isn't what was sent");
+    await press("Backspace");
+    await soft("View");
+    await press("ArrowUp");
+    await soft("View");
+    await shot("media");
+    await phone("MicrophoneToggle");
+    await loaded();
+    await shot("photo");
+    await phone("SoftLeft");
+    await soft("View");
+    if ((await draft.inputValue()) !== "half a reply") throw new Error("Looking at a photo lost the draft");
+    step("an encrypted photo opens, back returns to it, and a spoiled one doesn't open");
+
+    await phone("SoftRight");
+
+    const { content_uri } = await bob.client.uploadContent(picture, { type: "image/png" });
+    await page.getByText("WhatsApp · Got it").click();
+    const rooms = bob.client.getRooms().filter((r) => !r.hasEncryptionStateEvent());
+    await bob.client.sendMessage(rooms[0].roomId, { ...photo, url: content_uri });
+    await bubbles.first().waitFor();
+    await press("ArrowUp");
+    await phone("MicrophoneToggle");
+    // The server's thumbnail of a picture this small is the picture's own size or less.
+    await page.waitForFunction(() => document.querySelector("img.photo")?.naturalWidth > 0);
+    await phone("SoftLeft");
+    await phone("SoftRight");
+    step("a photo in a chat that isn't encrypted opens");
 
     await phone("SoftLeft");
     await page.getByText("Sign out").click();

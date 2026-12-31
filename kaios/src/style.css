@@ -32,3 +32,4 @@ main:has(.composer) { display: flex; flex-direction: column; }
 .msg small { display: block; font-size: 11px; opacity: 0.75; }
 .msg:focus { outline: 2px solid var(--accent); }
 .composer { display: flex; padding: 4px; border-top: 1px solid var(--line); }
+.photo { display: block; width: 100%; height: 100%; object-fit: contain; }

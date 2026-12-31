@@ -34,6 +34,9 @@ session are stored for the whole host, so every page on the same host can read t
 | Soft keys | The actions named above them |
 | Back | One level up |
 
+On a message with a photo, OK shows it full screen. A file over 12 MB isn't opened. Voice messages, video and other
+files only say what they are, and nothing can be sent but text.
+
 ## Shared requirements
 
 `npm run spec` runs the vectors of [`../spec`](../spec) against `src/rules/`.
@@ -48,10 +51,11 @@ session are stored for the whole host, so every page on the same host can read t
 | E2E-2 | Done |
 | BRG-1, BRG-2, BRG-3 | Network name, contact name and bot left out. No network pictures |
 | BRG-6, BRG-7 | Done, but no link previews; view-once and unfetched media only say what they are |
+| BRG-9 | Photos and stickers that Beeper's bridges encrypt open. Checked against the Android tests' samples, not against Beeper |
 | BPR-5 | Archived chats are listed apart; the app can't archive yet |
 | LBL-1 | Hidden labels are left out; labels aren't shown or edited |
 | MSG-1 | Read receipts only |
-| MSG-2, MSG-3, BRG-4, BRG-5, BRG-8, BRG-9, BPR-3, BPR-4, BPR-6 | Not yet. No media is shown at all |
+| MSG-2, MSG-3, BRG-4, BRG-5, BRG-8, BPR-3, BPR-4, BPR-6 | Not yet |
 | NTF-1 | A chat muted on its network or by a label stays quiet, and so does one the account's push rules mute |
 | NTF-2, NTF-3 | While the app runs, in front or behind: the person or group, and the message. A tap opens the chat; reading it takes the notification away. No Reply or Mark as read, and nothing once the app is closed |
 | NTF-4 to NTF-6 | Not yet. Notifications can only be turned off, in Options |

@@ -13,6 +13,7 @@ import { bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, wr
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
+import { fetchImage, type Media, mediaOf } from "./media.ts";
 import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
 import { el, redraw, type Screen, show } from "./ui";
@@ -370,12 +371,14 @@ async function signOut(): Promise<void> {
 
 // A conversation
 
-function chat(room: Room, limit: number, archived: boolean): void {
-  const input = el("input", { type: "text", placeholder: "Message" });
+function chat(room: Room, limit: number, archived: boolean, at: { focus?: string; draft?: string } = {}): void {
+  const input = el("input", { type: "text", placeholder: "Message", value: at.draft ?? "" });
   input.setAttribute("aria-label", "Message");
   const list = el("div", { className: "chat" });
   const status = el("p", { className: "note error" });
   let read = "";
+  /** The photos and recordings among the messages on the screen, by event. */
+  const media = new Map<string, Media>();
 
   const send = () => {
     const text = input.value.trim();
@@ -400,6 +403,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
     const reports = deliveries(room);
+    media.clear();
     list.replaceChildren(
       ...events.map((event) => {
         const mine = event.getSender() === client.getUserId();
@@ -416,6 +420,11 @@ function chat(room: Room, limit: number, archived: boolean): void {
         const node = el("div", { className: mine ? "msg mine" : "msg", tabIndex: -1 }, writer.text);
         node.append(el("small", {}, `${who ? `${who} · ` : ""}${time}${state}`));
         node.dataset.id = event.getId();
+        const found = mediaOf(event, isBridged(room, event));
+        if (found) {
+          media.set(event.getId()!, found);
+          node.dataset.media = found.kind;
+        }
         return node;
       }),
     );
@@ -429,11 +438,24 @@ function chat(room: Room, limit: number, archived: boolean): void {
     }
   };
   const back = () => chats(room.roomId, limit, archived);
+  /** What OK does with the message that has the focus. */
+  const opener = (): Screen["ok"] => {
+    const id = (document.activeElement as HTMLElement | null)?.dataset.id;
+    const found = id ? media.get(id) : undefined;
+    if (!id || !found) return;
+    if (found.kind !== "image") return;
+    return {
+      label: "View",
+      run: () => void photo(found, () => chat(room, limit, archived, { focus: id, draft: input.value })),
+    };
+  };
   const screen: Screen = {
     title: nameOf(client, room),
     back,
     left: { label: "Older", run: older },
-    ok: { label: "Send", run: send },
+    get ok() {
+      return document.activeElement === input ? { label: "Send", run: send } : opener();
+    },
     right: { label: "Chats", run: back },
     render: (root) => {
       // E2E-2: what is not encrypted says so above the message box.
@@ -446,7 +468,41 @@ function chat(room: Room, limit: number, archived: boolean): void {
   show(screen);
   draw();
   list.scrollTop = list.scrollHeight;
-  input.focus();
+  const wanted = at.focus && list.querySelector<HTMLElement>(`[data-id="${CSS.escape(at.focus)}"]`);
+  if (wanted) wanted.focus();
+  else input.focus();
+}
+
+async function photo(media: Media, back: () => void): Promise<void> {
+  onChange = reading = undefined;
+  const status = el("p", { className: "note" }, "Loading…");
+  let url: string | undefined;
+  let left = false;
+  const leave = () => {
+    left = true;
+    if (url) URL.revokeObjectURL(url);
+    back();
+  };
+  show({
+    title: "Photo",
+    back: leave,
+    left: { label: "Back", run: leave },
+    render: (root) => root.append(status),
+  });
+  const failed = (why: string) => {
+    status.textContent = why;
+    status.className = "note error";
+  };
+  try {
+    const blob = await fetchImage(client, media);
+    if (left) return;
+    url = URL.createObjectURL(blob);
+    const image = el("img", { className: "photo", alt: "Photo", src: url });
+    image.onerror = () => (image.replaceWith(status), failed("This phone can't show this picture."));
+    status.replaceWith(image);
+  } catch (error) {
+    failed(reason(error));
+  }
 }
 
 const session = savedSession();
