@@ -352,9 +352,12 @@ async function main() {
     await page.locator(".row", { hasText: "nobody is told" }).click();
     await title("Bob Berg");
     await attach(bob, chat, { ...photo, body: "Our hut", filename: "hut.png" }, picture);
+    const recording = readFileSync(new URL("voice.ogg", import.meta.url));
+    const voice = { msgtype: "m.audio", body: "Voice message", "org.matrix.msc3245.voice": {}, info: { mimetype: "audio/ogg", duration: 4000 } };
+    await attach(bob, chat, voice, recording);
     await attach(bob, chat, { ...photo, body: "spoiled.png" }, picture, true);
     const bubbles = page.locator(".msg[data-media]");
-    await bubbles.nth(1).waitFor();
+    await bubbles.nth(2).waitFor();
     const loaded = () => page.waitForFunction(() => document.querySelector("img.photo")?.naturalWidth === 112);
     const soft = (label) => page.locator("#sk-ok", { hasText: label }).waitFor();
     const draft = page.getByLabel("Message");
@@ -366,6 +369,8 @@ async function main() {
     await press("Backspace");
     await soft("View");
     await press("ArrowUp");
+    await soft("Play");
+    await press("ArrowUp");
     await soft("View");
     await shot("media");
     await phone("MicrophoneToggle");
@@ -376,6 +381,16 @@ async function main() {
     if ((await draft.inputValue()) !== "half a reply") throw new Error("Looking at a photo lost the draft");
     step("an encrypted photo opens, back returns to it, and a spoiled one doesn't open");
 
+    await press("ArrowDown");
+    await soft("Play");
+    await phone("MicrophoneToggle");
+    await see(/Playing 0:0\d \/ 0:04/);
+    await soft("Pause");
+    await shot("voice");
+    await phone("MicrophoneToggle");
+    await see(/Paused 0:0\d \/ 0:04/);
+    await soft("Play");
+    step("an encrypted voice message plays and pauses");
     await phone("SoftRight");
 
     const { content_uri } = await bob.client.uploadContent(picture, { type: "image/png" });

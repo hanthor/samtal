@@ -34,8 +34,9 @@ session are stored for the whole host, so every page on the same host can read t
 | Soft keys | The actions named above them |
 | Back | One level up |
 
-On a message with a photo, OK shows it full screen. A file over 12 MB isn't opened. Voice messages, video and other
-files only say what they are, and nothing can be sent but text.
+On a message with a photo, OK shows it full screen. On a voice message or recording, OK plays and pauses it; it stops
+when the chat is left. A file over 12 MB isn't opened. Video and other files only say what they are, and nothing can be
+sent but text. Which audio formats the phone plays is unchecked there; Firefox 123 plays the Ogg Opus of a voice message.
 
 ## Shared requirements
 
@@ -51,7 +52,7 @@ files only say what they are, and nothing can be sent but text.
 | E2E-2 | Done |
 | BRG-1, BRG-2, BRG-3 | Network name, contact name and bot left out. No network pictures |
 | BRG-6, BRG-7 | Done, but no link previews; view-once and unfetched media only say what they are |
-| BRG-9 | Photos and stickers that Beeper's bridges encrypt open. Checked against the Android tests' samples, not against Beeper |
+| BRG-9 | Photos, stickers and voice messages that Beeper's bridges encrypt open. Checked against the Android tests' samples, not against Beeper |
 | BPR-5 | Archived chats are listed apart; the app can't archive yet |
 | LBL-1 | Hidden labels are left out; labels aren't shown or edited |
 | MSG-1 | Read receipts only |

@@ -79,6 +79,11 @@ export async function fetchImage(client: MatrixClient, media: Media): Promise<Bl
   return download(client, media.source);
 }
 
+export async function fetchAudio(client: MatrixClient, media: Media): Promise<Blob> {
+  if ((media.source.size ?? 0) > MAX_BYTES) throw new Error("Too large to open on this phone.");
+  return download(client, media.source);
+}
+
 export function clock(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;

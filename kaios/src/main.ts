@@ -15,8 +15,9 @@ import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
 import { fetchImage, type Media, mediaOf } from "./media.ts";
 import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
+import { onPlayer, playerLine, playing, stop, toggle } from "./player.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
-import { el, redraw, type Screen, show } from "./ui";
+import { el, isShowing, labels, redraw, type Screen, show } from "./ui";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
 const ROWS = 40;
@@ -338,6 +339,7 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
   };
   onChange = () => redraw(screen);
   reading = undefined;
+  stop();
   show(screen);
   if (focus) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focus)}"]`)?.focus();
 }
@@ -349,6 +351,7 @@ function notificationsLabel(): string {
 
 function options(focus = 0): void {
   onChange = reading = undefined;
+  stop();
   menu(
     "Options",
     [
@@ -372,6 +375,7 @@ async function signOut(): Promise<void> {
 // A conversation
 
 function chat(room: Room, limit: number, archived: boolean, at: { focus?: string; draft?: string } = {}): void {
+  stop();
   const input = el("input", { type: "text", placeholder: "Message", value: at.draft ?? "" });
   input.setAttribute("aria-label", "Message");
   const list = el("div", { className: "chat" });
@@ -424,6 +428,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
         if (found) {
           media.set(event.getId()!, found);
           node.dataset.media = found.kind;
+          if (found.kind === "audio") node.append(el("span", { className: "player" }, playerLine(event.getId()!)));
         }
         return node;
       }),
@@ -443,7 +448,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     const id = (document.activeElement as HTMLElement | null)?.dataset.id;
     const found = id ? media.get(id) : undefined;
     if (!id || !found) return;
-    if (found.kind !== "image") return;
+    if (found.kind === "audio") return { label: playing(id) ? "Pause" : "Play", run: () => void toggle(client, id, found) };
     return {
       label: "View",
       run: () => void photo(found, () => chat(room, limit, archived, { focus: id, draft: input.value })),
@@ -471,6 +476,13 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
   const wanted = at.focus && list.querySelector<HTMLElement>(`[data-id="${CSS.escape(at.focus)}"]`);
   if (wanted) wanted.focus();
   else input.focus();
+  onPlayer(() => {
+    if (!isShowing(screen)) return;
+    for (const node of list.querySelectorAll<HTMLElement>('[data-media="audio"]')) {
+      node.querySelector(".player")!.textContent = playerLine(node.dataset.id!);
+    }
+    labels();
+  });
 }
 
 async function photo(media: Media, back: () => void): Promise<void> {
