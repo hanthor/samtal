@@ -1,0 +1,116 @@
+name: Minified tests
+
+# The instrumentation suite on the R8 `minified` build type, which is where a release has failed while the debug
+# tests passed. Android CI runs it on every pull request, so that shows before the merge, and release.yml runs it
+# again on what it is about to publish.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TOOLS: '37.0.0'
+  # Keep in sync with android.ndkVersion in app/build.gradle.kts.
+  NDK_VERSION: '29.0.14206865'
+  # Push through Google Play services (push-gateway/README.md): the gateway's address, which push-key.sh asks for its
+  # public key. Not secret; a build without it doesn't offer it.
+  SEND_PUSH_GATEWAY: ${{ vars.SEND_PUSH_GATEWAY }}
+
+defaults:
+  run:
+    # bash -eo pipefail: a failing apksigner/jarsigner/aapt2 in a pipeline fails the step.
+    shell: bash
+
+jobs:
+  suite:
+    name: Instrumentation suite on the R8 minified build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-disabled: true
+      - name: Install Android API 37 SDK and the NDK
+        run: sdkmanager 'platforms;android-37.2' "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+      - uses: $/.github/actions/rtc-core
+        with:
+          abi: x86_64
+      - name: Start disposable local Synapse and MatrixRTC backend
+        run: |
+          # Same backend as android.yml: the emulator reaches this host as 10.0.2.2, and MatrixRTC hands that
+          # address out (LiveKit URL, lk-jwt-service), so the host answers on it as well.
+          sudo ip addr add 10.0.2.2/32 dev lo
+          docker compose -f dev/matrix/compose.yaml config --quiet
+          docker compose -f dev/matrix/compose.yaml run --rm synapse generate
+          docker compose -f dev/matrix/compose.yaml up -d
+          ready=
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8008/_matrix/client/versions >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$ready" ]; then docker compose -f dev/matrix/compose.yaml logs synapse; exit 1; fi
+      - name: Seed demo Matrix accounts
+        run: dev/matrix/seed-demo.sh
+      - name: Check MatrixRTC backend
+        run: dev/matrix/check-rtc.sh
+      - name: Start Element Call in a browser, the other side of the test calls
+        run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
+      - name: Ask the push gateway for its public key
+        run: dev/release/push-key.sh
+      - name: Assemble the minified app and its tests (R8, release rules, ABI splits)
+        # Same packaging as the release APKs; the connected task installs the split matching the emulator (x86_64).
+        # Two workers: packaging all four APKs at once, beside R8 for the tests, ran out of heap.
+        run: ./gradlew --no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:assembleMinified :app:assembleMinifiedAndroidTest
+      - name: Enable Android emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the instrumentation suite on the minified build
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          # As in android.yml: the runner's own options, and cameras that draw a picture.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-minified.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" -PsendTestBuildType=minified -PsendAbiSplits=true :app:connectedMinifiedAndroidTest; status=$?; mkdir -p /tmp/send-ui-screenshots/all; adb pull /storage/emulated/0/Download/Send/. /tmp/send-ui-screenshots/all/ || true; exit $status
+      - name: Report failed tests as annotations
+        if: failure()
+        run: dev/ci/report-problems.sh "$RUNNER_TEMP/gradle-minified.log"
+      - name: Upload instrumentation results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Send-Minified-Test-Results
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+            app/build/outputs/mapping/minified/mapping.txt
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Send-Minified-UI-Screenshots
+          path: /tmp/send-ui-screenshots/all/send-*
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Show backend logs
+        if: failure()
+        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
+      - name: Stop disposable local Synapse backend
+        if: always()
+        run: docker compose -f dev/matrix/compose.yaml down
