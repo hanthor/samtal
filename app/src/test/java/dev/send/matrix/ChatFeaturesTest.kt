@@ -82,6 +82,26 @@ class ChatFeaturesTest {
         assertEquals(2, jumboEmoji(" 🎉 🥳 "))
         assertEquals(3, jumboEmoji("👨‍👩‍👧🇩🇪😀"))
         for (text in listOf("", "1", "123", "ok 👍", "😀😀😀😀", "©", "#")) assertEquals(text, 0, jumboEmoji(text))
+        // Plain words take the shortcut past the emoji machinery; a variation selector still counts.
+        for (text in listOf("hello", "see you at five!", "a+b=c")) assertEquals(text, 0, jumboEmoji(text))
+        assertEquals(1, jumboEmoji("©️"))
+        assertEquals(1, jumboEmoji("1️⃣"))
+        assertEquals(1, jumboEmoji("#️⃣"))
+    }
+
+    @Test
+    fun onlyTextThatCouldHoldALinkIsSearchedForOne() {
+        // Plain words and a sentence's full stop cannot hold a web link, so they are not searched.
+        for (text in listOf("", "ok thanks", "See you at five.", "Wait... really?", "call me at home")) {
+            assertFalse(text, mayContainLink(text))
+            assertEquals(text, emptyList<TextLink>(), findLinks(text))
+        }
+        // Anything that could hold one is searched exactly as before, scheme or dotted host alike.
+        for (text in listOf("see example.com/x", "www.example.org", "go to https://localhost:8080/a", "meet at 5.30")) {
+            assertTrue(text, mayContainLink(text))
+        }
+        assertEquals(listOf("http://example.com/x"), findLinks("see example.com/x").map { it.url })
+        assertEquals(listOf("https://example.org/a"), findLinks("see https://example.org/a now").map { it.url })
     }
 
     @Test
