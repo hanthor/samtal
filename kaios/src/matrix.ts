@@ -3,12 +3,16 @@
 import {
   ClientEvent,
   createClient,
+  Filter,
   IndexedDBStore,
   type LoginRequest,
   type MatrixClient,
+  RoomMemberEvent,
+  RoomStateEvent,
   SyncState,
 } from "matrix-js-sdk";
 import { decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sdk/lib/crypto-api";
+import { type Logger, logger as sdkLogger } from "matrix-js-sdk/lib/logger";
 
 import { serverNameFromMxid } from "./rules/servers.ts";
 
@@ -19,8 +23,20 @@ export interface Session {
   accessToken: string;
 }
 
+/** The SDK narrates every step through the console, which costs the phone seconds at each launch. */
+const quiet: Logger = {
+  trace: () => {},
+  debug: () => {},
+  info: () => {},
+  warn: (...said) => console.warn(...said),
+  error: (...said) => console.error(...said),
+  getChild: () => quiet,
+};
+(sdkLogger as unknown as { setLevel(level: "warn"): void }).setLevel("warn");
+
 const SESSION = "samtal.session";
 const STORE = "samtal";
+const FIRST_PAGE = 3;
 let secretKey: Uint8Array<ArrayBuffer> | undefined;
 
 export function savedSession(): Session | undefined {
@@ -41,6 +57,27 @@ export async function resolveServer(input: string): Promise<string> {
     // No discovery: the address itself is the server.
   }
   return url;
+}
+
+/**
+ * Leaves out, until the account has loaded, the work that loading would repeat at every launch; call the answer
+ * when it has.
+ *
+ * Nothing is decrypted: that would be every kept message of every chat, and the screens ask for what they draw.
+ * And where what loads is what was saved, the encryption isn't told of its members again. It saw them when they
+ * arrived; told again, it drops the key of every room somebody has ever left and looks up everyone in every other.
+ */
+function whileLoading(client: MatrixClient, listeners: (readonly [any, any])[]): () => void {
+  const decrypt = client.decryptEventIfNeeded;
+  client.decryptEventIfNeeded = () => Promise.resolve();
+  for (const [name, listener] of listeners) client.off(name, listener);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    client.decryptEventIfNeeded = decrypt;
+    for (const [name, listener] of listeners) client.on(name, listener);
+  };
 }
 
 /** SRV-2: whether the server takes a password, the one way this app has beside Beeper's code. */
@@ -70,22 +107,40 @@ export async function start(session: Session): Promise<MatrixClient> {
   const client = createClient({
     ...session,
     store,
+    logger: quiet,
+    // No calls yet: without this every launch asks for a TURN server and watches every room for calls.
+    disableVoip: true,
     cryptoCallbacks: {
       getSecretStorageKey: async ({ keys }) => (secretKey ? [Object.keys(keys)[0], secretKey] : null),
     },
   });
+  // The other half of the above: a call session for every room, thousands of them.
+  client.matrixRTC.start = () => {};
   await store.startup();
+  const saved = !!(await store.getSavedSyncToken());
+  const events = [RoomStateEvent.Events, RoomMemberEvent.Membership] as const;
+  const earlier = events.map((name) => new Set<unknown>(client.listeners(name)));
   await client.initRustCrypto({ cryptoDatabasePrefix: STORE });
+  const resume = whileLoading(
+    client,
+    // What the encryption listens with: the listeners that it has just added.
+    saved ? events.flatMap((name, i) => client.listeners(name).filter((l) => !earlier[i].has(l)).map((l) => [name, l] as const)) : [],
+  );
   const ready = new Promise<void>((resolve) => {
     const onSync = (state: SyncState) => {
+      resume();
       if (state !== SyncState.Prepared && state !== SyncState.Syncing) return;
       client.off(ClientEvent.Sync, onSync);
       resolve();
     };
     client.on(ClientEvent.Sync, onSync);
   });
-  // A small first page of each chat: a flip phone has little memory.
-  await client.startClient({ initialSyncLimit: 10, lazyLoadMembers: true });
+  // With thousands of chats, what isn't shown isn't asked for: who is online and who is typing.
+  const filter = new Filter(session.userId);
+  filter.setDefinition({ presence: { not_types: ["*"] }, room: { ephemeral: { types: ["m.receipt"] } } });
+  // On the first sync each chat brings only what its row in the list needs; a chat loads the rest when opened.
+  // Sliding sync is no way out: Beeper's leaves out every bridged chat (SYN-1).
+  await client.startClient({ initialSyncLimit: FIRST_PAGE, lazyLoadMembers: true, filter });
   await ready;
   return client;
 }

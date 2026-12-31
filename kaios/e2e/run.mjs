@@ -377,9 +377,27 @@ async function main() {
     step("the reply arrived encrypted, and the other client read it");
     await phone("SoftRight");
 
+    // The server is kept waiting, to see what there is meanwhile.
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    await page.route("**/_matrix/client/versions", async (route) => {
+      await held;
+      await route.continue();
+    });
     await page.reload();
+    await title("Chats · updating");
+    await listed(["Bob Berg", "Hiking group"], [...archived, ...gone]);
+    if (await page.getByText(reply).count()) throw new Error("The text of an encrypted message was stored in the clear");
+    await shot("updating");
+    await page.locator(".row", { hasText: "Hiking group" }).focus();
+    await press("Enter");
+    await title("Opening…");
+    release();
+    await message("walk 25").waitFor();
+    await page.unroute("**/_matrix/client/versions");
+    await phone("SoftRight");
     await see(reply);
-    step("still signed in after a restart");
+    step("after a restart the last list shows at once, and a chat chosen from it opens when the account has loaded");
     await page.getByText("WhatsApp · Got it").click();
     await see("Delivered");
     await see("Not encrypted");

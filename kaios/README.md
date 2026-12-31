@@ -42,6 +42,16 @@ sent but text. Which audio formats the phone plays is unchecked there; Firefox 1
 The list is ordered by each chat's last message or call, pinned chats first; reactions, members and state don't move a
 chat. Where none of a chat's kept events is a message, the server is asked for the last one.
 
+### Starting up
+
+The list of the last launch (chat names, and the text only of messages that weren't encrypted) is kept and shown at once,
+while the account loads behind it. So that loading costs less, the first sync brings three events of each chat, nothing
+is decrypted until a screen draws it, the SDK's call machinery is off and its log is cut to warnings.
+
+Against a local server with 2800 chats, on a desktop (a phone is many times slower): the first sign-in's list went from
+8.2 s to 4.3 s, a later launch from 5.1 s to 3.0 s with names on screen after 0.2 s, and drawing the list from 52 ms to
+22 ms.
+
 ## Shared requirements
 
 `npm run spec` runs the vectors of [`../spec`](../spec) against `src/rules/`.

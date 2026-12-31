@@ -1,6 +1,7 @@
 import "./boot-sw";
 import {
   ClientEvent,
+  Direction,
   type MatrixClient,
   type MatrixEvent,
   MatrixEventEvent,
@@ -20,6 +21,7 @@ import { fetchImage, type Media, mediaOf } from "./media.ts";
 import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
 import { onPlayer, playerLine, playing, stop, toggle } from "./player.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
+import { remember, remembered, type Row } from "./snapshot.ts";
 import { el, isShowing, labels, redraw, type Screen, show } from "./ui";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
@@ -160,8 +162,40 @@ function matrixForm(): void {
   );
 }
 
+/**
+ * What was in the list last time, while the account loads. A chat chosen here opens when it has: the returned
+ * function says which.
+ */
+function loading(): () => string | undefined {
+  const rows = remembered();
+  let chosen: string | undefined;
+  if (!rows.length) {
+    message("Samtal", "Loading your chats… The first time takes longest.");
+    return () => undefined;
+  }
+  const choose = () => {
+    chosen = (document.activeElement as HTMLElement).dataset.id;
+    if (chosen) document.getElementById("title")!.textContent = "Opening…";
+  };
+  show({
+    title: "Chats · updating",
+    ok: { label: "Open", run: choose },
+    render: (root) =>
+      root.append(
+        ...rows.map(({ id, title, about }) => {
+          const row = el("button", { className: "row", onclick: choose }, el("b", {}, title), el("span", {}, about || " "));
+          row.dataset.id = id;
+          return row;
+        }),
+      ),
+  });
+  return () => chosen ?? (document.activeElement as HTMLElement | null)?.dataset.id;
+}
+
 async function open(session: Session): Promise<void> {
-  message("Samtal", "Loading your chats… The first time takes longest.");
+  const before = loading();
+  // Loading keeps the processor busy: the screen is painted first.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
   try {
     client = await start(session);
   } catch (error) {
@@ -202,10 +236,14 @@ async function open(session: Session): Promise<void> {
   // A notification can have started the app, with its chat in the address.
   const wanted = /^#room=(.+)$/.exec(location.hash)?.[1];
   if (wanted) history.replaceState(null, "", location.pathname);
+  // The row that was chosen, or had the focus, while loading.
+  const chosen = document.getElementById("title")!.textContent === "Opening…";
+  const at = before();
   if (!(await isVerified(client))) verify();
   else {
-    chats();
+    chats(at);
     if (wanted) openRoom(decodeURIComponent(wanted));
+    else if (chosen && at) openRoom(at);
   }
 }
 
@@ -305,6 +343,7 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
     ok: { label: "Open", run: () => (document.activeElement as HTMLElement).click() },
     render: (root) => {
       const rooms = conversations(client, archived);
+      const kept: Row[] = [];
       for (const { room, pinned, unsure } of rooms.slice(0, limit)) {
         const last = lastMessage(room);
         // Only what is drawn is decrypted or asked for.
@@ -322,7 +361,14 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
         );
         row.dataset.id = room.roomId;
         root.append(row);
+        const secret = encrypted(room) || last?.isEncrypted();
+        kept.push({
+          id: room.roomId,
+          title: `${marks ? `${marks} ` : ""}${name}`,
+          about: secret ? (bridgeOf(room)?.name ?? "") : about,
+        });
       }
+      if (!archived) remember(kept.slice(0, ROWS));
       if (rooms.length > limit) {
         const more = () => chats(undefined, limit + ROWS, archived);
         root.append(el("button", { className: "row", onclick: more }, el("b", {}, "More chats…")));
@@ -472,6 +518,13 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
   show(screen);
   draw();
   list.scrollTop = list.scrollHeight;
+  // The list asks for a few messages of each chat; an opened one gets a screenful.
+  if (messages().length < 8 && room.getLiveTimeline().getPaginationToken(Direction.Backward)) {
+    void client.scrollback(room, 20).then(
+      () => isShowing(screen) && draw(),
+      (error) => (status.textContent = reason(error)),
+    );
+  }
   const wanted = at.focus && list.querySelector<HTMLElement>(`[data-id="${CSS.escape(at.focus)}"]`);
   if (wanted) wanted.focus();
   else input.focus();
