@@ -7,6 +7,8 @@ const KEY = "samtal.at";
 /** How many chats are asked about after one launch, the busiest first, and how many at a time. */
 const MOST = 200;
 const AT_ONCE = 4;
+/** Edits are messages too, and not every server filters by type, so more than one event is asked for. */
+const EVENTS = 30;
 const TYPES = [
   "m.room.message",
   "m.room.encrypted",
@@ -85,12 +87,15 @@ export function ask(client: MatrixClient, room: Room, changed: () => void): void
   running++;
   const filter = new Filter(client.getUserId()!);
   filter.setDefinition({ room: { timeline: { types: TYPES } } });
-  // Edits are messages too, so a few are asked for.
   client
-    .createMessagesRequest(roomId, null, 5, Direction.Backward, filter)
+    .createMessagesRequest(roomId, null, EVENTS, Direction.Backward, filter)
     .then(({ chunk }) => {
       const event = chunk.map(client.getEventMapper({ decrypt: false })).find(isMessage);
-      if (!event) return keep(roomId, 1);
+      if (!event) {
+        // A chat that was read to its start and has no message goes to the end.
+        if (chunk.length < EVENTS) keep(roomId, 1);
+        return;
+      }
       fetched.set(roomId, event);
       keep(roomId, event.getTs());
     })
