@@ -1192,6 +1192,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             StatusLine("Kept out of the list", "${listed.count { it.archived }} archived, ${trashed.value.size} in the trash, ${listed.count { it.hiddenByLabel }} by labels"),
             StatusLine("Message requests", "${_messageRequests.value.size}"),
             StatusLine("Push", push.distributor?.let { (if (it == accountContext.packageName) "Google Play services" else "UnifiedPush") + if (push.endpoint != null) "" else ", not registered yet" } ?: "None: checked in the background"),
+            // Without it the homeserver sends this phone nothing, whatever the line above says.
+            StatusLine("Server has this phone's pusher", push.endpoint?.let { endpoint ->
+                runCatching { hasPusher(endpoint) }.getOrNull()?.let { if (it) "yes" else "no" } ?: "couldn't ask"
+            } ?: "nothing registered"),
             StatusLine("Recent pushes", dev.send.matrix.notifications.PushLog.lines(appContext).takeLast(20).joinToString("\n", prefix = "\n").ifBlank { "none yet" }),
         )
     }

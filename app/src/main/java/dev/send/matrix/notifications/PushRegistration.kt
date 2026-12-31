@@ -497,7 +497,9 @@ class SendPushService : PushService() {
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        val event = parsePushPayload(message.content) ?: return
+        val event = parsePushPayload(message.content)
+        // Kept in the history too: a push that can't be used is not the same as none.
+        if (event == null) return PushLog.add(this, if (message.decrypted) "push arrived without an event" else "push arrived that couldn't be decrypted")
         onPushed(PushRegistration.accountOf(this, instance) ?: return, event)
     }
 
@@ -514,7 +516,7 @@ class SendPushService : PushService() {
 /** A push says that [event] waits at the homeserver. */
 internal fun onPushed(context: Context, event: PushedEvent) {
     logPerfStep("push received")
-    PushLog.add(context, "push arrived")
+    PushLog.add(context, "push arrived for account ${context.accountId()}")
     CallTimings.shared.arrived(event.eventId, "push")
     PushedEvents.fetch(context, event)
     PushEventWorker.enqueue(context, event)
