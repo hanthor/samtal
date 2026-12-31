@@ -1493,7 +1493,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal suspend fun readMessage(roomId: String, eventId: String): ParsedNotification.Message? = withContext(Dispatchers.IO) {
         try {
             val sdk = requireClient()
-            fun declined(why: String): ParsedNotification.Message? = null.also { logPerfStep("alone: $why") }
+            // Also in the push history: what is read the slower way is what a late notification waited for.
+            fun declined(why: String): ParsedNotification.Message? = null.also {
+                logPerfStep("alone: $why")
+                dev.send.matrix.notifications.PushLog.add(appContext, "not read by itself: $why")
+            }
             sdk.getRoom(roomId)?.use inRoom@{ room ->
                 val mode = requireNotificationSettings()
                     .getRoomNotificationSettings(roomId, room.isEncrypted(), room.activeMembersCount() <= 2uL).mode
@@ -1503,6 +1507,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 room.loadOrFetchEvent(eventId).use inEvent@{ event ->
                     logPerfStep("alone: event read")
                     val content = (event.content() as? TimelineEventContent.MessageLike)?.content ?: return@inEvent declined("not a message")
+                    if (content is MessageLikeEventContent.RoomEncrypted) return@inEvent declined("no key for it yet")
                     val body = notificationText(content) ?: return@inEvent declined("nothing to say")
                     val senderId = event.senderId()
                     if (senderId in sdk.ignoredUsers()) return@inEvent declined("ignored sender")

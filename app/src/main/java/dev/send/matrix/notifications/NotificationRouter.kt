@@ -97,7 +97,7 @@ internal object NotificationRouter {
             repository.readMessage(roomId, eventId)?.let { message ->
                 logPerfStep("event read")
                 ahead.join()
-                PushLog.add(context, "read by itself: handed to notifications")
+                PushLog.add(context, "read by itself${sentAgo(message)}: handed to notifications")
                 route(context, message)
                 ring.cancel()
                 return@coroutineScope true
@@ -107,7 +107,7 @@ internal object NotificationRouter {
             logPerfStep("event read")
             // Whichever comes second finds the ring claimed.
             val parsed = item?.let { parseNotification(it, roomId) }
-            PushLog.add(context, if (parsed == null) "read: nothing to notify (push rules, or gone)" else "read: handed to notifications")
+            PushLog.add(context, if (parsed == null) "read: nothing to notify (push rules, or gone)" else "read${sentAgo(parsed)}: handed to notifications")
             // Only a message waits for them; a ring goes on at once.
             if (parsed is ParsedNotification.Message) ahead.join()
             if (parsed == null) ahead.cancel()
@@ -115,6 +115,20 @@ internal object NotificationRouter {
             ring.cancel()
             true
         }
+    }
+
+    /**
+     * How old a message is when it is read, for the push history: it tells a push that came late from one that took
+     * long to read. Empty for what has no time of its own.
+     */
+    internal fun sentAgo(parsed: ParsedNotification, now: Long = System.currentTimeMillis()): String {
+        val sent = when (parsed) {
+            is ParsedNotification.Message -> parsed.timestampMillis
+            is ParsedNotification.Encrypted -> parsed.undecrypted.timestampMillis
+            is ParsedNotification.IncomingCall -> parsed.sentAtMillis
+            is ParsedNotification.Request -> return ""
+        }
+        return ", sent ${(now - sent).coerceAtLeast(0) / 1000} s ago"
     }
 
     /**
