@@ -357,6 +357,38 @@ class GooglePushTest {
     }
 
     @Test
+    fun aDroppedEndpointRenewsEveryAccountsTogether() {
+        val registry = AccountRegistry.get(app)
+        registry.signedIn(FIRST_ACCOUNT, "@alice:example.org")
+        val work = AccountContext(app, registry.prepare())
+        registry.signedIn(work.accountId, "@a.moreau:work.example.com")
+        val workPrefs = work.getSharedPreferences("send_push", android.content.Context.MODE_PRIVATE)
+        // Named, as the app's own context stands for whichever account is on screen.
+        val home = AccountContext(app, FIRST_ACCOUNT)
+        installPlayServices()
+        PushRegistration.start(home)
+        prefs().edit().putString("endpoint", ENDPOINT).commit()
+        val first = registrations().last().getStringExtra("token")!!
+        PushRegistration.start(work)
+        workPrefs.edit().putString("endpoint", "${ENDPOINT}2").commit()
+        val second = registrations().last().getStringExtra("token")!!
+        assertTrue(first != second)
+
+        PushRegistration.pusherListed = { _, _ -> false }
+        val asked = registrations().size
+        runBlocking { PushRegistration.recheck(home) }
+        assertNull(prefs().getString("endpoint", null))
+        assertNull(workPrefs.getString("endpoint", null))
+        // Nothing is asked for until Google has answered for both.
+        assertEquals(asked, registrations().size)
+        answerUnregistrations()
+        await("both registered anew") { registrations().size >= asked + 2 }
+        val anew = registrations().drop(asked).map { it.getStringExtra("token") }
+        assertEquals(2, anew.toSet().size)
+        assertTrue(first !in anew && second !in anew)
+    }
+
+    @Test
     fun switchingBackToGoogleAtOnceWaitsForTheUnregistration() {
         subscribed()
         PushRegistration.useBackgroundSync(app)

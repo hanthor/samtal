@@ -295,7 +295,7 @@ internal object PushRegistration {
             synchronized(registering) {
                 // Signed out, or push was changed, while asking.
                 if (prefs(context).getString(KEY_ENDPOINT, null) != endpoint) return@synchronized
-                if (listed == false) giveUp(context)
+                if (listed == false) giveUpGoogle(context)
                 register(context)
             }
             updateBackgroundSync(context)
@@ -313,7 +313,7 @@ internal object PushRegistration {
         synchronized(registering) {
             if (prefs(context).getString(KEY_ENDPOINT, null) != endpoint) return
             PushLog.add(context, "the homeserver dropped the push registration: registering again")
-            if (GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) giveUp(context)
+            if (GooglePush.isOwn(context, UnifiedPush.getSavedDistributor(context))) giveUpGoogle(context)
             register(context)
         }
         updateBackgroundSync(context)
@@ -349,6 +349,19 @@ internal object PushRegistration {
             if (GoogleUnregistrations.defer(context)) return
         }
         UnifiedPush.register(context.applicationContext, instanceOf(context.accountId()), "Samtal", vapid, keys(context))
+    }
+
+    /**
+     * Gives up [context]'s endpoint and every other account's with Google, and asks for the others' anew; the caller asks
+     * for its own. All name the same key, so Google may drop one account's subscription along with another's, and asking
+     * again without dropping it first can return the same dead endpoint: renewed one at a time, the accounts can go on
+     * ending each other's. All the unregistrations are asked for before any registration, which waits for their answers.
+     */
+    private fun giveUpGoogle(context: Context) {
+        val others = accounts(context).filter { it.accountId() != context.accountId() && prefs(it).getString(KEY_VAPID, null) != null }
+        giveUp(context)
+        others.forEach(::giveUp)
+        others.forEach(::register)
     }
 
     /** Drops the account's registration with Google, so that the next one gets an endpoint of its own. */
@@ -497,7 +510,9 @@ class SendPushService : PushService() {
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        val event = parsePushPayload(message.content) ?: return
+        val event = parsePushPayload(message.content)
+        // Kept in the history too: a push that can't be used is not the same as none.
+        if (event == null) return PushLog.add(this, if (message.decrypted) "push arrived without an event" else "push arrived that couldn't be decrypted")
         onPushed(PushRegistration.accountOf(this, instance) ?: return, event)
     }
 
@@ -514,7 +529,7 @@ class SendPushService : PushService() {
 /** A push says that [event] waits at the homeserver. */
 internal fun onPushed(context: Context, event: PushedEvent) {
     logPerfStep("push received")
-    PushLog.add(context, "push arrived")
+    PushLog.add(context, "push arrived for account ${context.accountId()}")
     CallTimings.shared.arrived(event.eventId, "push")
     PushedEvents.fetch(context, event)
     PushEventWorker.enqueue(context, event)

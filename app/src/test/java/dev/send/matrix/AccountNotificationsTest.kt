@@ -336,6 +336,14 @@ class AccountNotificationsTest {
     }
 
     @Test
+    fun thePushHistorySaysHowOldAMessageWas() {
+        val sent = message("\$1")
+        assertEquals(", sent 90 s ago", NotificationRouter.sentAgo(sent, sent.timestampMillis + 90_500))
+        // A phone's clock behind the server's doesn't make a message from the future.
+        assertEquals(", sent 0 s ago", NotificationRouter.sentAgo(sent, sent.timestampMillis - 5_000))
+    }
+
+    @Test
     fun thePushHistoryKeepsTheLatest() {
         repeat(70) { PushLog.add(first, "push $it") }
         val lines = PushLog.lines(first)
