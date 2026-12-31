@@ -39,6 +39,9 @@ On a message with a photo, OK shows it full screen. On a voice message or record
 when the chat is left. A file over 12 MB isn't opened. Video and other files only say what they are, and nothing can be
 sent but text. Which audio formats the phone plays is unchecked there; Firefox 123 plays the Ogg Opus of a voice message.
 
+The list is ordered by each chat's last message or call, pinned chats first; reactions, members and state don't move a
+chat. Where none of a chat's kept events is a message, the server is asked for the last one.
+
 ## Shared requirements
 
 `npm run spec` runs the vectors of [`../spec`](../spec) against `src/rules/`.
@@ -54,7 +57,7 @@ sent but text. Which audio formats the phone plays is unchecked there; Firefox 1
 | BRG-1, BRG-2, BRG-3 | Network name, contact name and bot left out. No network pictures |
 | BRG-6, BRG-7 | Done, but no link previews; view-once and unfetched media only say what they are |
 | BRG-9 | Photos, stickers and voice messages that Beeper's bridges encrypt open. Checked against the Android tests' samples, not against Beeper |
-| BPR-5 | Archived chats are listed apart; the app can't archive yet |
+| BPR-5 | Low priority chats and, on Beeper, done ones are listed apart; the app can't archive yet. Left out altogether, as in the Android app: trashed, snoozed, blocked, hidden by a label, spaces and rooms that moved |
 | LBL-1 | Hidden labels are left out; labels aren't shown or edited |
 | MSG-1 | Read receipts only |
 | MSG-2, MSG-3, BRG-4, BRG-5, BRG-8, BPR-3, BPR-4, BPR-6 | Not yet |

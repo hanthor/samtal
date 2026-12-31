@@ -1,5 +1,6 @@
 import "./boot-sw";
 import {
+  ClientEvent,
   type MatrixClient,
   type MatrixEvent,
   MatrixEventEvent,
@@ -9,7 +10,9 @@ import {
 } from "matrix-js-sdk";
 
 import "./style.css";
-import { bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, writerOf } from "./chats.ts";
+import { bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
+import { conversations, placer } from "./inbox.ts";
+import { ask, isMessage, lastMessage } from "./recency.ts";
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
@@ -172,10 +175,17 @@ async function open(session: Session): Promise<void> {
   }
   // Many events arrive at once during a sync; one redraw covers them.
   let pending = false;
+  let cost = 0;
   const changed = () => {
     if (pending) return;
     pending = true;
-    setTimeout(() => ((pending = false), onChange?.()), 200);
+    // With thousands of chats a redraw costs enough that a busy sync mustn't ask for one after another.
+    setTimeout(() => {
+      pending = false;
+      const began = performance.now();
+      onChange?.();
+      cost = performance.now() - began;
+    }, Math.min(2000, Math.max(200, cost * 10)));
   };
   client.on(RoomEvent.Timeline, changed);
   client.on(RoomEvent.Name, changed);
@@ -184,6 +194,8 @@ async function open(session: Session): Promise<void> {
   client.on(MatrixEventEvent.Decrypted, changed);
   client.on(RoomEvent.Tags, changed);
   client.on(RoomEvent.AccountData, changed);
+  client.on(ClientEvent.AccountData, changed);
+  client.on(RoomEvent.MyMembership, changed);
   notify(client, { reading: () => reading, open: openRoom });
   // Coming back to the app reads what is on the screen.
   document.addEventListener("visibilitychange", () => !document.hidden && onChange?.());
@@ -201,7 +213,7 @@ function openRoom(roomId: string): void {
   const room = client.getRoom(roomId);
   if (!room) return;
   dismiss(roomId);
-  if (reading !== roomId) chat(room, ROWS, stateOf(client, room).archived);
+  if (reading !== roomId) chat(room, ROWS, placer(client)(room)?.archived ?? false);
 }
 
 function verify(): void {
@@ -283,19 +295,6 @@ function verifyByKey(): void {
 
 // Chats
 
-/** Messages only: membership changes, reactions and edits don't get a line of their own. */
-function messagesOf(room: Room): MatrixEvent[] {
-  return room
-    .getLiveTimeline()
-    .getEvents()
-    .filter(
-      (event) =>
-        ["m.room.message", "m.room.encrypted", "m.sticker"].includes(event.getType()) &&
-        !event.isRelation("m.replace") &&
-        !event.isRelation("m.annotation"),
-    );
-}
-
 const unread = (room: Room) => room.getUnreadNotificationCount(NotificationCountType.Total) ?? 0;
 
 function chats(focus?: string, limit = ROWS, archived = false): void {
@@ -305,21 +304,15 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
     left: { label: "Options", run: () => options() },
     ok: { label: "Open", run: () => (document.activeElement as HTMLElement).click() },
     render: (root) => {
-      const rooms = client
-        .getVisibleRooms()
-        .filter((room) => room.getMyMembership() === "join" && !room.isSpaceRoom())
-        .map((room) => ({ room, state: stateOf(client, room) }))
-        .filter(({ state }) => !state.hidden && state.archived === archived)
-        .sort(
-          (a, b) =>
-            Number(b.state.pinned) - Number(a.state.pinned) ||
-            b.room.getLastActiveTimestamp() - a.room.getLastActiveTimestamp(),
-        );
-      for (const { room, state } of rooms.slice(0, limit)) {
-        const last = messagesOf(room).at(-1);
+      const rooms = conversations(client, archived);
+      for (const { room, pinned, unsure } of rooms.slice(0, limit)) {
+        const last = lastMessage(room);
+        // Only what is drawn is decrypted or asked for.
+        if (last?.shouldAttemptDecryption()) void client.decryptEventIfNeeded(last);
+        if (unsure) ask(client, room, () => onChange?.());
         const count = unread(room);
         const name = nameOf(client, room);
-        const marks = [state.pinned && "📌", !encrypted(room) && "🔓"].filter(Boolean).join("");
+        const marks = [pinned && "📌", !encrypted(room) && "🔓"].filter(Boolean).join("");
         const about = [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
         const row = el(
           "button",
@@ -384,6 +377,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
   /** The photos and recordings among the messages on the screen, by event. */
   const media = new Map<string, Media>();
 
+  const messages = () => room.getLiveTimeline().getEvents().filter(isMessage);
   const send = () => {
     const text = input.value.trim();
     if (!text) return;
@@ -403,7 +397,8 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     draw();
   };
   const draw = () => {
-    const events = messagesOf(room);
+    const events = messages();
+    for (const event of events) if (event.shouldAttemptDecryption()) void client.decryptEventIfNeeded(event);
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
     const scrolled = list.scrollTop;

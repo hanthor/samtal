@@ -14,7 +14,6 @@ import {
   SEND_STATUS_TYPE,
 } from "./rules/bridges.ts";
 import { clock } from "./media.ts";
-import { conversationState, INBOX_DONE_EVENT_TYPE, LABELS_EVENT_TYPE } from "./rules/marks.ts";
 import { isBeeper } from "./rules/servers.ts";
 
 const beeperAccount = (client: MatrixClient) => isBeeper(client.getHomeserverUrl());
@@ -46,17 +45,6 @@ export function nameOf(client: MatrixClient, room: Room): string {
   return !named && others.length ? others.map((m) => m.name).join(", ") : room.name;
 }
 
-export function stateOf(client: MatrixClient, room: Room) {
-  // The SDK types only the specification's account data.
-  const account = client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents);
-  return conversationState({
-    tags: Object.keys(room.tags),
-    labelSettings: account?.getContent(),
-    done: beeperAccount(client) ? room.getAccountData(INBOX_DONE_EVENT_TYPE)?.getContent() : undefined,
-    lastTimestampMillis: room.getLastActiveTimestamp(),
-  });
-}
-
 /** BRG-6: what the room's bridge bot reported about the account's own messages. */
 export function deliveries(room: Room): Record<string, Delivery> {
   const botId = bridgeOf(room)?.botId;
@@ -80,6 +68,7 @@ export function textOf(event: MatrixEvent, bridged: boolean): string {
   if (extras.viewLimit) return "View-once media. Open it in the app it came from.";
   if (extras.unfetchedType) return "Media not fetched yet";
   const { msgtype, body } = content;
+  if (event.getType().startsWith("m.call.") || event.getType().includes("rtc.notification")) return "Call";
   if (event.getType() === "m.sticker") return "🖼 Sticker";
   if (msgtype === "m.image") {
     // As the specification has it: the text is a caption only beside a file name that differs.

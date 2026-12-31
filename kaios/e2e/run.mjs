@@ -12,6 +12,8 @@ import { preview } from "vite";
 import { decryptFile } from "../src/rules/files.ts";
 
 const HOMESERVER = process.env.HOMESERVER ?? "http://127.0.0.1:8008";
+// Where the built app is served; moved when something else has the port.
+const APP_PORT = Number(process.env.APP_PORT ?? 4317);
 const SHOTS = new URL("shots/", import.meta.url).pathname;
 const PASSWORD = "throwaway-test-password";
 const run = Date.now().toString(36);
@@ -53,6 +55,69 @@ async function room(owner, guest, options) {
 }
 
 const encrypted = { type: "m.room.encryption", state_key: "", content: { algorithm: "m.megolm.v1.aes-sha2" } };
+
+/** A chat of each kind that the inbox leaves out, and two that it keeps. */
+async function seedKeptOut(alice, bob) {
+  const mallory = await person("mallory", "Mallory");
+  const make = async (name, options = {}, guest = bob) => {
+    const id = await room(alice, guest, { name, ...options });
+    await guest.client.sendTextMessage(id, `hello from ${name}`);
+    return id;
+  };
+  const mark = (id, type, content) => alice.client.setRoomAccountData(id, type, content);
+  const done = (id) => mark(id, "com.beeper.inbox.done", { at_ts: Date.now() + 500, updated_ts: Date.now() });
+
+  // The order of the list: by the last message, whatever else has happened since.
+  const pinned = await make("Pinned long ago");
+  await alice.client.setRoomTag(pinned, "m.favourite", {});
+  await pause(1100);
+  const older = await make("Older talk");
+  await pause(1100);
+  await make("Newer talk");
+  await pause(1100);
+  const [talk] = (await alice.client.createMessagesRequest(older, null, 1, "b")).chunk;
+  await bob.client.sendEvent(older, "m.reaction", { "m.relates_to": { rel_type: "m.annotation", event_id: talk.event_id, key: "👍" } });
+  await alice.client.invite(older, mallory.userId);
+  await mallory.client.joinRoom(older);
+  await mallory.client.leave(older);
+  // Enough that the message isn't among what the first sync brings.
+  for (let i = 0; i < 4; i++) await alice.client.setRoomTopic(older, `topic ${i}`);
+
+  const finished = await make("Done chat");
+  const reacted = await make("Done, then a reaction");
+  const revived = await make("Back again");
+  await pause(1000);
+  for (const id of [finished, reacted, revived]) await done(id);
+  await pause(1500);
+  // What happens in a chat without anyone writing: it stays done.
+  const { event_id } = await alice.client.sendTextMessage(finished, "unused");
+  await alice.client.redactEvent(finished, event_id);
+  await done(finished);
+  await pause(1000);
+  await alice.client.setRoomTopic(finished, "a new topic");
+  const [last] = (await alice.client.createMessagesRequest(reacted, null, 1, "b")).chunk;
+  await bob.client.sendEvent(reacted, "m.reaction", { "m.relates_to": { rel_type: "m.annotation", event_id: last.event_id, key: "👍" } });
+  await bob.client.sendTextMessage(revived, "one more thing");
+
+  const trashed = await make("Trashed chat");
+  await alice.client.setAccountData("dev.send.trash", { rooms: { [trashed]: { trashed_at: Date.now(), was_muted: false } } });
+  const hidden = await make("Hidden by label");
+  await alice.client.setRoomTag(hidden, "u.hidden", {});
+  await alice.client.setAccountData("dev.send.labels", { labels: { "u.hidden": { hidden: true } } });
+  const snoozed = await make("Snoozed chat");
+  await alice.client.setAccountData("dev.send.chats", {
+    rooms: { [snoozed]: { hidden_until: Date.now() + 3_600_000, hidden_after: Date.now() + 60_000 } },
+  });
+  const blocked = await make("Blocked chat", { is_direct: true }, mallory);
+  await alice.client.setAccountData("m.direct", { [mallory.userId]: [blocked] });
+  await alice.client.setIgnoredUsers([mallory.userId]);
+  await make("A space", { creation_content: { type: "m.space" } });
+
+  const before = await make("Old home");
+  const after = await make("Moved here", { creation_content: { predecessor: { room_id: before, event_id: "$gone" } } });
+  await alice.client.sendStateEvent(before, "m.room.tombstone", { body: "moved", replacement_room: after }, "");
+  return { finished, older };
+}
 
 /** An account with a recovery key, an encrypted chat, a group with history, a bridged chat and an archived one. */
 async function seed() {
@@ -102,9 +167,10 @@ async function seed() {
     delivered_to_users: [bob.userId],
     "m.relates_to": { event_id },
   });
+  const { finished, older } = await seedKeptOut(alice, bob);
   // Time for the room keys to reach the backup.
   await pause(4000);
-  return { alice, bob, chat, group, recovery: recovery.encodedPrivateKey };
+  return { alice, bob, chat, group, finished, older, recovery: recovery.encodedPrivateKey };
 }
 
 /**
@@ -184,7 +250,7 @@ async function main() {
   mkdirSync(SHOTS, { recursive: true });
   await tapNotification();
   await beeperFiles();
-  const { alice, bob, chat, group, recovery } = await seed();
+  const { alice, bob, chat, group, finished, older, recovery } = await seed();
   const reply = "Sent from the flip phone";
   const received = new Promise((resolve) => {
     bob.client.on(MatrixEventEvent.Decrypted, (event) => {
@@ -194,13 +260,15 @@ async function main() {
     });
   });
 
-  const server = await preview({ root: new URL("..", import.meta.url).pathname, preview: { host: "127.0.0.1", port: 4317, strictPort: true } });
+  const server = await preview({ root: new URL("..", import.meta.url).pathname, preview: { host: "127.0.0.1", port: APP_PORT, strictPort: true } });
   const browser = await firefox.launch();
   const page = await browser.newPage({ viewport: { width: 240, height: 320 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   // Headless Firefox shows no notifications, so they are written down instead.
   await page.addInitScript(() => {
+    // Beeper's done markers count only on Beeper; this server is told to pass for it.
+    localStorage.setItem("samtal.test.beeper", "1");
     window.notes = [];
     window.Notification = class {
       static permission = "granted";
@@ -241,7 +309,7 @@ async function main() {
   try {
     page.setDefaultTimeout(60_000);
     say(`Firefox ${browser.version()}`);
-    await page.goto("http://127.0.0.1:4317/");
+    await page.goto(`http://127.0.0.1:${APP_PORT}/`);
     await press("ArrowDown");
     await press("Enter");
     await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
@@ -269,7 +337,34 @@ async function main() {
     await see("coffee");
     await shot("chats");
     step("signed in, and the other person's messages are decrypted");
-    if (await page.getByText("Old project").count()) throw new Error("An archived chat is among the others");
+    const names = async () => (await page.locator("#screen .row b").allInnerTexts()).map((t) => t.replace(/^[📌🔓 ]+| \(\d+\)$/gu, ""));
+    const listed = async (here, not) => {
+      const all = await names();
+      const missing = here.filter((name) => !all.includes(name));
+      const extra = not.filter((name) => all.includes(name));
+      if (missing.length || extra.length) throw new Error(`Listed ${all}; missing ${missing}; not wanted ${extra}`);
+    };
+    const archived = ["Old project", "Done chat", "Done, then a reaction"];
+    const gone = ["Trashed chat", "Hidden by label", "Snoozed chat", "Blocked chat", "A space", "Old home"];
+    await listed(["Bob Berg", "Hiking group", "Back again", "Moved here"], [...archived, ...gone]);
+    step("done, low priority, trashed, snoozed, blocked, hidden and moved chats are not in the inbox");
+
+    const inOrder = async () => {
+      await page.waitForFunction(() => {
+        const all = [...document.querySelectorAll("#screen .row b")].map((b) => b.textContent);
+        const at = (name) => all.findIndex((text) => text.includes(name));
+        return at("Pinned long ago") === 0 && at("Newer talk") > 0 && at("Newer talk") < at("Older talk");
+      }, undefined, { timeout: 20_000 });
+      await page.locator(".row", { hasText: "Older talk" }).getByText("hello from Older talk").waitFor();
+    };
+    await inOrder();
+    const [talk] = (await alice.client.createMessagesRequest(older, null, 30, "b")).chunk.filter((e) => e.type === "m.room.message");
+    await bob.client.sendEvent(older, "m.reaction", { "m.relates_to": { rel_type: "m.annotation", event_id: talk.event_id, key: "🎉" } });
+    await alice.client.setRoomTopic(older, "another topic");
+    await alice.client.setRoomName(older, "Older talk, renamed");
+    await see("Older talk, renamed");
+    await inOrder();
+    step("pinned chats come first, then by last message: reactions, members and state don't move a chat up");
 
     await page.getByText("coffee").click();
     await see("Saturday");
@@ -303,9 +398,15 @@ async function main() {
     await phone("SoftLeft");
     await page.getByText("Archived chats").click();
     await see("Old project");
-    step("the archived chat is listed apart");
+    await listed(archived, [...gone, "Back again", "Bob Berg"]);
+    step("low priority and done chats are listed apart, and a state change or reaction doesn't bring one back");
     await press("Backspace");
     await title(/^Chats$/);
+    await bob.client.sendTextMessage(finished, "are you there after all?");
+    await see("are you there after all?");
+    await alice.client.setRoomAccountData(finished, "com.beeper.inbox.done", { at_ts: Date.now() + 500 });
+    await page.getByText("are you there after all?").waitFor({ state: "detached" });
+    step("a new message brings a done chat back, and marking it done takes it out, while the list is open");
     await bob.client.sendTextMessage(chat, "Are you there?");
     await noted("Are you there?");
     const [first] = (await notes()).filter((n) => n.body === "Are you there?");

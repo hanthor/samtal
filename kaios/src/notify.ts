@@ -10,6 +10,8 @@ import {
 } from "matrix-js-sdk";
 
 import { isBridged, nameOf, textOf, writerOf } from "./chats.ts";
+import { placer } from "./inbox.ts";
+import { isMessage } from "./recency.ts";
 import { allowNotification, LABELS_EVENT_TYPE, MUTE_EVENT_TYPE } from "./rules/marks.ts";
 
 const OFF = "samtal.notify.off";
@@ -80,12 +82,13 @@ export function notify(client: MatrixClient, { reading, open }: Watcher): void {
     const room = client.getRoom(event.getRoomId());
     const eventId = event.getId();
     if (!room || !eventId || room.getMyMembership() !== "join" || event.getSender() === me) return;
-    if (!["m.room.message", "m.room.encrypted", "m.sticker"].includes(event.getType())) return;
-    if (event.isRelation("m.replace") || event.isRedacted() || Date.now() - event.getTs() > FRESH_MILLIS) return;
+    if (!isMessage(event) || event.isRedacted() || Date.now() - event.getTs() > FRESH_MILLIS) return;
     if (room.hasUserReadEvent(me, eventId) || (!document.hidden && reading() === room.roomId)) return;
     // The account's push rules say what notifies (a muted room doesn't), then Beeper's mute and the labels.
     const actions = client.getPushActionsForEvent(event, true);
     if (!actions?.notify || !allowed(room, !!actions.tweaks?.highlight)) return;
+    // What is in the trash, snoozed, blocked or hidden stays quiet.
+    if (!placer(client)(room)) return;
     if (notificationState() !== "on") return;
     const bridged = isBridged(room, event);
     const { name, text } = writerOf(room, event);

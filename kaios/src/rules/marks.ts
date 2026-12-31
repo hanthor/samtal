@@ -30,6 +30,16 @@ export function allowNotification({ tags, labelSettings, mute, mention, now }: A
   });
 }
 
+/** A chat snoozed in Samtal (its entry in `dev.send.chats`): away until then, or until a newer message. */
+export function snoozed(
+  entry: { hidden_until?: unknown; hidden_after?: unknown; hidden_keep?: unknown } | undefined,
+  lastTimestampMillis: number,
+  now: number,
+): boolean {
+  const until = Number(entry?.hidden_until ?? 0);
+  return now < until && (entry!.hidden_keep === true || lastTimestampMillis <= Number(entry!.hidden_after ?? 0));
+}
+
 export interface Marks {
   /** The room's tags, by name. */
   tags: string[];
