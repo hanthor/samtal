@@ -30,8 +30,15 @@
     "permissions": {
       "desktop-notification": {
         "description": "To tell you about new messages."
+      },
+      "push": {
+        "description": "To tell you about new messages and calls while the app is closed."
+      },
+      "alarms": {
+        "description": "To show an incoming call over other apps."
       }
     },
+    "messages": ["alarm"],
     "serviceworker": {
       "script_url": "/sw.js",
       "update_via_cache": "none"

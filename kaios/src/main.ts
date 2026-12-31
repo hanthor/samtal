@@ -15,6 +15,7 @@ import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
 import { fetchImage, type Media, mediaOf } from "./media.ts";
 import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
+import { checkPush, forgetPush, syncPush, testPush } from "./push.ts";
 import { onPlayer, playerLine, playing, stop, toggle } from "./player.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
 import { el, isShowing, labels, redraw, type Screen, show } from "./ui";
@@ -33,6 +34,27 @@ function message(title: string, text: string): void {
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+// Whether this phone can be pushed to (push.ts).
+
+async function pushCheck(back: () => void, anew = false, said = ""): Promise<void> {
+  onChange = reading = undefined;
+  const signedIn = savedSession() ? client : undefined;
+  const draw = (lines: string[], done: boolean) =>
+    show({
+      title: "Push check",
+      back,
+      left: { label: "Back", run: back },
+      ok: done ? { label: "Test push", run: () => void testPush().catch(reason).then((answer) => pushCheck(back, false, answer)) } : undefined,
+      right: done ? { label: "Renew", run: () => void pushCheck(back, true) } : undefined,
+      // One focusable block, so that Up and Down scroll through what doesn't fit.
+      render: (root) =>
+        root.append(el("div", { className: "msg", tabIndex: 0 }, ...lines.map((line) => el("p", { className: "note" }, line)))),
+    });
+  draw(["Checking…"], false);
+  const lines = await checkPush(signedIn, anew);
+  draw(said ? [said, ...lines] : lines, true);
+}
+
 // Sign in
 
 function welcome(): void {
@@ -40,6 +62,7 @@ function welcome(): void {
   menu("Samtal", [
     ["Beeper", () => beeperEmail()],
     ["Matrix account", () => matrixForm()],
+    ["Push check", () => void pushCheck(welcome)],
   ]);
 }
 
@@ -185,6 +208,7 @@ async function open(session: Session): Promise<void> {
   client.on(RoomEvent.Tags, changed);
   client.on(RoomEvent.AccountData, changed);
   notify(client, { reading: () => reading, open: openRoom });
+  void syncPush(client);
   // Coming back to the app reads what is on the screen.
   document.addEventListener("visibilitychange", () => !document.hidden && onChange?.());
   // A notification can have started the app, with its chat in the address.
@@ -356,9 +380,10 @@ function options(focus = 0): void {
     "Options",
     [
       ["Archived chats", () => chats(undefined, ROWS, true)],
-      [notificationsLabel(), () => void toggleNotifications().then(() => options(1))],
+      [notificationsLabel(), () => void toggleNotifications().then(() => (void syncPush(client), options(1)))],
       ["Verify this phone", verify],
       ["Sign out", () => menu("Sign out?", [["Keep me signed in", () => chats()], ["Sign out", signOut]], () => chats())],
+      ["Push check", () => void pushCheck(options)],
     ],
     () => chats(),
   );
@@ -368,6 +393,7 @@ function options(focus = 0): void {
 async function signOut(): Promise<void> {
   message("Samtal", "Signing out…");
   dismissAll();
+  await forgetPush(client);
   await logout(client);
   location.reload();
 }

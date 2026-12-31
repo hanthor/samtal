@@ -59,11 +59,38 @@ sent but text. Which audio formats the phone plays is unchecked there; Firefox 1
 | MSG-1 | Read receipts only |
 | MSG-2, MSG-3, BRG-4, BRG-5, BRG-8, BPR-3, BPR-4, BPR-6 | Not yet |
 | NTF-1 | A chat muted on its network or by a label stays quiet, and so does one the account's push rules mute |
-| NTF-2, NTF-3 | While the app runs, in front or behind: the person or group, and the message. A tap opens the chat; reading it takes the notification away. No Reply or Mark as read, and nothing once the app is closed |
+| NTF-2, NTF-3 | While the app runs, in front or behind: the person or group, and the message. A tap opens the chat; reading it takes the notification away. No Reply or Mark as read. Closed: see Push below |
 | NTF-4 to NTF-6 | Not yet. Notifications can only be turned off, in Options |
 
-Notifications of a closed app would need Web Push and a push gateway for Matrix, which there isn't. Whether KaiOS keeps a
-hidden app syncing, how it shows the notification and whether a tap brings the app forward are unchecked on a phone.
+Whether KaiOS keeps a hidden app syncing, how it shows the notification and whether a tap brings the app forward are
+unchecked on a phone.
+
+## Push, for a closed app
+
+    homeserver ──IDs──▶ ../push-gateway ──IDs, encrypted──▶ KaiOS's or Mozilla's push service ──▶ sw.js on the phone
+
+Build with `VITE_PUSH_GATEWAY=https://<gateway>/_matrix/push/v1/notify npm run build`; without it no pusher is
+registered. The gateway has to be at least as new as this app: an older one only pushes to Google.
+
+- A push holds the event's and the room's ID. `public/push-sw.js` shows the chat's name, kept on the phone by the app,
+  and "New message": it can't decrypt. A muted chat stays quiet.
+- A call rings: a notification that stays, and on KaiOS an attention window (through an alarm). In an encrypted chat it
+  is recognised from the call membership in the room's state, in chats of up to three members only. A group's encrypted
+  call notifies as a message does. The app itself can't answer a call here.
+- A notification isn't taken away when the chat is read on another device.
+- The worker asks the homeserver about the event, so the access token is also kept in Cache Storage until sign-out.
+
+**Unchecked on a phone, and the doubt is KaiOS's push service.** Others report that it accepts pushes for sideloaded
+apps and never delivers them ([signal4kaios v1.1.3](https://github.com/ambercaravalho/signal4kaios/releases/tag/v1.1.3),
+[kaits on KaiOS 2.5](https://github.com/duakbas/kaits/blob/main/pushtest/README.md)); it answers 200 even to an unknown
+endpoint. **Options → Push check** (also on the first screen) shows the push service's host, and with a gateway built in,
+**Test push** sends one to this phone: "Pushes received" says whether it arrived.
+
+`npm test` tries the worker alone; `e2e/push.mjs` runs homeserver, gateway, a made-up push service and the closed app:
+
+```sh
+npm run build && SERVER_NETWORK=host e2e/server.sh synapse && node e2e/push.mjs && e2e/server.sh stop
+```
 
 ## Installing it as an app
 

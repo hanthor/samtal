@@ -11,3 +11,5 @@ rc_login:
 # IPv4 only: a Docker without IPv6 can't open the generated "::".
 listeners:
   - { port: 8008, type: http, bind_addresses: ["0.0.0.0"], resources: [{ names: [client] }] }
+# push.mjs runs a push gateway on this computer, which Synapse otherwise refuses to push to.
+ip_range_whitelist: ["127.0.0.1/32"]

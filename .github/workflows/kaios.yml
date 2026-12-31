@@ -8,6 +8,7 @@ on:
     paths: &paths
       - 'kaios/**'
       - 'spec/**'
+      - 'push-gateway/**'
       - '.github/workflows/kaios.yml'
   pull_request:
     paths: *paths
@@ -41,6 +42,8 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - name: The service worker's push handling
+        run: npm test
       # The shared requirements' cases, once spec/ is on the branch.
       - name: Shared vectors
         run: if [ -f ../spec/run.mjs ]; then npm run spec; fi
@@ -52,6 +55,12 @@ jobs:
         run: e2e/server.sh "$SERVER"
       - name: Use the app against it
         run: npm run e2e
+      # Homeserver, gateway, a made-up push service and the closed app, with both encryptions.
+      - name: Push to the closed app
+        if: matrix.server == 'synapse'
+        env:
+          SERVER_NETWORK: host
+        run: e2e/server.sh synapse && node e2e/push.mjs && AESGCM=1 node e2e/push.mjs
       - name: Show the server's log
         if: failure()
         run: docker logs --tail 200 samtal-kaios-server
