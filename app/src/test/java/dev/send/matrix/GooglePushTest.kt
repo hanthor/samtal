@@ -363,7 +363,12 @@ class GooglePushTest {
         val work = AccountContext(app, registry.prepare())
         registry.signedIn(work.accountId, "@a.moreau:work.example.com")
         val workPrefs = work.getSharedPreferences("send_push", android.content.Context.MODE_PRIVATE)
-        val first = subscribed()
+        // Named, as the app's own context stands for whichever account is on screen.
+        val home = AccountContext(app, FIRST_ACCOUNT)
+        installPlayServices()
+        PushRegistration.start(home)
+        prefs().edit().putString("endpoint", ENDPOINT).commit()
+        val first = registrations().last().getStringExtra("token")!!
         PushRegistration.start(work)
         workPrefs.edit().putString("endpoint", "${ENDPOINT}2").commit()
         val second = registrations().last().getStringExtra("token")!!
@@ -371,7 +376,7 @@ class GooglePushTest {
 
         PushRegistration.pusherListed = { _, _ -> false }
         val asked = registrations().size
-        runBlocking { PushRegistration.recheck(app) }
+        runBlocking { PushRegistration.recheck(home) }
         assertNull(prefs().getString("endpoint", null))
         assertNull(workPrefs.getString("endpoint", null))
         // Nothing is asked for until Google has answered for both.
