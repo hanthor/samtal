@@ -20,6 +20,7 @@ import dev.send.matrix.calls.probeBeside
 import dev.send.matrix.calls.probeConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -27,6 +28,102 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.NotificationItem
+
+/** A room picture fetched ahead of its message: [url] is where it came from, [picture] is null when there is none in time. */
+internal class PrefetchedPicture<out T>(val url: String?, val picture: T?)
+
+/** The pictures a message notification shows: the sender's, and the conversation's. */
+internal class FetchedPictures<out T>(val sender: T?, val conversation: T?)
+
+/**
+ * Fetches a room's picture while its pushed event is still being read, so the thumbnail's round trip hides inside
+ * that read instead of sitting between it and posting. The whole fetch, finding the picture as well as loading it,
+ * is given [waitMs] from when it starts: one that is slower than that is left for the next message, and the
+ * notification is not held for it. Null when [hidden]: nothing is fetched for a room whose content is hidden, and
+ * whoever shows the message loads the picture then if it is shown by then. Never throws but for cancellation, so
+ * the result can be awaited wherever the message is decided on; a message that turns out suppressed never awaits
+ * it, and the fetch finishes in the background, leaving the thumbnail in the SDK's cache for the next one.
+ */
+internal suspend fun <T> prefetchRoomPicture(
+    hidden: Boolean,
+    waitMs: Long,
+    pictureUrl: suspend () -> String?,
+    onError: (Exception) -> Unit = {},
+    load: suspend (String) -> T?,
+): PrefetchedPicture<T>? {
+    if (hidden) return null
+    // Kept outside the wait, so a picture that runs out of time still says where it would have come from: a sender
+    // with the same picture then reuses the answer instead of asking again and holding the notification a second time.
+    var url: String? = null
+    val picture = withTimeoutOrNull(waitMs) {
+        try {
+            url = pictureUrl()
+            url?.let { load(it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            onError(error)
+            null
+        }
+    }
+    return PrefetchedPicture(url, picture)
+}
+
+/**
+ * The pictures for a message, from [prefetched] where the push path started one. A prefetched room picture is
+ * neither fetched nor decoded again, and a sender whose picture is that same one reuses it as it stands, picture
+ * or none. A sender picture that is still being prefetched is asked for alongside, as before: the avatar fetch
+ * behind [load] is shared between those who ask at once, so that is one fetch, and neither picture waits for the
+ * other to start. Without a prefetch (a sync-delivered message, or a room hidden when the push arrived) the room
+ * picture is loaded here as it always was, its loading given [waitMs].
+ */
+internal suspend fun <T> fetchNotificationPictures(
+    isGroup: Boolean,
+    senderAvatarUrl: String?,
+    prefetched: Deferred<PrefetchedPicture<T>?>?,
+    waitMs: Long,
+    roomPictureUrl: suspend () -> String?,
+    onError: (Exception) -> Unit = {},
+    load: suspend (String) -> T?,
+): FetchedPictures<T> = coroutineScope {
+    suspend fun loadInTime(url: String?): T? = url?.let {
+        withTimeoutOrNull(waitMs) {
+            try {
+                load(it)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onError(error)
+                null
+            }
+        }
+    }
+    val room = async {
+        val ahead = prefetched?.await()
+        if (ahead != null) {
+            ahead.picture
+        } else {
+            val url = try {
+                roomPictureUrl()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onError(error)
+                null
+            }
+            loadInTime(url)
+        }
+    }
+    val sender = async {
+        val url = senderAvatarUrl ?: return@async null
+        // Only a prefetch that is already done can be reused without making the sender wait for the room.
+        val ahead = prefetched?.takeIf { it.isCompleted }?.await()
+        if (ahead != null && ahead.url == url) ahead.picture else loadInTime(url)
+    }
+    val conversation = room.await()
+    // In a 1:1 the conversation's picture is the other person's, where they have none of their own here.
+    FetchedPictures(sender = sender.await() ?: conversation.takeUnless { isGroup }, conversation = conversation)
+}
 
 /**
  * Single entry point for every notification source — the SDK's sync notification handler (app running or
@@ -92,13 +189,24 @@ internal object NotificationRouter {
         if (isNotified(context, eventId)) return true
         return coroutineScope {
             val ahead = launch { repository.readAheadForNotification() }
+            // The room is known from the push before its event is read, so its picture starts now and its round trip
+            // hides inside that read. In the router's scope, not this one: a message that turns out suppressed, a
+            // ring, or nothing to notify must not hold the push open for a picture nobody is waiting for.
+            val picture = scope.async {
+                prefetchRoomPicture(
+                    hidden = AppLock.rules(context).contentFor(roomId) == NotificationContent.Hidden,
+                    waitMs = PICTURE_WAIT_MS,
+                    pictureUrl = { repository.pictureOf(roomId) },
+                    onError = { Log.w(TAG, "No picture for the notification of $eventId", it) },
+                ) { repository.avatarBitmap(it, PICTURE_SIZE_PX) }
+            }
             // The notification client syncs before it answers. That suits messages; a ring can't wait for it, and mostly needn't.
             val ring = launch { repository.readRing(roomId, eventId)?.takeIf { it.expiresAtMillis > System.currentTimeMillis() }?.let { CallTimings.shared.arrival(eventId, "ring read"); route(context, it) } }
             repository.readMessage(roomId, eventId)?.let { message ->
                 logPerfStep("event read")
                 ahead.join()
                 PushLog.add(context, "read by itself${sentAgo(message)}: handed to notifications")
-                route(context, message)
+                route(context, message, picture)
                 ring.cancel()
                 return@coroutineScope true
             }
@@ -111,7 +219,7 @@ internal object NotificationRouter {
             // Only a message waits for them; a ring goes on at once.
             if (parsed is ParsedNotification.Message) ahead.join()
             if (parsed == null) ahead.cancel()
-            parsed?.let { route(context, it) }
+            parsed?.let { route(context, it, picture) }
             ring.cancel()
             true
         }
@@ -151,7 +259,8 @@ internal object NotificationRouter {
         PushLog.add(context, "shown without its text")
     }
 
-    internal suspend fun route(context: Context, parsed: ParsedNotification) {
+    /** [picture] is the room picture the push path started fetching before the event was read, where there is one. */
+    internal suspend fun route(context: Context, parsed: ParsedNotification, picture: Deferred<PrefetchedPicture<Bitmap>?>? = null) {
         if (!context.accountNotifies()) return
         val repository = MatrixRepository.get(context)
         try {
@@ -168,12 +277,12 @@ internal object NotificationRouter {
                     }
                     // Null: redacted, gone, or filtered out by push rules once decrypted.
                     if (resolved is ParsedNotification.Encrypted) {
-                        notifyMessage(context, repository, resolved.undecrypted)
+                        notifyMessage(context, repository, resolved.undecrypted, picture)
                     } else if (resolved != null) {
-                        route(context, resolved)
+                        route(context, resolved, picture)
                     }
                 }
-                is ParsedNotification.Message -> notifyMessage(context, repository, parsed)
+                is ParsedNotification.Message -> notifyMessage(context, repository, parsed, picture)
                 is ParsedNotification.Request ->
                     if (parsed.inviterId !in repository.ignoredUsers.value && claim(context, parsed.eventId)) {
                         MessageNotifier.showRequest(context, parsed, silent = isQuiet(context, repository.ownUserId(), parsed))
@@ -215,7 +324,12 @@ internal object NotificationRouter {
         }
     }
 
-    private suspend fun notifyMessage(context: Context, repository: MatrixRepository, message: ParsedNotification.Message) {
+    private suspend fun notifyMessage(
+        context: Context,
+        repository: MatrixRepository,
+        message: ParsedNotification.Message,
+        picture: Deferred<PrefetchedPicture<Bitmap>?>? = null,
+    ) {
         val ownUserId = repository.ownUserId()
         // Its thread waits to be read even when nothing is shown for it, such as while the conversation around it is open.
         message.threadRoot?.let { root ->
@@ -235,9 +349,10 @@ internal object NotificationRouter {
             !repository.roomMarks.current().allowNotification(message.roomId, message.mention) ||
             // Read on this or another device already.
             repository.hasReadSince(message.roomId, message.timestampMillis, message.threadRoot)
+        // A skipped message never awaits the picture the push started: it finishes behind this, cached for the next.
         if (skip) return
         val named = message.asListed(repository.listedAs(message.roomId))
-        val pictures = pictures(context, repository, named)
+        val pictures = pictures(context, repository, named, picture)
         sharedRooms.withLock { showOnce(context, named, ownUserId, pictures) }
     }
 
@@ -245,27 +360,23 @@ internal object NotificationRouter {
      * The pictures for [message]'s notification. One that isn't there in time is left for the next message: the
      * notification matters more than its picture.
      */
-    private suspend fun pictures(context: Context, repository: MatrixRepository, message: ParsedNotification.Message): MessagePictures {
+    private suspend fun pictures(
+        context: Context,
+        repository: MatrixRepository,
+        message: ParsedNotification.Message,
+        prefetched: Deferred<PrefetchedPicture<Bitmap>?>? = null,
+    ): MessagePictures {
+        // Hidden by now, whatever was started before the event was read: nothing is shown, and nothing is awaited.
         if (AppLock.rules(context).contentFor(message.roomId) == NotificationContent.Hidden) return MessagePictures()
-        suspend fun load(url: String?): Bitmap? = url?.let {
-            withTimeoutOrNull(PICTURE_WAIT_MS) {
-                try {
-                    repository.avatarBitmap(it, PICTURE_SIZE_PX)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    Log.w(TAG, "No picture for the notification of ${message.eventId}", error)
-                    null
-                }
-            }
-        }
-        return coroutineScope {
-            val room = async { load(repository.pictureOf(message.roomId)) }
-            val sender = async { load(message.senderAvatarUrl) }
-            // In a 1:1 the conversation's picture is the other person's, where they have none of their own here.
-            val conversation = room.await()
-            MessagePictures(sender = sender.await() ?: conversation.takeUnless { message.isGroup }, conversation = conversation)
-        }
+        val fetched = fetchNotificationPictures(
+            isGroup = message.isGroup,
+            senderAvatarUrl = message.senderAvatarUrl,
+            prefetched = prefetched,
+            waitMs = PICTURE_WAIT_MS,
+            roomPictureUrl = { repository.pictureOf(message.roomId) },
+            onError = { Log.w(TAG, "No picture for the notification of ${message.eventId}", it) },
+        ) { repository.avatarBitmap(it, PICTURE_SIZE_PX) }
+        return MessagePictures(sender = fetched.sender, conversation = fetched.conversation)
     }
 
     /**
