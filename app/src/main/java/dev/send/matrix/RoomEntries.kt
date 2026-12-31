@@ -273,12 +273,12 @@ internal class SyncedRefreshGate {
             pending.clear()
             return Chunk(emptyList(), emptySet())
         }
-        for ((roomId, _) in some) pending.remove(roomId)
-        val convert = some.filter { (roomId, settledAtMs) ->
-            val convertedAt = convertedAtMs[roomId]
-            convertedAt == null || convertedAt < settledAtMs || !maySkip(roomId)
-        }.mapTo(HashSet()) { it.first }
-        return Chunk(some.map { it.first }, convert)
+        for (entry in some) pending.remove(entry.key)
+        val convert = some.filter { entry ->
+            val convertedAt = convertedAtMs[entry.key]
+            convertedAt == null || convertedAt < entry.value || !maySkip(entry.key)
+        }.mapTo(HashSet()) { it.key }
+        return Chunk(some.map { it.key }, convert)
     }
 }
 
