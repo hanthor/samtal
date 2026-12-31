@@ -200,6 +200,88 @@ internal class SyncedPublishCoalescer {
     fun finish(): Boolean = unpublished.also { unpublished = false }
 }
 
+/**
+ * Which conversations of a classic sync's answer still need reading again, and which the list has
+ * already read since that answer settled.
+ *
+ * The drain after an answer exists for the conversations whose list diff was dropped: nothing has
+ * converted those since the answer, so they are always read again here. One whose diff did arrive,
+ * and which was converted starting at or after the answer settled (when the latest message of each
+ * is worked out), was read from the same state a refresh conversion would read, so converting it a
+ * second time is the whole first answer of a large account done twice: 2,777 conversions at the
+ * baseline's ≈3.1 ms each is another ≈8.6 s on the repository scope's one thread. Such a
+ * conversation is skipped, but only where the caller says skipping is covered ([take]'s `maySkip`):
+ * the newest-message check still runs for it as unchanged, and that check must be one that reads
+ * the newest message now or marks the conversation suspect for when its row is shown, never one
+ * that lets a stale snippet stand unmarked. A conversation converted before the settle, or not
+ * converted at all since the answer (the dropped diff), is read again as before.
+ *
+ * A second answer arriving while a drain is going moves the settle of every conversation it names
+ * to its own: one converted after the first answer settled but before the second did is read again
+ * for the second, however the first drain had it queued. Queueing a conversation already waiting
+ * keeps its place and only moves its settle later, never earlier.
+ */
+internal class SyncedRefreshGate {
+    /** When each conversation was last converted for the list, by when that conversion started. */
+    private val convertedAtMs = HashMap<String, Long>()
+
+    /** Conversations waiting for the drain, in order, each with when its latest answer settles. */
+    private val pending = LinkedHashMap<String, Long>()
+
+    /** A conversion of [roomId] for the list started at [startedAtMs] and finished; earlier ones stand. */
+    @Synchronized
+    fun converted(roomId: String, startedAtMs: Long) {
+        val known = convertedAtMs[roomId]
+        if (known == null || startedAtMs > known) convertedAtMs[roomId] = startedAtMs
+    }
+
+    /** An answer naming [roomIds] settles at [settledAtMs]; each waits for the drain with that settle. */
+    @Synchronized
+    fun queue(roomIds: Collection<String>, settledAtMs: Long) {
+        for (roomId in roomIds) {
+            val known = pending[roomId]
+            if (known == null || settledAtMs > known) pending[roomId] = settledAtMs
+        }
+    }
+
+    @Synchronized
+    fun isEmpty(): Boolean = pending.isEmpty()
+
+    /** Signing out: nothing waiting, and no conversion of the old session counts for the next. */
+    @Synchronized
+    fun clear() {
+        pending.clear()
+        convertedAtMs.clear()
+    }
+
+    /** One chunk of the drain: [roomIds] in order, of which [convert] still need reading again. */
+    internal class Chunk(val roomIds: List<String>, val convert: Set<String>) {
+        /** The rest: already converted since their answer settled, checked as unchanged instead. */
+        val skipped: List<String> get() = roomIds.filterNot { it in convert }
+    }
+
+    /**
+     * The next [atOnce] waiting conversations that are [listed], taken out of the queue. One is left
+     * out of [Chunk.convert] only where it was converted starting at or after its answer settled
+     * and [maySkip] covers it. Nothing listed waiting empties the queue, as the drain has always
+     * dropped conversations the list doesn't hold (spaces, ones left since).
+     */
+    @Synchronized
+    fun take(atOnce: Int, listed: (String) -> Boolean, maySkip: (String) -> Boolean): Chunk {
+        val some = pending.asSequence().filter { listed(it.key) }.take(atOnce).toList()
+        if (some.isEmpty()) {
+            pending.clear()
+            return Chunk(emptyList(), emptySet())
+        }
+        for (entry in some) pending.remove(entry.key)
+        val convert = some.filter { entry ->
+            val convertedAt = convertedAtMs[entry.key]
+            convertedAt == null || convertedAt < entry.value || !maySkip(entry.key)
+        }.mapTo(HashSet()) { it.key }
+        return Chunk(some.map { it.key }, convert)
+    }
+}
+
 /** The first wait for member details arriving together; see [RefreshSoonCadence]. */
 private const val REFRESH_SOON_MS = 500L
 

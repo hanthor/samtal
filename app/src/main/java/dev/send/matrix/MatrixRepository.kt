@@ -1113,6 +1113,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         latestEventsLost = false
         newestRead.clear()
         newestSuspect.clear()
+        syncedGate.clear()
         newestSuspectEpoch++
         syncService?.close()
         syncService = null
@@ -2346,7 +2347,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 if (listFirstMs == null) listFirstMs = android.os.SystemClock.elapsedRealtime() - began
                             }
                             val probe = ConversionProbe()
-                            current.applyUpdates(updates, ::showSoFar) { probed(probe) { toMatrixRoom(it) } }
+                            current.applyUpdates(updates, ::showSoFar) { probed(probe) { listedRoom(it) } }
                             probe.summary("room list")?.let { android.util.Log.i(TAG, it) }
                             synchronized(roomEntries) {
                                 if (generation != roomListGeneration) return@withLock
@@ -2733,16 +2734,33 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         return if (own) str(R.string.you_2, body) else body
     }
 
-    private val syncedRooms = LinkedHashSet<String>()
+    /** Conversations a classic sync's answer named, and when each was last converted for the list; see [SyncedRefreshGate]. */
+    private val syncedGate = SyncedRefreshGate()
+    /** The drain of [syncedGate], guarded by it. */
     private var syncedRefresh: Job? = null
+
+    /**
+     * [toMatrixRoom] for the conversation list, remembered by [syncedGate] from when the conversion
+     * started: one that started before an answer settled may have read the state before the latest
+     * message was worked out, however late it finished. Only conversions that go into the list count;
+     * one made for a single conversation's own screen ([conversation]) leaves the list as it was, and
+     * must not let the drain skip a conversation whose diff was dropped. A conversion that fails
+     * remembers nothing.
+     */
+    private suspend fun listedRoom(room: Room): MatrixRoom {
+        val startedAtMs = now()
+        return toMatrixRoom(room).also { syncedGate.converted(it.id, startedAtMs) }
+    }
 
     /**
      * Reads the conversations of a classic sync's answer again. The SDK's list drops its notice of a change when many
      * come at once ("Lag when receiving room info notable update"), and would show such a conversation as it was.
+     * One the list already converted after the answer settled is not converted a second time, where the
+     * newest-message check below still covers it; see [SyncedRefreshGate].
      */
-    private fun refreshSynced(roomIds: List<String>) = synchronized(syncedRooms) {
-        syncedRooms += roomIds
-        if (syncedRooms.isEmpty() || syncedRefresh != null) return@synchronized
+    private fun refreshSynced(roomIds: List<String>) = synchronized(syncedGate) {
+        syncedGate.queue(roomIds, now() + SYNCED_SETTLE_MS)
+        if (syncedGate.isEmpty() || syncedRefresh != null) return@synchronized
         syncedRefresh = repositoryScope.launch {
             // The latest message of each is worked out after the answer is in.
             delay(SYNCED_SETTLE_MS)
@@ -2753,27 +2771,38 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val paints = SyncedPublishCoalescer()
             try {
                 while (true) {
-                    val next = synchronized(roomEntries) {
-                        synchronized(syncedRooms) {
-                            val some = syncedRooms.asSequence().filter { index.room(roomEntries, it) != null }.take(SYNCED_AT_ONCE).toSet()
-                            if (some.isEmpty()) {
-                                syncedRooms.clear()
-                                syncedRefresh = null
-                            } else {
-                                syncedRooms -= some
-                            }
-                            some
+                    val onScreen = synchronized(followedRooms) { shownRooms.toSet() }
+                    val chunk = synchronized(roomEntries) {
+                        synchronized(syncedGate) {
+                            syncedGate.take(
+                                SYNCED_AT_ONCE,
+                                listed = { index.room(roomEntries, it) != null },
+                                // Skipping is covered only where the check below, run as unchanged, cannot
+                                // let a stale snippet stand unmarked: with the latest events lost it marks
+                                // the conversation suspect for when its row is shown, and with no time at
+                                // all it reads the newest message now. Where neither holds, an answer is
+                                // small enough that reading it again is cheap, and it is read as before.
+                                // A row on screen is read again either way, so what is being looked at
+                                // is never left to the suspect read.
+                                maySkip = { id ->
+                                    id !in onScreen &&
+                                        (latestEventsLost || index.room(roomEntries, id)?.lastTimestampMillis == null)
+                                },
+                            ).also { if (it.roomIds.isEmpty()) syncedRefresh = null }
                         }
                     }
+                    val next = chunk.roomIds
                     if (next.isEmpty()) break
                     // The summaries first: they say which conversations, if any, still need a timeline read for
                     // their newest message. Reading every changed one, as a lost latest-events queue once made
                     // this do for the rest of the session, is a timeline per typing notice and receipt.
-                    fun listed(ids: Set<String>) = synchronized(roomEntries) {
+                    // A skipped conversation is checked as unchanged (its shown and refreshed selves are
+                    // the same, unless a diff landed meanwhile), so suspect marking is as it was.
+                    fun listed(ids: Collection<String>) = synchronized(roomEntries) {
                         ids.mapNotNull { id -> index.room(roomEntries, id)?.let { id to it } }.toMap()
                     }
                     val shown = listed(next)
-                    refreshRooms(next, publish = false, index = index).join()
+                    if (chunk.convert.isNotEmpty()) refreshRooms(chunk.convert, publish = false, index = index).join()
                     val refreshed = listed(next)
                     val toRead = mutableSetOf<String>()
                     for (id in next) {
@@ -2800,7 +2829,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     // back the snippet already shown is no change, and paints nothing.
                     val settled = if (toRead.isEmpty()) refreshed else listed(next)
                     val changed = settled.any { (id, now) -> now != shown[id] }
-                    if (paints.onChunk(changed, drained = synchronized(syncedRooms) { syncedRooms.isEmpty() })) {
+                    if (paints.onChunk(changed, drained = syncedGate.isEmpty())) {
                         synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
                     }
                 }
@@ -2899,7 +2928,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 roomIds.toList().convertInSteps(convert = { roomId ->
                     probed(probe) {
                         try {
-                            client?.getRoom(roomId)?.use { toMatrixRoom(it) }
+                            client?.getRoom(roomId)?.use { listedRoom(it) }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {

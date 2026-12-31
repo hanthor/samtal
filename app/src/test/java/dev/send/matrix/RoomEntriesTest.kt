@@ -162,6 +162,128 @@ class RoomEntriesTest {
     }
 
     @Test
+    fun aSyncedConversationConvertedAfterTheAnswerSettledIsNotConvertedAgain() {
+        // An answer at 0 settles at 1,500, as SYNCED_SETTLE_MS has it.
+        val gate = SyncedRefreshGate()
+        gate.queue(listOf("before", "at", "after", "dropped"), settledAtMs = 1_500)
+        gate.converted("before", startedAtMs = 1_499)
+        gate.converted("at", startedAtMs = 1_500)
+        gate.converted("after", startedAtMs = 4_000)
+        // "dropped" is the conversation refreshSynced exists for: its diff never arrived, so
+        // nothing converted it after the answer, and it is read again however late the drain is.
+        val chunk = gate.take(atOnce = 50, listed = { true }, maySkip = { true })
+        assertEquals(listOf("before", "at", "after", "dropped"), chunk.roomIds)
+        assertEquals(setOf("before", "dropped"), chunk.convert)
+        assertEquals(listOf("at", "after"), chunk.skipped)
+        assertTrue(gate.isEmpty())
+        // An older conversion finishing late does not move the remembered start back.
+        gate.converted("after", startedAtMs = 100)
+        gate.queue(listOf("after"), settledAtMs = 1_500)
+        assertEquals(emptySet<String>(), gate.take(50, { true }, { true }).convert)
+    }
+
+    @Test
+    fun aSecondAnswerDuringTheDrainMovesTheSettleOfWhatItNames() {
+        val gate = SyncedRefreshGate()
+        gate.queue(listOf("done", "waiting", "dropped"), settledAtMs = 1_500)
+        gate.converted("done", startedAtMs = 1_600)
+        gate.converted("waiting", startedAtMs = 1_600)
+        // The drain takes the first chunk; a second answer then names the rest again, settling
+        // at 4,000, and also names "done" once more.
+        assertEquals(listOf("done"), gate.take(atOnce = 1, listed = { true }, maySkip = { true }).skipped)
+        gate.queue(listOf("waiting", "dropped", "done"), settledAtMs = 4_000)
+        // "waiting" was converted after the first answer settled but before the second did, so
+        // it is read again for the second; "done" likewise, its drain conversion included.
+        // "dropped" finally gets its diff, after the second answer settled, so it is skipped.
+        gate.converted("dropped", startedAtMs = 4_100)
+        val chunk = gate.take(atOnce = 50, listed = { true }, maySkip = { true })
+        assertEquals(listOf("waiting", "dropped", "done"), chunk.roomIds)
+        assertEquals(setOf("waiting", "done"), chunk.convert)
+        assertEquals(listOf("dropped"), chunk.skipped)
+        // Queueing again never moves a settle earlier than the latest answer's.
+        gate.queue(listOf("waiting"), settledAtMs = 6_000)
+        gate.queue(listOf("waiting"), settledAtMs = 5_000)
+        gate.converted("waiting", startedAtMs = 5_500)
+        assertEquals(setOf("waiting"), gate.take(50, { true }, { true }).convert)
+    }
+
+    @Test
+    fun aSkippedConversationIsOnlyOneTheNewestCheckStillCovers() {
+        // The repository's maySkip, modelled: not on screen, and either the latest events are
+        // lost (the check marks it suspect) or it has no time (the check reads it now).
+        fun maySkip(id: String, onScreen: Set<String>, lost: Boolean, times: Map<String, Long?>) =
+            id !in onScreen && (lost || times[id] == null)
+        val times = mapOf<String, Long?>("shown" to 30L, "covered" to 30L, "undated" to null, "plain" to 30L)
+        val gate = SyncedRefreshGate()
+        gate.queue(times.keys, settledAtMs = 1_500)
+        for (id in times.keys) gate.converted(id, startedAtMs = 2_000)
+        // Latest events not lost: only the undated one may be skipped, and its unchanged check
+        // reads the newest message now rather than letting it stand.
+        val small = gate.take(50, { true }, { maySkip(it, setOf("shown"), lost = false, times) })
+        assertEquals(setOf("shown", "covered", "plain"), small.convert)
+        assertEquals(listOf("undated"), small.skipped)
+        assertEquals(
+            NewestCheck.NOW,
+            newestCheck(null, 0, null, null, 0, null, latestEventsLost = false, storeRead = false),
+        )
+        // Latest events lost, as a first answer of 2,777 leaves them: every unshown one may be
+        // skipped, and each unchanged check marks it suspect instead of letting it stand. The
+        // row on screen is still read again, so it is never left to that suspect read.
+        gate.queue(times.keys, settledAtMs = 1_500)
+        val large = gate.take(50, { true }, { maySkip(it, setOf("shown"), lost = true, times) })
+        assertEquals(setOf("shown"), large.convert)
+        assertEquals(listOf("covered", "undated", "plain"), large.skipped)
+        for (id in large.skipped) {
+            val time = times[id]
+            val check = newestCheck(time, 1, "hi".takeIf { time != null }, time, 1, "hi".takeIf { time != null }, latestEventsLost = true, storeRead = false)
+            assertTrue("$id: $check", check != NewestCheck.NONE)
+        }
+        // Without the lost latest events, that same unchanged check would let a stale snippet
+        // stand unmarked, which is why "plain" above was read again instead of skipped.
+        assertEquals(
+            NewestCheck.NONE,
+            newestCheck(30, 1, "hi", 30, 1, "hi", latestEventsLost = false, storeRead = false),
+        )
+    }
+
+    @Test
+    fun theFirstAnswerOfALargeAccountIsNotConvertedTwice() {
+        // Modelled on the baseline account: 2,777 conversations in the first answer, settling
+        // at 1,500. The list converted 400 of them before the settle and 2,350 after it; 27
+        // diffs were dropped and converted not at all. At the baseline's ≈3.1 ms a conversion,
+        // reading the answer again was ≈8.6 s; the gate leaves 427 conversions, ≈1.3 s.
+        val gate = SyncedRefreshGate()
+        val rooms = (1..2_777).map { "room$it" }
+        gate.queue(rooms, settledAtMs = 1_500)
+        for (room in rooms.take(400)) gate.converted(room, startedAtMs = 1_000)
+        for (room in rooms.drop(427)) gate.converted(room, startedAtMs = 2_000)
+        var converted = 0
+        var skipped = 0
+        var chunks = 0
+        while (true) {
+            val chunk = gate.take(atOnce = 50, listed = { true }, maySkip = { true })
+            if (chunk.roomIds.isEmpty()) break
+            chunks++
+            converted += chunk.convert.size
+            skipped += chunk.skipped.size
+            // The drain's own conversions are remembered too, and change nothing already taken.
+            for (room in chunk.convert) gate.converted(room, startedAtMs = 3_000)
+        }
+        assertEquals(56, chunks)
+        assertEquals(427, converted)
+        assertEquals(2_350, skipped)
+        // Conversations the list doesn't hold are dropped with the queue, as before, and
+        // signing out forgets conversions as well as what was waiting.
+        gate.queue(listOf("a-space", "room1"), settledAtMs = 1_500)
+        assertTrue(gate.take(50, { false }, { true }).roomIds.isEmpty())
+        assertTrue(gate.isEmpty())
+        gate.queue(listOf("room2777"), settledAtMs = 1_500)
+        gate.clear()
+        gate.queue(listOf("room2777"), settledAtMs = 1_500)
+        assertEquals(setOf("room2777"), gate.take(50, { true }, { true }).convert)
+    }
+
+    @Test
     fun arrivingDetailsGatherLongerWhileTheyKeepComingAndQuicklyAgainAfterQuiet() {
         val cadence = RefreshSoonCadence()
         // The first batch of a burst gathers as it always did, half a second.
