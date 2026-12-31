@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import gateway from "../src/index.js";
-import { encrypt, fromBase64Url, publicKey, toBase64Url, vapidHeader } from "../src/webpush.js";
+import { encrypt, encryptAesgcm, fromBase64Url, publicKey, toBase64Url, vapidHeader } from "../src/webpush.js";
 
 const ECDH = { name: "ECDH", namedCurve: "P-256" };
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" };
@@ -163,4 +163,54 @@ test("signs the VAPID token once while it lasts, and afresh for another key or a
   const other = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"]);
   const otherJwk = await crypto.subtle.exportKey("jwk", other.privateKey);
   assert.notEqual(await vapidHeader(otherJwk, "https://fcm.googleapis.com", env.CONTACT, now), first);
+});
+
+test("pushes to Mozilla's and KaiOS's servers, signed for each, and to KaiOS in the older encryption", async () => {
+  const mozilla = "https://updates.push.services.mozilla.com/wpush/v2/gAAAAAB_abc-123=";
+  const kaios = "https://push.kaiostech.com:8443/wpush/v2/gAAAAAB_abc-123";
+  const newer = "https://notification.kaiostech.com:8443/wpush/v1/gAAAAAB_abc-123";
+  const response = await post(event(device(mozilla), device(kaios), device(newer)));
+  assert.deepEqual(await response.json(), { rejected: [] });
+  const audience = (token) => JSON.parse(new TextDecoder().decode(fromBase64Url(token.split(".")[1]))).aud;
+  const [first, second, third] = [mozilla, kaios, newer].map((url) => sent.find((one) => one.url === url));
+  assert.equal(first.headers["Content-Encoding"], "aes128gcm");
+  assert.equal(audience(first.headers.Authorization), "https://updates.push.services.mozilla.com");
+  assert.equal(third.headers["Content-Encoding"], "aesgcm");
+  assert.equal(second.headers["Content-Encoding"], "aesgcm");
+  assert.match(second.headers.Authorization, /^WebPush [\w-]+\.[\w-]+\.[\w-]+$/);
+  assert.equal(audience(second.headers.Authorization), "https://push.kaiostech.com:8443");
+  assert.match(second.headers["Crypto-Key"], /^dh=[\w-]{87};p256ecdsa=[\w-]{87}$/);
+
+  // What the phone does with it.
+  const text = (value) => new TextEncoder().encode(value);
+  const salt = fromBase64Url(second.headers.Encryption.slice("salt=".length));
+  const sender = fromBase64Url(/dh=([\w-]+)/.exec(second.headers["Crypto-Key"])[1]);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", sender, ECDH, false, []) }, phone.privateKey, 256));
+  const secret = await bits(auth, shared, text("Content-Encoding: auth\0"), 32);
+  const context = Buffer.concat([text("P-256\0"), new Uint8Array([0, 65]), p256dh, new Uint8Array([0, 65]), sender]);
+  const info = (name) => Buffer.concat([text(`Content-Encoding: ${name}\0`), context]);
+  const key = await crypto.subtle.importKey("raw", await bits(salt, secret, info("aesgcm"), 16), "AES-GCM", false, ["decrypt"]);
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: await bits(salt, secret, info("nonce"), 12) }, key, second.body));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(plain.slice(2))), { event_id: "$event", room_id: "!room:example.org" });
+});
+
+test("pushes nowhere else", async () => {
+  const elsewhere = [
+    "http://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://updates.push.services.mozilla.com.evil.example/wpush/v2/abc",
+    "https://evil.example@updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://updates.push.services.mozilla.com:8080/wpush/v2/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/../../admin",
+    "https://updates.push.services.mozilla.com/other",
+    "https://push.kaiostech.com:8443/wpush/v2/abc?x=1",
+    "https://kaiostech.com/wpush/v2/abc",
+    "https://127.0.0.1/wpush/v2/abc",
+  ];
+  for (const url of elsewhere) assert.deepEqual(await (await post(event(device(url)))).json(), { rejected: [url] }, url);
+  assert.equal(sent.length, 0);
+});
+
+test("lets a web page ask for the key and push to itself", async () => {
+  assert.equal((await gateway.fetch(new Request(URL_), env)).headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal((await post(event(device()))).headers.get("Access-Control-Allow-Origin"), "*");
 });
