@@ -482,6 +482,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Guards sealed values against each other: a migration against a save of a newer one, and both against sign-out clearing them. */
     private val sealedLock = Any()
     /**
+     * This account's Keystore wrapping key, loaded once rather than on every seal and unseal ([CachedWrappingKey]):
+     * drafts, the widget's rows, the room marks and the thread reads all seal through here, the widget as often as
+     * once a second in a burst, and each one used to reload the Keystore and ask it for the key again. The handle
+     * is all that is kept — the key itself never leaves the Keystore — and it is forgotten wherever the key is
+     * deleted or found invalid, so a signed-out account's key is never the one a later sign-in seals with.
+     */
+    private val wrappingKeyCache = CachedWrappingKey()
+    /**
+     * What each sealed value was last kept as, by hash ([SealedTexts]), so keeping the same text again — the
+     * widget's rows unchanged through a burst, above all — seals and rewrites nothing. Forgotten with the values
+     * themselves on sign-out, or the next sign-in's first save of the same text would be skipped into an empty file.
+     */
+    private val sealedTexts = SealedTexts()
+    /**
      * Whether [client]'s account is Beeper's, remembered when the client is taken on: asking the client
      * (`homeserver()`) throws once it is destroyed, and room conversion can still be running then — that
      * crashed the sign-out test on main (#267). Cleared with the client, so a signed-out account is not Beeper's.
@@ -2027,8 +2041,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             check(prefs().edit().clear().commit()) { str(R.string.the_signed_out_session_could_not_be) }
             // And each sealed value's own file, which went with the session.
             SEALED_NAMES.forEach { sealedPrefs(it).edit().clear().commit() }
+            // What they were last kept as goes with them: remembered, it would skip the next sign-in's first
+            // save of the same text into the file just emptied.
+            sealedTexts.clear()
         }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(storeKeyAlias(accountId))
+        // After the entry is gone, so nothing sealing meanwhile can have put the deleted key back in the cache:
+        // a later sign-in on this same instance loads (or makes) its own key rather than sealing with a dead one.
+        wrappingKeyCache.clear()
+    }
+
+    /**
+     * Forgets the cached wrapping key and what the sealed values were last kept as, for a wipe that did not go
+     * through this instance ([wipeAccount]: a sign-in given up, a sign-out finished on the next start). The files
+     * and the Keystore entry are already gone by then; this is only so neither cache outlives them.
+     */
+    internal fun forgetSealedCaches() {
+        wrappingKeyCache.clear()
+        sealedTexts.clear()
     }
 
     private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -5471,10 +5501,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun encodePath(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    /** AES-GCM key held by Android Keystore; it seals the SDK store key and the saved session. */
-    private fun wrappingKey(): javax.crypto.SecretKey {
+    /**
+     * AES-GCM key held by Android Keystore; it seals the SDK store key and the saved session. Loaded once and
+     * kept ([wrappingKeyCache]) — the Keystore is asked again only after the cache is forgotten, on sign-out or
+     * when the key proves invalid ([seal], [unseal]).
+     */
+    private fun wrappingKey(): javax.crypto.SecretKey = wrappingKeyCache.get {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return keyStore.getKey(storeKeyAlias(accountId), null) as? javax.crypto.SecretKey
+        keyStore.getKey(storeKeyAlias(accountId), null) as? javax.crypto.SecretKey
             ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
                 init(android.security.keystore.KeyGenParameterSpec.Builder(
                     storeKeyAlias(accountId),
@@ -5519,21 +5553,34 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     private fun sealedPrefs(name: String) = appContext.getSharedPreferences("sealed_$name", Context.MODE_PRIVATE)
 
-    /** Keeps [text] encrypted in its own file, which sign-out deletes with the session. Nothing is kept without a session. */
+    /**
+     * Keeps [text] encrypted in its own file, which sign-out deletes with the session. Nothing is kept without a
+     * session, and nothing is sealed or rewritten when [text] is what was last kept ([sealedTexts]) — the widget
+     * asks as often as once a second through a burst, mostly with the rows it asked with last time. An older
+     * build's copy in the session's file is still moved out and removed even then, so it cannot linger.
+     */
     internal fun saveSealed(name: String, text: String) {
         if (client == null) return
+        val hash = sealedTexts.hash(text)
+        if (sealedTexts.unchanged(name, hash) && !prefs().contains("sealed_$name")) return
         val sealed = seal(text.toByteArray(Charsets.UTF_8))
         synchronized(sealedLock) {
             // Asked again under the lock sign-out clears under: a save that was sealing while the account
             // signed out must not write its value back into a file sign-out has just emptied.
             if (client == null) return
+            // And again for the same text: another save of it may have landed while this one was sealing.
+            if (sealedTexts.unchanged(name, hash) && !prefs().contains("sealed_$name")) return
             val edit = sealedPrefs(name).edit().putString(KEY_SEALED, sealed)
             if (prefs().contains("sealed_$name")) {
                 // Where an older build kept it, in the session's file: gone once it lives in its own, and
                 // only once the new copy is on disk, so a death between the two cannot lose the value.
-                if (edit.commit()) prefs().edit().remove("sealed_$name").apply()
+                if (edit.commit()) {
+                    prefs().edit().remove("sealed_$name").apply()
+                    sealedTexts.remember(name, hash)
+                }
             } else {
                 edit.apply()
+                sealedTexts.remember(name, hash)
             }
         }
     }
@@ -5544,17 +5591,27 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** Encrypts with the Keystore key; the result is Base64 of IV followed by ciphertext. */
-    private fun seal(plain: ByteArray): String {
+    private fun seal(plain: ByteArray): String = try {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, wrappingKey())
-        return Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)
+        Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)
+    } catch (invalid: java.security.InvalidKeyException) {
+        // The cached key is gone or invalidated (deleted under it, a lock-screen change): forget it, so the
+        // next ask loads or makes the Keystore's current key instead of failing on this handle for good.
+        wrappingKeyCache.clear()
+        throw invalid
     }
 
     private fun unseal(sealed: String): ByteArray {
         val packed = Base64.decode(sealed, Base64.NO_WRAP)
-        return Cipher.getInstance("AES/GCM/NoPadding").run {
-            init(Cipher.DECRYPT_MODE, wrappingKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
-            doFinal(packed, 12, packed.size - 12)
+        return try {
+            Cipher.getInstance("AES/GCM/NoPadding").run {
+                init(Cipher.DECRYPT_MODE, wrappingKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+                doFinal(packed, 12, packed.size - 12)
+            }
+        } catch (invalid: java.security.InvalidKeyException) {
+            wrappingKeyCache.clear()
+            throw invalid
         }
     }
 
@@ -5692,6 +5749,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         /** Every account on this device, the one that has been here longest first. */
         internal fun accountRepositories(context: Context): List<MatrixRepository> =
             AccountRegistry.get(context).state.value.accounts.map { forAccount(context, it.id) }
+
+        /**
+         * Forgets [accountId]'s sealed caches on the instance already made for it, if any ([forgetSealedCaches]):
+         * a wipe from outside the instance ([wipeAccount]) must not leave its cached key or last-kept hashes
+         * behind, and must not make an instance just to forget them.
+         */
+        internal fun forgetSealedCaches(accountId: String) {
+            instances.made().firstOrNull { it.accountId == accountId }?.forgetSealedCaches()
+        }
     }
 }
 
@@ -5742,6 +5808,52 @@ internal class CachedClientUserId<K : Any> {
         cached = client to userId
         return userId
     }
+}
+
+/**
+ * An account's Keystore wrapping key, loaded once and kept until forgotten. Every seal and unseal used to reload
+ * the Keystore and ask it for the key — drafts, the widget's rows, the room marks and the thread reads, the
+ * widget as often as once a second in a burst. Only the handle is kept; the key itself never leaves the
+ * Keystore. Forgotten wherever the key is deleted (sign-out, a wipe from outside the instance) or proves
+ * invalid, so the next ask loads or makes the Keystore's current key rather than sealing with a dead handle.
+ * A load that fails is not kept, and concurrent first asks load once between them — two loads racing to make a
+ * missing key could otherwise leave the loser's ciphertext sealed under a key the winner replaced.
+ */
+internal class CachedWrappingKey {
+    @Volatile private var cached: javax.crypto.SecretKey? = null
+
+    fun get(load: () -> javax.crypto.SecretKey): javax.crypto.SecretKey {
+        cached?.let { return it }
+        return synchronized(this) { cached ?: load().also { cached = it } }
+    }
+
+    fun clear() {
+        synchronized(this) { cached = null }
+    }
+}
+
+/**
+ * What each sealed value was last kept as, by SHA-256 hash of its text — never the text itself, which for the
+ * room marks is hundreds of kilobytes the process need not hold twice. Keeping the same text again (the
+ * widget's rows through a burst, above all) then seals and rewrites nothing. Remembered only once a save has
+ * landed, forgotten with the values on sign-out: remembered across a wipe, it would skip the next sign-in's
+ * first save of the same text into the file the wipe emptied. A value read back is not remembered — the first
+ * save after a start rewrites it once, as it always did, rather than risk remembering a text a wipe or a newer
+ * save has since replaced.
+ */
+internal class SealedTexts {
+    private val hashes = HashMap<String, ByteArray>()
+
+    fun hash(text: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+
+    @Synchronized fun unchanged(name: String, hash: ByteArray): Boolean = hashes[name]?.contentEquals(hash) == true
+
+    @Synchronized fun remember(name: String, hash: ByteArray) {
+        hashes[name] = hash
+    }
+
+    @Synchronized fun clear() = hashes.clear()
 }
 
 /** The one key of a sealed value's own preferences file; see [MatrixRepository.saveSealed]. */
