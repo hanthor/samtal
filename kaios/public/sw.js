@@ -3,6 +3,16 @@
 // crypto library needs. Add only 'wasm-unsafe-eval' to the app's own page loads.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+// A tap on a message's notification: bring the app forward on that chat, or open it there.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const room = event.notification.data && event.notification.data.room;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+    if (!windows.length) return self.clients.openWindow("/index.html#room=" + encodeURIComponent(room));
+    windows[0].postMessage({ open: room });
+    return windows[0].focus();
+  }));
+});
 self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate") return;
   event.respondWith(fetch(event.request).then(async (response) => {

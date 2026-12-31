@@ -1,7 +1,7 @@
 // Connects the app's own rules to the shared vectors in ../spec (Node strips the TypeScript types).
 import { answerCode, sendCode } from "../src/rules/beeper.ts";
 import { fromBridge, messageExtras, parseBridge, parseSendStatuses, saysDirect } from "../src/rules/bridges.ts";
-import { conversationState, INBOX_DONE_EVENT_TYPE, LABELS_EVENT_TYPE } from "../src/rules/marks.ts";
+import { allowNotification, conversationState, INBOX_DONE_EVENT_TYPE, LABELS_EVENT_TYPE, MUTE_EVENT_TYPE } from "../src/rules/marks.ts";
 import { effectiveServerInput, isBeeper, namesServer, serverNameFromMxid, typedMxid } from "../src/rules/servers.ts";
 
 function recording(answers) {
@@ -33,6 +33,18 @@ export default {
   fromBridge: ({ sender, botId }) => fromBridge(sender, botId),
   parseSendStatuses: ({ events, botId }) => parseSendStatuses(events, botId),
   messageExtras: ({ event, fromBridge: bridged }) => messageExtras(event.content, bridged),
+  allowNotification: ({ response, roomId, mention, now }) => {
+    const { global = [], rooms = {} } = response.extensions.account_data;
+    const events = rooms[roomId] ?? [];
+    const content = (list, type) => list.findLast((event) => event.type === type)?.content;
+    return allowNotification({
+      tags: Object.keys(content(events, "m.tag")?.tags ?? {}),
+      labelSettings: content(global, LABELS_EVENT_TYPE),
+      mute: content(events, MUTE_EVENT_TYPE),
+      mention,
+      now,
+    });
+  },
   conversationState: ({ response, roomId, lastTimestampMillis, beeper, pinned }) => {
     const { global = [], rooms = {} } = response.extensions.account_data;
     const events = rooms[roomId] ?? [];

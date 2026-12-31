@@ -3,8 +3,9 @@
 // someone else. Needs `npm run build`, a homeserver with open registration (e2e/server.sh) and Playwright's Firefox.
 
 import { createClient, MatrixEventEvent } from "matrix-js-sdk";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { firefox } from "playwright-core";
+import { runInNewContext } from "node:vm";
 import { preview } from "vite";
 
 const HOMESERVER = process.env.HOMESERVER ?? "http://127.0.0.1:8008";
@@ -100,12 +101,43 @@ async function seed() {
   });
   // Time for the room keys to reach the backup.
   await pause(4000);
-  return { alice, bob, chat, recovery: recovery.encodedPrivateKey };
+  return { alice, bob, chat, group, recovery: recovery.encodedPrivateKey };
+}
+
+/**
+ * The service worker's side of a tap on a notification, which only the installed app runs: it is loaded into a
+ * stand-in for the worker, with and without a window already open.
+ */
+async function tapNotification() {
+  const listeners = {};
+  const did = [];
+  let windows = [];
+  runInNewContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), {
+    self: {
+      addEventListener: (type, listener) => (listeners[type] = listener),
+      clients: { matchAll: async () => windows, openWindow: async (url) => did.push(["open", url]) },
+    },
+  });
+  const tap = async () => {
+    let work;
+    listeners.notificationclick({
+      notification: { data: { room: "!a:x" }, close: () => did.push(["close"]) },
+      waitUntil: (promise) => (work = promise),
+    });
+    await work;
+  };
+  await tap();
+  windows = [{ postMessage: (m) => did.push(["post", m.open]), focus: async () => did.push(["focus"]) }];
+  await tap();
+  const expected = [["close"], ["open", "/index.html#room=!a%3Ax"], ["close"], ["post", "!a:x"], ["focus"]];
+  if (JSON.stringify(did) !== JSON.stringify(expected)) throw new Error(`A tap did ${JSON.stringify(did)}`);
+  step("a tapped notification brings the app forward on its chat, or opens it there");
 }
 
 async function main() {
   mkdirSync(SHOTS, { recursive: true });
-  const { alice, bob, chat, recovery } = await seed();
+  await tapNotification();
+  const { alice, bob, chat, group, recovery } = await seed();
   const reply = "Sent from the flip phone";
   const received = new Promise((resolve) => {
     bob.client.on(MatrixEventEvent.Decrypted, (event) => {
@@ -120,6 +152,28 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 240, height: 320 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // Headless Firefox shows no notifications, so they are written down instead.
+  await page.addInitScript(() => {
+    window.notes = [];
+    window.Notification = class {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      constructor(title, { body, tag }) {
+        Object.assign(this, { title, body, tag, closed: false });
+        window.notes.push(this);
+      }
+      close() {
+        this.closed = true;
+      }
+    };
+  });
+  const notes = () => page.evaluate(() => window.notes.map(({ title, body, tag, closed }) => ({ title, body, tag, closed })));
+  const noted = (body) => page.waitForFunction((b) => window.notes.some((n) => n.body === b), body);
+  const hide = (hidden) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { value, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
   const shot = (name) => page.screenshot({ path: `${SHOTS}${name}.png` });
   const press = async (key) => {
     await page.keyboard.press(key);
@@ -205,6 +259,47 @@ async function main() {
     step("the archived chat is listed apart");
     await press("Backspace");
     await title(/^Chats$/);
+    await bob.client.sendTextMessage(chat, "Are you there?");
+    await noted("Are you there?");
+    const [first] = (await notes()).filter((n) => n.body === "Are you there?");
+    if (first.title !== "Bob Berg" || first.tag !== chat) throw new Error(`Notified as ${JSON.stringify(first)}`);
+    await alice.client.setRoomAccountData(group, "com.beeper.mute", { muted_until: -1 });
+    await pause(2000);
+    await bob.client.sendTextMessage(group, "muted news");
+    await pause(1000);
+    await bob.client.sendTextMessage(chat, "after the muted one");
+    await noted("after the muted one");
+    if ((await notes()).some((n) => n.body.includes("muted news"))) throw new Error("A muted chat notified");
+    step("a new encrypted message notifies under the person's name, and a muted chat stays quiet");
+
+    await page.evaluate(() => window.notes.at(-1).onclick());
+    await title("Bob Berg");
+    await see("after the muted one");
+    if ((await notes()).some((n) => n.tag === chat && !n.closed && n.body === "after the muted one")) {
+      throw new Error("The opened chat kept its notification");
+    }
+    await bob.client.sendTextMessage(chat, "while you look");
+    await see("while you look");
+    await pause(1000);
+    if ((await notes()).some((n) => n.body === "while you look")) throw new Error("The chat on screen notified");
+    await hide(true);
+    await bob.client.sendTextMessage(chat, "while you are away");
+    await noted("while you are away");
+    await hide(false);
+    await page.waitForFunction(() => window.notes.at(-1).closed);
+    step("the chat on screen stays quiet, the app behind notifies, and reading takes the notification away");
+    await phone("SoftRight");
+
+    await phone("SoftLeft");
+    await page.getByText("Notifications: on").click();
+    await see("Notifications: off");
+    await press("Backspace");
+    await bob.client.sendTextMessage(chat, "nobody is told");
+    await see("nobody is told");
+    await pause(1000);
+    if ((await notes()).some((n) => n.body === "nobody is told")) throw new Error("Notified although turned off");
+    step("notifications can be turned off");
+
     await phone("SoftLeft");
     await page.getByText("Sign out").click();
     await page.getByText("Sign out", { exact: true }).last().click();
@@ -238,7 +333,7 @@ async function main() {
     for (let i = 0; !theirs?.emoji && i < 50; i++) await pause(200);
     if (!theirs?.emoji?.every((emoji) => shown.includes(emoji))) throw new Error("The emojis differ");
     await phone("MicrophoneToggle");
-    await see("walk 25");
+    await see("muted news");
     await page.getByText("Hiking group").click();
     await message("walk 25").waitFor();
     await phone("SoftLeft");

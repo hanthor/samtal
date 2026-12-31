@@ -13,6 +13,7 @@ import { bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, wr
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
+import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
 import { el, redraw, type Screen, show } from "./ui";
 
@@ -21,6 +22,8 @@ const ROWS = 40;
 
 let client: MatrixClient;
 let onChange: (() => void) | undefined;
+/** The chat on the screen, which notifies nothing while the app is in front. */
+let reading: string | undefined;
 
 function message(title: string, text: string): void {
   show({ title, render: (root) => root.append(el("p", { className: "note" }, text)) });
@@ -31,7 +34,7 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 // Sign in
 
 function welcome(): void {
-  onChange = undefined;
+  onChange = reading = undefined;
   menu("Samtal", [
     ["Beeper", () => beeperEmail()],
     ["Matrix account", () => matrixForm()],
@@ -179,12 +182,28 @@ async function open(session: Session): Promise<void> {
   client.on(MatrixEventEvent.Decrypted, changed);
   client.on(RoomEvent.Tags, changed);
   client.on(RoomEvent.AccountData, changed);
-  if (await isVerified(client)) chats();
-  else verify();
+  notify(client, { reading: () => reading, open: openRoom });
+  // Coming back to the app reads what is on the screen.
+  document.addEventListener("visibilitychange", () => !document.hidden && onChange?.());
+  // A notification can have started the app, with its chat in the address.
+  const wanted = /^#room=(.+)$/.exec(location.hash)?.[1];
+  if (wanted) history.replaceState(null, "", location.pathname);
+  if (!(await isVerified(client))) verify();
+  else {
+    chats();
+    if (wanted) openRoom(decodeURIComponent(wanted));
+  }
+}
+
+function openRoom(roomId: string): void {
+  const room = client.getRoom(roomId);
+  if (!room) return;
+  dismiss(roomId);
+  if (reading !== roomId) chat(room, ROWS, stateOf(client, room).archived);
 }
 
 function verify(): void {
-  onChange = undefined;
+  onChange = reading = undefined;
   menu(
     "Verify this phone",
     [
@@ -317,25 +336,34 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
     },
   };
   onChange = () => redraw(screen);
+  reading = undefined;
   show(screen);
   if (focus) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focus)}"]`)?.focus();
 }
 
-function options(): void {
-  onChange = undefined;
+function notificationsLabel(): string {
+  const state = notificationState();
+  return state === "on" ? "Notifications: on" : state === "blocked" ? "Notifications: blocked" : "Notifications: off";
+}
+
+function options(focus = 0): void {
+  onChange = reading = undefined;
   menu(
     "Options",
     [
       ["Archived chats", () => chats(undefined, ROWS, true)],
+      [notificationsLabel(), () => void toggleNotifications().then(() => options(1))],
       ["Verify this phone", verify],
       ["Sign out", () => menu("Sign out?", [["Keep me signed in", () => chats()], ["Sign out", signOut]], () => chats())],
     ],
     () => chats(),
   );
+  document.querySelectorAll<HTMLElement>("#screen .row")[focus]?.focus();
 }
 
 async function signOut(): Promise<void> {
   message("Samtal", "Signing out…");
+  dismissAll();
   await logout(client);
   location.reload();
 }
@@ -394,6 +422,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
     if (focused) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
     else if (atEnd) list.scrollTop = list.scrollHeight;
     const last = events.at(-1);
+    if (!document.hidden) dismiss(room.roomId);
     if (last && !last.status && last.getId() !== read && !document.hidden) {
       read = last.getId()!;
       client.sendReadReceipt(last).catch(() => {});
@@ -413,6 +442,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
     },
   };
   onChange = draw;
+  reading = room.roomId;
   show(screen);
   draw();
   list.scrollTop = list.scrollHeight;

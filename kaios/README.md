@@ -52,7 +52,12 @@ session are stored for the whole host, so every page on the same host can read t
 | LBL-1 | Hidden labels are left out; labels aren't shown or edited |
 | MSG-1 | Read receipts only |
 | MSG-2, MSG-3, BRG-4, BRG-5, BRG-8, BRG-9, BPR-3, BPR-4, BPR-6 | Not yet. No media is shown at all |
-| NTF-1 to NTF-6 | No notifications |
+| NTF-1 | A chat muted on its network or by a label stays quiet, and so does one the account's push rules mute |
+| NTF-2, NTF-3 | While the app runs, in front or behind: the person or group, and the message. A tap opens the chat; reading it takes the notification away. No Reply or Mark as read, and nothing once the app is closed |
+| NTF-4 to NTF-6 | Not yet. Notifications can only be turned off, in Options |
+
+Notifications of a closed app would need Web Push and a push gateway for Matrix, which there isn't. Whether KaiOS keeps a
+hidden app syncing, how it shows the notification and whether a tap brings the app forward are unchecked on a phone.
 
 ## Installing it as an app
 

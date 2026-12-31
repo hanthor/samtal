@@ -6,6 +6,30 @@ export const INBOX_DONE_EVENT_TYPE = "com.beeper.inbox.done";
 // Below this a time is not one: taking the marker back leaves such a value.
 const EARLIEST_DONE_MILLIS = 1_000_000_000_000;
 
+export const MUTE_EVENT_TYPE = "com.beeper.mute";
+
+export interface Alert {
+  /** The room's tags, by name. */
+  tags: string[];
+  /** The content of `dev.send.labels`. */
+  labelSettings?: { labels?: Record<string, { notifications?: string }> };
+  /** The content of the room's `com.beeper.mute`. */
+  mute?: { muted_until?: unknown };
+  /** Whether the message mentions the account; null when that isn't known. */
+  mention: boolean | null;
+  now: number;
+}
+
+/** NTF-1 and LBL-1: whether the network's mute and the chat's labels let a message notify. The strictest counts. */
+export function allowNotification({ tags, labelSettings, mute, mention, now }: Alert): boolean {
+  const until = Number(mute?.muted_until ?? 0);
+  if (until === -1 || until > now) return false;
+  return tags.every((tag) => {
+    const level = tag.startsWith("u.") ? labelSettings?.labels?.[tag]?.notifications : undefined;
+    return level !== "off" && (level !== "mentions" || mention !== false);
+  });
+}
+
 export interface Marks {
   /** The room's tags, by name. */
   tags: string[];

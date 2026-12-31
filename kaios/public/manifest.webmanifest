@@ -27,6 +27,11 @@
     },
     "type": "privileged",
     "origin": "samtal",
+    "permissions": {
+      "desktop-notification": {
+        "description": "To tell you about new messages."
+      }
+    },
     "serviceworker": {
       "script_url": "/sw.js",
       "update_via_cache": "none"
