@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.AnimatedImageDrawable
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,6 +107,31 @@ class PreviewDecodeTest {
             "webp sticker 512x512 file=${still.length()}B bitmap=${decoded.allocationByteCount}B " +
                 "sniff=21B; animated file=${animated.length()}B passes through",
         )
+    }
+
+    @Test
+    fun aLinkPreviewImageIsDecodedOnceAndThenKept() = runBlocking {
+        // A typical og:image at the card's 560 px: 560x294x4 = 658,560 B (~0.63 MiB) that every
+        // scroll back to the card used to allocate and decode afresh.
+        val image = picture("link-preview.jpg", 1120, 588)
+        assertNull(cachedLinkPreviewImage(image))
+        val first = checkNotNull(linkPreviewImage(image))
+        assertEquals(560, first.width)
+        assertEquals(294, first.height)
+        // Kept, so the next card composition seeds synchronously instead of decoding again.
+        val kept = checkNotNull(cachedLinkPreviewImage(image))
+        assertEquals(first.width, kept.width)
+        assertEquals(first.height, kept.height)
+        // Even with the file gone, the kept bitmap is what shows: no second decode happened.
+        assertTrue(image.delete())
+        val again = checkNotNull(linkPreviewImage(image))
+        assertEquals(560, again.width)
+        assertEquals(294, again.height)
+        // A picture that will not decode is not kept, so it is retried next time, as before.
+        val broken = folder.newFile("broken-preview.jpg").apply { writeText("no") }
+        assertNull(linkPreviewImage(broken))
+        assertNull(cachedLinkPreviewImage(broken))
+        println("link preview 1120x588 decoded=${first.width}x${first.height}=${first.width * first.height * 4}B, then kept")
     }
 
     @Test
