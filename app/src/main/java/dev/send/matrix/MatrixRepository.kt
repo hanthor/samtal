@@ -4869,8 +4869,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val root = appContext.filesDir.resolve(STORE_DIR).apply { mkdirs() }
         // State and crypto stores in `data`, event and media caches in `store-cache`, all encrypted with the store key.
         // No `sessionPaths` here: it replaces the store configuration with an unencrypted one.
+        // Unsealed once: each storeKey() is a preferences read, a Base64 decode and a Keystore decrypt.
+        val key = storeKey()
         val store = SqliteStoreBuilder(root.resolve(STORE_DATA_DIR).absolutePath, root.resolve(STORE_CACHE_DIR).absolutePath)
-            .key(storeKey())
+            .key(key)
         val builder = ClientBuilder()
             .homeserverUrl(homeserver)
             .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
@@ -4882,7 +4884,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // A conversation's unread count then leaves its threads out ([threadReads] looks after those).
             .threadsEnabled(enabled = true, threadSubscriptions = false)
             // Searching messages: their decrypted words are indexed on this device, encrypted like the other stores.
-            .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(storeKey()))
+            .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(key))
         return reaching(homeserver) { builder.build() }
     }
 

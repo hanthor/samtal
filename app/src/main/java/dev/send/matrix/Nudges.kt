@@ -54,6 +54,18 @@ internal fun nudgeFor(room: MatrixRoom, settings: NudgeSettings, today: LocalDat
     return Nudge(kind, days.toInt())
 }
 
+/**
+ * The dismissals that can still hold a nudge back on [today]. A dismissal only ever suppresses a message no
+ * newer than itself, and no message older than [NUDGE_TO_DAYS] days is nudged about, so one from before that
+ * window can never change anything again — keeping it only grew the preferences file, which Android rewrites
+ * whole on every dismissal, without bound. A dismissal dated ahead (a sender's clock) is kept: its message
+ * has yet to enter the window.
+ */
+internal fun prunedDismissed(dismissed: Map<String, Long>, today: LocalDate, zone: ZoneId): Map<String, Long> {
+    val from = today.minusDays(NUDGE_TO_DAYS).atStartOfDay(zone).toInstant().toEpochMilli()
+    return dismissed.filterValues { it >= from }
+}
+
 /** The list with its few newest nudges, raised to the top; [skip] are conversations that are muted, gone or taken care of. */
 internal fun withNudges(rooms: List<MatrixRoom>, settings: NudgeSettings, skip: Set<String>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<MatrixRoom> {
     if (!settings.reply && !settings.followUp) return rooms
@@ -85,7 +97,15 @@ internal class NudgeStore private constructor(context: AccountContext) {
         NudgeSettings(
             switches.getBoolean(REPLY, true),
             switches.getBoolean(FOLLOW_UP, true),
-            prefs.all.mapNotNull { (key, at) -> if (key.startsWith(DISMISSED) && at is Long) key.removePrefix(DISMISSED) to at else null }.toMap(),
+            // Dismissals past the nudge window ([prunedDismissed]) and any that aren't a time at all are
+            // dropped from the file too, so it holds only what can still matter.
+            prunedDismissed(
+                prefs.all.mapNotNull { (key, at) -> if (key.startsWith(DISMISSED) && at is Long) key.removePrefix(DISMISSED) to at else null }.toMap(),
+                LocalDate.now(), ZoneId.systemDefault(),
+            ).also { kept ->
+                val stale = prefs.all.keys.filter { it.startsWith(DISMISSED) && it.removePrefix(DISMISSED) !in kept }
+                if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
+            },
         ),
     )
     val settings: StateFlow<NudgeSettings> = _settings.asStateFlow()
@@ -99,8 +119,14 @@ internal class NudgeStore private constructor(context: AccountContext) {
     /** No more nudges about [room]'s newest message; a later one may bring a new nudge. */
     fun dismiss(room: MatrixRoom) = synchronized(this) {
         val at = room.lastTimestampMillis ?: return
-        _settings.update { it.copy(dismissed = it.dismissed + (room.id to at)) }
-        prefs.edit().putLong(DISMISSED + room.id, at).apply()
+        // Pruned as it grows, so a long-lived store that is never reopened stays bounded too.
+        val kept = prunedDismissed(_settings.value.dismissed + (room.id to at), LocalDate.now(), ZoneId.systemDefault())
+        val stale = _settings.value.dismissed.keys - kept.keys
+        _settings.update { it.copy(dismissed = kept) }
+        prefs.edit().apply {
+            if (room.id in kept) putLong(DISMISSED + room.id, at)
+            stale.forEach { remove(DISMISSED + it) }
+        }.apply()
     }
 
     /** Sign-out: the switches stay, as the phone's other settings do. */

@@ -26,9 +26,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -78,7 +80,7 @@ internal data class HeldDraft(val text: String, val files: List<SharedFile>, val
 /**
  * Messages' scheduled send, kept on this device as Messages keeps it: the text and its time live here, and the
  * message is sent through the normal encrypted path when the time comes — by the open app if it is running
- * (checked every few seconds, so an on-screen schedule goes out on the minute) and otherwise by a WorkManager
+ * (woken when the next one comes due, so an on-screen schedule goes out on the minute) and otherwise by a WorkManager
  * job that restores the session, so a phone that was off sends it once it is back. Matrix's delayed events
  * (MSC4140) can't carry encrypted content from this client, so nothing is handed to the server early.
  *
@@ -218,15 +220,30 @@ class ScheduledMessages internal constructor(
     fun forRoom(roomId: String): List<ScheduledMessage> = _messages.value.filter { it.roomId == roomId }
 
     /**
-     * While the app is on screen, due messages go out from here within [FOREGROUND_TICK_MS]; WorkManager's job
-     * stays enqueued as the fallback and finds nothing left to do.
+     * While the app is on screen, due messages go out from here as they come due; WorkManager's job stays
+     * enqueued as the fallback and finds nothing left to do. Nothing is polled: with nothing scheduled this
+     * sleeps until the list changes (it used to wake every [FOREGROUND_TICK_MS] — 720 times an hour per
+     * account, empty or not), and with something scheduled it sleeps until that one's time, waking early
+     * only if the list changes. A wall-clock jump is WorkManager's to notice, as before for a closed app.
      */
     fun onForeground(active: Boolean) {
         foregroundTicker?.cancel()
         foregroundTicker = if (active) scope.launch {
             while (true) {
-                if (_messages.value.any { !it.failed && it.sendAtMillis <= now() }) sendDue()
-                delay(FOREGROUND_TICK_MS)
+                val messages = _messages.value
+                when (val wait = foregroundWaitMs(messages, now())) {
+                    // Nothing that can come due: sleep until something is scheduled, updated or taken back.
+                    null -> _messages.first { it != messages }
+                    0L -> {
+                        sendDue()
+                        // Still due: handing over failed, so try again after a tick rather than spin on it.
+                        val after = _messages.value
+                        if (foregroundWaitMs(after, now()) == 0L) {
+                            withTimeoutOrNull(FOREGROUND_TICK_MS) { _messages.first { it != after } }
+                        }
+                    }
+                    else -> withTimeoutOrNull(wait) { _messages.first { it != messages } }
+                }
             }
         } else null
     }
@@ -376,8 +393,18 @@ class ScheduledMessages internal constructor(
         internal const val KEY_ID = "scheduled_message_id"
         private const val WORK_TAG = "scheduled-send"
         internal const val MAX_ATTEMPTS = 3
-        /** How often the open app checks for a due message. */
+        /** How long the open app waits before trying again to hand over a due message that failed. */
         internal const val FOREGROUND_TICK_MS = 5_000L
+
+        /**
+         * How long the foreground ticker may sleep at [nowMillis]: null when nothing in [messages] can come
+         * due (empty, or only failed ones), 0 when something is due now, else until the next one's time.
+         */
+        internal fun foregroundWaitMs(messages: List<ScheduledMessage>, nowMillis: Long): Long? {
+            val next = messages.filterNot { it.failed }.minOfOrNull { it.sendAtMillis } ?: return null
+            return (next - nowMillis).coerceAtLeast(0L)
+        }
+
         /** Tests put their own in here. */
         @Volatile internal var instance: ScheduledMessages? = null
         private val instances = PerAccount { ScheduledMessages(it) }
