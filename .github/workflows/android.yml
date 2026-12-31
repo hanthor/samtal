@@ -128,6 +128,12 @@ jobs:
         if: always()
         run: docker compose -f dev/matrix/compose.yaml down
 
+  # The release's own test run, ahead of the merge. Not repeated on main: release.yml runs it there.
+  minified:
+    name: Minified tests
+    if: github.event_name != 'push'
+    uses: $/.github/workflows/minified.yml
+
   # The APK as released (R8 with proguard-rules.pro alone, unsigned here), checked by ART's verifier: a method R8
   # compiles wrongly crashes the app at start, and no other job loads the release build.
   release-verify:

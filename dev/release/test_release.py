@@ -122,7 +122,7 @@ class FollowRunTest(unittest.TestCase):
 class NextTagTest(unittest.TestCase):
     """The step of autorelease.yml that chooses the next tag, run as it is there."""
 
-    def next_tag(self, *tags, floor=None, final=False, at="main"):
+    def next_tag(self, *tags, floor=None, final=False, at="main", green=()):
         folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
         subprocess.run(["git", "init", "-q", "--bare", folder / "origin"], check=True)
@@ -140,10 +140,18 @@ class NextTagTest(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/autorelease.yml").read_text()
         subprocess.run(["git", "checkout", "-q", at], cwd=work, check=True)
         script = re.search(r"- name: Choose the next tag\n.*?run: \|\n(.*?)\n      - name:", workflow, re.S)[1]
+        # A stand-in for gh: the commits of main whose tests passed, newest first.
+        shas = [subprocess.run(["git", "rev-parse", commit], cwd=work, check=True, capture_output=True, text=True).stdout for commit in green]
+        (folder / "green").write_text("".join(shas))
+        (folder / "gh").write_text(f"#!/bin/sh\ncat '{folder / 'green'}'\n")
+        (folder / "gh").chmod(0o755)
         output = folder / "output"
         output.touch()
-        env = {**os.environ, "GITHUB_OUTPUT": str(output), "GITHUB_EVENT_NAME": "workflow_run", "FINAL": str(final).lower(), "HAS_KEY": "true"}
+        path = f"{folder}:{os.environ['PATH']}"
+        env = {**os.environ, "PATH": path, "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(output), "GITHUB_EVENT_NAME": "workflow_run", "FINAL": str(final).lower(), "HAS_KEY": "true"}
         done = subprocess.run(["bash", "-c", textwrap.dedent(script)], cwd=work, env=env, capture_output=True, text=True)
+        self.tagged = subprocess.run(["git", "rev-parse", "HEAD"], cwd=work, check=True, capture_output=True, text=True).stdout
+        self.main = subprocess.run(["git", "rev-parse", "main"], cwd=work, check=True, capture_output=True, text=True).stdout
         told = dict(line.split("=", 1) for line in output.read_text().splitlines())
         return told.get("tag") if done.returncode == 0 else None
 
@@ -163,6 +171,14 @@ class NextTagTest(unittest.TestCase):
         # The tests of an older commit can end after those of a newer one.
         for at in ("v0.1.0-rc.9", "v0.1.0-rc.9~1"):
             self.assertEqual("", self.next_tag("v0.1.0-rc.7", "v0.1.0-rc.9", at=at))
+
+    def test_the_newest_commit_that_passed_is_released(self):
+        # Merges queued up behind a slow release: the first of them to get its turn releases the last.
+        self.assertEqual("v0.1.0-rc.8", self.next_tag("v0.1.0-rc.7", at="main~1", green=("main", "main~1")))
+        self.assertEqual(self.main, self.tagged)
+        # A newer commit without passing tests is not.
+        self.next_tag("v0.1.0-rc.7", at="main~1", green=("main~1",))
+        self.assertNotEqual(self.main, self.tagged)
 
     def test_numbers_can_be_skipped(self):
         self.assertEqual("v0.1.0-rc.56", self.next_tag("v0.1.0-rc.50", floor="v0.1.0-rc.56\n"))

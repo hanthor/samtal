@@ -3,7 +3,7 @@ name: Autorelease
 # Cuts the next release candidate automatically: once `Android CI` is green on `main`, this tags that commit
 # `vMAJOR.MINOR.PATCH-rc.N` (the next N after the newest tag, or `-rc.1` of the next patch after a final release or `-rc.98`)
 # and starts release.yml on the tag, which builds, signs, re-tests on the R8 build and publishes a GitHub
-# pre-release. A failed test or release run gets one more try; if that fails too, an issue says so, and the next
+# pre-release. It takes the newest commit on main that passed. A failed test or release run gets one more try; if that fails too, an issue says so, and the next
 # release that comes out closes it. A commit that a v* tag already has is left alone. The number is never below
 # the one in dev/release/next-at-least. Run by hand it always cuts one, and with
 # "final" it cuts vMAJOR.MINOR.PATCH itself, which needs the release key (DEVELOPMENT.md, "Releases").
@@ -75,6 +75,7 @@ jobs:
       - name: Choose the next tag
         id: next
         env:
+          GH_TOKEN: ${{ github.token }}
           FINAL: ${{ inputs.final }}
           HAS_KEY: ${{ secrets.SEND_KEYSTORE_BASE64 != '' }}
         run: |
@@ -85,6 +86,17 @@ jobs:
             echo "::notice::$(git rev-parse --short HEAD) is not on main; nothing to release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          # Release the newest commit on main that passed, which can be a later one than the run that started this: a
+          # release takes long, and one for each commit that queued up meanwhile would hold back the newest.
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha')"
+            for sha in $green; do
+              if git merge-base --is-ancestor HEAD "$sha" 2>/dev/null && git merge-base --is-ancestor "$sha" origin/main; then
+                git checkout --quiet --detach "$sha"
+                break
+              fi
+            done
           fi
           # A tag further on has this commit too: the tests of two merges can finish in the other order.
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && existing="$(git tag --contains HEAD --list 'v*' --sort=creatordate | sed -n 1p)" && [ -n "$existing" ]; then

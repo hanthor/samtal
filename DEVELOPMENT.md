@@ -231,7 +231,8 @@ changelog file for its version code, the release notes list the commits since
 the previous tag. *Run workflow* cuts one right away; with "dry run" it only
 shows the tag it would create.
 Merges close together queue up (`queue: max`), so none is dropped while a release is
-being built; a commit that a newer candidate already contains gets none of its own.
+being built. Each run releases the newest commit on `main` that passed, so merges that queued up share one candidate;
+a commit that a newer candidate already contains gets none of its own.
 
 Nothing has to be tagged by hand, also not to skip numbers: the next candidate is
 never below the version in `dev/release/next-at-least`. Android refuses to go back to
@@ -267,6 +268,9 @@ GitHub Release (a prerelease for `-rc.N`) with the APKs, the AAB, the R8
 `mapping.txt` (keep it: it is the only way to read crash stack traces from that
 build) and `SHA256SUMS.txt`. To redo a tag, delete the GitHub Release and the tag
 (`git push --delete origin v0.1.0-rc.1`), then push it again.
+
+That suite lives in `.github/workflows/minified.yml`, and `Android CI` runs it on every pull request too, so a build
+that only fails under R8 shows before it is merged and not as a release that never comes out.
 
 To run the suite on the R8 build yourself in CI, pass
 `-PsendTestBuildType=minified` and use `:app:connectedMinifiedAndroidTest`;
