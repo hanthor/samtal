@@ -391,6 +391,38 @@ async function main() {
     await see(/Paused 0:0\d \/ 0:04/);
     await soft("Play");
     step("an encrypted voice message plays and pauses");
+
+    const long = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+    await bob.client.sendTextMessage(chat, long);
+    const tall = message("line 30");
+    await tall.waitFor();
+    await draft.focus();
+    // Where the long message's ends are, against the space the messages have.
+    const view = () =>
+      tall.evaluate((node) => {
+        const box = node.parentElement.getBoundingClientRect();
+        const own = node.getBoundingClientRect();
+        return { focused: document.activeElement === node, above: box.top - own.top, below: own.bottom - box.bottom };
+      });
+    await press("ArrowUp");
+    let at = await view();
+    if (!at.focused || at.below > 1 || at.above <= 0) throw new Error(`Entered a long message at ${JSON.stringify(at)}`);
+    for (let i = 0; i < 20 && at.above > 1; i++) {
+      await press("ArrowUp");
+      at = await view();
+      if (!at.focused) throw new Error("The focus left a long message before its start was shown");
+    }
+    await bob.client.sendTextMessage(chat, "meanwhile");
+    await message("meanwhile").waitFor({ state: "attached" });
+    if ((await view()).above > 1) throw new Error("A new message moved what was being read");
+    await shot("long");
+    await press("ArrowUp");
+    if ((await view()).focused) throw new Error("The focus stayed on a long message");
+    step("a long message scrolls before the focus moves on, and stays put when another arrives");
+    await page.keyboard.type(" now");
+    await page.waitForTimeout(400);
+    if ((await draft.inputValue()) !== "half a reply now") throw new Error(`Typed ${await draft.inputValue()}`);
+    step("typing on a message goes to the message box");
     await phone("SoftRight");
 
     const { content_uri } = await bob.client.uploadContent(picture, { type: "image/png" });

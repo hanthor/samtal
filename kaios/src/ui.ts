@@ -68,11 +68,25 @@ function focusables(): HTMLElement[] {
 }
 
 function move(step: number): void {
+  const active = document.activeElement as HTMLElement;
+  // A message longer than the screen is read through before the focus leaves it.
+  if (active.classList.contains("msg")) {
+    const box = active.parentElement!;
+    const outer = box.getBoundingClientRect();
+    const inner = active.getBoundingClientRect();
+    const beyond = step > 0 ? inner.bottom - outer.bottom : outer.top - inner.top;
+    if (beyond > 1) {
+      box.scrollTop += step * Math.min(beyond + 4, box.clientHeight * 0.75);
+      return;
+    }
+  }
   const items = focusables();
-  const at = items.indexOf(document.activeElement as HTMLElement);
-  const next = items[Math.max(0, Math.min(items.length - 1, at + step))];
-  next?.focus();
-  next?.scrollIntoView({ block: "nearest" });
+  const next = items[Math.max(0, Math.min(items.length - 1, items.indexOf(active) + step))];
+  if (!next || next === active) return;
+  next.focus({ preventScroll: true });
+  // A long one is entered at the near end.
+  const long = next.offsetHeight > next.parentElement!.clientHeight && next.classList.contains("msg");
+  next.scrollIntoView({ block: long ? (step > 0 ? "start" : "end") : "nearest" });
 }
 
 document.addEventListener("focusin", labels);
@@ -98,6 +112,10 @@ document.addEventListener("keydown", (event) => {
     if (!current.back) return;
     current.back();
   } else {
+    // Typing while a message has the focus starts in the message box; the key itself is left to land there.
+    if (key.length === 1 && !typing && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      $("screen").querySelector<HTMLInputElement>(".composer input")?.focus();
+    }
     return;
   }
   event.preventDefault();

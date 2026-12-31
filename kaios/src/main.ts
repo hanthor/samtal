@@ -406,6 +406,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     const events = messagesOf(room);
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
+    const scrolled = list.scrollTop;
     const reports = deliveries(room);
     media.clear();
     list.replaceChildren(
@@ -433,8 +434,11 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
         return node;
       }),
     );
-    if (focused) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
-    else if (atEnd) list.scrollTop = list.scrollHeight;
+    // What is being read stays where it is when something new arrives.
+    if (focused) {
+      list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+      list.scrollTop = scrolled;
+    } else if (atEnd) list.scrollTop = list.scrollHeight;
     const last = events.at(-1);
     if (!document.hidden) dismiss(room.roomId);
     if (last && !last.status && last.getId() !== read && !document.hidden) {

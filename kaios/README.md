@@ -29,7 +29,8 @@ session are stored for the whole host, so every page on the same host can read t
 
 | Key | Does |
 | --- | --- |
-| Up, Down | Move between chats, messages and fields |
+| Up, Down | Move between chats, messages and fields; scroll through a long message |
+| A letter or digit | In a chat, starts typing from wherever the focus is |
 | OK | Open, send, or the action named above it |
 | Soft keys | The actions named above them |
 | Back | One level up |
