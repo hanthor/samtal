@@ -1,8 +1,10 @@
 package dev.send.matrix
 
+import android.graphics.Bitmap
 import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
+import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -118,11 +120,32 @@ internal fun StandaloneReplyQuote(quote: ReplyQuote, isFromMe: Boolean, onClick:
 }
 
 /**
- * Decodes a link preview image at the card's size off the main thread: the card is 280 dp wide, so
- * 560 px — exactly, where power-of-two sampling kept the 720 px thumbnail whole.
+ * Decoded link-preview images, keyed by image path and bounded by bitmap bytes, as media
+ * thumbnails are kept in `MediaBitmapCache`. Without this every scroll back to a card decoded
+ * its image again: a typical 560×294 preview is 560·294·4 ≈ 0.63 MiB of fresh allocation (and
+ * the decode work) per scroll-back, so twenty scroll-backs churned ≈12.6 MiB for a picture
+ * already decoded. 8 MiB keeps about a dozen such cards. The path is a digest of the media
+ * source (see `MediaFiles`), so one path is one picture.
  */
-private suspend fun decodePreviewImage(file: File): ImageBitmap? = withContext(Dispatchers.IO) {
-    decodePreview(file, 560)?.asImageBitmap()
+internal object LinkPreviewBitmapCache : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+}
+
+/** [file]'s decoded preview if it is already kept, so a card scrolling back shows it at once. */
+internal fun cachedLinkPreviewImage(file: File?): ImageBitmap? =
+    file?.let { LinkPreviewBitmapCache.get(it.absolutePath) }?.asImageBitmap()
+
+/**
+ * [file]'s link preview image at the card's size: the card is 280 dp wide, so 560 px — exactly,
+ * where power-of-two sampling kept the 720 px thumbnail whole. Decoded off the main thread on a
+ * cache miss only, then kept in [LinkPreviewBitmapCache]; a failure is not kept, so it is
+ * retried when the card is next shown, as before.
+ */
+internal suspend fun linkPreviewImage(file: File): ImageBitmap? {
+    cachedLinkPreviewImage(file)?.let { return it }
+    val bitmap = withContext(Dispatchers.IO) { decodePreview(file, 560) } ?: return null
+    LinkPreviewBitmapCache.put(file.absolutePath, bitmap)
+    return bitmap.asImageBitmap()
 }
 
 /** Messages' rich link card under the text: image, title, description and site; tapping opens the link. */
@@ -131,8 +154,13 @@ internal fun LinkPreviewCard(preview: LinkPreview, isFromMe: Boolean, modifier: 
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
     val content = if (isFromMe) colors.onPrimaryContainer else colors.onSurface
-    val image by produceState<ImageBitmap?>(null, preview.image) {
-        value = preview.image?.let { runCatching { decodePreviewImage(it) }.getOrNull() }
+    val image by produceState<ImageBitmap?>(cachedLinkPreviewImage(preview.image), preview.image) {
+        val kept = cachedLinkPreviewImage(preview.image)
+        if (kept != null) {
+            value = kept
+            return@produceState
+        }
+        value = preview.image?.let { runCatching { linkPreviewImage(it) }.getOrNull() }
     }
     Column(
         modifier = modifier
