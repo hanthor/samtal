@@ -17,6 +17,7 @@ small needs one list, one header and three soft keys (`src/ui.ts`).
 | `src/contacts.ts`, `src/rules/contacts.ts` | Names for iMessage contacts |
 | `src/media.ts`, `src/player.ts` | Photos, stickers, recordings |
 | `src/attach.ts`, `src/photo.ts`, `src/outgoing.ts` | Adding photos to a chat |
+| `src/record.ts` | Recording voice messages |
 | `src/notify.ts`, `src/push.ts`, `public/push-sw.js`, `public/sw.js` | Notifications, push, the service worker |
 | `src/call*.ts`, `public/call-worklet.js` | Calls |
 
@@ -171,7 +172,7 @@ push worker's list of chat names, both encrypted ([below](#what-is-kept-on-the-p
 | What | Where | Encrypted at rest |
 | --- | --- | --- |
 | Titles of 200 chats and their last line; 20 messages of each of the 20 most recent, decrypted, cut at 2000 characters | IndexedDB `samtal.instant` | By the app |
-| Messages waiting to be sent, and the photos among them | IndexedDB `samtal.instant` | By the app |
+| Messages waiting to be sent, and the photos and recordings among them | IndexedDB `samtal.instant` | By the app |
 | Chat names for push | Cache Storage | By the app |
 | Access token, and when each chat last had a message (with room IDs) | `localStorage`, Cache Storage | No |
 | Rooms, state, and events as the server sent them (encrypted messages stay encrypted) | IndexedDB, the SDK's | No |
@@ -221,6 +222,14 @@ where the chat is, and the address is written down before the message is sent, s
 go one at a time and hold up only their own chat. One can be cancelled until the message itself is on its way. A file
 uploaded in the clear for a chat that has since turned encryption on is uploaded again, encrypted. A restart during an
 upload uploads again, which can leave an unused file on the server.
+
+### Voice messages
+
+Recorded with `MediaRecorder`, as Ogg Opus where the phone can, and sent as Samtal for Android sends them: `m.audio` with
+MSC3245's `org.matrix.msc3245.voice` and MSC3246's duration and waveform (at most 100 steps of 0 to 1024). The loudness
+is noted while recording, as decoding the file afterwards would be slow. A recording is at most 5 minutes, or the
+network's `max_duration`, and stops for review when the app is put away. Another screen taking over, such as a call,
+drops it and lets the microphone go. It goes through the outbox as a photo does.
 
 ## Staying open
 

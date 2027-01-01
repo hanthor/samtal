@@ -9,6 +9,16 @@ export const featureKind = (kind: "image" | "voice") => (kind === "image" ? "m.i
 
 const extension = (mimetype: string) => (mimetype.includes("ogg") ? "ogg" : mimetype.includes("webm") ? "webm" : mimetype.includes("mp4") ? "m4a" : "jpg");
 
+/** The loudness of a recording as MSC3246 has it: at most `most` steps from 0 to 1024, each the loudest it covers. */
+export function waveform(peaks: number[], most = 100): number[] {
+  const steps = Math.min(most, peaks.length);
+  return Array.from({ length: steps }, (_, i) => {
+    const from = Math.floor((i * peaks.length) / steps);
+    const to = Math.floor(((i + 1) * peaks.length) / steps);
+    return Math.round(Math.min(1, Math.max(0, ...peaks.slice(from, to))) * 1024);
+  });
+}
+
 export function mediaContent(one: Queued): Record<string, unknown> {
   const media = one.media!;
   const address = one.uploaded!.file ? { file: one.uploaded!.file } : { url: one.uploaded!.url };

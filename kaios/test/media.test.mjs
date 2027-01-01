@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Outbox, REMEMBERED_MILLIS } from "../src/outbox.ts";
-import { mediaContent, VOICE } from "../src/outgoing.ts";
+import { mediaContent, VOICE, waveform } from "../src/outgoing.ts";
 import { decryptFile, encryptFile } from "../src/rules/files.ts";
 
 const bytes = new Uint8Array([1, 2, 3, 4, 5]);
@@ -179,4 +179,12 @@ test("is sent as the specification and Samtal for Android have it", () => {
   assert.deepEqual(voice[VOICE], {});
   assert.equal(voice.info.duration, 2500);
   assert.ok(REMEMBERED_MILLIS > 0);
+});
+
+test("a waveform has at most a hundred steps, each the loudest it covers, from 0 to 1024", () => {
+  assert.deepEqual(waveform([]), []);
+  assert.deepEqual(waveform([0, 0.5, 2]), [0, 512, 1024]);
+  const long = waveform(Array.from({ length: 3000 }, (_, i) => (i === 31 ? 1 : 0.25)));
+  assert.equal(long.length, 100);
+  assert.deepEqual(long.slice(0, 3), [256, 1024, 256]);
 });

@@ -39,6 +39,8 @@ whole host, so every page on the same host can read them.
   phone, across restarts, and can be cancelled.
 - Read and send text. Open photos and stickers, play voice messages and recordings.
 - Send photos from the camera or gallery, made smaller and without their EXIF data.
+- Record voice messages (MSC3245, Ogg Opus where the phone records it), listen before sending, and play recordings at
+  1.5× or 2× and go back in them.
 - React, reply, edit, copy, forward, delete and see a message's details, as far as the chat's network allows.
 - Names for iMessage contacts, from the phone's contacts or a list Samtal for Android shares, encrypted.
 - The recent chats load at launch, older ones as the list is scrolled, and **Options → Find a chat** searches all of
@@ -64,9 +66,11 @@ whole host, so every page on the same host can read them.
 | Chat list | Options | Open | |
 | Chat, on a message waiting to be sent | Cancel send | Cancel send | Chats |
 | Chat, on a message that wasn't sent | Delete | Send again | Chats or Call |
-| Chat, in the message box | Add (photo, older messages), or Cancel while replying or editing | Send, or Save for an edit | Call, or Chats where the chat can't be called |
+| Chat, in the message box | Add (photo, voice message, older messages), or Cancel while replying or editing | Send, or Save for an edit | Call, or Chats where the chat can't be called |
 | Send photo | Cancel | Send | |
+| Recording | Cancel | Send | Listen; then Play or Stop |
 | Chat, on a message | Actions | Actions; View on a photo; Play or Pause on a recording | As above |
+| Chat, on a recording | Left: 10 s back. Right: 1×, 1.5×, 2× (the D-pad's arrows) | | |
 | Message actions | Back | Select | |
 | Reactions | Back | Select | More (also 0) |
 | Forward to | Back | Send | |

@@ -34,6 +34,7 @@ main:has(.composer) { display: flex; flex-direction: column; }
 .composer { display: flex; padding: 4px; border-top: 1px solid var(--line); }
 .msg .player:not(:empty) { display: block; font-size: 13px; }
 .photo { display: block; width: 100%; height: 100%; object-fit: contain; }
+.level { display: block; width: 80%; height: 14px; margin: 8px auto; }
 .photo.preview { height: auto; flex: 1; min-height: 0; max-height: 220px; }
 .stage { position: relative; }
 .stage video.theirs { display: block; width: 100%; max-height: 180px; object-fit: contain; background: #000; }

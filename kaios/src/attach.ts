@@ -8,6 +8,7 @@ import { list } from "./message-ui.ts";
 import type { Outbox } from "./outbox.ts";
 import { featureKind } from "./outgoing.ts";
 import { preparePhoto } from "./photo.ts";
+import { record } from "./record.ts";
 import { el, isShowing, type Screen, show } from "./ui.ts";
 
 export interface Attaching {
@@ -48,6 +49,7 @@ export function attachMenu(to: Attaching, older: () => void): void {
   const menu = () =>
     list("Add", to.back, [
       ["Photo", () => (why ? complain(why, menu) : pick((file) => void confirmPhoto(to, file)))],
+      ["Voice message", () => void record(to)],
       ["Older messages", () => (to.back(), older())],
     ]);
   menu();

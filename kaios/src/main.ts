@@ -27,14 +27,14 @@ import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
 import { fetchImage, type Media, mediaOf } from "./media.ts";
 import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
 import { checkPush, forgetPush, syncPush, testPush } from "./push.ts";
-import { onPlayer, playerLine, playing, stop, toggle } from "./player.ts";
+import { faster, onPlayer, playerLine, playing, rewind, stop, toggle } from "./player.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
 import { keepSnapshot } from "./saver.ts";
 import { sendQueued } from "./sending.ts";
 import { drafts, focusedQueued, outbox, queuedBubble, queuedKeys, savedBubble } from "./queue.ts";
 import type { Outbox } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
-import { el, isShowing, kaios, labels, redraw, retitle, type Screen, show } from "./ui";
+import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show } from "./ui";
 import { wipe } from "./vault.ts";
 import { coldCount, fill, grow, listing, search, want, watchWindow } from "./window.ts";
 
@@ -761,6 +761,16 @@ function chat(
       return document.activeElement === input
         ? { label: composing.get(room.roomId)?.edit ? "Save" : "Send", run: send }
         : opener();
+    },
+    // On a recording, Left goes back a little and Right changes the speed.
+    key: (key) => {
+      const id = chosen();
+      if (!id || media.get(id)?.kind !== "audio") return false;
+      if (key === "ArrowLeft") return rewind(id), true;
+      if (key !== "ArrowRight") return false;
+      const speed = faster();
+      if (!playerLine(id)) hint(`Speed ${speed}×`);
+      return true;
     },
     get right() {
       if (!callable(room)) return { label: "Chats", run: back };

@@ -9,6 +9,27 @@ let id: string | undefined;
 let loading = false;
 let problem = "";
 let changed = () => {};
+const SPEEDS = [1, 1.5, 2];
+/** Kept from one recording to the next. */
+let speed = 1;
+const BACK_SECONDS = 10;
+
+/** The next speed, for this recording and those after it. */
+export function faster(): number {
+  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  // The default one too, which loading another file goes back to.
+  audio.playbackRate = audio.defaultPlaybackRate = speed;
+  changed();
+  return speed;
+}
+
+/** A few seconds of the recording again; false when it isn't the one at hand. */
+export function rewind(eventId: string): boolean {
+  if (eventId !== id || loading || !audio.src) return false;
+  audio.currentTime = Math.max(0, audio.currentTime - BACK_SECONDS);
+  changed();
+  return true;
+}
 
 export const playing = (eventId: string) => eventId === id && !loading && !audio.paused;
 
@@ -18,14 +39,14 @@ export function playerLine(eventId: string): string {
   if (problem) return problem;
   if (loading) return "Loading…";
   const length = Number.isFinite(audio.duration) ? ` / ${clock(audio.duration)}` : "";
-  return `${audio.paused ? "Paused" : "▶ Playing"} ${clock(audio.currentTime)}${length}`;
+  return `${audio.paused ? "Paused" : "▶ Playing"} ${clock(audio.currentTime)}${length} · ◀ −10 s · ${speed}× ▶`;
 }
 
 export function onPlayer(listener: () => void): void {
   changed = listener;
 }
 
-for (const type of ["timeupdate", "play", "pause", "ended"]) audio.addEventListener(type, () => changed());
+for (const type of ["timeupdate", "play", "pause", "ended", "ratechange"]) audio.addEventListener(type, () => changed());
 
 export function stop(): void {
   audio.pause();

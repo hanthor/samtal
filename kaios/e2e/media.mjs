@@ -129,6 +129,53 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await features({});
   await pause(1000);
 
+  // A voice message, recorded from a made-up microphone.
+  const record = async () => {
+    await box.focus();
+    await phone("SoftLeft");
+    await press("2");
+    await title("Voice message");
+    await page.locator("#screen", { hasText: /Recording 0:0[12]/ }).waitFor();
+  };
+  await record();
+  await shot("recording");
+  await phone("SoftLeft");
+  await title("Media room");
+  await record();
+  await phone("SoftRight");
+  await page.locator("#screen", { hasText: /Recorded 0:0\d/ }).waitFor();
+  await shot("recorded");
+  await phone("MicrophoneToggle");
+  await title("Media room");
+  const voice = await got(bob.client, roomId, (e) => e.getContent().msgtype === "m.audio", "the voice message");
+  const spoken = voice.getContent();
+  const audio = spoken["org.matrix.msc1767.audio"];
+  if (!voice.isEncrypted() || !spoken.file || !spoken["org.matrix.msc3245.voice"]) throw new Error("Not an encrypted voice message");
+  if (spoken.info.mimetype !== "audio/ogg" || !(spoken.info.duration > 700) || audio.duration !== spoken.info.duration) {
+    throw new Error(`Sent as ${JSON.stringify(spoken.info)}`);
+  }
+  if (!audio.waveform.length || audio.waveform.length > 100 || !audio.waveform.every((level) => level >= 0 && level <= 1024)) {
+    throw new Error(`Waveform ${audio.waveform}`);
+  }
+  const clip = await decryptFile(await download(bob.client, spoken.file.url), spoken.file);
+  if (Buffer.from(clip.subarray(0, 4)).toString() !== "OggS") throw new Error("Not an Ogg file");
+  step("a voice message is recorded, listened to, and arrives as an encrypted Ogg Opus file with length and waveform");
+
+  const bubble = page.locator('#screen .msg[data-media="audio"]').last();
+  await bubble.focus();
+  await page.locator("#sk-ok", { hasText: "Play" }).waitFor();
+  await press("ArrowRight");
+  await phone("MicrophoneToggle");
+  await bubble.locator(".player", { hasText: "1.5× ▶" }).waitFor();
+  await press("ArrowRight");
+  await bubble.locator(".player", { hasText: "2× ▶" }).waitFor();
+  await press("ArrowLeft");
+  await bubble.locator(".player", { hasText: "0:00" }).waitFor();
+  await shot("playing");
+  await press("ArrowRight");
+  await bubble.locator(".player", { hasText: "1× ▶" }).waitFor();
+  step("a recording plays faster and goes back with the arrow keys");
+
   await box.focus();
   await press("Backspace");
   await title(/^Chats$/);

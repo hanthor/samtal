@@ -745,7 +745,10 @@ async function main() {
   });
 
   const server = await preview({ root: new URL("..", import.meta.url).pathname, preview: { host: "127.0.0.1", port: APP_PORT, strictPort: true } });
-  const browser = await firefox.launch();
+  // A made-up microphone, allowed without asking.
+  const browser = await firefox.launch({
+    firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true },
+  });
   const page = await browser.newPage({ viewport: { width: 240, height: 320 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
