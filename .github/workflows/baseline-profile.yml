@@ -85,8 +85,9 @@ jobs:
       - name: Collect the recorded profile
         run: |
           mkdir -p "$RUNNER_TEMP/baseline-profile"
-          find baselineprofile/build/outputs -name '*-baseline-prof.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/baseline-prof.txt" \;
-          find baselineprofile/build/outputs -name '*-startup-prof.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/startup-prof.txt" \;
+          find baselineprofile/build/outputs -name '*.txt' | sort
+          find baselineprofile/build/outputs -name '*baseline-prof*.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/baseline-prof.txt" \;
+          find baselineprofile/build/outputs -name '*startup-prof*.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/startup-prof.txt" \;
           ls -l "$RUNNER_TEMP/baseline-profile"
           test -s "$RUNNER_TEMP/baseline-profile/baseline-prof.txt"
           # The profile is only worth committing if it covers Samtal's own code, not just the libraries'.
