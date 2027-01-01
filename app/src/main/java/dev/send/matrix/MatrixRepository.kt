@@ -1410,33 +1410,22 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 android.util.Log.w(TAG, "Spaces could not be followed", error)
             }
         }
+        // Together, not one after another: own profile, chat settings and Trash each wait on the homeserver, and
+        // none of these reads needs another's answer (see refreshListStateTogether). The Trash purge still waits
+        // for the Trash read it purges from.
         repositoryScope.launch {
-            try {
-                refreshOwnProfile()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Own profile could not be read", error)
-            }
-            try {
-                refreshIgnoredUsers()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Blocked users could not be read", error)
-            }
-            try {
-                refreshStarred()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Starred messages could not be read", error)
-            }
-            try {
-                refreshChatSettings()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Chat settings could not be read", error)
-            }
-            try {
-                refreshTrash()
-                purgeTrash()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Trash could not be read", error)
-            }
+            refreshListStateTogether(
+                listOf(
+                    ListStateRead("Own profile could not be read") { refreshOwnProfile() },
+                    ListStateRead("Blocked users could not be read") { refreshIgnoredUsers() },
+                    ListStateRead("Starred messages could not be read") { refreshStarred() },
+                    ListStateRead("Chat settings could not be read") { refreshChatSettings() },
+                    ListStateRead("Trash could not be read") {
+                        refreshTrash()
+                        purgeTrash()
+                    },
+                ),
+            ) { couldNotBeRead, error -> android.util.Log.w(TAG, couldNotBeRead, error) }
         }
     }
 
