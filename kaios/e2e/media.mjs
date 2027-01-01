@@ -145,8 +145,9 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await see("1 photo");
   await shot("share");
   await page.getByLabel("Name of a chat").fill("media");
-  // Held while the list is narrowed to what was typed, which must not lose the press.
-  await page.locator("#screen .row", { hasText: "Media room" }).click({ delay: 150 });
+  // The list narrows a moment later, and moves the rows from under the pointer.
+  await page.locator("#screen .row", { hasNotText: /media/i }).first().waitFor({ state: "detached" });
+  await page.locator("#screen .row", { hasText: "Media room" }).click();
   await title("Send photo");
   await page.locator("#sk-ok", { hasText: "Send" }).waitFor();
   await pause(1000);
