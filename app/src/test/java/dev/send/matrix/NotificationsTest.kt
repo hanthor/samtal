@@ -101,6 +101,20 @@ class NotificationsTest {
     }
 
     @Test
+    fun aPersonsIconIsNoWiderThanItsSlotAndIsShrunkOnce() {
+        val picture = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
+        val icon = MessageNotifier.personIcon(picture, "Maya")
+        assertEquals(MessageNotifier.PERSON_ICON_PX, icon.width)
+        assertEquals(MessageNotifier.PERSON_ICON_PX, icon.height)
+        // A burst from the same sender reuses the shrunk picture instead of rescaling it per message.
+        assertTrue(icon === MessageNotifier.personIcon(picture, "Maya"))
+        // A picture already at icon size, and the letter that stands in for none, are as they are.
+        val small = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        assertTrue(small === MessageNotifier.personIcon(small, "Maya"))
+        assertEquals(MessageNotifier.PERSON_ICON_PX, MessageNotifier.personIcon(null, "Maya").width)
+    }
+
+    @Test
     fun withoutPermissionNothingIsShown() {
         shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         MessageNotifier.showRequest(context, request(direct = true))
