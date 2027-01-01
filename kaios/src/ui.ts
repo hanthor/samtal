@@ -24,6 +24,7 @@ export interface Screen {
 
 const $ = (id: string) => document.getElementById(id)!;
 let current: Screen;
+let ended = false;
 
 /** KaiOS, whose Back key closes an app that doesn't take it. */
 export const kaios = () => "b2g" in navigator;
@@ -53,7 +54,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Shows a screen that no other takes the place of, whatever was still on its way to one. */
+export function showLast(screen: Screen): void {
+  show(screen);
+  ended = true;
+}
+
 export function show(screen: Screen): void {
+  if (ended) return;
   const before = current;
   current = screen;
   if (before !== screen) before?.leave?.();

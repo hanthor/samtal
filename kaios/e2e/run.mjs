@@ -730,6 +730,61 @@ async function beeperFiles() {
   step("the files of Beeper's bridges open, and spoiled ones don't");
 }
 
+/** A session that the server ended, and a server that can't be reached when there is nothing saved to show. */
+async function endings({ page, alice, press, phone, see, title, shot }) {
+  const signIn = async () => {
+    await page.getByText("Matrix account").click();
+    await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
+    await page.getByLabel("Username or @user:server").fill(alice.username);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await press("Enter");
+  };
+  const revoke = async () => {
+    const token = await page.evaluate(() => JSON.parse(localStorage.getItem("samtal.session")).accessToken);
+    const answer = await fetch(`${HOMESERVER}/_matrix/client/v3/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    if (!answer.ok) throw new Error("The session could not be ended");
+  };
+  const unreachable = () => page.route("**/sync?*", (route) => route.abort());
+  const reachable = () => page.unroute("**/sync?*");
+
+  await signIn();
+  await page.getByText("Skip for now").click();
+  await see("Hiking group");
+  await revoke();
+  await title("Signed out");
+  await page.reload();
+  await title("Signed out");
+  await shot("signed-out");
+  step("a session ended elsewhere says so, at once and after a restart");
+  await press("Enter");
+  await see("Matrix account");
+
+  await unreachable();
+  await signIn();
+  await title("Can't reach the server");
+  await shot("unreachable");
+  await reachable();
+  await title("Verify this phone");
+  step("a first sync that fails says so, and goes on when the server answers");
+  await page.getByText("Skip for now").click();
+  await see("Hiking group");
+  await phone("SoftLeft");
+  await page.getByText("Sign out").click();
+  await page.getByText("Sign out", { exact: true }).last().click();
+  await see("Matrix account");
+
+  await unreachable();
+  await signIn();
+  await title("Can't reach the server");
+  await revoke();
+  await reachable();
+  await page.reload();
+  await title("Signed out");
+  await press("Enter");
+  await see("Matrix account");
+  step("an ended session with nothing saved doesn't hang, and its keys don't stand in a new sign-in's way");
+}
+
 async function main() {
   mkdirSync(SHOTS, { recursive: true });
   await tapNotification();
@@ -1037,6 +1092,7 @@ async function main() {
     await page.getByText("Sign out", { exact: true }).last().click();
     await see("Matrix account");
     step("signed out");
+    await endings({ page, alice, press, phone, see, title, shot });
 
     // A second sign-in, verified by the other device instead of the key. It accepts and confirms by itself.
     let theirs;

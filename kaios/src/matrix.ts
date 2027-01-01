@@ -146,6 +146,10 @@ function defer(client: MatrixClient, saved: boolean): () => void {
 }
 
 export interface Early {
+  /** The client, before it asks the server for anything. */
+  made?: (client: MatrixClient) => void;
+  /** With nothing saved to show, the first sync failed. It is tried again all the same. */
+  trouble?: () => void;
   /** The encryption is ready, the account not yet: messages can be opened. */
   decrypt?: (open: (raw: Raw) => Promise<{ type: string; content: Record<string, any> } | undefined>) => void;
 }
@@ -184,6 +188,7 @@ export async function start(session: Session, early: Early = {}): Promise<Matrix
       getSecretStorageKey: async ({ keys }) => (secretKey ? [Object.keys(keys)[0], secretKey] : null),
     },
   });
+  early.made?.(client);
   // The other half of the above: a call session for every room, thousands of them.
   client.matrixRTC.start = () => {};
   // From room version 11 on, what a redaction takes away is named in its content; the SDK looks beside it, where
@@ -229,6 +234,7 @@ export async function start(session: Session, early: Early = {}): Promise<Matrix
   const ready = new Promise<void>((resolve) => {
     const onSync = (state: SyncState) => {
       resume();
+      if (state === SyncState.Error && !saved) early.trouble?.();
       if (state !== SyncState.Prepared && state !== SyncState.Syncing) return;
       client.off(ClientEvent.Sync, onSync);
       resolve();

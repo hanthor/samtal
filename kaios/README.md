@@ -83,7 +83,8 @@ whole host, so every page on the same host can read them.
 | In a call | Speaker or Earpiece | Mute or Unmute | End |
 | Verify: compare emojis | Cancel | They match | Differ |
 | Push check | Back | Test push | Renew |
-| Couldn't start | Sign out | | Retry |
+| Couldn't start, or can't reach the server | Sign out | | Retry |
+| Signed out from elsewhere | | Sign in | |
 
 **Options** holds Archived chats, Notifications on or off, Verify this phone, Test calls on this phone, Sign out, Push
 check and, under KaiOS, Close Samtal. Push check is also on the first screen, before signing in.

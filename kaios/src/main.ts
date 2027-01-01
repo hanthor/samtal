@@ -13,7 +13,7 @@ import {
 import { attachMenu, confirmPhoto } from "./attach.ts";
 import { type Shared, takeShared } from "./share.ts";
 import { actionsOf, editContent, featuresOf, plainText, reactionsOf, textContent, toggleReaction } from "./actions.ts";
-import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
+import { callMenu, hangUp, inCall, placeCall, watchCalls } from "./call-ui.ts";
 import { callable } from "./call-rules.ts";
 import type { First } from "./boot.ts";
 import { breathe } from "./breathe.ts";
@@ -36,7 +36,7 @@ import { sendQueued } from "./sending.ts";
 import { drafts, focusedQueued, openDrafts, outbox, queuedBubble, queuedKeys, savedBubble, when } from "./queue.ts";
 import type { Outbox } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
-import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show } from "./ui";
+import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show, showLast } from "./ui";
 import { wipe } from "./vault.ts";
 import { coldCount, fill, grow, listing, search, want, watchWindow } from "./window.ts";
 
@@ -221,19 +221,19 @@ export async function open(session: Session, first?: First): Promise<void> {
   // Loading keeps the processor busy: the screen is painted first.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
   try {
-    client = await start(session, { decrypt: first?.decrypt });
+    await start(session, {
+      decrypt: first?.decrypt,
+      made: (made) => {
+        client = made;
+        client.once(HttpApiEvent.SessionLoggedOut, () => ended(first));
+      },
+      trouble: () => cantStart("Can't reach the server", "Still trying. Your chats open when it answers."),
+    });
   } catch (error) {
     first?.leave();
-    show({
-      title: "Couldn't start",
-      left: { label: "Sign out", run: () => void wipe().then(() => (localStorage.clear(), location.reload())) },
-      right: { label: "Retry", run: () => location.reload() },
-      render: (root) => root.append(el("p", { className: "note error" }, reason(error))),
-    });
+    cantStart("Couldn't start", reason(error));
     return;
   }
-  // The server has ended the session: what was saved of it goes.
-  client.on(HttpApiEvent.SessionLoggedOut, () => void wipe());
   // Many events arrive at once during a sync; one redraw covers them.
   let pending = false;
   let cost = 0;
@@ -300,6 +300,34 @@ export async function open(session: Session, first?: First): Promise<void> {
   }
   // Last, so that going back to where the person was doesn't take the choice of chat off the screen.
   await receiveShare();
+}
+
+function cantStart(title: string, text: string): void {
+  show({
+    title,
+    // What the encryption stored goes too: another sign-in could not use it, and would fail on it.
+    left: { label: "Sign out", run: signOut },
+    right: { label: "Retry", run: () => location.reload() },
+    render: (root) => root.append(el("p", { className: "note error" }, text)),
+  });
+}
+
+/** Signed out from another device, or by the server: what was saved goes, and nothing can be brought up to date. */
+function ended(first?: First): void {
+  first?.leave();
+  hangUp();
+  stop();
+  onChange = reading = undefined;
+  showLast({
+    title: "Signed out",
+    ok: { label: "Sign in", run: signOut },
+    render: (root) =>
+      root.append(
+        el("p", { className: "note" }, "This phone was signed out from another device or by the server. Sign in again to see your chats."),
+      ),
+  });
+  dismissAll();
+  void wipe();
 }
 
 async function openRoom(roomId: string, draft?: string): Promise<void> {
@@ -585,6 +613,7 @@ function signOutQuestion(): string {
 
 async function signOut(): Promise<void> {
   message("Samtal", "Signing out…");
+  client.removeAllListeners(HttpApiEvent.SessionLoggedOut);
   dismissAll();
   await forgetPush(client);
   await logout(client);

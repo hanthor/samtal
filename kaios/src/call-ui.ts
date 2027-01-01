@@ -18,6 +18,9 @@ export interface Host {
 let busy = false;
 /** Whether a call, or a ring, has the screen. */
 export const inCall = () => busy;
+let hang = () => {};
+/** Ends the call or the ring that has the screen, if one has. */
+export const hangUp = () => busy && hang();
 
 let host: Host;
 
@@ -41,6 +44,7 @@ export async function placeCall(client: MatrixClient, room: Room, video: boolean
     call?.end();
     restore();
   };
+  hang = leave;
   const screen: Screen = {
     title: name,
     // Back must neither close the app nor lose the call behind another screen.
@@ -173,6 +177,7 @@ function incoming(client: MatrixClient, ring: Ring): void {
     return true;
   };
   const dismiss = () => stop() && restore();
+  hang = dismiss;
   const answer = () => stop() && void placeCall(client, room, ring.video, restore);
   const decline = () => {
     if (!stop()) return;
