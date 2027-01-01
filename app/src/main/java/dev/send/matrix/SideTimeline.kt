@@ -188,12 +188,22 @@ internal class SideTimeline(
     }
 }
 
-/** As the SDK's own default timeline, which also follows everyone's read receipts, but looking at [focus]. */
+/**
+ * Whose read receipts a timeline at [focus] follows. The conversation and its threads show who has read an
+ * own message ("Read", "Seen by N"), so they follow everyone's. The pinned messages show a sender, a
+ * preview and a time, never a receipt; tracking them there only turns every receipt in the room into a
+ * timeline diff, a reconversion and a new list for a screen that cannot show the change.
+ */
+internal fun readReceiptTrackingFor(focus: TimelineFocus): TimelineReadReceiptTracking =
+    if (focus is TimelineFocus.PinnedEvents) TimelineReadReceiptTracking.DISABLED
+    else TimelineReadReceiptTracking.ALL_EVENTS
+
+/** As the SDK's own default timeline, but looking at [focus] and following receipts as [readReceiptTrackingFor] says. */
 internal fun timelineConfiguration(focus: TimelineFocus) = TimelineConfiguration(
     focus = focus,
     filter = TimelineFilter.All,
     internalIdPrefix = null,
     dateDividerMode = DateDividerMode.DAILY,
-    trackReadReceipts = TimelineReadReceiptTracking.ALL_EVENTS,
+    trackReadReceipts = readReceiptTrackingFor(focus),
     reportUtds = false,
 )
