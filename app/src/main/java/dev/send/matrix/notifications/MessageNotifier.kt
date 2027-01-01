@@ -498,12 +498,15 @@ internal object MessageNotifier {
         val picture = conversationPicture(context, roomId)
         synchronized(publishedShortcuts) {
             val published = publishedShortcuts[key]
+            // No asking the system whether it is still there: that IPC returns every dynamic shortcut, and it
+            // ran under this lock on every message of a burst, just to decide to skip. Locking, sign-out and
+            // forgetting a conversation clear [publishedShortcuts] themselves, so those still republish at once;
+            // one the system trimmed on its own comes back at the republish below, at most
+            // [SHORTCUT_REPUBLISH_MS] later.
             if (published != null && published.roomName == roomName && published.personKey == person?.key &&
                 published.personName == person?.name?.toString() && now - published.atMillis < SHORTCUT_REPUBLISH_MS &&
                 // A picture that came, or another one (the same one loaded again is just republished).
-                published.picture === picture &&
-                // Unless it went away since (sign-out, the system trimming them): then it goes out again.
-                ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == key }
+                published.picture === picture
             ) return
             publishedShortcuts[key] = PublishedShortcut(roomName, person?.key, person?.name?.toString(), now, picture)
         }

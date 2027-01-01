@@ -87,21 +87,39 @@ internal object SnoozeReturns {
     /** The first account's jobs keep the name they had when there was only one. */
     internal fun workTag(context: Context) = context.accountKey(WORK_TAG)
 
+    /**
+     * Jobs this process has already handed WorkManager, by work name. [schedule] runs on every chat-settings
+     * refresh, and enqueueing is a WorkManager database write even when KEEP then keeps the job that is
+     * already there: with twenty snoozes, twenty writes a refresh to change nothing. A time that has come
+     * due is forgotten again (its job may have run, or given up), so a later refresh enqueues it afresh;
+     * [clear] forgets the account's, as it cancels them.
+     */
+    private val scheduled = HashSet<String>()
+
     /** Makes sure there is a job for every snooze in [settings]. One that finds nothing to bring back does nothing. */
     fun schedule(context: Context, settings: Map<String, ChatSettings>, nowMillis: Long = System.currentTimeMillis()) {
-        settings.values.mapNotNull { it.snooze }.filter { !it.returned }.map { it.untilMillis }.distinct().forEach { at ->
+        val tag = workTag(context)
+        val due = settings.values.mapNotNull { it.snooze }.filter { !it.returned }.map { it.untilMillis }.distinct()
+        val fresh = synchronized(scheduled) {
+            scheduled.removeAll { it.startsWith("$tag-") && it.removePrefix("$tag-").toLongOrNull()?.let { at -> at <= nowMillis } == true }
+            due.filter { at -> at <= nowMillis || "$tag-$at" !in scheduled }
+        }
+        fresh.forEach { at ->
             val request = OneTimeWorkRequestBuilder<SnoozeReturnWorker>()
                 .setInitialDelay((at - nowMillis).coerceAtLeast(0), TimeUnit.MILLISECONDS)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .setInputData(workDataOf(WORK_ACCOUNT to context.accountId()))
-                .addTag(workTag(context))
+                .addTag(tag)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("${workTag(context)}-$at", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("$tag-$at", ExistingWorkPolicy.KEEP, request)
+            // Remembered only once WorkManager has it, so a failed enqueue is tried again next refresh.
+            if (at > nowMillis) synchronized(scheduled) { scheduled += "$tag-$at" }
         }
     }
 
     /** Sign-out: nothing of the old account comes up later; the others' snoozes go on. */
     fun clear(context: Context) {
+        synchronized(scheduled) { scheduled.removeAll { it.startsWith("${workTag(context)}-") } }
         WorkManager.getInstance(context).cancelAllWorkByTag(workTag(context))
     }
 
