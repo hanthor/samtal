@@ -82,10 +82,16 @@ class BaselineProfileGenerator {
         setField(0, "@alice:send.test")
         pressBack()
         click(By.text("Sign in"), timeoutMs = 30_000)
-        waitUntil(timeoutMs = 120_000) {
-            // The notifications permission is asked for on the way in; the journey needs no notifications.
-            findObject(By.text("Don't allow"))?.click()
-            findObject(By.desc("Search")) != null
+        try {
+            waitUntil(timeoutMs = 120_000) {
+                // Notifications are asked for on the way in, first by the app and then by Android; the
+                // journey needs neither.
+                findObject(By.text("Not now"))?.click()
+                findObject(By.text("Don't allow"))?.click()
+                findObject(By.desc("Search")) != null
+            }
+        } catch (timeout: IllegalStateException) {
+            throw IllegalStateException("No conversation list after sign-in; on screen: ${visibleTexts()}", timeout)
         }
     }
 
