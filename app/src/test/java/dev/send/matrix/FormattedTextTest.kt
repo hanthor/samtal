@@ -57,7 +57,8 @@ class FormattedTextTest {
         for (signs in listOf("**a ", "~~a ")) {
             val text = signs.repeat(5_000).trim()
             assertNull(formattedMessage(text, null, own = false))
-            assertEquals(text, formattedPreview(text, null, own = false).text)
+            // Plain in the preview too, up to what a preview keeps.
+            assertEquals(text.take(PREVIEW_TEXT_CHARS), formattedPreview(text, null, own = false).text)
         }
         // A span up to the bound is still read as bold; a longer one is left as typed.
         val longest = "a".repeat(2_000)
