@@ -48,6 +48,19 @@ use wasm_bindgen_futures::spawn_local;
 
 /// Changes to the list that come within this time are shown together.
 const TOGETHER: Duration = Duration::from_millis(100);
+/// Changes to the open conversation that come within this time are shown together: one frame's worth.
+const FRAME: Duration = Duration::from_millis(16);
+/// The list shows a line or two of the latest message; more than this only inflates every list sent to the page.
+/// One long paste otherwise rides along, whole, in every emission for as long as it stays the latest message.
+const SNIPPET: usize = 200;
+
+/// The first [`SNIPPET`] characters of a snippet, cut on a character boundary.
+pub(crate) fn snippet(text: String) -> String {
+    match text.char_indices().nth(SNIPPET) {
+        Some((at, _)) => text[..at].to_owned(),
+        None => text,
+    }
+}
 const PAGE: u16 = 40;
 
 /// What a browser keeps to stay signed in: the server, the login and the name of the IndexedDB databases.
@@ -264,7 +277,7 @@ fn quote(content: &TimelineItemContent) -> Option<Quote> {
     match &details.event {
         TimelineDetails::Ready(event) => {
             let (kind, text) = told(&event.content);
-            (out.kind, out.text, out.sender) = (Some(kind), text, Some(event.sender.to_string()));
+            (out.kind, out.text, out.sender) = (Some(kind), snippet(text), Some(event.sender.to_string()));
             if let TimelineDetails::Ready(profile) = &event.sender_profile { out.sender_name = profile.display_name.clone(); }
         }
         TimelineDetails::Error(_) => out.sender = Some(String::new()),
@@ -367,13 +380,13 @@ async fn describe(room: &SdkRoom) -> Room {
     match RoomExt::latest_event(room).await {
         LatestEventValue::Remote { timestamp, sender, is_own, profile, content } => {
             let (kind, text) = told(&content);
-            (out.kind, out.text, out.own) = (Some(kind), Some(text), is_own);
+            (out.kind, out.text, out.own) = (Some(kind), Some(snippet(text)), is_own);
             out.sender = name_of(&profile).or_else(|| Some(sender.localpart().to_owned()));
             out.timestamp = Some(u64::from(timestamp.get()) as f64);
         }
         LatestEventValue::Local { timestamp, content, state, .. } => {
             let (kind, text) = told(&content);
-            (out.kind, out.text, out.own) = (Some(kind), Some(text), true);
+            (out.kind, out.text, out.own) = (Some(kind), Some(snippet(text)), true);
             out.failed = matches!(state, LatestEventValueLocalState::CannotBeSent);
             out.timestamp = Some(u64::from(timestamp.get()) as f64);
         }
@@ -449,6 +462,10 @@ fn hand<T: Serialize>(to: &Function, value: &T) {
     if let Ok(json) = serde_json::to_string(value) {
         let _ = to.call1(&JsValue::NULL, &JsValue::from_str(&json));
     }
+}
+
+fn hand_json(to: &Function, json: &str) {
+    let _ = to.call1(&JsValue::NULL, &JsValue::from_str(json));
 }
 
 /// Fetches the messages that replies on screen answer and that are too old to be loaded; each once.
@@ -591,6 +608,9 @@ impl Session {
     #[wasm_bindgen(js_name = onRooms)]
     pub fn on_rooms(&self, changed: Function) {
         let service = self.sync.room_list_service();
+        // The page also re-reads the recovery state whenever the list is handed over, so that is part of
+        // what must not have changed for an emission to be skipped below.
+        let client = self.client.clone();
         spawn_local(async move {
             let Ok(list) = service.all_rooms().await else { return };
             let (entries, controller) = list.entries_with_dynamic_adapters(usize::MAX);
@@ -599,6 +619,9 @@ impl Session {
             let mut rooms: Vector<RoomListItem> = Vector::new();
             // An account can have many hundreds of them, so only those that changed are described anew.
             let mut described: HashMap<OwnedRoomId, Room> = HashMap::new();
+            // The list last handed to the page, so an emission that changed nothing it shows is not sent again:
+            // the page would only decode, map and sort the same thousands of rooms anew.
+            let mut handed = (String::new(), None);
             while let Some(diffs) = entries.next().await {
                 let mut stale = HashSet::new();
                 let mut take = |diffs: Vec<VectorDiff<RoomListItem>>| {
@@ -620,18 +643,40 @@ impl Session {
                     take(diffs);
                 }
                 let shown: Vec<_> = rooms.iter().filter(|room| !room.is_space()).collect();
+                // Describing waits on the store; doing them one by one makes the first list of a big account
+                // wait for thousands of round trips in a row. A chunk at a time keeps the store from being
+                // asked for everything at once.
+                let mut fresh: Vec<&RoomListItem> = Vec::new();
                 for room in &shown {
                     if stale.contains(room.room_id()) || !described.contains_key(room.room_id()) {
-                        described.insert(room.room_id().to_owned(), describe(room).await);
+                        fresh.push(room);
                     } else if let Some(known) = described.get_mut(room.room_id()) {
                         // The account's rules are no part of the conversation: changing them doesn't announce it.
                         known.muted = is_muted(room);
                     }
                 }
+                for chunk in fresh.chunks(32) {
+                    let done = futures_util::future::join_all(chunk.iter().map(|room| describe(room))).await;
+                    for (room, room_described) in chunk.iter().zip(done) {
+                        described.insert(room.room_id().to_owned(), room_described);
+                    }
+                }
                 let ids: HashSet<_> = shown.iter().map(|room| room.room_id()).collect();
                 described.retain(|id, _| ids.contains(&**id));
                 // The SDK lists them before it has put in what the server says of them.
-                hand(&changed, &shown.iter().filter(|room| is_known(room)).filter_map(|room| described.get(room.room_id())).collect::<Vec<_>>());
+                let list: Vec<_> = shown.iter().filter(|room| is_known(room)).filter_map(|room| described.get(room.room_id())).collect();
+                if let Ok(json) = serde_json::to_string(&list) {
+                    let recovery = match client.encryption().recovery().state() {
+                        matrix_sdk::encryption::recovery::RecoveryState::Unknown => "unknown",
+                        matrix_sdk::encryption::recovery::RecoveryState::Enabled => "enabled",
+                        matrix_sdk::encryption::recovery::RecoveryState::Disabled => "disabled",
+                        matrix_sdk::encryption::recovery::RecoveryState::Incomplete => "incomplete",
+                    };
+                    if (json.as_str(), Some(recovery)) != (handed.0.as_str(), handed.1) {
+                        hand_json(&changed, &json);
+                        handed = (json, Some(recovery));
+                    }
+                }
             }
         });
     }
@@ -677,13 +722,29 @@ impl Session {
             pin_mut!(stream);
             let mut asked = HashSet::new();
             ask_for_answers(&items, &answers, &mut asked);
+            let mut handed_at = 0.0;
             while let Some(diffs) = stream.next().await {
                 // Another conversation is open now.
                 if weak.strong_count() == 0 {
                     return;
                 }
                 diffs.into_iter().for_each(|diff| diff.apply(&mut items));
+                // During a sync these come in bursts, and each one re-sends the whole conversation to the
+                // page to decode and draw anew, so a burst is gathered for a frame and shown once. A change
+                // on its own — a message arriving, one's own going out — is shown at once, as before:
+                // gathering must never make the conversation feel slower to save work nobody sees.
+                let since = js_sys::Date::now() - handed_at;
+                if since < FRAME.as_millis() as f64 {
+                    sleep(Duration::from_millis((FRAME.as_millis() as f64 - since) as u64)).await;
+                    while let Some(Some(diffs)) = stream.next().now_or_never() {
+                        diffs.into_iter().for_each(|diff| diff.apply(&mut items));
+                    }
+                    if weak.strong_count() == 0 {
+                        return;
+                    }
+                }
                 hand(&changed, &list(&items));
+                handed_at = js_sys::Date::now();
                 ask_for_answers(&items, &answers, &mut asked);
             }
         });
