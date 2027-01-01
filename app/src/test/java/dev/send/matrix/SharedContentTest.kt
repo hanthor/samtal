@@ -27,7 +27,10 @@ import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -148,6 +151,31 @@ class SharedContentTest {
         repeat(9) { content.more(SharedKind.Photos) }
         assertEquals(200, content.state.value.photos.size)
         assertTrue(content.state.value.complete)
+    }
+
+    @Test
+    fun lookingBackIsOneAtATime() = runBlocking {
+        // The grid, a tab switch and the card can all ask at once; each used to run its own
+        // paginateBackwards loop over the same pages, publishing the whole list as it went.
+        var active = 0
+        var most = 0
+        var pages = 0
+        lateinit var paging: SharedPaging
+        paging = SharedPaging {
+            active++
+            most = maxOf(most, active)
+            delay(20)
+            val first = pages * SharedPaging.SCREENFUL
+            pages++
+            paging.update { addAll((0 until SharedPaging.SCREENFUL).map { SharedItem.of(photo(first + it)) }) }
+            active--
+            false
+        }
+        coroutineScope { repeat(3) { launch { paging.more(SharedKind.Photos) } } }
+        println("shared paging: 3 concurrent more() calls, most pages in flight at once=$most, pages=$pages")
+        assertEquals("one paginateBackwards loop at a time", 1, most)
+        assertEquals("each caller still gets its screenful", 3, pages)
+        assertEquals(3 * SharedPaging.SCREENFUL, paging.state.value.photos.size)
     }
 
     @Test

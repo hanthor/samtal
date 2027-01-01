@@ -196,8 +196,23 @@ private const val TILE_PREVIEW_PX = 512
 private const val STICKER_PREVIEW_PX = 512
 
 /** Decoded thumbnails, keyed by media source JSON and the size decoded at, bounded by bitmap bytes. */
-private object MediaBitmapCache : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+internal object MediaBitmapCache : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+}
+
+/**
+ * The preview of [attachment] already decoded for its bubble (or, failing that, its shared-photo
+ * tile), for the full-screen viewer to show while the original loads: the tapped bubble's 720 px
+ * bitmap is in memory, so opening the viewer need not be a black spinner for the whole download
+ * (modelled: a 5 MB photo at 1 Mbps is ~40 s of spinner; a cache hit shows instantly, for no extra
+ * bytes). Null when nothing was decoded yet — the viewer then loads as before.
+ */
+internal fun cachedMediaPreview(attachment: MatrixAttachment): ImageBitmap? {
+    val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { attachment.kind != AttachmentKind.Video } ?: return null
+    for (targetPx in intArrayOf(BUBBLE_PREVIEW_PX, TILE_PREVIEW_PX, GRID_PREVIEW_PX)) {
+        MediaBitmapCache.get("$previewSource@$targetPx")?.let { return it.asImageBitmap() }
+    }
+    return null
 }
 
 /** [width]×[height] scaled so its longest side is [targetPx], or itself when already no larger. */

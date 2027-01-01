@@ -99,10 +99,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val MEDIA_VIEWER_TAG = "media-viewer"
+internal const val MEDIA_VIEWER_PLACEHOLDER_TAG = "media-viewer-placeholder"
 
-/** Longest edge of the decoded full-screen photo; keeps huge images well inside the heap and GPU texture limits. */
-private const val FULL_IMAGE_PX = 4096
+/**
+ * Longest edge of the decoded full-screen photo, decoded at exactly this size (see
+ * [decodeViewerImage]). 2560 px is ~2.4x a 1080 px screen's width, so pinch zoom stays sharp to
+ * about 2.4x and softens beyond it (the viewer allows 5x) — the trade for the memory: a
+ * 4032x3024 photo was kept whole by the old 4096 power-of-two cap (12.2 Mpx, 48.8 MB of ARGB)
+ * and is now 2560x1920 (4.9 Mpx, 19.7 MB), 2.48x fewer pixels to decode, upload and keep.
+ */
+internal const val FULL_IMAGE_PX = 2560
 private const val THUMBNAIL_PX = 1280
+
+/** How long a video's file gets to turn up locally before its thumbnail is fetched as a placeholder. */
+private const val THUMBNAIL_GRACE_MS = 300L
 private const val MAX_ZOOM = 5f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 private val BarScrim = Color.Black.copy(alpha = 0.5f)
@@ -172,10 +182,13 @@ internal fun MediaViewer(
                 .background(Color.Black)
                 .testTag(MEDIA_VIEWER_TAG),
         ) {
+            // What the bubble already decoded shows at once while the original loads; a view-once
+            // attachment was never previewed in its bubble, so it gets no placeholder either.
+            val placeholder = remember(attachment.sourceJson, once) { if (once) null else cachedMediaPreview(attachment) }
             if (attachment.kind == AttachmentKind.Video) {
-                VideoContent(attachment, file, loadFailed, loadMedia, barsVisible, toggleBars)
+                VideoContent(attachment, file, loadFailed, loadMedia, barsVisible, toggleBars, placeholder)
             } else {
-                PhotoContent(file, loadFailed, toggleBars)
+                PhotoContent(file, loadFailed, toggleBars, placeholder)
             }
             AnimatedVisibility(
                 visible = barsVisible,
@@ -268,12 +281,12 @@ private fun ViewerTopBar(attachment: MatrixAttachment, file: File?, title: Strin
 }
 
 @Composable
-private fun PhotoContent(file: File?, loadFailed: Boolean, onToggleBars: () -> Unit) {
+private fun PhotoContent(file: File?, loadFailed: Boolean, onToggleBars: () -> Unit, placeholder: ImageBitmap?) {
     var bitmap by remember(file) { mutableStateOf<ImageBitmap?>(null) }
     var decodeFailed by remember(file) { mutableStateOf(false) }
     LaunchedEffect(file) {
         val source = file ?: return@LaunchedEffect
-        val decoded = withContext(Dispatchers.IO) { decodeSampled(source, FULL_IMAGE_PX) }
+        val decoded = withContext(Dispatchers.IO) { decodeViewerImage(source, FULL_IMAGE_PX) }
         bitmap = decoded?.asImageBitmap()
         decodeFailed = decoded == null
     }
@@ -282,7 +295,18 @@ private fun PhotoContent(file: File?, loadFailed: Boolean, onToggleBars: () -> U
         when {
             image != null -> ZoomableImage(image, onToggleBars)
             loadFailed || decodeFailed -> ViewerError(str(R.string.couldnt_load_this_photo))
-            else -> LoadingShapes(color = Color.White)
+            else -> {
+                if (placeholder != null) {
+                    Image(
+                        bitmap = placeholder,
+                        contentDescription = str(R.string.photo),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().testTag(MEDIA_VIEWER_PLACEHOLDER_TAG)
+                            .pointerInput(Unit) { detectTapGestures(onTap = { onToggleBars() }) },
+                    )
+                }
+                LoadingShapes(color = Color.White)
+            }
         }
     }
 }
@@ -364,11 +388,20 @@ private fun VideoContent(
     loadMedia: MediaLoader,
     barsVisible: Boolean,
     onToggleBars: () -> Unit,
+    placeholder: ImageBitmap?,
 ) {
     val currentOnToggle by rememberUpdatedState(onToggleBars)
-    var thumbnail by remember(attachment.thumbnailSourceJson) { mutableStateOf<ImageBitmap?>(null) }
+    val currentFile by rememberUpdatedState(file)
+    // Seeded from the bubble's decoded thumbnail when there is one; fetched only when there is
+    // not, and only once the video itself has had a moment to turn up locally — fetching and
+    // decoding a thumbnail beside a file that is already on the phone is pure waste, while a
+    // slow download still gets its placeholder after the grace period.
+    var thumbnail by remember(attachment.thumbnailSourceJson) { mutableStateOf(placeholder) }
     LaunchedEffect(attachment.thumbnailSourceJson) {
+        if (thumbnail != null) return@LaunchedEffect
         val source = attachment.thumbnailSourceJson ?: return@LaunchedEffect
+        delay(THUMBNAIL_GRACE_MS)
+        if (currentFile != null) return@LaunchedEffect
         try {
             val thumbFile = loadMedia(source, "thumbnail-${attachment.filename}")
             thumbnail = withContext(Dispatchers.IO) { decodeSampled(thumbFile, THUMBNAIL_PX) }?.asImageBitmap()
@@ -457,7 +490,10 @@ private fun VideoContent(
         }
         if (!rendered && !failed) {
             thumbnail?.let {
-                Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Image(
+                    bitmap = it, contentDescription = null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().testTag(MEDIA_VIEWER_PLACEHOLDER_TAG),
+                )
             }
             LoadingShapes(color = Color.White)
         }
@@ -549,6 +585,22 @@ private fun ViewerError(message: String) {
         textAlign = TextAlign.Center,
         modifier = Modifier.padding(32.dp),
     )
+}
+
+/**
+ * Decodes [file] (EXIF orientation applied) at exactly [maxEdgePx] on its longest edge when it is
+ * larger, never scaled up. Power-of-two sampling alone kept the longest edge anywhere in
+ * ([maxEdgePx]/2, 2·[maxEdgePx]) under the old 4096 cap — a 4032x3024 photo stayed 4032x3024.
+ */
+internal fun decodeViewerImage(file: File, maxEdgePx: Int = FULL_IMAGE_PX): Bitmap? = try {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        val (width, height) = previewSize(info.size.width, info.size.height, maxEdgePx)
+        if (width != info.size.width || height != info.size.height) decoder.setTargetSize(width, height)
+    }
+} catch (_: Exception) {
+    null
+} catch (_: OutOfMemoryError) {
+    null
 }
 
 /** Decodes [file] (EXIF orientation applied) with power-of-two sampling so its longest edge is at most [maxEdgePx]. */
