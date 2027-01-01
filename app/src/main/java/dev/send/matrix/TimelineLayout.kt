@@ -24,9 +24,32 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** One calendar day in one zone, as the half-open instant range [startMillis, endMillis) it covers there. */
+private class DayRange(val zone: ZoneId, val day: LocalDate, val startMillis: Long, val endMillis: Long)
+
+/**
+ * The last day worked out by [messageDay]. Neighbouring timeline rows almost always share a day, so one entry is
+ * enough: a row asks six times (two [sameCluster] calls and the day-header check, two conversions each) and, after
+ * the first, every ask is a range check instead of a zone conversion. Immutable and swapped whole, so a race
+ * between threads can only cost a redundant conversion, never a wrong day.
+ */
+@Volatile
+private var cachedDay: DayRange? = null
+
 /** The local calendar day of a message; the timeline has a header wherever it changes. */
-internal fun messageDay(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
-    Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
+internal fun messageDay(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate {
+    cachedDay?.let { if (it.zone == zone && timestampMillis >= it.startMillis && timestampMillis < it.endMillis) return it.day }
+    val day = Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
+    // The bounds come from the zone rules, not from adding 24 hours, so a 23- or 25-hour DST day (or a day whose
+    // midnight is skipped) gets its true range and the next day starts exactly where this one ends.
+    cachedDay = DayRange(
+        zone,
+        day,
+        day.atStartOfDay(zone).toInstant().toEpochMilli(),
+        day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+    )
+    return day
+}
 
 /**
  * Whether two neighbouring messages share a bubble cluster: same person, same day, and neither is a call row (those
@@ -45,8 +68,14 @@ internal fun sameCluster(older: MatrixMessage?, newer: MatrixMessage?, firstUnre
  */
 internal fun firstUnreadId(messages: List<MatrixMessage>, unread: Int): String? {
     if (unread <= 0) return null
-    val incoming = messages.filter { !it.own }
-    return incoming.getOrNull(incoming.size - unread)?.id
+    // The unread are the newest incoming messages, so walk back from the end and stop at the oldest of them
+    // instead of filtering (and copying) the whole loaded timeline to count from its start.
+    var remaining = unread
+    for (index in messages.lastIndex downTo 0) {
+        val message = messages[index]
+        if (!message.own && --remaining == 0) return message.id
+    }
+    return null
 }
 
 /** What a group shows for someone: their display name, else the local part of their Matrix ID. */
