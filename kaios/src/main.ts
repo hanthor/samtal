@@ -12,6 +12,7 @@ import { accountOf, beeperAccount, bridgeOf, deliveries, encrypted, isBridged, n
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
+import { clockTime } from "./rules/time.ts";
 import { el, redraw, type Screen, show } from "./ui";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
@@ -323,7 +324,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
         const mine = event.getSender() === myId;
         const writer = writerOf(room, event, botId);
         const who = mine ? "" : writer.name;
-        const time = new Date(event.getTs()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const time = clockTime(event.getTs());
         const report = mine ? reports[event.getId()!] : undefined;
         const state =
           event.status === "not_sent" ? " · not sent"

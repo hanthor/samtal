@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "spec": "node ../spec/run.mjs spec/adapter.mjs",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "matrix-js-sdk": "45.4.0"

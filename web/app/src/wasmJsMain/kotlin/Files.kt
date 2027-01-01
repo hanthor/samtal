@@ -57,8 +57,7 @@ internal fun DroppedFiles(take: (List<Picked>) -> Unit) {
     }
 }
 
-private fun size(language: String, value: Double, unit: String): String =
-    js("new Intl.NumberFormat(language, {style: 'unit', unit: unit, unitDisplay: unit === 'byte' ? 'long' : 'short', maximumFractionDigits: 1}).format(value)")
+private fun size(language: String, value: Double, unit: String): String = IntlFormats.size(language, value, unit)
 
 internal fun fileSize(bytes: Double): String = when {
     bytes < 1_000 -> size(language, bytes, "byte")
