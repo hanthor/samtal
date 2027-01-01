@@ -81,15 +81,29 @@ class BaselineProfileGenerator {
 
     private fun UiDevice.setField(index: Int, text: String) {
         waitUntil(timeoutMs = 30_000) { fields().size > index }
+        // Focus first: setting the text alone never opens the keyboard, and the pressBack that is meant to
+        // dismiss it would navigate back a page instead.
+        fields()[index].click()
+        waitForIdle()
         fields()[index].text = text
         waitForIdle()
     }
 
     private fun UiDevice.click(selector: BySelector, timeoutMs: Long) {
-        waitUntil(timeoutMs) { findObject(selector)?.isEnabled == true }
+        try {
+            waitUntil(timeoutMs) { findObject(selector)?.isEnabled == true }
+        } catch (timeout: IllegalStateException) {
+            throw IllegalStateException("No enabled $selector; on screen: ${visibleTexts()}", timeout)
+        }
         checkNotNull(findObject(selector)) { "No object for $selector" }.click()
         waitForIdle()
     }
+
+    private fun UiDevice.visibleTexts(): String =
+        (findObjects(By.clazz("android.widget.TextView")) + fields())
+            .mapNotNull { it.text?.takeIf(String::isNotBlank) }
+            .distinct()
+            .joinToString(", ")
 
     private fun waitUntil(timeoutMs: Long, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
