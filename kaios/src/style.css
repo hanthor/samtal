@@ -32,3 +32,6 @@ main:has(.composer) { display: flex; flex-direction: column; }
 .msg small { display: block; font-size: 11px; opacity: 0.75; }
 .msg:focus { outline: 2px solid var(--accent); }
 .composer { display: flex; padding: 4px; border-top: 1px solid var(--line); }
+.call { padding: 48px 12px; text-align: center; }
+.call h1 { font-size: 22px; font-weight: 500; overflow-wrap: anywhere; }
+.call .status { margin-top: 8px; color: var(--dim); }

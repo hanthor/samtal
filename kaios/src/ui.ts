@@ -12,11 +12,19 @@ export interface Screen {
   right?: Key;
   /** Goes one level up. Screens without it leave Back to the system, which closes the app. */
   back?: () => void;
+  /** The phone's green and red keys. */
+  call?: () => void;
+  hangUp?: () => void;
   render: (root: HTMLElement) => void;
+  /** Once it is on the page: what to focus and where to scroll to. */
+  shown?: () => void;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
 let current: Screen;
+/** A call lies over every other screen. What is shown meanwhile waits below it. */
+let over: Screen | undefined;
+const top = () => over ?? current;
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -30,17 +38,37 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 export function show(screen: Screen): void {
   current = screen;
+  if (!over) paint(screen);
+}
+
+/** Lays a screen over the others, or with none takes it away again. */
+export function cover(screen?: Screen): void {
+  const covered = over;
+  over = screen;
+  if (screen) {
+    if (!covered) below = document.activeElement as HTMLElement | null;
+    return paint(screen);
+  }
+  paint(current);
+  const id = below?.dataset.id;
+  if (below?.isConnected) below.focus();
+  else if (id) $("screen").querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus();
+}
+let below: HTMLElement | null = null;
+
+function paint(screen: Screen): void {
   $("title").textContent = screen.title;
   const root = $("screen");
   root.replaceChildren();
   screen.render(root);
   labels();
   if (!root.contains(document.activeElement)) focusables()[0]?.focus();
+  screen.shown?.();
 }
 
 /** Redraws the screen in place, keeping the focused row and what is typed. */
 export function redraw(screen: Screen): void {
-  if (current !== screen) return;
+  if (top() !== screen) return;
   const root = $("screen");
   const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
   const scroll = root.scrollTop;
@@ -52,13 +80,13 @@ export function redraw(screen: Screen): void {
 }
 
 export function isShowing(screen: Screen): boolean {
-  return current === screen;
+  return top() === screen;
 }
 
 function labels(): void {
-  $("sk-left").textContent = current.left?.label ?? "";
-  $("sk-ok").textContent = current.ok?.label ?? "";
-  $("sk-right").textContent = current.right?.label ?? "";
+  $("sk-left").textContent = top().left?.label ?? "";
+  $("sk-ok").textContent = top().ok?.label ?? "";
+  $("sk-right").textContent = top().right?.label ?? "";
 }
 
 function focusables(): HTMLElement[] {
@@ -99,14 +127,19 @@ document.addEventListener("keydown", (event) => {
   if (key === "ArrowUp" || key === "ArrowDown") {
     move(key === "ArrowUp" ? -1 : 1);
   } else if (LEFT.includes(key)) {
-    current.left?.run();
+    top().left?.run();
   } else if (RIGHT.includes(key)) {
-    current.right?.run();
+    top().right?.run();
   } else if (OK.includes(key)) {
-    current.ok?.run();
+    top().ok?.run();
+  } else if (key === "Call" && top().call) {
+    top().call!();
+  } else if (key === "EndCall" && top().hangUp) {
+    top().hangUp!();
   } else if (key === "Escape" || key === "GoBack" || (key === "Backspace" && !(typing && (document.activeElement as HTMLInputElement).value))) {
-    if (!current.back) return;
-    current.back();
+    const { back } = top();
+    if (!back) return;
+    back();
   } else {
     return;
   }
@@ -114,8 +147,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 // The labels can be clicked too, for a browser that keeps the soft keys for itself.
-$("sk-left").onclick = () => current.left?.run();
-$("sk-ok").onclick = () => current.ok?.run();
-$("sk-right").onclick = () => current.right?.run();
+$("sk-left").onclick = () => top().left?.run();
+$("sk-ok").onclick = () => top().ok?.run();
+$("sk-right").onclick = () => top().right?.run();
 // A click on a label must not take the focus from the field or row that the action is about.
 $("softkeys").onmousedown = (event) => event.preventDefault();

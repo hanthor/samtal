@@ -4,7 +4,7 @@ A small Matrix and Beeper client for a flip phone with a 240×320 screen and no 
 web app on [matrix-js-sdk](https://github.com/matrix-org/matrix-js-sdk), with the SDK's Rust encryption as WebAssembly.
 
 **It has not run on a KaiOS phone, or signed in to Beeper.** It has been driven in Chromium and in Firefox 123 (the engine line of KaiOS 4) at 240×320 against a
-local Synapse: password sign-in, recovery key, encrypted messages both ways, a restart, and a made-up bridged room.
+local Synapse: password sign-in, recovery key, encrypted messages both ways, a restart, a made-up bridged room, and voice calls between two copies of it with a made-up microphone.
 
 ## Run it
 
@@ -32,7 +32,23 @@ session are stored for the whole host, so every page on the same host can read t
 | Up, Down | Move between chats, messages and fields |
 | OK | Open, send, or the action named above it |
 | Soft keys | The actions named above them |
-| Back | One level up |
+| Back | One level up; stops the ringing of a call |
+| Call, End | Call the person in the chat, answer; decline, hang up |
+
+## Voice calls
+
+In an encrypted chat of two that isn't bridged: Options, Voice call, or the green key. The sound goes from phone to phone,
+encrypted, and no call server takes part (Matrix's `m.call.*` events, in the SDK). That sets its limits:
+
+- It reaches this app and others that make this older kind of call. Samtal for Android and the web call through a server
+  (MatrixRTC) instead, and the two kinds can't reach each other.
+- Two phones on mobile data often can't connect directly. That takes a relay (TURN), which the home server has to offer.
+  Without one, `turn.matrix.org` is asked for the phone's outside address (STUN), and so learns that address. The other
+  person's phone learns it too.
+- It rings only while the app is open. Whether it does with the flip closed, and where the sound comes out, is unknown.
+
+An invite or answer that isn't encrypted is refused, since the server could have made it up. `src/callscreen.ts` knows
+nothing of Matrix, so that other kinds of call can use it.
 
 ## Shared requirements
 

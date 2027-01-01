@@ -82,6 +82,7 @@ export function textOf(event: MatrixEvent, bridged: boolean, extras?: Extras): s
   if (event.isRedacted()) return "Message deleted";
   if (event.getType() === "m.room.encrypted") return "Decrypting…";
   const content = event.getContent();
+  if (event.getType() === "m.call.invite") return "📞 Voice call";
   extras ??= messageExtras(content, bridged);
   if (extras.videoCall !== null) return extras.videoCall ? "Video call" : "Voice call";
   if (extras.viewLimit) return "View-once media. Open it in the app it came from.";

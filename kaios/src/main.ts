@@ -10,6 +10,8 @@ import {
 
 import "./style.css";
 import { accountOf, beeperAccount, bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, writerOf } from "./chats.ts";
+import { callable, listen, place } from "./calls.ts";
+import { callScreen, type VoiceCall } from "./callscreen.ts";
 import { clientFor, isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
@@ -22,6 +24,7 @@ let client: MatrixClient;
 /** The server no longer knows this session: its notice stays, whatever was still on its way to another screen. */
 let signedOut = false;
 let onChange: (() => void) | undefined;
+let call: VoiceCall | undefined;
 
 function message(title: string, text: string): void {
   show({ title, render: (root) => root.append(el("p", { className: "note" }, text)) });
@@ -177,6 +180,7 @@ async function open(session: Session): Promise<void> {
   client.on(MatrixEventEvent.Decrypted, changed);
   client.on(RoomEvent.Tags, changed);
   client.on(RoomEvent.AccountData, changed);
+  listen(client, (incoming, room) => onCall(incoming, room));
   if (await isVerified(client)) chats();
   else verify();
 }
@@ -196,6 +200,7 @@ function ended(): void {
   if (signedOut) return;
   signedOut = true;
   onChange = undefined;
+  call?.hangUp();
   show({
     title: "Signed out",
     ok: { label: "Sign in", run: signOut },
@@ -224,7 +229,7 @@ function verify(): void {
 
 // Chats
 
-const MESSAGE_TYPES = new Set(["m.room.message", "m.room.encrypted", "m.sticker"]);
+const MESSAGE_TYPES = new Set(["m.room.message", "m.room.encrypted", "m.sticker", "m.call.invite"]);
 
 /** Messages only: membership changes, reactions and edits don't get a line of their own. */
 const isMessage = (event: MatrixEvent) =>
@@ -310,6 +315,11 @@ async function signOut(): Promise<void> {
   location.reload();
 }
 
+function onCall(started: VoiceCall, room: Room): void {
+  call = started;
+  callScreen(started, nameOf(client, room, null, beeperAccount(client)));
+}
+
 // A conversation
 
 function chat(room: Room, limit: number, archived: boolean): void {
@@ -378,23 +388,41 @@ function chat(room: Room, limit: number, archived: boolean): void {
     }
   };
   const back = () => chats(room.roomId, limit, archived);
+  const ringUp = () => {
+    status.textContent = "";
+    const started = place(client, room);
+    if (started) onCall(started, room);
+    else status.textContent = "This phone can't make calls.";
+  };
+  const more = () =>
+    menu(
+      "Options",
+      [
+        ["Voice call", () => (show(screen), ringUp())],
+        ["Older messages", () => (show(screen), void older())],
+      ],
+      () => show(screen),
+    );
   const screen: Screen = {
     title: nameOf(client, room, bridgeOf(room), beeperAccount(client)),
     back,
-    left: { label: "Older", run: older },
+    left: callable(room) ? { label: "Options", run: more } : { label: "Older", run: older },
     ok: { label: "Send", run: send },
     right: { label: "Chats", run: back },
+    call: callable(room) ? ringUp : undefined,
     render: (root) => {
       // E2E-2: what is not encrypted says so above the message box.
       const warning = encrypted(room) ? [] : [el("p", { className: "note" }, "🔓 Not encrypted")];
       root.append(list, status, ...warning, el("div", { className: "composer" }, input));
     },
+    shown: () => {
+      list.scrollTop = list.scrollHeight;
+      input.focus();
+    },
   };
   onChange = draw;
-  show(screen);
   draw();
-  list.scrollTop = list.scrollHeight;
-  input.focus();
+  show(screen);
 }
 
 const session = savedSession();

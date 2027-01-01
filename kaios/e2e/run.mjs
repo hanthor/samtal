@@ -107,6 +107,112 @@ async function seed() {
   return { alice, bob, chat, recovery: recovery.encodedPrivateKey };
 }
 
+/** Two phones, each with the app, calling each other. */
+async function calls(browser, alice, bob, chat, errors) {
+  const phoneOf = async (person) => {
+    const page = await (await browser.newContext({ viewport: { width: 240, height: 320 }, deviceScaleFactor: 2 })).newPage();
+    page.setDefaultTimeout(30_000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.connections = [];
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(...options) {
+          super(...options);
+          window.connections.push(this);
+        }
+      };
+    });
+    await page.goto("http://127.0.0.1:4317/");
+    await page.getByText("Matrix account").click();
+    await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
+    await page.getByLabel("Username").fill(person.username);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.keyboard.press("Enter");
+    const self = {
+      page,
+      title: (text) => page.locator("#title", { hasText: text }).waitFor(),
+      status: (text) => page.locator(".call .status", { hasText: text }).waitFor(),
+      key: (k) => page.evaluate((key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })), k),
+      /** Whether anything but silence has come from the other side, going by what the connection decoded. */
+      hears: () =>
+        page.evaluate(async () => {
+          const energy = async () => [...(await window.connections.at(-1).getStats()).values()].find((s) => s.type === "inbound-rtp").totalAudioEnergy;
+          const before = await energy();
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const voice = document.querySelector("audio");
+          return !voice.paused && voice.srcObject.active && (await energy()) - before > 0.0001;
+        }),
+    };
+    await self.title("Verify this phone");
+    await self.key("SoftLeft");
+    await self.title("Chats");
+    await page.locator(".row", { hasText: "Bob Berg", hasNotText: "WhatsApp" }).click();
+    await page.getByLabel("Message").waitFor();
+    return self;
+  };
+  const a = await phoneOf(alice);
+  const b = await phoneOf(bob);
+  const both = (run) => Promise.all([run(a), run(b)]);
+  const inChat = (p) => p.page.getByLabel("Message").waitFor();
+
+  await a.page.getByLabel("Message").fill("half a sentence");
+  await a.key("SoftLeft");
+  await a.page.getByText("Voice call", { exact: true }).click();
+  await a.status("Calling");
+  await b.status("Incoming voice call");
+  await b.page.screenshot({ path: `${SHOTS}ringing.png` });
+  await b.key("Call");
+  await both((p) => p.status(/^0:0/));
+  await a.page.screenshot({ path: `${SHOTS}call.png` });
+  const [aHears, bHears] = await both((p) => p.hears());
+  if (!aHears || !bHears) throw new Error(`Sound arrives: at Alice ${aHears}, at Bob ${bHears}`);
+  step("a voice call rings, connects, and each hears the other");
+  const sdp = await b.page.evaluate(() => window.connections.at(-1).localDescription.sdp);
+  await b.key("SoftRight");
+  await b.status("Muted");
+  await pause(500);
+  if (await a.hears()) throw new Error("Bob is heard while muted");
+  await b.key("SoftRight");
+  await pause(500);
+  if (!(await a.hears())) throw new Error("Bob isn't heard after unmuting");
+  step("muting silences the microphone, and unmuting brings it back");
+  await a.key("EndCall");
+  await both((p) => p.status("Call ended"));
+  await both(inChat);
+  if ((await a.page.getByLabel("Message").inputValue()) !== "half a sentence") throw new Error("The half-written message is gone");
+  await b.page.locator(".msg", { hasText: "📞 Voice call" }).waitFor();
+  step("hanging up ends it for both, and brings back the chat and what was typed");
+
+  await b.key("Call");
+  await a.status("Incoming voice call");
+  await a.key("SoftLeft");
+  await b.status("Declined");
+  await both(inChat);
+  await b.key("Call");
+  await a.status("Incoming voice call");
+  await b.key("EndCall");
+  await a.status("Missed call");
+  await both(inChat);
+  step("a call can be declined, and stops ringing when the caller gives up");
+
+  // A server can't read the chat, but it could slip a call of its own into it, which can't be encrypted.
+  const invite = { call_id: "forged", party_id: "ELSEWHERE", version: "1", lifetime: 60_000, offer: { type: "offer", sdp } };
+  const path = `/_matrix/client/v3/rooms/${encodeURIComponent(chat)}/send/m.call.invite/forged`;
+  const headers = { authorization: `Bearer ${bob.client.getAccessToken()}` };
+  const sent = await fetch(HOMESERVER + path, { method: "PUT", headers, body: JSON.stringify(invite) });
+  if (!sent.ok) throw new Error("The forged call wasn't sent");
+  await pause(4000);
+  if (await a.page.locator(".call").count()) throw new Error("A call that wasn't encrypted rings");
+  step("a call that the server could have made up doesn't ring");
+
+  await both((p) => p.key("Call"));
+  await both((p) => p.status(/^0:0/));
+  await b.key("Enter");
+  await both((p) => p.status("Call ended"));
+  await both(inChat);
+  step("calling each other at the same moment makes one call");
+}
+
 async function main() {
   mkdirSync(SHOTS, { recursive: true });
   const { alice, bob, chat, recovery } = await seed();
@@ -120,7 +226,16 @@ async function main() {
   });
 
   const server = await preview({ root: new URL("..", import.meta.url).pathname, preview: { host: "127.0.0.1", port: 4317, strictPort: true } });
-  const browser = await firefox.launch();
+  const browser = await firefox.launch({
+    firefoxUserPrefs: {
+      // A made-up microphone that hums, and no question before it is used.
+      "media.navigator.streams.fake": true,
+      "media.navigator.permission.disabled": true,
+      "media.autoplay.default": 0,
+      // Firefox keeps the microphone from a page without the focus, and only one of the two phones here can have it.
+      "media.devices.unfocused.enabled": true,
+    },
+  });
   const page = await browser.newPage({ viewport: { width: 240, height: 320 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -197,6 +312,7 @@ async function main() {
     await page.getByText("Hiking group").click();
     await message("walk 25").waitFor();
     await phone("SoftLeft");
+    await page.getByText("Older messages").click();
     await message(/^walk 1Bob/).waitFor({ state: "attached" });
     if (await page.getByText("Can't read").count()) throw new Error("Older messages can't be decrypted");
     step("older messages load, and the key backup decrypts them");
@@ -289,6 +405,8 @@ async function main() {
     await press("Enter");
     await see("Matrix account");
     step("an ended session with nothing stored doesn't hang");
+
+    await calls(browser, alice, bob, chat, errors);
     if (errors.length) throw new Error(`Errors in the page: ${errors.join("; ")}`);
   } catch (error) {
     await shot("failure");

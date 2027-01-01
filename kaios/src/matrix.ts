@@ -70,6 +70,8 @@ export function clientFor(session: Session): MatrixClient {
   return createClient({
     ...session,
     store,
+    // Without a server of their own to ask, phones behind a router find each other through matrix.org's.
+    fallbackICEServerAllowed: true,
     cryptoCallbacks: {
       getSecretStorageKey: async ({ keys }) => (secretKey ? [Object.keys(keys)[0], secretKey] : null),
     },
