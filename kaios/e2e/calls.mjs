@@ -122,6 +122,14 @@ async function phone(browser, who, chatText) {
     );
     await page.waitForTimeout(300);
   };
+  // What the app asks the microphone for.
+  await page.addInitScript(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (constraints) => {
+      if (constraints.audio) window.microphone = constraints.audio;
+      return ask(constraints);
+    };
+  });
   await page.goto("http://127.0.0.1:4317/");
   await page.getByText("Matrix account").click();
   await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
@@ -164,6 +172,11 @@ async function betweenPhones(browser, alice, bob) {
   await a.phase("connected");
   await b.phase("connected");
   step("one phone calls, the other rings and answers");
+  for (const one of [a, b]) {
+    const asked = await one.page.evaluate(() => window.microphone);
+    if (asked?.autoGainControl !== false) throw new Error(`The microphone was asked for with ${JSON.stringify(asked)}`);
+  }
+  step("calls ask for the microphone without automatic gain control");
   if (process.env.DEBUG_CALLS) {
     await pause(8000);
     say(JSON.stringify([await a.level(), await b.level(), await sfuParticipants(), await a.page.locator("#screen").innerText(), await b.page.locator("#screen").innerText()]));

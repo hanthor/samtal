@@ -17,7 +17,7 @@ import { ClientPrefix, type MatrixClient, type MatrixEvent, MatrixEventEvent, Me
 import { type CallMembership, MatrixRTCSession, MatrixRTCSessionEvent, type Transport } from "matrix-js-sdk/lib/matrixrtc";
 
 import { CallOutput, ringing, stayAwake } from "./call-audio.ts";
-import { callSession, DECLINE_TYPES } from "./call-rules.ts";
+import { CALL_MICROPHONE, callSession, DECLINE_TYPES } from "./call-rules.ts";
 
 /** How long the other side has to pick up. */
 const ANSWER_MILLIS = 60_000;
@@ -146,7 +146,7 @@ export class Call {
     }
 
     // First, so that a refused microphone rings nobody.
-    const microphone = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true }).catch(() => {
+    const microphone = await createLocalAudioTrack(CALL_MICROPHONE).catch(() => {
       throw new Error("The microphone can't be used.");
     });
     this.tracks.push(microphone);

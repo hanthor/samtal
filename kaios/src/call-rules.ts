@@ -44,3 +44,6 @@ export function ringOf(event: MatrixEvent, me: string, now = Date.now()): Ring |
   if (expires <= now) return;
   return { roomId, eventId, sender, expires, video: content["m.call.intent"] === "video" };
 }
+
+/** The microphone in a call. No automatic gain: held to the ear, it brings the room and the echo up with the voice. */
+export const CALL_MICROPHONE = { echoCancellation: true, noiseSuppression: true, autoGainControl: false };

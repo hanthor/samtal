@@ -45,3 +45,8 @@ npm run build && ./calltest-zip.sh     # calltest.zip
 ```
 
 It sends nothing anywhere. Press OK, answer where each tone was heard with 1, 2, 3 or 0, and photograph the summary.
+
+## The microphone
+
+Calls ask for echo cancellation and noise suppression, and for **no** automatic gain control, which turns up the room and
+the echo along with a voice close to the phone. Whether KaiOS's microphone path honours it is **untested**.
