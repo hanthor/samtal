@@ -1,10 +1,18 @@
 // Send's push gateway: takes a homeserver's push (Matrix Push Gateway API), encrypts it for the phone and hands it to
-// Google's Web Push server. It stores nothing and logs no IDs, tokens or addresses.
-import { encrypt, fromBase64Url, publicKey, vapidHeader } from "./webpush.js";
+// the Web Push server the phone subscribed at: Google's (Android), or Mozilla's or KaiOS's (the KaiOS app). It stores nothing and logs no IDs, tokens or addresses.
+import { encrypt, encryptAesgcm, fromBase64Url, publicKey, toBase64Url, vapidHeader } from "./webpush.js";
 
 const PATH = "/_matrix/push/v1/notify";
-const PUSH_SERVER = "https://fcm.googleapis.com";
-const ENDPOINT = /^https:\/\/fcm\.googleapis\.com\/fcm\/send\/[\w:%-]{1,480}$/;
+// The only places a push is ever sent: the pushkey is whatever a client registered, so anything else would let the
+// gateway be pointed at any address. Each with the paths its endpoints have.
+const PUSH_SERVERS = [
+  { host: "fcm.googleapis.com", path: /^\/fcm\/send\/[\w:%-]{1,480}$/ },
+  { host: "updates.push.services.mozilla.com", path: /^\/wpush\/v[12]\/[\w=-]{1,480}$/ },
+  // KaiOS's, on 443 or 8443. Its older service takes only the older encryption, which KaiOS's Gecko reads on all
+  // versions.
+  { host: "push.kaiostech.com", port: "8443", path: /^\/wpush\/v[12]\/[\w=-]{1,480}$/, aesgcm: true },
+  { host: "notification.kaiostech.com", port: "8443", path: /^\/wpush\/v[12]\/[\w=-]{1,480}$/, aesgcm: true },
+];
 const MAX_BODY = 64 * 1024;
 const MAX_DEVICES = 20;
 const DAY = 24 * 3600;
@@ -47,24 +55,55 @@ function phoneKeys(device) {
   }
 }
 
-/** `test` alone would take a list of one address for the address. */
-const isEndpoint = (pushkey) => typeof pushkey === "string" && ENDPOINT.test(pushkey);
+/** The push server a pushkey is an endpoint of, with its origin; null for any other address. */
+function pushServer(pushkey, env) {
+  // `URL` would take a list of one address for the address.
+  if (typeof pushkey !== "string" || pushkey.length > 512 || /[?#@\\\s]/.test(pushkey)) return null;
+  let url;
+  try {
+    url = new URL(pushkey);
+  } catch {
+    return null;
+  }
+  // As written, so that nothing the parser would tidy away (a "..", another spelling of the host) gets through.
+  if (url.href !== pushkey) return null;
+  // For tests against a push server of their own (never set on a deployed gateway).
+  if (env.TEST_PUSH_ORIGIN && url.origin === env.TEST_PUSH_ORIGIN) return { origin: url.origin, aesgcm: !!env.TEST_PUSH_AESGCM };
+  const server = PUSH_SERVERS.find((one) => one.host === url.hostname && (url.port === "" || url.port === one.port));
+  return url.protocol === "https:" && server?.path.test(url.pathname) ? { origin: url.origin, aesgcm: server.aesgcm } : null;
+}
 
 /** Says which part of the registration is at fault, without saying whose it is. */
-function unusable(device, keys) {
-  console.error(JSON.stringify({ message: "push registration unusable", endpoint: isEndpoint(device?.pushkey), keys: keys !== null }));
+function unusable(server, keys) {
+  console.error(JSON.stringify({ message: "push registration unusable", endpoint: server !== null, keys: keys !== null }));
   return "gone";
 }
 
 /** "sent"; "gone" when this pusher can never work again; "failed" when the homeserver should try again. */
-async function push(device, message, authorization) {
+async function push(device, message, env) {
   const keys = phoneKeys(device);
-  if (!isEndpoint(device?.pushkey) || !keys) return unusable(device, keys);
+  const server = pushServer(device?.pushkey, env);
+  if (!server || !keys) return unusable(server, keys);
+  const authorization = await vapidHeader(vapidKey(env), server.origin, env.CONTACT);
   let body;
+  let coding = { "Content-Encoding": "aes128gcm" };
   try {
-    body = await encrypt(message, keys.p256dh, keys.auth);
+    if (server.aesgcm) {
+      const sealed = await encryptAesgcm(message, keys.p256dh, keys.auth);
+      body = sealed.body;
+      // The older draft's headers: the salt and the sender's key beside the body, and VAPID's key on its own.
+      const [, token, vapid] = /^vapid t=([^,]+), k=(.+)$/.exec(authorization);
+      coding = {
+        "Content-Encoding": "aesgcm",
+        Encryption: `salt=${toBase64Url(sealed.salt)}`,
+        "Crypto-Key": `dh=${toBase64Url(sealed.sender)};p256ecdsa=${vapid}`,
+        Authorization: `WebPush ${token}`,
+      };
+    } else {
+      body = await encrypt(message, keys.p256dh, keys.auth);
+    }
   } catch {
-    return unusable(device, null); // Not a point on the curve.
+    return unusable(server, null); // Not a point on the curve.
   }
   try {
     const response = await fetch(device.pushkey, {
@@ -73,7 +112,7 @@ async function push(device, message, authorization) {
       signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: authorization,
-        "Content-Encoding": "aes128gcm",
+        ...coding,
         "Content-Type": "application/octet-stream",
         TTL: String(DAY),
         // Wakes a phone that is dozing; Send shows a notification or a ring for it.
@@ -105,10 +144,15 @@ async function notify(request, env) {
   // Only what Send needs to fetch the message itself, whatever else the homeserver sent along.
   const message = new TextEncoder().encode(JSON.stringify({ event_id: eventId, room_id: roomId }));
   if (message.length > 2000) return failure(400, "M_BAD_JSON", "IDs are too long");
-  const authorization = await vapidHeader(vapidKey(env), PUSH_SERVER, env.CONTACT);
-  const results = await Promise.all(devices.map((device) => push(device, message, authorization)));
+  const results = await Promise.all(devices.map((device) => push(device, message, env)));
   if (results.includes("failed")) return failure(502, "M_UNKNOWN", "The push server didn't take it");
   return json({ rejected: devices.filter((_, index) => results[index] === "gone").map((device) => device?.pushkey).filter((key) => typeof key === "string") });
+}
+
+/** The KaiOS app, a web page, asks for the key and sends itself a test push; neither carries credentials. */
+function forPages(response) {
+  response.headers.set("Access-Control-Allow-Origin", "*");
+  return response;
 }
 
 export default {
@@ -116,9 +160,9 @@ export default {
     if (new URL(request.url).pathname !== PATH) return failure(404, "M_UNRECOGNIZED", "Not found");
     if (request.method === "GET") {
       // How UnifiedPush recognises a Matrix gateway, and the key that an app has to register with.
-      return json({ unifiedpush: { gateway: "matrix" }, vapid: publicKey(vapidKey(env)) });
+      return forPages(json({ unifiedpush: { gateway: "matrix" }, vapid: publicKey(vapidKey(env)) }));
     }
     if (request.method !== "POST") return failure(405, "M_UNRECOGNIZED", "Method not allowed");
-    return notify(request, env);
+    return forPages(await notify(request, env));
   },
 };

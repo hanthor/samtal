@@ -15,8 +15,13 @@ does it for them. There is no Firebase project and no Google account behind it.
   `default_payload`. Failures are logged without IDs, tokens or
   addresses: the status Google answered with, or which part of a registration is
   unusable.
-- It pushes to `fcm.googleapis.com` and nowhere else, and only tokens made for
-  its own key work.
+- It pushes to `fcm.googleapis.com` (Android), Mozilla's
+  `updates.push.services.mozilla.com`, and KaiOS's `push.kaiostech.com` and
+  `notification.kaiostech.com` (the KaiOS app, `../kaios/`) and nowhere else.
+  Only subscriptions made for its own key work. KaiOS's servers are sent the
+  older `aesgcm` encryption.
+- `GET` and `POST` answer with `Access-Control-Allow-Origin: *`, for the KaiOS
+  app, which asks for the key and can send itself a test push.
 - It passes on the two IDs and nothing else the homeserver may have sent. Pushes
   that only change an unread count are dropped.
 
