@@ -501,6 +501,33 @@ internal fun AccountHeading(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Every account, in Settings while the unified inbox is selected: the rows below belong to the checked one,
+ * and picking another reopens Settings for that account, still unified. Nothing unless unified with several.
+ */
+@Composable
+internal fun SettingsAccounts(onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val choice = LocalAccountChoice.current?.takeIf { it.several && it.unified } ?: return
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        choice.entries.forEach { entry ->
+            val picked = entry.id == choice.currentId
+            Row(
+                Modifier.fillMaxWidth().background(colors.surfaceContainerLowest)
+                    .selectable(picked) { if (!picked) onPick(entry.id) }
+                    .testTag("settings-account-${entry.id}")
+                    .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccountAvatar(entry, 32.dp)
+                Spacer(Modifier.width(12.dp))
+                AccountNames(entry, Modifier.weight(1f))
+                if (picked) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary)
+            }
+        }
+    }
+}
+
 /** "From" on New chat and on a share: whose conversation it will be. Nothing with only one account. */
 @Composable
 internal fun AccountPicker(

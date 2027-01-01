@@ -220,6 +220,29 @@ class AccountsUiTest {
     }
 
     @Test
+    fun unifiedSettingsListEveryAccount() {
+        all = true
+        show {
+            SettingsScreen(
+                notificationSummary = "Push via ntfy", onNotifications = {}, sounds = true, onSounds = {}, theme = ThemeChoice.System, onTheme = {}, linkPreviews = true, onLinkPreviews = {},
+                securitySummary = "Device verified · recovery on", onSecurity = {}, onDevices = {}, onBlocked = {}, onArchived = {}, onAbout = {},
+                onAccountSettings = { calls += "settings $it" }, onBack = {},
+            )
+        }
+        compose.onNodeWithText("Devices").performScrollTo()
+        shot("accounts-settings-unified")
+        // Every account is shown, not only the current one; picking another asks for its Settings.
+        compose.onNodeWithTag("settings-account-$FIRST_ACCOUNT").assertExists()
+        compose.onNodeWithText("@a.moreau:work.example.com").assertExists()
+        compose.onNodeWithText("@chess-club:matrix.org").assertExists()
+        compose.onNodeWithTag("settings-account-${work.id}").performClick()
+        assertEquals(listOf("settings ${work.id}"), calls)
+        // The checked account's own row does nothing.
+        compose.onNodeWithTag("settings-account-$FIRST_ACCOUNT").performClick()
+        assertEquals(listOf("settings ${work.id}"), calls)
+    }
+
+    @Test
     fun addingAnAccountSkipsTheWelcome() {
         var server by mutableStateOf("")
         show {
