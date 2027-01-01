@@ -76,8 +76,10 @@ class BaselineProfileGenerator {
         } catch (timeout: IllegalStateException) {
             throw IllegalStateException("No username/password fields; on screen: ${visibleTexts()}", timeout)
         }
+        // Password first, without focusing it: focusing the username opens the keyboard over the password
+        // field and it leaves the accessibility tree, while setting text alone still updates the field.
+        setField(1, "local-dev-password", focus = false)
         setField(0, "@alice:send.test")
-        setField(1, "local-dev-password")
         pressBack()
         click(By.text("Sign in"), timeoutMs = 30_000)
         waitUntil(timeoutMs = 120_000) {
@@ -89,12 +91,14 @@ class BaselineProfileGenerator {
 
     private fun UiDevice.fields(): List<UiObject2> = findObjects(By.clazz("android.widget.EditText"))
 
-    private fun UiDevice.setField(index: Int, text: String) {
+    private fun UiDevice.setField(index: Int, text: String, focus: Boolean = true) {
         waitUntil(timeoutMs = 30_000) { fields().size > index }
-        // Focus first: setting the text alone never opens the keyboard, and the pressBack that is meant to
-        // dismiss it would navigate back a page instead.
-        fields()[index].click()
-        waitForIdle()
+        if (focus) {
+            // Focus first: setting the text alone never opens the keyboard, and the pressBack that is meant
+            // to dismiss it would navigate back a page instead.
+            fields()[index].click()
+            waitForIdle()
+        }
         fields()[index].text = text
         waitForIdle()
     }
