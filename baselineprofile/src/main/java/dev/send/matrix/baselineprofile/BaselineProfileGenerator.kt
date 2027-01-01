@@ -64,8 +64,18 @@ class BaselineProfileGenerator {
             findObject(By.text("Use username and password")) != null ||
                 findObject(By.text("Enter your password")) != null
         }
-        findObject(By.text("Use username and password"))?.click()
-        waitUntil(timeoutMs = 30_000) { fields().size >= 2 }
+        // The tap can land while the page is still settling; keep offering it until the fields are there.
+        try {
+            waitUntil(timeoutMs = 60_000) {
+                if (fields().size >= 2) true
+                else {
+                    findObject(By.text("Use username and password"))?.click()
+                    false
+                }
+            }
+        } catch (timeout: IllegalStateException) {
+            throw IllegalStateException("No username/password fields; on screen: ${visibleTexts()}", timeout)
+        }
         setField(0, "@alice:send.test")
         setField(1, "local-dev-password")
         pressBack()
