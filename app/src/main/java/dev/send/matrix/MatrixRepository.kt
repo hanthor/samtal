@@ -706,6 +706,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     val backupUploading: StateFlow<Boolean> = _backupUploading.asStateFlow()
     /** Server answers for a DM identity the crypto store doesn't hold; see [roomDetails]. */
     private val dmIdentityCache = ExpiringCache<String, IdentityState>(DM_IDENTITY_CACHE_MS)
+    /** The last few rooms' details, briefly; see [roomDetails]. */
+    private val roomDetailsCache = RoomDetailsCache(ROOM_DETAILS_CACHE_MS, ROOM_DETAILS_CACHED_ROOMS)
+    private val roomDetailsFetches = SharedFetches<String, RoomDetails>()
+    /** Bridge identifiers by person, asked for only when their card is opened; see [bridgeIdentifiersFor]. */
+    private val bridgeIdentifierCache = ExpiringCache<String, List<String>>(BRIDGE_IDENTIFIER_CACHE_MS, BRIDGE_IDENTIFIERS_CACHED)
+    private val bridgeIdentifierFetches = SharedFetches<String, List<String>?>()
     /** Who a verification request reaches, briefly; see [verificationHelpers]. */
     private val verificationHelpersCache = ExpiringCache<String, VerificationHelpers>(VERIFICATION_HELPERS_CACHE_MS)
     private val _verificationState = MutableStateFlow(VerificationState.UNKNOWN)
@@ -811,6 +817,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             _verificationFlow.value = VerificationFlow.Verified
             // Whoever was just verified, their DM details must not serve the answer from before.
             dmIdentityCache.clear()
+            roomDetailsCache.clear()
             verificationHelpersCache.clear()
             refreshSecurityStatus()
         }
@@ -1909,6 +1916,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _backupState.value = BackupState.UNKNOWN
         _backupUploading.value = false
         dmIdentityCache.clear()
+        roomDetailsCache.clear()
+        bridgeIdentifierCache.clear()
         verificationHelpersCache.clear()
         _verificationState.value = VerificationState.UNKNOWN
         _hasDevicesToVerifyAgainst.value = false
@@ -2007,7 +2016,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /** A DM identity this device just accepted or verified: [roomDetails] must not serve the old answer. */
-    internal fun forgetDmIdentity(userId: String) = dmIdentityCache.remove(userId)
+    internal fun forgetDmIdentity(userId: String) {
+        dmIdentityCache.remove(userId)
+        // The identity is part of the details kept, so those go too.
+        roomDetailsCache.clear()
+    }
 
     /** Unlocks secret storage with the recovery key: imports cross-signing keys (verifying this device) and the backup key. */
     suspend fun recover(recoveryKey: String) = withContext(Dispatchers.IO) {
@@ -5287,8 +5300,56 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** Everything conversation details shows: name, topic, people, notification level, what this account may change. */
-    suspend fun roomDetails(roomId: String): RoomDetails = withContext(Dispatchers.IO) {
+    /**
+     * Everything conversation details shows: name, topic, people, notification level, what this account may change.
+     *
+     * Kept briefly per room, and shared with the @ mention list, which asks for the same people: opening
+     * details, closing them and reopening, or deleting and retyping an @, used to read every member again
+     * each time — in a ten-thousand-person room a full member sync and ten thousand conversions to show a
+     * hundred rows or four mention choices. The kept answer is only served while the room's list entry still
+     * says the same about who is in it and what it is called ([MatrixRoom.detailsKey]), so someone joining,
+     * leaving or being invited, a rename or a new picture is read fresh at once; the brief expiry bounds the
+     * rest (topic, notification level, power levels), and this device's own changes to those drop the room
+     * outright. A room the list doesn't hold is never kept. Asks at the same time share one read.
+     */
+    suspend fun roomDetails(roomId: String): RoomDetails {
+        val key = _joinedRooms.value.firstOrNull { it.id == roomId }?.detailsKey
+        if (key != null) roomDetailsCache.get(roomId, key, now())?.let { return it }
+        val generation = roomDetailsCache.generation()
+        return roomDetailsFetches.get(roomId) {
+            // Whoever shared this read may have filled the cache since the check above.
+            if (key != null) roomDetailsCache.get(roomId, key, now())?.let { return@get it }
+            loadRoomDetails(roomId).also { if (key != null) roomDetailsCache.put(roomId, key, it, now(), generation) }
+        }
+    }
+
+    /**
+     * How a bridge knows [userId] (username, phone, email), for their card when it is opened. This used to be
+     * asked for the first twenty bridged members inside [roomDetails], one profile request after another in
+     * front of the whole page, for a line only a tap on a person shows. Now it is one request for the person
+     * tapped, kept briefly; a failure is not kept, so the next tap asks again.
+     */
+    suspend fun bridgeIdentifiersFor(userId: String): List<String> {
+        if (!userId.endsWith(":beeper.local")) return emptyList()
+        bridgeIdentifierCache.get(userId, now())?.let { return it }
+        val found = bridgeIdentifierFetches.get(userId) {
+            bridgeIdentifierCache.get(userId, now()) ?: withContext(Dispatchers.IO) {
+                try {
+                    val (code, body) = clientApi("GET", "/_matrix/client/v3/profile/${encodePath(userId)}", null)
+                    if (code in 200..299) bridgeIdentifiers(org.json.JSONObject(body)) else null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Bridge identifiers of $userId unavailable", error)
+                    null
+                }
+            }
+        }
+        if (found != null) bridgeIdentifierCache.put(userId, found, now())
+        return found.orEmpty()
+    }
+
+    private suspend fun loadRoomDetails(roomId: String): RoomDetails = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         val room = sdk.getRoom(roomId) ?: error(str(R.string.conversation_is_unavailable))
         room.use {
@@ -5301,21 +5362,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 android.util.Log.w(TAG, "Members of $roomId unavailable from the server; using the store", error)
                 room.membersNoSync()
             }
+            // A thousand at a time: the whole list is built either way, so small chunks only bought
+            // more crossings into the SDK — a hundred of them in a ten-thousand-person room.
+            // Bridge identifiers are not read here at all; see [bridgeIdentifiersFor].
             val members = iterator.use {
                 buildList {
                     while (true) {
-                        val chunk = iterator.nextChunk(100u)
+                        val chunk = iterator.nextChunk(DETAILS_MEMBER_CHUNK)
                         if (chunk.isNullOrEmpty()) break
                         addAll(chunk)
                     }
                 }
-            }
-            // Bridge metadata for the card, instead of Beeper mxids; capped so a big bridged group stays cheap.
-            val identifiers = members.filter { it.userId.endsWith(":beeper.local") }.take(20).associate { member ->
-                member.userId to runCatching {
-                    val (code, body) = clientApi("GET", "/_matrix/client/v3/profile/${encodePath(member.userId)}", null)
-                    if (code in 200..299) bridgeIdentifiers(org.json.JSONObject(body)) else emptyList()
-                }.getOrDefault(emptyList())
             }
             val people = members.filter { (it.membership is MembershipState.Join || it.membership is MembershipState.Invite) && it.userId != bridge?.botId }
                 .map { member ->
@@ -5323,7 +5380,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         userId = member.userId,
                         displayName = member.displayName?.takeIf { it.isNotBlank() },
                         contactName = BridgedContacts.of(member.userId)?.name,
-                        bridgeIdentifiers = identifiers[member.userId].orEmpty(),
                         avatarUrl = BridgedContacts.picture(member.userId, member.avatarUrl),
                         invited = member.membership is MembershipState.Invite,
                         role = when (member.suggestedRoleForPowerLevel) {
@@ -5405,6 +5461,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         settings.setRoomNotificationMode(roomId, level.toMode())
         if (level == NotificationLevel.Off) MessageNotifier.cancel(appContext, roomId)
         _mutedRoomIds.value = if (level == NotificationLevel.Off) _mutedRoomIds.value + roomId else _mutedRoomIds.value - roomId
+        roomDetailsCache.remove(roomId)
     }
 
     /** Invites [userId] into [roomId] (Details → Add people). */
@@ -5412,18 +5469,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val invitee = requireMatrixUserId(userId)
         val room = requireClient().getRoom(roomId) ?: error(str(R.string.conversation_is_unavailable))
         room.use { it.inviteUserById(invitee) }
+        roomDetailsCache.remove(roomId)
     }
 
     /** Renames a group (`m.room.name`); a blank name removes it so members' names show instead. */
     suspend fun renameRoom(roomId: String, name: String) = withContext(Dispatchers.IO) {
         val room = requireClient().getRoom(roomId) ?: error(str(R.string.conversation_is_unavailable))
         room.use { it.setName(name.trim()) }
+        roomDetailsCache.remove(roomId)
         refreshRoom(roomId)
     }
 
     suspend fun setRoomTopic(roomId: String, topic: String) = withContext(Dispatchers.IO) {
         val room = requireClient().getRoom(roomId) ?: error(str(R.string.conversation_is_unavailable))
         room.use { it.setTopic(topic.trim()) }
+        roomDetailsCache.remove(roomId)
     }
 
     /** Uploads a picked photo as the group's avatar (`m.room.avatar`). */
@@ -5437,6 +5497,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 ImageInfo(image.height.toULong(), image.width.toULong(), AVATAR_MIMETYPE, image.bytes.size.toULong(), null, null, null, null),
             )
         }
+        roomDetailsCache.remove(roomId)
         refreshRoom(roomId)
     }
 
@@ -5951,6 +6012,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         internal const val STORE_KEY_ALIAS = "send.matrix.store-key"
         private const val DM_IDENTITY_CACHE_MS = 10 * 60_000L
         private const val VERIFICATION_HELPERS_CACHE_MS = 60_000L
+        /** How long a room's details are kept for a reopen or a retyped @; see [roomDetails]. */
+        private const val ROOM_DETAILS_CACHE_MS = 60_000L
+        /** Rooms whose details are kept at once; a big room's people list is the memory this bounds. */
+        private const val ROOM_DETAILS_CACHED_ROOMS = 4
+        /** Members read from the SDK at a time for details; see [loadRoomDetails]. */
+        private const val DETAILS_MEMBER_CHUNK = 1_000u
+        /** How long a bridge identifier is kept after the tap that asked for it. */
+        private const val BRIDGE_IDENTIFIER_CACHE_MS = 10 * 60_000L
+        private const val BRIDGE_IDENTIFIERS_CACHED = 128
         private const val REPLY_SEND_TIMEOUT_MS = 30_000L
         /** Extra wait per attachment of a scheduled message (upload and send). */
         private const val ATTACHMENT_SEND_TIMEOUT_MS = 120_000L
@@ -6074,8 +6144,8 @@ private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
  * a homeserver round trip, are only shown rather than trusted, and go stale slowly; [clear] and [remove]
  * are for the changes that must not wait for the expiry.
  */
-internal class ExpiringCache<K, V>(private val ttlMs: Long) {
-    private val kept = HashMap<K, Pair<Long, V>>()
+internal class ExpiringCache<K, V>(private val ttlMs: Long, private val maxEntries: Int = Int.MAX_VALUE) {
+    private val kept = LinkedHashMap<K, Pair<Long, V>>()
 
     @Synchronized fun get(key: K, nowMs: Long): V? {
         val (putMs, value) = kept[key] ?: return null
@@ -6083,11 +6153,16 @@ internal class ExpiringCache<K, V>(private val ttlMs: Long) {
             kept.remove(key)
             return null
         }
+        // Most recently used last, so the cap drops the stalest entry rather than a busy one.
+        kept.remove(key)
+        kept[key] = putMs to value
         return value
     }
 
     @Synchronized fun put(key: K, value: V, nowMs: Long) {
+        kept.remove(key)
         kept[key] = nowMs to value
+        while (kept.size > maxEntries) kept.remove(kept.keys.first())
     }
 
     @Synchronized fun remove(key: K) {
@@ -6095,6 +6170,51 @@ internal class ExpiringCache<K, V>(private val ttlMs: Long) {
     }
 
     @Synchronized fun clear() = kept.clear()
+}
+
+/**
+ * A few rooms' [RoomDetails], kept for [ttlMs] and only served while the room's [MatrixRoom.detailsKey] is
+ * still the one they were read under — who is in the room and what it is called, as the conversation list
+ * last said. [remove] and [clear] are for this device's own changes, which the key may not cover (topic,
+ * notification level); they also move the generation on, so a read that was already under way when the
+ * change landed cannot put the answer from before it back. The clock is passed in, as in [ExpiringCache].
+ */
+internal class RoomDetailsCache(private val ttlMs: Long, private val maxRooms: Int) {
+    private class Kept(val key: List<Any?>, val putMs: Long, val details: RoomDetails)
+
+    private val kept = LinkedHashMap<String, Kept>()
+    private var generation = 0L
+
+    @Synchronized fun generation(): Long = generation
+
+    @Synchronized fun get(roomId: String, key: List<Any?>, nowMs: Long): RoomDetails? {
+        val entry = kept[roomId] ?: return null
+        if (entry.key != key || nowMs - entry.putMs >= ttlMs) {
+            kept.remove(roomId)
+            return null
+        }
+        kept.remove(roomId)
+        kept[roomId] = entry
+        return entry.details
+    }
+
+    /** Keeps [details] unless something was dropped while they were being read ([generation] has moved). */
+    @Synchronized fun put(roomId: String, key: List<Any?>, details: RoomDetails, nowMs: Long, generation: Long) {
+        if (generation != this.generation) return
+        kept.remove(roomId)
+        kept[roomId] = Kept(key, nowMs, details)
+        while (kept.size > maxRooms) kept.remove(kept.keys.first())
+    }
+
+    @Synchronized fun remove(roomId: String) {
+        kept.remove(roomId)
+        generation++
+    }
+
+    @Synchronized fun clear() {
+        kept.clear()
+        generation++
+    }
 }
 
 /**

@@ -169,6 +169,24 @@ class BridgedContactsTest {
     }
 
     @Test
+    fun aPersonsCardAsksForTheirBridgeIdentifierWhenOpened() {
+        var asks = 0
+        compose.setContent {
+            SendTheme(ThemeChoice.Light) {
+                PersonCard(
+                    RoomPerson("@sh-signal_maya:beeper.local", "Maya", null),
+                    onMessage = {}, onBlock = {},
+                    loadIdentifiers = { asks++; listOf("@maya-remote") },
+                )
+            }
+        }
+        // The card itself is there at once; the identifier fills in behind it.
+        compose.onNodeWithText("Maya").assertIsDisplayed()
+        compose.onNodeWithText("@maya-remote").assertIsDisplayed()
+        assertEquals("asked once, for this person alone", 1, asks)
+    }
+
+    @Test
     fun aPersonsCardOffersToLookInTheContacts() {
         shadowOf(app).denyPermissions(Manifest.permission.READ_CONTACTS)
         runBlocking { PhoneContacts.refresh(app) }

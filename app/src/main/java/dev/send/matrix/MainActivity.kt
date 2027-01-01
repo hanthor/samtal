@@ -1219,6 +1219,7 @@ private fun SendApp(
         val roomId = activeRoomId
         if (roomId.isBlank()) null else ConversationDetailsActions(
             load = { repository.roomDetails(roomId) },
+            loadIdentifiers = { userId -> repository.bridgeIdentifiersFor(userId) },
             openShared = { repository.openSharedContent(roomId) },
             setNotifications = { level -> repository.setRoomNotifications(roomId, level) },
             invite = { userId -> repository.inviteToRoom(roomId, userId) },
@@ -3079,8 +3080,10 @@ private fun NewConversationScreen(
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            val left = known.filter { it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() && !(groupMode && it.bridged) && it.matches(typed) }
-            val more = directory.found.filter { it.userId !in knownById && it.userId !in members && it.userId != typed && it.userId !in contacts.orEmpty() }
+            // Worked out when its inputs change, not on every recomposition of the picker.
+            val (left, more) = remember(known, directory.found, knownById, members, typed, contacts, groupMode) {
+                pickerPeople(known, directory.found, knownById.keys, members.toSet(), typed, contacts?.keys.orEmpty(), groupMode)
+            }
             if (typed.isBlank()) {
                 if (groupMode || known.isEmpty()) Text(
                     text = if (groupMode) {

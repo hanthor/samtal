@@ -1946,7 +1946,7 @@ internal fun ConversationScreen(
         }
     }
     if (details != null) person?.let { shown ->
-        PersonPopup(shown, onMessage = { person = null; details.message(shown.userId) }, onBlock = { blocking = shown }, onDismiss = { person = null })
+        PersonPopup(shown, onMessage = { person = null; details.message(shown.userId) }, onBlock = { blocking = shown }, onDismiss = { person = null }, loadIdentifiers = details.loadIdentifiers)
     }
     if (details != null) blocking?.let { target ->
         BlockDialog(target.name, target.userId, canReport = isDirect, onConfirm = { report ->
