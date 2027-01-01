@@ -107,6 +107,28 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await page.locator(".row", { hasText: "Media room" }).click();
   await title("Media room");
 
+  // A link is shown whole before it is opened.
+  await bob.client.sendTextMessage(roomId, "the plan is at https://example.org/plan?day=2.");
+  const linked = page.locator("#screen .msg", { hasText: "the plan is at" });
+  await linked.focus();
+  await page.locator("#sk-left", { hasText: "Actions" }).waitFor();
+  await press("Enter");
+  await title("Message");
+  const rows = await page.locator("#screen .row b").allInnerTexts();
+  await press(String(rows.findIndex((row) => row.endsWith("Open link")) + 1));
+  await title("Open link?");
+  await see("Site: example.org");
+  await see("https://example.org/plan?day=2", { exact: true });
+  await shot("link");
+  await page.context().route("https://example.org/**", (route) => route.fulfill({ body: "the plan" }));
+  const opened = page.context().waitForEvent("page");
+  await phone("MicrophoneToggle");
+  const tab = await opened;
+  await tab.waitForURL("https://example.org/plan?day=2");
+  await tab.close();
+  await title("Media room");
+  step("a link is shown with its whole address, then opened");
+
   // A draft is on the chat's row, and still there after a restart.
   await box.focus();
   await box.fill("half a thought");

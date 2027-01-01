@@ -15,6 +15,7 @@ import {
 } from "./actions.ts";
 import { deliveries, encrypted, nameOf, personName, textOf, writerOf } from "./chats.ts";
 import { grow, listing } from "./window.ts";
+import { linksOf, openLink } from "./links.ts";
 import { contactAddress } from "./rules/contacts.ts";
 import { reactionChoices } from "./rules/features.ts";
 import { el, type Screen, show } from "./ui";
@@ -82,10 +83,42 @@ export function openActions(context: Context): void {
   offer(allowed.reply, "Reply", context.reply);
   offer(allowed.edit && onServer(event), "Edit", context.edit);
   offer(allowed.copy, "Copy text", () => void copy(plainText(room, event)).then(back));
+  const content = event.getContent();
+  const readable = !event.isRedacted() && !event.isDecryptionFailure();
+  const links = readable
+    ? linksOf(plainText(room, event), content.format === "org.matrix.custom.html" ? String(content.formatted_body ?? "") : "")
+    : [];
+  offer(links.length === 1, "Open link", () => confirmLink(links[0], here, back));
+  offer(links.length > 1, "Open a link", () => chooseLink(links, here, back));
   offer(allowed.forward, "Forward", () => forward(context, here));
   offer(allowed.delete, "Delete", () => confirmDelete(context, event, here));
   offer(true, "Details", () => details(context, event, here));
   list("Message", () => back(), rows, [quote(room, event)]);
+}
+
+function chooseLink(links: string[], back: () => void, done: () => void): void {
+  const here = () => chooseLink(links, back, done);
+  list("Links", back, links.map((url) => [url.replace(/^https?:\/\//, ""), () => confirmLink(url, here, done)]));
+}
+
+/** The whole address, and whose it is, before anything is opened: the words of a link can say something else. */
+function confirmLink(url: string, back: () => void, done: () => void): void {
+  show({
+    title: "Open link?",
+    back,
+    left: { label: "Back", run: back },
+    ok: {
+      label: "Open",
+      run: () => {
+        openLink(url);
+        done();
+      },
+    },
+    render: (root) =>
+      root.append(
+        el("div", { className: "msg address", tabIndex: 0 }, el("p", { className: "note" }, `Site: ${new URL(url).host}`), el("p", { className: "note" }, url)),
+      ),
+  });
 }
 
 async function copy(text: string): Promise<string> {

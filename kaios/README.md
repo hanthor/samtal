@@ -42,6 +42,7 @@ whole host, so every page on the same host can read them.
 - Send photos from the camera or gallery, made smaller and without their EXIF data.
 - Record voice messages (MSC3245, Ogg Opus where the phone records it), listen before sending, and play recordings at
   1.5× or 2× and go back in them.
+- Open a message's web links (http and https only), after showing the whole address.
 - React, reply, edit, copy, forward, delete and see a message's details, as far as the chat's network allows.
 - Names for iMessage contacts, from the phone's contacts or a list Samtal for Android shares, encrypted.
 - The recent chats load at launch, older ones as the list is scrolled, and **Options → Find a chat** searches all of
@@ -75,6 +76,7 @@ whole host, so every page on the same host can read them.
 | Message actions | Back | Select | |
 | Reactions | Back | Select | More (also 0) |
 | Forward to | Back | Send | |
+| Open link? | Back | Open | |
 | Call type | Back | Select: voice or video | |
 | Ringing | Decline | Answer | Ignore |
 | In a call | Speaker or Earpiece | Mute or Unmute | End |

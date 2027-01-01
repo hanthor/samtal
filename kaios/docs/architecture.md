@@ -15,6 +15,7 @@ small needs one list, one header and three soft keys (`src/ui.ts`).
 | `src/verify.ts` | Emoji verification |
 | `src/actions.ts`, `src/message-ui.ts`, `src/rules/features.ts` | Message actions, their screens, what a network allows |
 | `src/contacts.ts`, `src/rules/contacts.ts` | Names for iMessage contacts |
+| `src/links.ts` | A message's web addresses, and opening one with KaiOS's `view` activity |
 | `src/media.ts`, `src/player.ts` | Photos, stickers, recordings |
 | `src/attach.ts`, `src/photo.ts`, `src/outgoing.ts` | Adding photos to a chat |
 | `src/record.ts` | Recording voice messages |
