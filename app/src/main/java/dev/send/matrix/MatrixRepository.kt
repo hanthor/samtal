@@ -237,6 +237,22 @@ private const val SEND_RETRY_RESET_MS = 10 * 60_000L
 /** Wait before retry number [attempt] (from 0) of the send queues: 5 s, doubling up to 5 minutes. */
 internal fun sendRetryDelay(attempt: Int): Long = (5_000L shl attempt.coerceIn(0, 6)).coerceAtMost(5 * 60_000L)
 
+/** How often the account on screen re-reads its chat settings from the store sync fills. */
+internal const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
+
+/** The longest an account that isn't on screen waits between those readings while nothing changes. */
+internal const val CHAT_SETTINGS_FOLLOW_MAX_MS = 120_000L
+
+/**
+ * Wait before the next chat-settings reading, given the [previousMs] wait. On screen it never grows: what another
+ * device changed shows within [CHAT_SETTINGS_FOLLOW_MS], as before. Off screen it doubles while nothing changes,
+ * up to [CHAT_SETTINGS_FOLLOW_MAX_MS], and a change (or a failed reading) starts it over.
+ */
+internal fun chatSettingsFollowDelay(previousMs: Long, changed: Boolean, onScreen: Boolean): Long = when {
+    onScreen || changed -> CHAT_SETTINGS_FOLLOW_MS
+    else -> (previousMs * 2).coerceIn(CHAT_SETTINGS_FOLLOW_MS, CHAT_SETTINGS_FOLLOW_MAX_MS)
+}
+
 enum class DeliveryStatus { Sending, Sent, Failed }
 
 /** Why an encrypted message can't be shown yet, mapped from the SDK's unable-to-decrypt cause. */
@@ -3316,23 +3332,37 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requireClient().getRoom(roomId)?.use { room -> if (room.membership() == Membership.JOINED) roomMarks.shown(toMatrixRoom(room)) else null }
     }
 
-    /** Follows what other devices change, while Send is on screen: sync brings it into the store without saying so. */
-    internal suspend fun followChatSettings() {
+    /**
+     * Follows what other devices change, while Send is on screen: sync brings it into the store without saying so.
+     * The account on screen is read every [CHAT_SETTINGS_FOLLOW_MS], as before. An account that isn't on screen
+     * backs off while nothing changes ([chatSettingsFollowDelay]): its themes, mutes and snoozes only feed the
+     * list of all accounts and its notifications, and a notification re-reads them itself when they are stale
+     * ([isHeldBack]), so a quiet account needn't be re-read six times a minute alongside every other one.
+     * Switching to it starts this again on screen, reading at once.
+     */
+    internal suspend fun followChatSettings(onScreen: Boolean = true) {
+        var wait = CHAT_SETTINGS_FOLLOW_MS
         while (true) {
-            catchUpChatSettings()
-            delay(CHAT_SETTINGS_FOLLOW_MS)
+            val changed = catchUpChatSettings()
+            wait = chatSettingsFollowDelay(wait, changed = changed, onScreen = onScreen)
+            delay(wait)
         }
     }
 
-    private suspend fun catchUpChatSettings() = withContext(Dispatchers.IO) {
+    /** Whether what is shown changed. */
+    private suspend fun catchUpChatSettings(): Boolean = withContext(Dispatchers.IO) {
         try {
             // Compared with what is shown, not with what was stored last: another device may undo what this one just did.
-            val stored = (client ?: return@withContext).accountData(CHAT_SETTINGS_EVENT_TYPE)
-            if (_chatSettings.value != parseChatSettings(stored)) refreshChatSettings()
+            val stored = (client ?: return@withContext false).accountData(CHAT_SETTINGS_EVENT_TYPE)
+            if (_chatSettings.value == parseChatSettings(stored)) return@withContext false
+            refreshChatSettings()
+            true
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Chat settings could not be read", error)
+            // A failure starts the wait over, as in RoomMarks.follow: the next reading may be the one that works.
+            true
         }
     }
 
@@ -5868,8 +5898,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         const val TRASH_EVENT_TYPE = "dev.send.trash"
         /** `{"rooms": {roomId: {"theme": name, "snoozed_until": ms | "snoozed": true, "hidden_until": ms, …}}}`: "snoozed" is the timed mute, "hidden" the [Snooze]. */
         const val CHAT_SETTINGS_EVENT_TYPE = "dev.send.chats"
-        /** How often the open app looks for changes made on other devices, in the store that sync fills. */
-        private const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
         private const val CHAT_SETTINGS_FRESH_MS = 30_000L
         private const val SENDER_NAME_TIMEOUT_MS = 2_000L
         /** How long a conversation stays in the Trash before it is deleted for good (Messages: 30 days). */
