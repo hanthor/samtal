@@ -778,7 +778,7 @@
     <string name="creating_recovery_key">Création de la clé de récupération…</string>
     <string name="backing_up_keys_of">Sauvegarde des clés (%1$s sur %2$s)…</string>
     <string name="some_keys_will_finish_backing_up_in">La sauvegarde de certaines clés se terminera en arrière-plan.</string>
-    <string name="your_message_keys_are_still_backing_up">Vos clés de messages sont encore en cours de sauvegarde en arrière-plan. Restez connecté sur cet appareil jusqu'à la fin ; la déconnexion l'attendra.</string>
+    <string name="your_message_keys_are_still_backing_up">Vos clés de messages sont encore en cours de sauvegarde en arrière-plan. Restez connecté sur cet appareil jusqu\'à la fin ; la déconnexion l\'attendra.</string>
     <string name="enter_your_recovery_key">Saisissez votre clé de récupération.</string>
     <string name="your_devices_couldnt_be_loaded">Impossible de charger vos appareils.</string>
     <string name="the_signed_out_session_could_not_be">Impossible d’effacer la session déconnectée.</string>

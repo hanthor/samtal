@@ -56,7 +56,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -176,25 +175,32 @@ internal fun identityNoticesWanted(state: uniffi.matrix_sdk_base.EncryptionState
  * messages are encrypted. The state comes from the room summary already held, not [Room.isEncrypted],
  * which asks the server.
  */
-internal fun MatrixRepository.identityNotices(room: Room): Flow<List<IdentityNotice>> {
-    val state = runCatching { room.roomInfo().encryptionState }.getOrNull()
-    if (!identityNoticesWanted(state)) return emptyFlow()
-    return callbackFlow {
-        var known = emptyMap<String, SdkIdentityState>()
-        val handle = room.subscribeToIdentityStatusChanges(object : IdentityStatusChangeListener {
-            override fun call(identityStatusChange: List<IdentityStatusChange>) {
-                known = changedIdentities(known, identityStatusChange)
-                trySend(known)
-            }
-        })
-        awaitClose { handle.cancel(); handle.close() }
-    }.buffer().map { changed ->
-        changed.filterKeys { it != account.value?.userId }.map { (userId, state) ->
-            val name = runCatching { room.memberDisplayName(userId) }.getOrNull()?.takeIf { it.isNotBlank() } ?: userId
-            IdentityNotice(userId, name, wasVerified = state == SdkIdentityState.VERIFICATION_VIOLATION)
-        }.sortedBy { it.name.lowercase() }
-    }.flowOn(Dispatchers.IO)
-}
+internal fun MatrixRepository.identityNotices(room: Room): Flow<List<IdentityNotice>> = callbackFlow {
+    val state = try {
+        room.roomInfo().encryptionState
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+    if (!identityNoticesWanted(state)) {
+        awaitClose { }
+        return@callbackFlow
+    }
+    var known = emptyMap<String, SdkIdentityState>()
+    val handle = room.subscribeToIdentityStatusChanges(object : IdentityStatusChangeListener {
+        override fun call(identityStatusChange: List<IdentityStatusChange>) {
+            known = changedIdentities(known, identityStatusChange)
+            trySend(known)
+        }
+    })
+    awaitClose { handle.cancel(); handle.close() }
+}.buffer().map { changed ->
+    changed.filterKeys { it != account.value?.userId }.map { (userId, state) ->
+        val name = runCatching { room.memberDisplayName(userId) }.getOrNull()?.takeIf { it.isNotBlank() } ?: userId
+        IdentityNotice(userId, name, wasVerified = state == SdkIdentityState.VERIFICATION_VIOLATION)
+    }.sortedBy { it.name.lowercase() }
+}.flowOn(Dispatchers.IO)
 
 /** Goes on with the new identity of [notice]'s person, unverified. */
 internal suspend fun MatrixRepository.acceptIdentity(notice: IdentityNotice) = withContext(Dispatchers.IO) {
