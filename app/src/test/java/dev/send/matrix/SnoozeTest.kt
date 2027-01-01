@@ -214,6 +214,10 @@ class SnoozeTest {
         assertEquals(listOf(5_000L, 9_000L), waiting().map { it.initialDelayMillis }.sorted())
         SnoozeReturns.clear(context)
         assertEquals(0, waiting().size)
+        // Clearing forgets what was scheduled, so the same times are handed over again, not skipped.
+        SnoozeReturns.schedule(context, settings, now)
+        assertEquals(listOf(5_000L, 9_000L), waiting().map { it.initialDelayMillis }.sorted())
+        SnoozeReturns.clear(context)
     }
 
     @Test
