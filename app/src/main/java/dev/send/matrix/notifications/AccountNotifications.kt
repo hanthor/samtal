@@ -88,7 +88,7 @@ internal object AccountGroups {
      * with its messages and their pictures, and this ran twice more per message on top of the caller's fetch.
      * The summary is as it was in [known], as posting a child does not change it.
      */
-    fun posted(context: Context, tag: String, id: Int, known: Array<StatusBarNotification>? = null) {
+    fun posted(context: Context, tag: String, id: Int, known: List<StatusBarNotification>? = null) {
         val up = known ?: NotificationManagerCompat.from(context).activeNotifications
         // It may not be listed yet.
         val children = (children(context, up) + Child(tag, id)).distinct()
@@ -96,7 +96,7 @@ internal object AccountGroups {
     }
 
     /** After the notifications [tags] were taken away; they may still be listed for a moment. [known] as [posted]. */
-    fun cancelled(context: Context, tags: List<String>, id: Int, known: Array<StatusBarNotification>? = null) {
+    fun cancelled(context: Context, tags: List<String>, id: Int, known: List<StatusBarNotification>? = null) {
         val up = known ?: NotificationManagerCompat.from(context).activeNotifications
         val rest = children(context, up).filterNot { it.tag in tags && it.id == id }
         // Taking the summary away takes what is left under it, so it stays while anything is.
@@ -105,12 +105,12 @@ internal object AccountGroups {
 
     fun clear(context: Context) = NotificationManagerCompat.from(context).cancel(context.accountId(), SUMMARY_ID)
 
-    private fun children(context: Context, up: Array<StatusBarNotification>): List<Child> = up.mapNotNull {
+    private fun children(context: Context, up: List<StatusBarNotification>): List<Child> = up.mapNotNull {
         val tag = it.tag ?: return@mapNotNull null
         if (it.id == SUMMARY_ID || it.notification.group != groupKey(context) || splitAccountKey(tag).first != context.accountId()) null else Child(tag, it.id)
     }
 
-    private fun summary(context: Context, up: Array<StatusBarNotification>) =
+    private fun summary(context: Context, up: List<StatusBarNotification>) =
         up.firstOrNull { it.id == SUMMARY_ID && it.tag == context.accountId() }?.notification
 
     private fun summarize(context: Context, children: List<Child>, up: Notification?) {

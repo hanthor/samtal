@@ -339,7 +339,7 @@ internal object MessageNotifier {
         status: String?,
         threadRoot: String?,
         silent: Boolean = false,
-        known: Array<StatusBarNotification>? = null,
+        known: List<StatusBarNotification>? = null,
     ) {
         ensureChannel(context)
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
@@ -616,7 +616,7 @@ internal object MessageNotifier {
     private fun activeNotification(
         context: Context,
         tag: String,
-        up: Array<StatusBarNotification> = NotificationManagerCompat.from(context).activeNotifications,
+        up: List<StatusBarNotification> = NotificationManagerCompat.from(context).activeNotifications,
     ): StatusBarNotification? =
         up.firstOrNull { it.id == NOTIFICATION_ID && it.tag == context.accountKey(tag) }
 
