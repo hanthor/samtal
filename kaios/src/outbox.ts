@@ -84,6 +84,8 @@ export class Outbox {
   private again = false;
   private listeners = new Set<() => void>();
   readonly loaded: Promise<void>;
+  /** Files without a message are cleared before any new one is kept. */
+  private swept: Promise<void> = Promise.resolve();
   private keeping: Keeping;
   private now: () => number;
 
@@ -95,7 +97,7 @@ export class Outbox {
       this.all = [...(Array.isArray(kept) ? kept : []), ...this.all];
       this.changed();
       // A file whose message never got written down, or was taken off just before the app ended.
-      if (Array.isArray(kept)) void this.sweep();
+      if (Array.isArray(kept)) this.swept = this.sweep();
     });
   }
 
@@ -144,7 +146,7 @@ export class Outbox {
     };
     if (!bytes) return push();
     // The file first, so that no message is ever written down without it.
-    return this.loaded.then(() => this.keeping.blobs!.put(queued.txnId, bytes)).then(push);
+    return this.loaded.then(() => this.swept).then(() => this.keeping.blobs!.put(queued.txnId, bytes)).then(push);
   }
 
   /** Not while it is on its way. */

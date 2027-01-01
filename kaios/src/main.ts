@@ -292,11 +292,13 @@ export async function open(session: Session, first?: First): Promise<void> {
     }
   });
   chats(was.focus);
-  void receiveShare();
-  if (!room) return;
-  await openRoom(room);
-  const input = document.querySelector<HTMLInputElement>(".composer input");
-  if (input && was.selection) input.setSelectionRange(...was.selection);
+  if (room) {
+    await openRoom(room);
+    const input = document.querySelector<HTMLInputElement>(".composer input");
+    if (input && was.selection) input.setSelectionRange(...was.selection);
+  }
+  // Last, so that going back to where the person was doesn't take the choice of chat off the screen.
+  await receiveShare();
 }
 
 async function openRoom(roomId: string, draft?: string): Promise<void> {
@@ -451,6 +453,8 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
   };
   onChange = () => redraw(screen);
   reading = undefined;
+  // Leaving a chat is when its draft is done with.
+  void drafts.flush();
   stop();
   show(screen);
   if (focus) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focus)}"]`)?.focus();

@@ -98,7 +98,11 @@ export async function record(to: Attaching): Promise<void> {
       return new Blob(chunks, { type: mimetype });
     })());
 
+  let sending = false;
   const send = async () => {
+    // A second press while the recorder is still stopping must not send it twice.
+    if (sending) return;
+    sending = true;
     const blob = await finish();
     if (!isShowing(screen)) return;
     if (duration < SHORTEST_MILLIS || !blob.size) return hint("That was too short"), back();
@@ -114,8 +118,10 @@ export async function record(to: Attaching): Promise<void> {
 
   /** Stops recording, to listen before sending. */
   const review = async () => {
+    if (url || sending) return;
     const blob = await finish();
     if (!isShowing(screen) || duration < SHORTEST_MILLIS) return isShowing(screen) ? void send() : undefined;
+    if (url) return;
     url = URL.createObjectURL(blob);
     const audio = (listening = new Audio(url));
     const keys = () => {

@@ -166,6 +166,7 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await row.locator("span", { hasText: "Draft: half a thought" }).waitFor();
   if (!(await row.locator("time").innerText())) throw new Error("The row has no time");
   await shot("draft");
+  await pause(1000);
   await page.reload();
   await title(/^Chats$/);
   await row.locator("span", { hasText: "Draft: half a thought" }).waitFor();
@@ -190,9 +191,10 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   const features = (file) => bob.client.sendStateEvent(roomId, "com.beeper.room_features", { reply: 2, file }, "test");
   await features({ "m.image": { mime_types: { "image/jpeg": 2 }, max_width: 400, max_height: 400, max_size: 100_000 } });
   await pause(2000);
+  const earlier = new Set(images().map((e) => e.getId()));
   await choose();
   await phone("MicrophoneToggle");
-  const small = await got(bob.client, roomId, (e) => e.getContent().msgtype === "m.image" && e.getId() !== sent.getId(), "the small photo");
+  const small = await got(bob.client, roomId, (e) => e.getContent().msgtype === "m.image" && !earlier.has(e.getId()), "the small photo");
   if (small.getContent().info.h !== 400 || small.getContent().info.w !== 200) throw new Error(`Sent as ${JSON.stringify(small.getContent().info)}`);
   await features({ "m.file": { mime_types: { "*/*": 2 } } });
   await pause(2000);
@@ -205,7 +207,8 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await phone("SoftLeft");
   await title("Media room");
   step("a bridge's limits on photos hold");
-  await features({});
+  // No limits at all again: an empty list of files would mean that no file is taken.
+  await bob.client.sendStateEvent(roomId, "com.beeper.room_features", {}, "test");
   await pause(1000);
 
   // A voice message, recorded from a made-up microphone.
@@ -224,7 +227,12 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await phone("SoftRight");
   await page.locator("#screen", { hasText: /Recorded 0:0\d/ }).waitFor();
   await shot("recorded");
-  await phone("MicrophoneToggle");
+  // Pressed twice before the recorder has stopped.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "MicrophoneToggle", bubbles: true, cancelable: true }));
+    }
+  });
   await title("Media room");
   const voice = await got(bob.client, roomId, (e) => e.getContent().msgtype === "m.audio", "the voice message");
   const spoken = voice.getContent();
@@ -238,6 +246,9 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   }
   const clip = await decryptFile(await download(bob.client, spoken.file.url), spoken.file);
   if (Buffer.from(clip.subarray(0, 4)).toString() !== "OggS") throw new Error("Not an Ogg file");
+  await pause(3000);
+  const voices = bob.client.getRoom(roomId).getLiveTimeline().getEvents().filter((e) => e.getContent().msgtype === "m.audio");
+  if (voices.length !== 1) throw new Error(`The voice message arrived ${voices.length} times`);
   step("a voice message is recorded, listened to, and arrives as an encrypted Ogg Opus file with length and waveform");
 
   const bubble = page.locator('#screen .msg[data-media="audio"]').last();
