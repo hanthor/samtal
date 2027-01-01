@@ -8,7 +8,7 @@ import {
 } from "matrix-js-sdk";
 
 import "./style.css";
-import { bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, writerOf } from "./chats.ts";
+import { accountOf, beeperAccount, bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, writerOf } from "./chats.ts";
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
@@ -198,17 +198,21 @@ function verify(): void {
 
 // Chats
 
+const MESSAGE_TYPES = new Set(["m.room.message", "m.room.encrypted", "m.sticker"]);
+
 /** Messages only: membership changes, reactions and edits don't get a line of their own. */
+const isMessage = (event: MatrixEvent) =>
+  MESSAGE_TYPES.has(event.getType()) && !event.isRelation("m.replace") && !event.isRelation("m.annotation");
+
 function messagesOf(room: Room): MatrixEvent[] {
-  return room
-    .getLiveTimeline()
-    .getEvents()
-    .filter(
-      (event) =>
-        ["m.room.message", "m.room.encrypted", "m.sticker"].includes(event.getType()) &&
-        !event.isRelation("m.replace") &&
-        !event.isRelation("m.annotation"),
-    );
+  return room.getLiveTimeline().getEvents().filter(isMessage);
+}
+
+/** The list's preview is the last message only: look from the end instead of filtering the whole timeline for it. */
+function lastMessageOf(room: Room): MatrixEvent | undefined {
+  const events = room.getLiveTimeline().getEvents();
+  for (let i = events.length - 1; i >= 0; i--) if (isMessage(events[i])) return events[i];
+  return undefined;
 }
 
 const unread = (room: Room) => room.getUnreadNotificationCount(NotificationCountType.Total) ?? 0;
@@ -220,22 +224,25 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
     left: { label: "Options", run: () => options() },
     ok: { label: "Open", run: () => (document.activeElement as HTMLElement).click() },
     render: (root) => {
+      // Once for the redraw, not once per room: the account's own facts, and each room's last-active time, which
+      // the sort would otherwise ask for again at every comparison.
+      const account = accountOf(client);
       const rooms = client
         .getVisibleRooms()
         .filter((room) => room.getMyMembership() === "join" && !room.isSpaceRoom())
-        .map((room) => ({ room, state: stateOf(client, room) }))
+        .map((room) => {
+          const at = room.getLastActiveTimestamp();
+          return { room, at, state: stateOf(room, account, at) };
+        })
         .filter(({ state }) => !state.hidden && state.archived === archived)
-        .sort(
-          (a, b) =>
-            Number(b.state.pinned) - Number(a.state.pinned) ||
-            b.room.getLastActiveTimestamp() - a.room.getLastActiveTimestamp(),
-        );
+        .sort((a, b) => Number(b.state.pinned) - Number(a.state.pinned) || b.at - a.at);
       for (const { room, state } of rooms.slice(0, limit)) {
-        const last = messagesOf(room).at(-1);
+        const last = lastMessageOf(room);
         const count = unread(room);
-        const name = nameOf(client, room);
+        const bridge = bridgeOf(room);
+        const name = nameOf(client, room, bridge, account.beeper);
         const marks = [state.pinned && "📌", !encrypted(room) && "🔓"].filter(Boolean).join("");
-        const about = [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
+        const about = [bridge?.name, last ? textOf(last, isBridged(last, bridge?.botId ?? null)) : ""].filter(Boolean).join(" · ");
         const row = el(
           "button",
           { className: count ? "row unread" : "row", onclick: () => chat(room, limit, archived) },
@@ -307,11 +314,14 @@ function chat(room: Room, limit: number, archived: boolean): void {
     const events = messagesOf(room);
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
-    const reports = deliveries(room);
+    // The room's bridge, parsed once for the draw, not once per message in it.
+    const botId = bridgeOf(room)?.botId ?? null;
+    const reports = deliveries(room, botId);
+    const myId = client.getUserId();
     list.replaceChildren(
       ...events.map((event) => {
-        const mine = event.getSender() === client.getUserId();
-        const writer = writerOf(room, event);
+        const mine = event.getSender() === myId;
+        const writer = writerOf(room, event, botId);
         const who = mine ? "" : writer.name;
         const time = new Date(event.getTs()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
         const report = mine ? reports[event.getId()!] : undefined;
@@ -337,7 +347,7 @@ function chat(room: Room, limit: number, archived: boolean): void {
   };
   const back = () => chats(room.roomId, limit, archived);
   const screen: Screen = {
-    title: nameOf(client, room),
+    title: nameOf(client, room, bridgeOf(room), beeperAccount(client)),
     back,
     left: { label: "Older", run: older },
     ok: { label: "Send", run: send },
