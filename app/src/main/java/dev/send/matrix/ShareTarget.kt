@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
@@ -376,12 +377,27 @@ private fun SharedFileRow(file: SharedFile) {
     }
 }
 
+/**
+ * Thumbnails of staged files already decoded, a handful at a time: a tile scrolling out of the tray and back
+ * (or the tray reopening) showed its icon and decoded the same picture again. Keyed by the file as it stands,
+ * so a file replaced at the same path is decoded afresh. At 192px a thumbnail is at most ~144 KiB.
+ */
+private object StagedThumbnails : LruCache<String, Bitmap>(16)
+
+private fun stagedThumbnailKey(file: SharedFile): String =
+    "${file.file.absolutePath}|${file.mimeType}|${file.file.length()}|${file.file.lastModified()}"
+
 /** A staged file as a rounded tile: a thumbnail for photos and videos, a file (or audio) icon otherwise. */
 @Composable
 internal fun StagedFileTile(file: SharedFile, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val thumbnail by produceState<ImageBitmap?>(null, file.file) {
-        value = withContext(Dispatchers.IO) { shareThumbnail(file, 192) }?.asImageBitmap()
+    val key = remember(file.file, file.mimeType) { stagedThumbnailKey(file) }
+    val thumbnail by produceState<ImageBitmap?>(StagedThumbnails.get(key)?.asImageBitmap(), key) {
+        if (value == null) {
+            val decoded = withContext(Dispatchers.IO) { shareThumbnail(file, 192) }
+            if (decoded != null) StagedThumbnails.put(key, decoded)
+            value = decoded?.asImageBitmap()
+        }
     }
     Box(modifier.clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         val shown = thumbnail

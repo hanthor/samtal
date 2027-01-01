@@ -272,9 +272,18 @@ internal class VoicePlayback {
 
     fun tick() {
         val mediaPlayer = player ?: return
-        positionMillis = mediaPlayer.currentPosition.toLong()
-        val duration = mediaPlayer.duration
-        progress = if (duration > 0) (positionMillis.toFloat() / duration).coerceIn(0f, 1f) else 0f
+        ticked(mediaPlayer.currentPosition.toLong(), mediaPlayer.duration)
+    }
+
+    /**
+     * Publishes where playback has got to. The position is only read as a clock, to the second, so it is
+     * published when the shown second changes and not ten times a second in between: each publish recomposes
+     * the whole bubble. [progress] stays exact; it is read in the waveform's draw phase, so it redraws the
+     * bars without recomposing anything.
+     */
+    internal fun ticked(position: Long, duration: Int) {
+        if (position / 1000 != positionMillis / 1000) positionMillis = position
+        progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     }
 
     fun stop() {
@@ -798,7 +807,7 @@ private fun AudioRow(
                 if (attachment.kind == AttachmentKind.Voice) {
                     Waveform(
                         samples = attachment.waveform,
-                        progress = if (playing) playback.progress else 0f,
+                        progress = { if (playing) playback.progress else 0f },
                         played = content,
                         pending = content.copy(alpha = 0.35f),
                         modifier = Modifier.width(140.dp).height(32.dp),

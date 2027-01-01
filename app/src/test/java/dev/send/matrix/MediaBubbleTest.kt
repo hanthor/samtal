@@ -58,4 +58,32 @@ class MediaBubbleTest {
         println("gif bubble: media loaded ${loads.size} time(s); a still preview would make it 2 and keep 720x720x4=${720 * 720 * 4}B in the preview cache")
         assertEquals(1, loads.size)
     }
+
+    @Test
+    fun voicePlaybackPublishesItsClockOnceASecond() {
+        // Ticked every 100ms for a minute, the position the bubble reads as a clock changes once a second,
+        // so the bubble recomposes 60 times, not 600; the waveform's progress stays exact at every tick.
+        val playback = VoicePlayback()
+        var publishes = 0
+        var shown = playback.positionMillis
+        for (millis in 0..60_000 step 100) {
+            playback.ticked(millis.toLong(), 60_000)
+            if (playback.positionMillis != shown) {
+                publishes += 1
+                shown = playback.positionMillis
+            }
+            assertEquals(millis / 60_000f, playback.progress, 0.0001f)
+        }
+        assertEquals(60, publishes)
+        assertEquals(60_000L, playback.positionMillis)
+        // Within a second the shown clock stands still, and the next second is shown as soon as it starts.
+        val clip = VoicePlayback()
+        clip.ticked(1_900, 60_000)
+        assertEquals(1_900L, clip.positionMillis)
+        clip.ticked(1_999, 60_000)
+        assertEquals(1_900L, clip.positionMillis)
+        clip.ticked(2_000, 60_000)
+        assertEquals(2_000L, clip.positionMillis)
+        println("voice playback: 600 ticks over 60s published the clock $publishes times; progress exact at every tick")
+    }
 }

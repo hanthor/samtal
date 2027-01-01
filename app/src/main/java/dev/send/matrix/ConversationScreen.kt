@@ -412,6 +412,8 @@ internal fun ConversationScreen(
     var mentioned by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
     val mentioning = if (isDirect || details == null || !field.selection.collapsed) null else mentionQuery(field.text, field.selection.end)
     var people by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    // Worked out when the people or the @ being typed change, not on every recomposition of the composer.
+    val mentionChoices = remember(people, mentioning) { mentioning?.let { mentionMatches(people, it.typed) }.orEmpty() }
     /** Whose picture was tapped, and who is about to be blocked from there. */
     var person by remember { mutableStateOf<RoomPerson?>(null) }
     var blocking by remember { mutableStateOf<RoomPerson?>(null) }
@@ -1180,7 +1182,7 @@ internal fun ConversationScreen(
                         }
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
-                        MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
+                        MentionChoices(mentionChoices, onPick = ::mention)
                         SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft, onSendNow = { sendSuggestedReply(it, undoSend?.hold, onDraft, onSendMentioning, onSend) { problem -> composerHint = problem } })
                         if (attachments.isNotEmpty() && editing == null) {
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, onEdit = { editingPhoto = it }, modifier = Modifier.padding(bottom = 8.dp))

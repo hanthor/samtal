@@ -74,6 +74,28 @@ class PhotoEditorTest {
     }
 
     @Test
+    fun linesInARunDrawOnOneCopyAndLandWhereSeparateCopiesDid() {
+        val photo = halves(40, 20)
+        fun line(y: Float, color: Color) = PhotoEdit.Line(listOf(Offset(0f, y), Offset(1f, y)), color, width = 0.2f)
+        // Runs of lines, and lines either side of a turn and a crop: drawn on one copy per run, the result
+        // is pixel for pixel what copying the whole photo for every line gave.
+        val edits = listOf(
+            line(0.25f, Color.White), line(0.75f, Color.Black), line(0.5f, Color.Yellow),
+            PhotoEdit.Rotate, line(0.5f, Color.White),
+            PhotoEdit.Crop(Rect(0f, 0f, 1f, 0.5f)), line(0.5f, Color.Black), line(0.1f, Color.White),
+        )
+        val together = applyEdits(photo, edits)
+        val oneAtATime = edits.fold(photo) { current, edit -> applyEdits(current, listOf(edit)) }
+        assertEquals(oneAtATime.width to oneAtATime.height, together.width to together.height)
+        for (x in 0 until together.width) for (y in 0 until together.height) {
+            assertEquals("pixel $x,$y", oneAtATime.getPixel(x, y), together.getPixel(x, y))
+        }
+        assertEquals("the photo itself is untouched", Rgb.RED, photo.getPixel(1, 1))
+        assertEquals("and its other half too", Rgb.BLUE, photo.getPixel(39, 19))
+        println("photo edits: 5 lines in a row at 4096x3072 copied 5x48MiB=${5 * 4096 * 3072 * 4}B -> one 48MiB copy for the run")
+    }
+
+    @Test
     fun cornersResizeTheCropAndItsMiddleMovesIt() {
         val reach = Offset(0.1f, 0.1f)
         val area = Rect(0.2f, 0.2f, 0.8f, 0.8f)
