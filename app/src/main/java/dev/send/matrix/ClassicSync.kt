@@ -36,7 +36,14 @@ internal class ClassicSync(
     /** It stopped on an error; [start] goes on. */
     private val failed: (Exception) -> Unit,
 ) {
-    private var job: Job? = null
+    @Volatile private var job: Job? = null
+
+    /** When an answer last arrived; null until one has. */
+    @Volatile private var lastArrivedAt: Long? = null
+
+    /** Whether it is running and an answer arrived within [withinMs]: it is keeping up, not stalled or waiting to restart. */
+    fun arrivedWithin(withinMs: Long): Boolean =
+        job?.isActive == true && lastArrivedAt?.let { now() - it <= withinMs } == true
 
     /** Does nothing while it runs. */
     @Synchronized
@@ -57,6 +64,7 @@ internal class ClassicSync(
                     failed(error)
                     return@launch
                 }
+                lastArrivedAt = now()
                 arrived()
                 // A server that always has something new isn't asked without a pause.
                 if (wait > 0) (MIN_INTERVAL_MS - (now() - began)).takeIf { it > 0 }?.let { delay(it) }

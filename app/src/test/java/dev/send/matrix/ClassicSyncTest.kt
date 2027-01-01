@@ -51,6 +51,24 @@ class ClassicSyncTest {
     }
 
     @Test
+    fun itIsCaughtUpOnlyWhileAnswersKeepArriving() = runBlocking {
+        val pending = CompletableDeferred<Unit>()
+        answers += listOf(CompletableDeferred(Unit), pending)
+        assertFalse(sync.arrivedWithin(45_000))
+        sync.start()
+        // The first answer arrived at 5 s and the long poll after it is still out.
+        assertTrue(sync.arrivedWithin(45_000))
+        time = 50_000
+        assertTrue(sync.arrivedWithin(45_000))
+        // Longer than a long poll and taking an answer in: stalled, however it got there.
+        time = 50_001
+        assertFalse(sync.arrivedWithin(45_000))
+        time = 6_000
+        sync.stop()
+        assertFalse(sync.arrivedWithin(45_000))
+    }
+
+    @Test
     fun stoppedItAsksNoMore() = runBlocking {
         val pending = CompletableDeferred<Unit>()
         answers += pending

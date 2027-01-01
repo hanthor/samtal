@@ -582,6 +582,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { usesClassicSync() },
         beeper = { beeperAccount },
+        mainSyncCaughtUp = { classicMainSyncCaughtUp() },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             refreshRooms(renamed)
@@ -1306,6 +1307,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun usesClassicSync(): Boolean = classicSyncEverywhere || beeperAccount
+
+    /** Whether [roomMarks] may ask over the classic sync without acknowledging this sync's to-device messages. */
+    private fun classicMainSyncCaughtUp(): Boolean = classicSync?.arrivedWithin(MAIN_SYNC_FRESH_MS) == true
 
     private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
         repositoryScope, now = android.os.SystemClock::elapsedRealtime,
@@ -5819,6 +5823,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val SYNCED_AT_ONCE = 50
         /** Well below the 500 changes the SDK holds: a conversation may bring more than one. */
         private const val LATEST_EVENTS_AT_ONCE = 200
+        /**
+         * How recently the main classic sync must have brought an answer in for [RoomMarkStore] to ask over the
+         * classic sync itself: its long poll is 30 s, so this leaves room to take an answer in, and no more.
+         */
+        private const val MAIN_SYNC_FRESH_MS = 45_000L
         private val NEWEST_SEARCHES_MS = listOf(3_000L, 30_000L)
         private const val NEWEST_AT_ONCE = 4
         private const val NEWEST_READ_MS = 5_000L
