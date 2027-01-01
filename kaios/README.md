@@ -52,6 +52,29 @@ Against a local server with 2800 chats, on a desktop (a phone is many times slow
 8.2 s to 4.3 s, a later launch from 5.1 s to 3.0 s with names on screen after 0.2 s, and drawing the list from 52 ms to
 22 ms.
 
+### Calls
+
+Voice and video calls over MatrixRTC and LiveKit, end-to-end encrypted in encrypted chats, in the formats that Samtal
+for Android and Element Call use. In a chat, the right soft key is **Call** (a chat on a bridge can't be called: its
+people never hear a Matrix call), and the phone's green key places a voice call. A call is heard in the earpiece, video
+on the loudspeaker; the left soft key switches. The app rings only while it runs, in front or behind: a closed app is
+not rung, which would need a push gateway. Calls need a verified device, or the others can't hear it.
+
+**Not tried on a phone.** Whether KaiOS lets the app use the microphone, rewrite frames (`RTCRtpScriptTransform`, which
+encryption needs) and play in the earpiece is what the call test answers: **Options → Test calls on this phone**, or as
+an app of its own, `./calltest-zip.sh` after a build. The manifest makes the app a core one, which is reported to be
+needed for the earpiece ([signal4kaios](https://github.com/ambercaravalho/signal4kaios/blob/main/docs/development.md)).
+
+The call tests need podman. Everything runs in one pod, so no port of the computer is taken:
+
+```sh
+npm run build && e2e/calls.sh
+```
+
+With `PEER=<checkout>` they also call with [matrix-rust-rtc](https://github.com/element-hq/matrix-rust-rtc), the core
+that Samtal for Android runs, at the version `../dev/rtc-core/source.sh` names. The checkout needs its wasm bindings
+built (`web/pkg/browser`) and `npm install` in `web/demo`.
+
 ## Shared requirements
 
 `npm run spec` runs the vectors of [`../spec`](../spec) against `src/rules/`.

@@ -395,7 +395,7 @@ async function main() {
     release();
     await message("walk 25").waitFor();
     await page.unroute("**/_matrix/client/versions");
-    await phone("SoftRight");
+    await phone("GoBack");
     await see(reply);
     step("after a restart the last list shows at once, and a chat chosen from it opens when the account has loaded");
     await page.getByText("WhatsApp · Got it").click();
