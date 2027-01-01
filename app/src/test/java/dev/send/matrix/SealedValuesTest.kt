@@ -51,6 +51,6 @@ class SealedValuesTest {
     fun everySealedNameIsOneSignOutClears() {
         // The names saveSealed/loadSealed are called with, widget included: a name missing here would
         // leave that value's file behind on sign-out.
-        assertEquals(listOf("drafts", "unread_threads", "room_marks", "widget"), MatrixRepository.SEALED_NAMES)
+        assertEquals(listOf("drafts", "unread_threads", "room_marks", "contact_names", "widget"), MatrixRepository.SEALED_NAMES)
     }
 }

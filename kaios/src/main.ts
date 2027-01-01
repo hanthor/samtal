@@ -11,10 +11,13 @@ import {
 } from "matrix-js-sdk";
 
 import "./style.css";
+import { actionsOf, editContent, featuresOf, plainText, reactionsOf, textContent, toggleReaction } from "./actions.ts";
 import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
 import { callable } from "./call-rules.ts";
 import { bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
+import { watchContacts } from "./contacts.ts";
 import { conversations, placer } from "./inbox.ts";
+import { openActions } from "./message-ui.ts";
 import { ask, isMessage, lastMessage } from "./recency.ts";
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
@@ -25,13 +28,19 @@ import { checkPush, forgetPush, syncPush, testPush } from "./push.ts";
 import { onPlayer, playerLine, playing, stop, toggle } from "./player.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
 import { remember, remembered, type Row } from "./snapshot.ts";
-import { el, isShowing, labels, redraw, type Screen, show } from "./ui";
+import { el, isShowing, labels, redraw, retitle, type Screen, show } from "./ui";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
 const ROWS = 40;
 
 let client: MatrixClient;
 let onChange: (() => void) | undefined;
+/** What the message box of a chat is for, where it isn't a new message. */
+const composing = new Map<string, { reply?: string; edit?: string; before?: string }>();
+/** Quoted messages that aren't among a chat's kept ones, as far as they were fetched. */
+const quoted = new Map<string, MatrixEvent | null>();
+/** Puts a line above the message box of the chat on the screen. */
+let noted: { roomId: string; say: (text: string) => void } | undefined;
 /** The chat on the screen, which notifies nothing while the app is in front. */
 let reading: string | undefined;
 
@@ -252,11 +261,13 @@ async function open(session: Session): Promise<void> {
   client.on(RoomEvent.Name, changed);
   client.on(RoomEvent.Receipt, changed);
   client.on(RoomEvent.LocalEchoUpdated, changed);
+  client.on(RoomEvent.Redaction, changed);
   client.on(MatrixEventEvent.Decrypted, changed);
   client.on(RoomEvent.Tags, changed);
   client.on(RoomEvent.AccountData, changed);
   client.on(ClientEvent.AccountData, changed);
   client.on(RoomEvent.MyMembership, changed);
+  watchContacts(client, changed);
   notify(client, { reading: () => reading, open: openRoom });
   watchCalls(client, {
     takeOver: () => {
@@ -454,26 +465,67 @@ async function signOut(): Promise<void> {
 
 // A conversation
 
-function chat(room: Room, limit: number, archived: boolean, at: { focus?: string; draft?: string } = {}): void {
+/** The message that a reply names; asked of the server once, where the chat hasn't kept it. */
+function quotedIn(room: Room, eventId: string): MatrixEvent | undefined {
+  const here = room.findEventById(eventId);
+  if (here) return here;
+  const before = quoted.get(eventId);
+  if (before !== undefined) return before ?? undefined;
+  quoted.set(eventId, null);
+  void client
+    .fetchRoomEvent(room.roomId, eventId)
+    .then(async (raw) => {
+      const event = client.getEventMapper()(raw);
+      await client.decryptEventIfNeeded(event);
+      quoted.set(eventId, event);
+      onChange?.();
+    })
+    .catch(() => {});
+}
+
+function chat(room: Room, limit: number, archived: boolean, at: { focus?: string; draft?: string; said?: string } = {}): void {
   stop();
   const input = el("input", { type: "text", placeholder: "Message", value: at.draft ?? "" });
   input.setAttribute("aria-label", "Message");
   const list = el("div", { className: "chat" });
-  const status = el("p", { className: "note error" });
+  const status = el("p", { className: "note error" }, at.said ?? "");
+  const about = el("p", { className: "note about" });
   let read = "";
   /** The photos and recordings among the messages on the screen, by event. */
   const media = new Map<string, Media>();
 
   const messages = () => room.getLiveTimeline().getEvents().filter(isMessage);
+  const leaveMode = () => {
+    const mode = composing.get(room.roomId);
+    if (!mode) return false;
+    composing.delete(room.roomId);
+    if (mode.edit) input.value = mode.before ?? "";
+    status.textContent = "";
+    draw();
+    labels();
+    return true;
+  };
   const send = () => {
     const text = input.value.trim();
     if (!text) return;
-    input.value = "";
+    const most = featuresOf(room)?.maxTextLength;
+    if (most && text.length > most) {
+      status.textContent = `Too long for this network: ${most} characters at most.`;
+      return;
+    }
+    const mode = composing.get(room.roomId);
+    const target = room.findEventById(mode?.edit ?? mode?.reply ?? "");
+    composing.delete(room.roomId);
+    input.value = mode?.edit ? (mode.before ?? "") : "";
     status.textContent = "";
-    client.sendTextMessage(room.roomId, text).catch((error) => {
-      input.value ||= text;
-      status.textContent = `Not sent: ${reason(error)}`;
+    // An edit that changes nothing isn't sent.
+    if (mode?.edit && (!target || plainText(room, target) === text)) return draw();
+    const content = mode?.edit ? editContent(text, target!) : textContent(text, target);
+    client.sendMessage(room.roomId, content as any).catch((error) => {
+      if (!mode?.edit) input.value ||= text;
+      status.textContent = `Not ${mode?.edit ? "edited" : "sent"}: ${reason(error)}`;
     });
+    draw();
   };
   const older = async () => {
     status.textContent = "Loading…";
@@ -491,7 +543,26 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     const scrolled = list.scrollTop;
     const reports = deliveries(room);
     media.clear();
+    const mode = composing.get(room.roomId);
+    const target = mode && room.findEventById(mode.edit ?? mode.reply!);
+    // What was being answered or changed has been deleted meanwhile.
+    if (mode && target?.isRedacted()) {
+      composing.delete(room.roomId);
+      if (mode.edit) input.value = mode.before ?? "";
+    }
+    about.textContent =
+      target && !target.isRedacted()
+        ? mode!.edit
+          ? `✎ Editing: ${plainText(room, target)}`
+          : `↩ ${writerOf(room, target).name}: ${writerOf(room, target).text}`
+        : "";
+    about.hidden = !about.textContent;
+    retitle(screen, nameOf(client, room));
+    const more = room.getLiveTimeline().getPaginationToken(Direction.Backward);
+    const top = el("button", { className: "row older", onclick: older }, "↑ Older messages");
+    top.dataset.id = "older";
     list.replaceChildren(
+      ...(more ? [top] : []),
       ...events.map((event) => {
         const mine = event.getSender() === client.getUserId();
         const writer = writerOf(room, event);
@@ -505,7 +576,18 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
           : report === "Delivered" ? " · Delivered"
           : "";
         const node = el("div", { className: mine ? "msg mine" : "msg", tabIndex: -1 }, writer.text);
-        node.append(el("small", {}, `${who ? `${who} · ` : ""}${time}${state}`));
+        if (event.replyEventId && !event.isRedacted()) {
+          const original = quotedIn(room, event.replyEventId);
+          const said = original ? writerOf(room, original) : undefined;
+          node.prepend(el("span", { className: "quote" }, said ? `${said.name}: ${said.text}` : "Reply to an earlier message"));
+        }
+        const edited = event.replacingEvent() && !event.isRedacted() ? " · edited" : "";
+        node.append(el("small", {}, `${who ? `${who} · ` : ""}${time}${edited}${state}`));
+        const reactions = event.isRedacted() ? [] : reactionsOf(client, room, event.getId()!);
+        if (reactions.length) {
+          const chips = reactions.map((one) => el("span", { className: one.mine ? "on" : "" }, `${one.key} ${one.senders.length}`));
+          node.append(el("span", { className: "reactions" }, ...chips));
+        }
         node.dataset.id = event.getId();
         const found = mediaOf(event, isBridged(room, event));
         if (found) {
@@ -528,24 +610,65 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
       client.sendReadReceipt(last).catch(() => {});
     }
   };
-  const back = () => chats(room.roomId, limit, archived);
+  const back = () => {
+    if (leaveMode()) return;
+    chats(room.roomId, limit, archived);
+  };
+  /** The message that has the focus, by its event. */
+  const chosen = () => {
+    const node = document.activeElement as HTMLElement | null;
+    return node?.classList.contains("msg") ? node.dataset.id : undefined;
+  };
+  const reopen = (focus?: string, said?: string) => chat(room, limit, archived, { focus, draft: input.value, said });
+  const actions = (eventId: string) => {
+    onChange = undefined;
+    stop();
+    openActions({
+      client,
+      room,
+      eventId,
+      back: (said) => reopen(eventId, said),
+      // It may by then be another screen of the same chat, whose draft must stay.
+      note: (said) => reading === room.roomId && noted?.roomId === room.roomId && noted.say(said),
+      reply: () => {
+        const mode = composing.get(room.roomId);
+        if (mode?.edit) input.value = mode.before ?? "";
+        composing.set(room.roomId, { reply: eventId });
+        reopen();
+      },
+      edit: () => {
+        const mode = composing.get(room.roomId);
+        const before = mode?.edit ? mode.before : input.value;
+        const event = room.findEventById(eventId);
+        if (!event) return reopen(eventId);
+        composing.set(room.roomId, { edit: eventId, before });
+        input.value = plainText(room, event);
+        reopen();
+      },
+    });
+  };
   /** What OK does with the message that has the focus. */
   const opener = (): Screen["ok"] => {
-    const id = (document.activeElement as HTMLElement | null)?.dataset.id;
-    const found = id ? media.get(id) : undefined;
-    if (!id || !found) return;
-    if (found.kind === "audio") return { label: playing(id) ? "Pause" : "Play", run: () => void toggle(client, id, found) };
-    return {
-      label: "View",
-      run: () => void photo(found, () => chat(room, limit, archived, { focus: id, draft: input.value })),
-    };
+    const id = chosen();
+    if ((document.activeElement as HTMLElement | null)?.dataset.id === "older") return { label: "Load", run: older };
+    if (!id) return;
+    const found = media.get(id);
+    if (found?.kind === "audio") return { label: playing(id) ? "Pause" : "Play", run: () => void toggle(client, id, found) };
+    if (found) return { label: "View", run: () => void photo(found, () => reopen(id)) };
+    return { label: "Actions", run: () => actions(id) };
   };
   const screen: Screen = {
     title: nameOf(client, room),
     back,
-    left: { label: "Older", run: older },
+    get left() {
+      const id = chosen();
+      if (id) return { label: "Actions", run: () => actions(id) };
+      return composing.has(room.roomId) ? { label: "Cancel", run: leaveMode } : { label: "Older", run: older };
+    },
     get ok() {
-      return document.activeElement === input ? { label: "Send", run: send } : opener();
+      return document.activeElement === input
+        ? { label: composing.get(room.roomId)?.edit ? "Save" : "Send", run: send }
+        : opener();
     },
     get right() {
       if (!callable(room)) return { label: "Chats", run: back };
@@ -558,11 +681,12 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     render: (root) => {
       // E2E-2: what is not encrypted says so above the message box.
       const warning = encrypted(room) ? [] : [el("p", { className: "note" }, "🔓 Not encrypted")];
-      root.append(list, status, ...warning, el("div", { className: "composer" }, input));
+      root.append(list, status, ...warning, about, el("div", { className: "composer" }, input));
     },
   };
   onChange = draw;
   reading = room.roomId;
+  noted = { roomId: room.roomId, say: (text) => (status.textContent = text) };
   show(screen);
   draw();
   list.scrollTop = list.scrollHeight;
@@ -576,6 +700,8 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
   const wanted = at.focus && list.querySelector<HTMLElement>(`[data-id="${CSS.escape(at.focus)}"]`);
   if (wanted) wanted.focus();
   else input.focus();
+  // A reaction taken back or a message deleted leaves the focus where it was; say what the keys do now.
+  labels();
   onPlayer(() => {
     if (!isShowing(screen)) return;
     for (const node of list.querySelectorAll<HTMLElement>('[data-media="audio"]')) {

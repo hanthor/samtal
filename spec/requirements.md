@@ -28,6 +28,7 @@ needs something KaiOS 4 or a browser page doesn't give. These are judgements fro
 | MSG-1 | Reply, edit, delete, forward, reactions, typing and read receipts reach the other client. | | `ZZConversationActionsIntegrationTest` | yes |
 | MSG-2 | Threads, pinned messages and polls work both ways. | | `ZZPinsAndThreadsIntegrationTest`, `ZZPollsIntegrationTest` | yes |
 | MSG-3 | An invitation can be accepted, declined or blocked, and strangers' pictures aren't loaded before. | | `MessageRequestsTest`, `ZZMessageRequestsIntegrationTest` | yes |
+| MSG-4 | A message offers reply, copy, edit, delete, forward and react only where they apply: nothing for one that is deleted, undecrypted or a call, edit and delete for one's own only, and what the room's network can't do (BRG-5) not at all, except that what never reached the server can always be taken back. A quoted message shows with its reply, reactions show with their counts, and one's own can be taken back. Deleting asks first. | [message-actions](vectors/message-actions.json), [room-features](vectors/room-features.json) | `RoomFeaturesTest`, `ZZConversationActionsIntegrationTest` | yes |
 
 ## Bridged conversations
 
@@ -50,7 +51,25 @@ needs something KaiOS 4 or a browser page doesn't give. These are judgements fro
 | BPR-3 (Beeper) | New chat takes an international phone number and offers the account's WhatsApp, Signal and Telegram bridges; no country is guessed. | [phone-numbers](vectors/phone-numbers.json), [beeper-api](vectors/beeper-api.json) | `BeeperPhoneChatTest` | partly: CORS as BPR-2 |
 | BPR-4 (Beeper) | Each bridge's connection state is listed, read-only. One that doesn't answer doesn't hide the others. | [bridges](vectors/bridges.json) (`parseBridgeStatus`) | `BeeperBridgeStatusTest`, `BridgesPageTest` | partly: CORS |
 | BPR-5 (Beeper) | A chat done in Beeper is archived until a newer message; archiving sets Beeper's marker where the server has it, else the `m.lowpriority` tag. | [marks](vectors/marks.json) | `BeeperArchiveTest` | yes |
-| BPR-6 (Beeper) | Contacts from the phone's address book name iMessage people; their names are never sent. | | `BridgedContactsTest` | partly: a web page can't read contacts |
+| BPR-6 (Beeper) | Contacts from the phone's address book name iMessage people: those whose Beeper Matrix ID is made of a phone number or email address. A contact's name is never put in what is sent; only BRG-10 uploads names. | [contact-names](vectors/contact-names.json) (`contactAddress`) | `BridgedContactsTest` | partly: a privileged KaiOS app can ask for the contacts (unchecked on a phone), a web page can't |
+| BRG-10 (Beeper) | A device with the contacts can share names with the account's other devices, off until the user turns it on after being told what is uploaded. Only addresses of people in its iMessage chats, with their contact names, go into the account data event `dev.send.contact_names`, encrypted (below); turning it off writes `{}`. A device with the phone's own contacts uses those first. | [contact-names](vectors/contact-names.json) | `ContactNamesTest` | yes, once the device is verified and has the backup key |
+
+### The contact names event (BRG-10)
+
+`dev.send.contact_names`, global account data: `{"v": 1, "iv": …, "ciphertext": …}`, or `{}` for nothing shared.
+
+- Key: HKDF-SHA256 of the key backup's 32-byte private key (the secret `m.megolm_backup.v1`), 32 zero bytes of salt,
+  info `dev.send.contact_names.v1`, 32 bytes. Every verified device has that private key or can be given it, and the
+  server never does.
+- AES-256-GCM with a fresh 12-byte IV; additional data `dev.send.contact_names|1|<the account's user ID>`; the 16-byte
+  tag follows the ciphertext. `iv` and `ciphertext` are unpadded base64.
+- Plain text: UTF-8 JSON `{"names": {"<address>": "<name>"}}`, filled with spaces to a multiple of 4096 bytes. An
+  address is what `contactAddress` answers. At most 5000, each name at most 100 UTF-16 units: under 1 MB at worst,
+  usually a few KB. It is written whole, and only when the names differ from what was last written.
+- A reader that can't open it shows what it would have shown without it.
+
+The server still learns that the event exists, when it changes and its size to 4 KB. With two devices sharing, the
+last write wins. A new key backup needs sharing to be turned on again.
 
 ## Labels, mutes and notifications
 

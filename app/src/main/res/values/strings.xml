@@ -1783,4 +1783,12 @@
         <item quantity="one">You can pin up to %1$d conversation</item>
         <item quantity="other">You can pin up to %1$d conversations</item>
     </plurals>
+    <string name="contact_names_setting">Contact names on my other devices</string>
+    <string name="contact_names_summary">For iMessage chats on a phone without your contacts</string>
+    <string name="contact_names_explained">Samtal uploads to your homeserver the phone numbers and email addresses of people in your iMessage chats, with the name each has in your contacts. Nothing else from your contacts, and no pictures.\n\nThe list is encrypted with a key that only your verified devices and your recovery key can make. The server sees that it exists, when it changes and roughly how large it is.\n\nTurning this off replaces the list with an empty one. Your server may keep older copies in its backups.</string>
+    <string name="contact_names_key">Recovery key or passphrase</string>
+    <string name="contact_names_upload">Upload names</string>
+    <string name="contact_names_need_contacts">Samtal needs to see your contacts for this.</string>
+    <string name="contact_names_no_backup">This account has no key backup behind a recovery key. Set one up under Security first.</string>
+    <string name="contact_names_wrong_key">That recovery key is not the right one.</string>
 </resources>

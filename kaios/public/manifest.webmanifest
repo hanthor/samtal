@@ -28,6 +28,10 @@
     "type": "privileged",
     "origin": "samtal",
     "permissions": {
+      "contacts": {
+        "access": "readonly",
+        "description": "To show the names your contacts have for people on iMessage."
+      },
       "desktop-notification": {
         "description": "To tell you about new messages."
       },

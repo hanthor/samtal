@@ -1,6 +1,7 @@
 # The disposable test server. Never for a server anyone else can reach: registration is open.
 [server]
-name = "kaios.test"
+# The server name of Beeper's bridged people, so that the test can have someone on "iMessage".
+name = "beeper.local"
 bind = "0.0.0.0:8008"
 public_base_url = "http://127.0.0.1:__PORT__"
 

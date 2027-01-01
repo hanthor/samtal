@@ -18,6 +18,9 @@ import javax.crypto.spec.GCMParameterSpec
 import java.io.File
 import java.time.Duration
 import androidx.annotation.StringRes
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -586,7 +589,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             BridgedContacts.byAddress.drop(1).collect {
                 refreshRooms(synchronized(roomEntries) { roomEntries.filter { it.bridge != null }.mapTo(HashSet()) { it.id } })
                 rebuildMessages(always = true)
+                shareContactNamesSoon()
             }
+        }
+        // A new iMessage chat may bring someone the contacts know. Nothing is looked at unless sharing is on.
+        repositoryScope.launch {
+            _joinedRooms.map { rooms -> rooms.count { it.bridge?.id?.contains("imessage") == true } }
+                .distinctUntilChanged().collect { if (it > 0) shareContactNamesSoon() }
         }
     }
     /** Tag and unread changes sent from here that sync hasn't echoed back yet (guarded by the [roomEntries] monitor). */
@@ -3149,6 +3158,99 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    // ---- Contact names for other devices (account data dev.send.contact_names, ContactNames.kt) --------------------
+
+    private val _sharingContactNames = MutableStateFlow(false)
+    private var contactNamesJob: Job? = null
+    /** One write at a time, and none after sharing was turned off. */
+    private val contactNamesLock = Mutex()
+
+    private fun contactNamesState(): org.json.JSONObject? =
+        loadSealed(KEY_CONTACT_NAMES)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }?.takeIf { it.has("key") }
+
+    internal val contactNames: ContactNamesSharing = object : ContactNamesSharing {
+        override val on: StateFlow<Boolean>
+            get() {
+                repositoryScope.launch { _sharingContactNames.value = contactNamesState() != null }
+                return _sharingContactNames.asStateFlow()
+            }
+
+        override suspend fun turnOn(recoveryKeyOrPassphrase: String) = contactNamesAlone {
+            fun failed(text: Int): Nothing = error(str(text))
+            suspend fun stored(type: String) = serverAccountDataJson(type).getOrThrow() ?: failed(R.string.contact_names_no_backup)
+            val keyId = stored("m.secret_storage.default_key").optString("key")
+            val info = stored("m.secret_storage.key.$keyId")
+            val secret = stored(BACKUP_SECRET).optJSONObject("encrypted")?.optJSONObject(keyId) ?: failed(R.string.contact_names_no_backup)
+            val key = secretStorageKey(recoveryKeyOrPassphrase, info) ?: failed(R.string.contact_names_wrong_key)
+            val backup = decryptSecret(key, BACKUP_SECRET, secret) ?: failed(R.string.contact_names_wrong_key)
+            saveSealed(
+                KEY_CONTACT_NAMES,
+                org.json.JSONObject()
+                    .put("key", java.util.Base64.getEncoder().encodeToString(contactNamesKey(java.util.Base64.getDecoder().decode(backup))))
+                    // Which backup that key was: a new one leaves the other devices unable to read what this one writes.
+                    .put("backup", secret.optString("ciphertext"))
+                    .toString(),
+            )
+            _sharingContactNames.value = true
+            writeContactNames()
+        }
+
+        override suspend fun turnOff() = contactNamesAlone {
+            // Account data can't be deleted; an empty one says there is nothing.
+            requireClient().setAccountData(CONTACT_NAMES_TYPE, "{}")
+            saveSealed(KEY_CONTACT_NAMES, "{}")
+            _sharingContactNames.value = false
+        }
+    }
+
+    private suspend fun contactNamesAlone(work: suspend () -> Unit) = withContext(Dispatchers.IO) { contactNamesLock.withLock { work() } }
+
+    private fun shareContactNamesSoon() {
+        repositoryScope.launch {
+            contactNamesJob?.cancel()
+            contactNamesJob = launch {
+                delay(CONTACT_NAMES_AFTER_MS)
+                try {
+                    contactNamesAlone { writeContactNames() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Contact names not shared: ${error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    /** Writes the names for the people in the iMessage chats, if they differ from what was written last. */
+    private suspend fun writeContactNames() {
+        val sdk = client ?: return
+        val state = contactNamesState() ?: return
+        // Without the permission, or before they are read, what was shared stays as it is.
+        val contacts = BridgedContacts.all(appContext) ?: return
+        val stored = serverAccountDataJson(BACKUP_SECRET).getOrThrow()?.optJSONObject("encrypted") ?: return
+        if (stored.keys().asSequence().none { stored.optJSONObject(it)?.optString("ciphertext") == state.getString("backup") }) {
+            saveSealed(KEY_CONTACT_NAMES, "{}")
+            _sharingContactNames.value = false
+            return
+        }
+        val rooms = _joinedRooms.value.filter { it.bridge?.id?.contains("imessage") == true }
+        val people = HashSet<String>()
+        for (listed in rooms) {
+            sdk.getRoom(listed.id)?.use { room ->
+                room.roomInfo().heroes.forEach { people += it.userId }
+                // What is kept here, without asking the server about each chat.
+                runCatching { room.membersNoSync().use { it.nextChunk(PEOPLE_PER_ROOM) }.orEmpty().forEach { people += it.userId } }
+            }
+            yield()
+        }
+        val names = sharedNames(people, contacts)
+        val mark = java.security.MessageDigest.getInstance("SHA-256").digest(names.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+        if (mark == state.optString("sent")) return
+        val key = java.util.Base64.getDecoder().decode(state.getString("key"))
+        sdk.setAccountData(CONTACT_NAMES_TYPE, sealContactNames(key, sdk.userId(), names).toString())
+        saveSealed(KEY_CONTACT_NAMES, state.put("sent", mark).toString())
+    }
+
     // ---- Chat themes, timed mutes and snoozes (account data dev.send.chats) ----------------------------------------
 
     /** Re-reads [chatSettings] from the server; offline, what this process last knew or the store's copy stands. */
@@ -5666,9 +5768,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val KEY_DRAFTS = "drafts"
         private const val KEY_THREADS = "unread_threads"
         private const val KEY_ROOM_MARKS = "room_marks"
+        private const val KEY_CONTACT_NAMES = "contact_names"
+        private const val BACKUP_SECRET = "m.megolm_backup.v1"
+        /** Long enough that a start or a burst of changes is over. */
+        private const val CONTACT_NAMES_AFTER_MS = 60_000L
 
         /** Every sealed value there is, so sign-out can delete each one's file; the widget's name is its own. */
-        internal val SEALED_NAMES = listOf(KEY_DRAFTS, KEY_THREADS, KEY_ROOM_MARKS, "widget")
+        internal val SEALED_NAMES = listOf(KEY_DRAFTS, KEY_THREADS, KEY_ROOM_MARKS, KEY_CONTACT_NAMES, "widget")
         private const val DRAFT_SAVE_MS = 500L
         private const val TAG = "MatrixRepository"
         private const val THUMBNAIL_PX = 800

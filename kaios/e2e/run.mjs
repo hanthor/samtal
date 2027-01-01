@@ -3,7 +3,7 @@
 // someone else. Needs `npm run build`, a homeserver with open registration (e2e/server.sh) and Playwright's Firefox.
 
 import { createClient, MatrixEventEvent } from "matrix-js-sdk";
-import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { firefox } from "playwright-core";
 import { runInNewContext } from "node:vm";
@@ -25,8 +25,7 @@ const step = (text) => say(`✓ ${text}`);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const people = [];
 
-async function person(name, displayName, keys = {}) {
-  const username = `${name}-${run}`;
+async function person(name, displayName, keys = {}, username = `${name}-${run}`) {
   const account = await createClient({ baseUrl: HOMESERVER }).registerRequest({
     username,
     password: PASSWORD,
@@ -117,6 +116,196 @@ async function seedKeptOut(alice, bob) {
   const after = await make("Moved here", { creation_content: { predecessor: { room_id: before, event_id: "$gone" } } });
   await alice.client.sendStateEvent(before, "m.room.tombstone", { body: "moved", replacement_room: after }, "");
   return { finished, older };
+}
+
+/** Waits until `client` has an event of the room that `test` accepts. */
+async function got(client, roomId, test, what) {
+  for (let i = 0; i < 150; i++) {
+    const events = client.getRoom(roomId)?.getLiveTimeline().getEvents() ?? [];
+    for (const event of events) await client.decryptEventIfNeeded(event);
+    const found = events.find(test);
+    if (found) return found;
+    await pause(200);
+  }
+  throw new Error(`The other client never got ${what}`);
+}
+
+/** Whether the event was taken back: as the SDK sees it, or by the redaction itself, which is all Spindle gives it. */
+const takenBack = (client, roomId, id, what) =>
+  got(client, roomId, (e) => (e.getId() === id && e.isRedacted()) || (e.getType() === "m.room.redaction" && e.getContent().redacts === id), what);
+
+const labels = async (page) => (await page.locator("#screen .row b").allInnerTexts()).map((row) => row.replace(/^\d+\s+/, ""));
+
+/** MSG-1 and MSG-4: react, reply, edit, copy, forward and delete, with the keys alone. */
+async function messageActions({ page, alice, bob, older, press, see, title, message, shot }) {
+  const roomId = await room(bob, alice, { name: "Action room", initial_state: [encrypted] });
+  const { event_id: asked } = await bob.client.sendTextMessage(roomId, "Lunch at noon?");
+  await page.getByText("Lunch at noon?").click();
+  await title("Action room");
+  const theirs = message("Lunch at noon?").first();
+  const on = async (bubble) => {
+    await bubble.focus();
+    await page.locator("#sk-left", { hasText: "Actions" }).waitFor();
+    await press("Enter");
+    await title("Message");
+  };
+  const choose = async (label) => {
+    const rows = await labels(page);
+    if (!rows.includes(label)) throw new Error(`No ${label} among ${rows}`);
+    await press(String(rows.indexOf(label) + 1));
+  };
+
+  await on(theirs);
+  if ((await labels(page)).join() !== "React,Reply,Copy text,Forward,Details") throw new Error(`Offered ${await labels(page)}`);
+  await shot("actions");
+  await choose("React");
+  await page.locator("#screen .cell").first().waitFor();
+  await shot("picker");
+  await press("1");
+  await title("Action room");
+  const mine = await got(bob.client, roomId, (e) => e.getType() === "m.reaction" && e.getSender() === alice.userId, "the reaction");
+  if (mine.getContent()["m.relates_to"].key !== "👍") throw new Error("Another emoji than the one chosen");
+  await bob.client.sendEvent(roomId, "m.reaction", { "m.relates_to": { rel_type: "m.annotation", event_id: asked, key: "👍" } });
+  await theirs.locator(".reactions span.on", { hasText: "👍 2" }).waitFor();
+  await shot("reactions");
+  await on(theirs);
+  await choose("React");
+  // Arrows move over the grid, and OK takes what has the focus: one's own, which takes it back.
+  await press("ArrowRight");
+  await press("ArrowLeft");
+  await press("Enter");
+  await theirs.locator(".reactions span:not(.on)", { hasText: "👍 1" }).waitFor();
+  await takenBack(bob.client, roomId, mine.getId(), "the reaction taken back");
+  step("a reaction is added with a number key, counted with others', and taken back");
+
+  await on(theirs);
+  await choose("Reply");
+  await see("↩ Bob Berg: Lunch at noon?");
+  await shot("replying");
+  await page.keyboard.type("Yes, see you");
+  await press("Enter");
+  const answer = await got(bob.client, roomId, (e) => e.getContent().body === "Yes, see you", "the reply");
+  if (answer.replyEventId !== asked || !answer.isEncrypted()) throw new Error("The reply doesn't answer the message, or isn't encrypted");
+  await message("Yes, see you").locator(".quote", { hasText: "Bob Berg: Lunch at noon?" }).waitFor();
+  step("a reply quotes the message, and arrives encrypted as a reply to it");
+
+  const draft = page.getByLabel("Message");
+  await draft.fill("not yet sent");
+  await on(message("Yes, see you"));
+  await choose("Edit");
+  if ((await draft.inputValue()) !== "Yes, see you") throw new Error(`Editing started from ${await draft.inputValue()}`);
+  await draft.fill("Yes, see you at one");
+  await press("Enter");
+  await got(bob.client, roomId, (e) => e.getId() === answer.getId() && e.getContent().body === "Yes, see you at one", "the edit");
+  const edited = message("Yes, see you at one");
+  await edited.locator("small", { hasText: "edited" }).waitFor();
+  await edited.locator(".quote").waitFor();
+  if ((await draft.inputValue()) !== "not yet sent") throw new Error("Editing lost the draft");
+  await draft.fill("");
+  step("an own message is edited, and the draft comes back");
+
+  await on(edited);
+  await choose("Reply");
+  await page.locator("#sk-left", { hasText: "Cancel" }).waitFor();
+  await press("Backspace");
+  await page.locator(".note.about", { hasText: "↩" }).waitFor({ state: "hidden" });
+  await title("Action room");
+  await on(edited);
+  await choose("Copy text");
+  await see("Copied");
+  await on(edited);
+  await choose("Details");
+  await see("End-to-end encrypted");
+  await shot("details");
+  await press("Backspace");
+  await press("Backspace");
+  await title("Action room");
+  step("Back leaves a reply before the chat; text is copied, and details show");
+
+  await on(edited);
+  await choose("Forward");
+  await page.locator("#screen .row", { hasText: "Older talk" }).focus();
+  await press("Enter");
+  // The chat it goes to isn't encrypted: it says so first, and doesn't send by itself.
+  await see("Choose another chat");
+  await choose("Forward anyway");
+  await got(bob.client, older, (e) => e.getContent().body === "Yes, see you at one" && !e.replyEventId, "the forwarded message");
+  await see("Forwarded to Older talk");
+  step("a message is forwarded to another chat, without what it replied to");
+
+  await on(edited);
+  await choose("Delete");
+  await see("Delete for everyone");
+  await shot("delete");
+  // The first choice keeps it.
+  await press("Enter");
+  await title("Message");
+  await choose("Delete");
+  await press("2");
+  await message("Message deleted").waitFor();
+  await takenBack(bob.client, roomId, answer.getId(), "the deletion");
+  step("an own message is deleted for everyone, after asking");
+  await draft.focus();
+  await press("Backspace");
+  await title(/^Chats$/);
+}
+
+/** What the Android app uploads (ContactNames.kt), made here from the account's backup key. */
+async function sealedNames(client, names) {
+  const backup = await client.getCrypto().getSessionBackupPrivateKey();
+  const key = new Uint8Array(hkdfSync("sha256", backup, new Uint8Array(32), "dev.send.contact_names.v1", 32));
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(`dev.send.contact_names|1|${client.getUserId()}`));
+  const data = Buffer.concat([cipher.update(JSON.stringify({ names })), cipher.final(), cipher.getAuthTag()]);
+  return { v: 1, iv: iv.toString("base64").replace(/=+$/, ""), ciphertext: data.toString("base64").replace(/=+$/, "") };
+}
+
+/** BRG-5 and BRG-10: an iMessage chat goes by the contact's name, and offers only what its network can do. */
+async function contactNames({ page, alice, press, see, title, message, shot }) {
+  const number = `1202${String(Date.now()).slice(-7)}`;
+  const them = await person("imessage", `+${number}`, {}, `sh-imessage_${number}`);
+  const bot = await person("imessagebot", "iMessage bridge bot");
+  const features = { reply: -1, edit: -1, delete: -1, reaction: 2, allowed_reactions: ["❤️", "👍"] };
+  const { room_id: roomId } = await bot.client.createRoom({
+    invite: [alice.userId, them.userId],
+    initial_state: [
+      { type: "m.bridge", state_key: "test", content: { protocol: { id: "imessage" }, bridgebot: bot.userId, "com.beeper.room_type": "dm" } },
+      { type: "com.beeper.room_features", state_key: "test", content: features },
+    ],
+  });
+  await them.client.joinRoom(roomId);
+  await alice.client.joinRoom(roomId);
+  await pause(1000);
+  await them.client.sendTextMessage(roomId, "On my way");
+  const row = page.locator("#screen .row", { hasText: "On my way" });
+  await row.locator("b", { hasText: `+${number}` }).waitFor();
+
+  await alice.client.setAccountData("dev.send.contact_names", await sealedNames(alice.client, { [`+${number}`]: "Maya Chen" }));
+  await row.locator("b", { hasText: "Maya Chen" }).waitFor();
+  await shot("contact-name");
+  await row.click();
+  await title("Maya Chen");
+  await message("On my way").locator("small", { hasText: "Maya Chen" }).waitFor();
+  step("the names the Android app uploaded, encrypted, show in place of numbers");
+
+  await message("On my way").focus();
+  await press("Enter");
+  if ((await labels(page)).join() !== "React,Copy text,Forward,Details") throw new Error(`Offered ${await labels(page)}`);
+  await press("1");
+  await page.locator("#screen .cell").first().waitFor();
+  const cells = (await page.locator("#screen .cell").allInnerTexts()).map((cell) => cell.replace(/[\s\d]/g, ""));
+  if (cells.join() !== "👍,❤️") throw new Error(`The picker has ${cells}`);
+  await press("2");
+  await message("On my way").locator(".reactions span.on", { hasText: "❤️ 1" }).waitFor();
+  step("a network's room features hide what it can't do, and limit the reactions");
+  await page.getByLabel("Message").focus();
+  await press("Backspace");
+  await title(/^Chats$/);
+
+  await alice.client.setAccountData("dev.send.contact_names", {});
+  await row.locator("b", { hasText: `+${number}` }).waitFor();
+  step("when sharing is turned off, the numbers are back");
 }
 
 /** An account with a recovery key, an encrypted chat, a group with history, a bridged chat and an archived one. */
@@ -556,6 +745,10 @@ async function main() {
     await phone("SoftLeft");
     await phone("GoBack");
     step("a photo in a chat that isn't encrypted opens");
+
+    await phone("GoBack");
+    await messageActions({ page, alice, bob, older, press, see, title, message, shot });
+    await contactNames({ page, alice, press, see, title, message, shot });
 
     await phone("SoftLeft");
     await page.getByText("Sign out").click();

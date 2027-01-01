@@ -2200,6 +2200,7 @@ private fun SendApp(
                     accountId = account?.userId,
                     status = repository::status,
                     bridges = if (repository.isBeeperAccount) repository::bridgeStatuses else null,
+                    contactNames = if (repository.isBeeperAccount) repository.contactNames else null,
                     onProfile = { showProfile = true },
                     connection = repository.roomListServiceState,
                     onBack = { showSettings = false },

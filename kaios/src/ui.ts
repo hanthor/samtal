@@ -15,6 +15,8 @@ export interface Screen {
   end?: Key;
   /** Goes one level up. Screens without it leave Back to the system, which closes the app. */
   back?: () => void;
+  /** Keys the screen takes for itself, ahead of the usual ones, when nothing is being typed; true when it did. */
+  key?: (key: string) => boolean;
   render: (root: HTMLElement) => void;
 }
 
@@ -58,6 +60,11 @@ export function isShowing(screen: Screen): boolean {
   return current === screen;
 }
 
+export function retitle(screen: Screen, title: string): void {
+  screen.title = title;
+  if (current === screen) $("title").textContent = title;
+}
+
 /** Renames the soft keys, for a screen whose keys depend on what has the focus. */
 export function labels(): void {
   if (!current) return;
@@ -67,7 +74,7 @@ export function labels(): void {
 }
 
 function focusables(): HTMLElement[] {
-  return [...$("screen").querySelectorAll<HTMLElement>("input, .row, .msg")];
+  return [...$("screen").querySelectorAll<HTMLElement>("input, .row, .msg, .cell")];
 }
 
 function move(step: number): void {
@@ -103,7 +110,9 @@ const OK = ["Enter", "MicrophoneToggle"];
 document.addEventListener("keydown", (event) => {
   const { key } = event;
   const typing = document.activeElement instanceof HTMLInputElement;
-  if (key === "ArrowUp" || key === "ArrowDown") {
+  if (!typing && current.key?.(key)) {
+    // The screen's own.
+  } else if (key === "ArrowUp" || key === "ArrowDown") {
     move(key === "ArrowUp" ? -1 : 1);
   } else if (LEFT.includes(key)) {
     current.left?.run();

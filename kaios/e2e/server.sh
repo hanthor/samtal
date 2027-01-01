@@ -22,7 +22,8 @@ docker volume rm "$name" >/dev/null 2>&1 || true
 case "${1:-synapse}" in
   stop) exit 0 ;;
   synapse)
-    docker run --rm -v "$name:/data" -e SYNAPSE_SERVER_NAME=kaios.test -e SYNAPSE_REPORT_STATS=no "$synapse" generate
+    # The server name of Beeper's bridged people, so that the test can have someone on "iMessage".
+    docker run --rm -v "$name:/data" -e SYNAPSE_SERVER_NAME=beeper.local -e SYNAPSE_REPORT_STATS=no "$synapse" generate
     config=$(sed "s|port: 8008,|port: $listen,|" "$here/synapse.yaml")
     # On the host's network only this computer may reach the throwaway server.
     [ "$listen" = 8008 ] || config=${config/'bind_addresses: ["0.0.0.0"]'/'bind_addresses: ["127.0.0.1"]'}

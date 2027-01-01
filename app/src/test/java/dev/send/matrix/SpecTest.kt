@@ -90,6 +90,10 @@ class SpecTest {
             }
             "parseSendStatuses" -> parseSendStatuses(input.getJSONArray("events"), string("botId")).mapValues { it.value.delivery.name }
             "roomFeature" -> roomFeature(input)
+            "messageActions" -> messageActions(input)
+            "contactAddress" -> contactAddress(string("userId"))
+            "contactNamesKey" -> java.util.Base64.getEncoder().withoutPadding().encodeToString(contactNamesKey(bytes(string("backupKey"))))
+            "openContactNames" -> openContactNames(bytes(string("backupKey")), string("userId"), input.getJSONObject("content"))
             "fromBridge" -> fromBridge(string("sender"), optional("botId"))
             "messageExtras" -> parseMessageExtras(input.getJSONObject("event").toString()).believed(input.getBoolean("fromBridge")).let { extras ->
                 mapOf(
@@ -133,6 +137,37 @@ class SpecTest {
             "startChat" -> startChat(input)
             else -> error("no such function: $function")
         }
+    }
+
+    private fun bytes(base64: String) = java.util.Base64.getDecoder().decode(base64)
+
+    private fun messageActions(input: JSONObject): Any {
+        val features = input.optJSONObject("features")?.let(::parseRoomFeatures)
+        val facts = input.getJSONObject("message")
+        fun says(name: String) = facts.getBoolean(name)
+        val now = 10_000_000L
+        val message = MatrixMessage(
+            id = if (says("onServer")) "\$event" else "transaction",
+            sender = "@maya:example.org",
+            text = facts.getString("text"),
+            own = says("own"),
+            timestampMillis = now - facts.getLong("ageMillis"),
+            reactions = emptyList(),
+            attachment = if (says("attachment") && !says("viewOnce")) MatrixAttachment(AttachmentKind.Image, "a.png", "image/png", 100, null, null, null, "mxc://example.org/a", null) else null,
+            status = if (says("onServer")) DeliveryStatus.Sent else DeliveryStatus.Failed,
+            decryptionFailure = if (says("unreadable")) DecryptionFailure.MissingKey else null,
+            call = if (says("call")) CallEvent(video = false, outgoing = false) else null,
+            deleted = says("deleted"),
+            editable = says("editable"),
+            edited = says("edited"),
+            // Somebody else's view-once media isn't among the attachments.
+            viewOnce = if (says("viewOnce")) ViewOnceMedia(MatrixAttachment(AttachmentKind.Image, "a.png", "image/png", 100, null, null, null, "mxc://example.org/a", null), ViewLimit(times = 1, millis = null, raw = "")) else null,
+        )
+        val actions = actionsFor(message, features, now)
+        return mapOf(
+            "reply" to actions.reply, "copy" to actions.copy, "edit" to actions.edit, "delete" to actions.delete,
+            "forward" to actions.forward, "react" to actions.react,
+        )
     }
 
     private fun roomFeature(input: JSONObject): Any? {

@@ -342,8 +342,22 @@ If you use iMessage through Beeper, Samtal also looks at the phone numbers and
 email addresses in your contacts, to show the people there by the names and
 pictures you gave them. These names appear in Samtal and its notifications,
 Home Screen widget and shortcuts, and are kept on the phone with a reminder you
-set or a message you hold back. They aren't sent to anyone: a mention still has
-the name iMessage gives.
+set or a message you hold back. A mention still has the name iMessage gives.
+They aren't sent anywhere unless you turn on the next setting.
+
+**Contact names on your other devices** (Beeper accounts; off until you turn it
+on under Settings → Chat & messaging) is for a phone that doesn't have your
+contacts. Samtal then uploads to your homeserver, in your account data, the
+phone numbers and email addresses of people in your iMessage chats, each with the
+name your contacts have for it: no other contacts, no pictures. The list is
+encrypted on this phone with a key made from your key backup's key, which your
+verified devices and your recovery key give and your homeserver never has. You
+type the recovery key once; Samtal keeps only the key made for this list,
+sealed by the Android Keystore. Your homeserver sees that the list exists, when
+it changes and its approximate size. Turning the setting off replaces the list
+with an empty one; copies your server keeps in backups stay encrypted there.
+Signing out leaves the list on the server: turn the setting off first to remove
+it. Anyone who gets your recovery key can read it, as they can your messages.
 
 Samtal only writes to your contacts while "Show Samtal in your contacts" is on, and
 asks for that access when you turn it on. It then adds the rows described under

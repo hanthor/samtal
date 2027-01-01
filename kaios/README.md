@@ -33,11 +33,24 @@ session are stored for the whole host, so every page on the same host can read t
 | A letter or digit | In a chat, starts typing from wherever the focus is |
 | OK | Open, send, or the action named above it |
 | Soft keys | The actions named above them |
+| Left soft key or OK on a message | **Actions**: React, Reply, Edit, Copy text, Forward, Delete, Details, as far as the chat allows (on a photo or voice message OK views or plays it) |
+| 1–9 | Choose in that menu, and among the reactions (0 or the right soft key for more) |
 | Back | One level up |
 
 On a message with a photo, OK shows it full screen. On a voice message or recording, OK plays and pauses it; it stops
 when the chat is left. A file over 12 MB isn't opened. Video and other files only say what they are, and nothing can be
-sent but text. Which audio formats the phone plays is unchecked there; Firefox 123 plays the Ogg Opus of a voice message.
+sent but text, reactions, and a forwarded message. Which audio formats the phone plays is unchecked there; Firefox 123 plays the Ogg Opus of a voice message.
+
+While a reply or an edit is being written, the left soft key (and Back) cancels it. A bridged chat offers what its
+network says it can do (`com.beeper.room_features`). Send again is offered for a message that wasn't sent.
+
+### Names of iMessage contacts
+
+A person on iMessage is known by a number or an email address. The name comes from the phone's own contacts, if KaiOS
+lets the app read them (permission `contacts`, read only), and else from the list Samtal for Android uploads, encrypted,
+when **Share contact names** is turned on there (BRG-10 in [`../spec`](../spec)). The app needs the account's backup key
+to read it: the recovery key, or a verification that passes it on. **The phone's contacts are untried:** the calls
+follow KaiOS's published interfaces, not a phone. A number saved without its country code matches nothing.
 
 The list is ordered by each chat's last message or call, pinned chats first; reactions, members and state don't move a
 chat. Where none of a chat's kept events is a message, the server is asked for the last one.
@@ -93,8 +106,10 @@ built (`web/pkg/browser`) and `npm install` in `web/demo`.
 | BRG-9 | Photos, stickers and voice messages that Beeper's bridges encrypt open. Checked against the Android tests' samples, not against Beeper |
 | BPR-5 | Low priority chats and, on Beeper, done ones are listed apart; the app can't archive yet. Left out altogether, as in the Android app: trashed, snoozed, blocked, hidden by a label, spaces and rooms that moved |
 | LBL-1 | Hidden labels are left out; labels aren't shown or edited |
-| MSG-1 | Read receipts only |
-| MSG-2, MSG-3, BRG-4, BRG-5, BRG-8, BPR-3, BPR-4, BPR-6 | Not yet |
+| MSG-1 | Replies, reactions, edits, deletions, copying, forwarding and details; read receipts. No typing notices, pins or read-by list |
+| MSG-4, BPR-6 | The actions and reactions a network doesn't support aren't offered, and its text length limit holds |
+| BRG-5, BRG-10 | Done as above for iMessage; the phone's contacts are unchecked |
+| MSG-2, MSG-3, BRG-4, BRG-8, BPR-3, BPR-4 | Not yet |
 | NTF-1 | A chat muted on its network or by a label stays quiet, and so does one the account's push rules mute |
 | NTF-2, NTF-3 | While the app runs, in front or behind: the person or group, and the message. A tap opens the chat; reading it takes the notification away. No Reply or Mark as read. Closed: see Push below |
 | NTF-4 to NTF-6 | Not yet. Notifications can only be turned off, in Options |

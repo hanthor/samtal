@@ -95,6 +95,7 @@ internal fun MessagingSettingsPage(
     onUndoSend: (Int) -> Unit,
     contactRows: Boolean,
     onContactRows: ((Boolean) -> Unit)?,
+    contactNames: ContactNamesSharing?,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -132,6 +133,7 @@ internal fun MessagingSettingsPage(
             if (onContactRows != null) {
                 row { SettingsSwitchRow(str(R.string.show_samtal_in_your_contacts), contactRows, onContactRows, summary = str(R.string.adds_a_row_to_contacts_with_a, str(R.string.message_on_samtal))) }
             }
+            if (contactNames != null) row { ContactNamesRow(contactNames) }
         }
         SettingsNote(str(R.string.samtal_sends_over_matrix_no_sms))
     }

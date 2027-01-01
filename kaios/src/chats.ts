@@ -13,7 +13,9 @@ import {
   saysDirect,
   SEND_STATUS_TYPE,
 } from "./rules/bridges.ts";
+import { contactName } from "./contacts.ts";
 import { clock } from "./media.ts";
+import { withoutReplyFallback } from "./rules/features.ts";
 import { isBeeper } from "./rules/servers.ts";
 
 const beeperAccount = (client: MatrixClient) => isBeeper(client.getHomeserverUrl());
@@ -41,8 +43,8 @@ export function nameOf(client: MatrixClient, room: Room): string {
   const direct =
     others.length === 1 &&
     (bridge.roomType === "dm" || bridge.roomType === null || saysDirect(bridge, others[0].userId, beeperAccount(client)));
-  if (direct) return others[0].name;
-  return !named && others.length ? others.map((m) => m.name).join(", ") : room.name;
+  if (direct) return contactName(others[0].userId) ?? others[0].name;
+  return !named && others.length ? others.map((m) => contactName(m.userId) ?? m.name).join(", ") : room.name;
 }
 
 /** BRG-6: what the room's bridge bot reported about the account's own messages. */
@@ -84,7 +86,8 @@ export function textOf(event: MatrixEvent, bridged: boolean): string {
     return millis > 0 ? `🎤 ${kind} ${clock(millis / 1000)}` : `🎤 ${kind}`;
   }
   if (msgtype === "m.file") return "📎 File";
-  return typeof body === "string" ? body : "";
+  if (typeof body !== "string") return "";
+  return event.replyEventId ? withoutReplyFallback(body) : body;
 }
 
 export function isBridged(room: Room, event: MatrixEvent): boolean {
@@ -95,8 +98,13 @@ export function isBridged(room: Room, event: MatrixEvent): boolean {
 export function writerOf(room: Room, event: MatrixEvent): { name: string; text: string } {
   const bridged = isBridged(room, event);
   const profile = messageExtras(event.getContent(), bridged).profile;
-  const name = profile?.name ?? room.getMember(event.getSender()!)?.name ?? event.getSender()!;
+  const name = profile?.name ?? personName(room, event.getSender()!);
   let text = textOf(event, bridged);
   if (profile?.inText && profile.name && text.startsWith(`${profile.name}: `)) text = text.slice(profile.name.length + 2);
   return { name, text };
+}
+
+/** A member by the name the phone's contacts have for them, else the room's. */
+export function personName(room: Room, userId: string): string {
+  return contactName(userId) ?? room.getMember(userId)?.name ?? userId;
 }

@@ -38,3 +38,14 @@ main:has(.composer) { display: flex; flex-direction: column; }
 .stage video.theirs { display: block; width: 100%; max-height: 180px; object-fit: contain; background: #000; }
 .stage video.own { position: absolute; right: 4px; top: 4px; width: 72px; border-radius: 6px; transform: scaleX(-1); }
 .caller { font-size: 20px; color: var(--fg); }
+.older { text-align: center; font-size: 13px; color: var(--dim); flex: none; }
+.msg .quote { display: block; border-left: 3px solid currentcolor; padding-left: 5px; margin-bottom: 2px; font-size: 12px; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg .reactions { display: flex; flex-wrap: wrap; gap: 3px; }
+.msg .reactions span { font-size: 13px; padding: 0 4px; border-radius: 8px; border: 1px solid transparent; background: var(--bg); color: var(--fg); }
+.msg .reactions span.on { border-color: var(--accent); background: var(--focus); }
+.about { padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; }
+.cell { position: relative; height: 56px; border: 2px solid var(--line); border-radius: 8px; background: none; color: inherit; font-size: 28px; }
+.cell:focus { border-color: var(--accent); background: var(--focus); outline: none; }
+.cell.on { background: var(--theirs); }
+.cell small { position: absolute; left: 4px; top: 1px; font-size: 11px; color: var(--dim); }

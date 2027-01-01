@@ -116,6 +116,18 @@ export async function start(session: Session): Promise<MatrixClient> {
   });
   // The other half of the above: a call session for every room, thousands of them.
   client.matrixRTC.start = () => {};
+  // From room version 11 on, what a redaction takes away is named in its content; the SDK looks beside it, where
+  // a server only "should" repeat it. Spindle doesn't, and deleted messages and reactions would stay. Every event
+  // from the server goes through the mapper, one's own redaction coming back too.
+  const mapper = client.getEventMapper.bind(client);
+  client.getEventMapper = (options) => {
+    const map = mapper(options);
+    return (raw) => {
+      const redacts = raw.type === "m.room.redaction" && !(raw as { redacts?: string }).redacts && raw.content?.redacts;
+      if (typeof redacts === "string") (raw as { redacts?: string }).redacts = redacts;
+      return map(raw);
+    };
+  };
   await store.startup();
   const saved = !!(await store.getSavedSyncToken());
   const events = [RoomStateEvent.Events, RoomMemberEvent.Membership] as const;
