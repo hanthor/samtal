@@ -619,6 +619,7 @@ private fun SendApp(
     val account by repository.account.collectAsState()
     val recoveryState by repository.recoveryState.collectAsState()
     val backupState by repository.backupState.collectAsState()
+    val backupUploading by repository.backupUploading.collectAsState()
     val verificationState by repository.verificationState.collectAsState()
     val hasDevicesToVerifyAgainst by repository.hasDevicesToVerifyAgainst.collectAsState()
     val verificationFlow by repository.verificationFlow.collectAsState()
@@ -1201,7 +1202,10 @@ private fun SendApp(
         )
     }
     var identityNotice by remember { mutableStateOf<IdentityNotice?>(null) }
-    LaunchedEffect(room) {
+    // Unencrypted rooms aren't subscribed to (see identityNotices); if this one becomes encrypted while
+    // it is open, the list entry flipping is what starts following its identities.
+    val openEncrypted = rooms.firstOrNull { it.id == activeRoomId }?.encrypted
+    LaunchedEffect(room, openEncrypted) {
         identityNotice = null
         val open = room ?: return@LaunchedEffect
         repository.identityNotices(open)
@@ -2316,6 +2320,7 @@ private fun SendApp(
                     verification = verificationState,
                     recovery = recoveryState,
                     backup = backupState,
+                    backupUploading = backupUploading,
                     hasOtherDevices = hasDevicesToVerifyAgainst,
                     onBack = { showSecurity = false },
                     onVerifyWithDevice = { scope.launch { repository.requestDeviceVerification() } },
@@ -2406,6 +2411,7 @@ private fun SendApp(
                 SignOutDialog(
                     recoveryEnabled = recoveryState == RecoveryState.ENABLED,
                     busy = signingOut,
+                    backupUploading = backupUploading,
                     error = signOutError,
                     onSetUpRecovery = { showSignOut = false; showSecurity = true },
                     onSignOut = { signOut(serverSide = true) },

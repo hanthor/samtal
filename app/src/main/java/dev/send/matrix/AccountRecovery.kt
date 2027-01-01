@@ -56,6 +56,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -160,27 +161,46 @@ internal fun changedIdentities(known: Map<String, SdkIdentityState>, changes: Li
         }
     }
 
-/** The people in [room] whose identity changed and who weren't accepted since. */
-internal fun MatrixRepository.identityNotices(room: Room): Flow<List<IdentityNotice>> = callbackFlow {
-    var known = emptyMap<String, SdkIdentityState>()
-    val handle = room.subscribeToIdentityStatusChanges(object : IdentityStatusChangeListener {
-        override fun call(identityStatusChange: List<IdentityStatusChange>) {
-            known = changedIdentities(known, identityStatusChange)
-            trySend(known)
-        }
-    })
-    awaitClose { handle.cancel(); handle.close() }
-}.buffer().map { changed ->
-    changed.filterKeys { it != account.value?.userId }.map { (userId, state) ->
-        val name = runCatching { room.memberDisplayName(userId) }.getOrNull()?.takeIf { it.isNotBlank() } ?: userId
-        IdentityNotice(userId, name, wasVerified = state == SdkIdentityState.VERIFICATION_VIOLATION)
-    }.sortedBy { it.name.lowercase() }
-}.flowOn(Dispatchers.IO)
+/**
+ * Whether identity changes are worth following in a room in [state]: only an encrypted room has identities
+ * that can change under its messages. Unknown still follows — the summary may not have caught up — rather
+ * than risk missing a changed identity in a room that is encrypted.
+ */
+internal fun identityNoticesWanted(state: uniffi.matrix_sdk_base.EncryptionState?): Boolean =
+    state != uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED
+
+/**
+ * The people in [room] whose identity changed and who weren't accepted since. An unencrypted room — most
+ * bridged chats — is not subscribed to at all: the subscription and its first listing of everyone who
+ * differs were paid on every opening of every conversation, for a notice that can only appear where
+ * messages are encrypted. The state comes from the room summary already held, not [Room.isEncrypted],
+ * which asks the server.
+ */
+internal fun MatrixRepository.identityNotices(room: Room): Flow<List<IdentityNotice>> {
+    val state = runCatching { room.roomInfo().encryptionState }.getOrNull()
+    if (!identityNoticesWanted(state)) return emptyFlow()
+    return callbackFlow {
+        var known = emptyMap<String, SdkIdentityState>()
+        val handle = room.subscribeToIdentityStatusChanges(object : IdentityStatusChangeListener {
+            override fun call(identityStatusChange: List<IdentityStatusChange>) {
+                known = changedIdentities(known, identityStatusChange)
+                trySend(known)
+            }
+        })
+        awaitClose { handle.cancel(); handle.close() }
+    }.buffer().map { changed ->
+        changed.filterKeys { it != account.value?.userId }.map { (userId, state) ->
+            val name = runCatching { room.memberDisplayName(userId) }.getOrNull()?.takeIf { it.isNotBlank() } ?: userId
+            IdentityNotice(userId, name, wasVerified = state == SdkIdentityState.VERIFICATION_VIOLATION)
+        }.sortedBy { it.name.lowercase() }
+    }.flowOn(Dispatchers.IO)
+}
 
 /** Goes on with the new identity of [notice]'s person, unverified. */
 internal suspend fun MatrixRepository.acceptIdentity(notice: IdentityNotice) = withContext(Dispatchers.IO) {
     val identity = requireEncryption().userIdentity(notice.userId, false) ?: error(str(R.string.s_identity_isnt_known, notice.name))
     identity.use { if (notice.wasVerified) it.withdrawVerification() else it.pin() }
+    forgetDmIdentity(notice.userId)
 }
 
 /** Over the messages when someone's identity changed: what that means, and the way to be sure it's them. */

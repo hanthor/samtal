@@ -251,6 +251,8 @@ private fun AccountMenuRow(icon: ImageVector, label: String, subtitle: String?, 
 internal fun SignOutDialog(
     recoveryEnabled: Boolean,
     busy: Boolean,
+    /** A recovery setup's keys are still uploading; signing out waits for them (see MatrixRepository.logout). */
+    backupUploading: Boolean = false,
     error: String,
     onSetUpRecovery: () -> Unit,
     onSignOut: () -> Unit,
@@ -267,7 +269,9 @@ internal fun SignOutDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LocalAccountChoice.current?.takeIf { it.several }?.current?.let { Text(it.userId, style = MaterialTheme.typography.titleSmall) }
                 Text(
-                    if (recoveryEnabled) {
+                    if (backupUploading) {
+                        str(R.string.your_message_keys_are_still_backing_up)
+                    } else if (recoveryEnabled) {
                         str(R.string.your_message_keys_are_backed_up_to)
                     } else {
                         str(R.string.recovery_isnt_set_up_on_this_device)
@@ -415,6 +419,8 @@ internal fun SecurityScreen(
     verification: VerificationState,
     recovery: RecoveryState,
     backup: BackupState,
+    /** A recovery setup's keys are still uploading in the background. */
+    backupUploading: Boolean = false,
     hasOtherDevices: Boolean,
     onBack: () -> Unit,
     onVerifyWithDevice: () -> Unit,
@@ -499,6 +505,7 @@ internal fun SecurityScreen(
                             verification = verification,
                             recovery = recovery,
                             backup = backup,
+                            backupUploading = backupUploading,
                             hasOtherDevices = hasOtherDevices,
                             notice = state.notice,
                             onVerifyWithDevice = onVerifyWithDevice,
@@ -514,6 +521,7 @@ internal fun SecurityScreen(
                             failure = state.failure,
                             userId = account?.userId,
                             recoveryKey = state.recoveryKey,
+                            backupUploading = backupUploading,
                             onRetry = ::setUpRecovery,
                             onDone = ::onKeySaved,
                         )
@@ -543,6 +551,7 @@ private fun SecurityOverview(
     verification: VerificationState,
     recovery: RecoveryState,
     backup: BackupState,
+    backupUploading: Boolean = false,
     hasOtherDevices: Boolean,
     notice: String,
     onVerifyWithDevice: () -> Unit,
@@ -608,6 +617,7 @@ private fun SecurityOverview(
             },
         )
         Text(str(R.string.key_backup, backupLabel(backup)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        if (backupUploading) Text(str(R.string.your_message_keys_are_still_backing_up), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         when (recovery) {
             RecoveryState.DISABLED ->
                 // Secret storage must hold this account's cross-signing keys, which only a verified device has.
@@ -678,11 +688,12 @@ private fun ColumnScope.RecoverySetUp(
     failure: String,
     userId: String?,
     recoveryKey: String?,
+    backupUploading: Boolean = false,
     onRetry: () -> Unit,
     onDone: () -> Unit,
 ) {
     when {
-        recoveryKey != null -> RecoveryKeyReveal(userId, recoveryKey, onDone)
+        recoveryKey != null -> RecoveryKeyReveal(userId, recoveryKey, onDone, backupUploading)
         working -> {
             LoadingShapes(Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp))
             Text(str(R.string.setting_up_recovery), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -697,13 +708,18 @@ private fun ColumnScope.RecoverySetUp(
 }
 
 @Composable
-private fun ColumnScope.RecoveryKeyReveal(userId: String?, recoveryKey: String, onDone: () -> Unit) {
+private fun ColumnScope.RecoveryKeyReveal(userId: String?, recoveryKey: String, onDone: () -> Unit, backupUploading: Boolean = false) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     Text(str(R.string.save_your_recovery_key), style = MaterialTheme.typography.headlineSmall)
     Text(
         str(R.string.youll_need_it_to_read_your_encrypted),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    // The key is shown without waiting for every room key to upload; say what is still going on behind it.
+    if (backupUploading) Text(
+        str(R.string.your_message_keys_are_still_backing_up),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {

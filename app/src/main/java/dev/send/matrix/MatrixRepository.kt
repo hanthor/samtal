@@ -693,6 +693,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     val recoveryState: StateFlow<RecoveryState> = _recoveryState.asStateFlow()
     private val _backupState = MutableStateFlow(BackupState.UNKNOWN)
     val backupState: StateFlow<BackupState> = _backupState.asStateFlow()
+    private val _backupUploading = MutableStateFlow(false)
+    /** A recovery setup's room keys are still uploading in the background; see [enableRecovery]. */
+    val backupUploading: StateFlow<Boolean> = _backupUploading.asStateFlow()
+    /** Server answers for a DM identity the crypto store doesn't hold; see [roomDetails]. */
+    private val dmIdentityCache = ExpiringCache<String, IdentityState>(DM_IDENTITY_CACHE_MS)
+    /** Who a verification request reaches, briefly; see [verificationHelpers]. */
+    private val verificationHelpersCache = ExpiringCache<String, VerificationHelpers>(VERIFICATION_HELPERS_CACHE_MS)
     private val _verificationState = MutableStateFlow(VerificationState.UNKNOWN)
     val verificationState: StateFlow<VerificationState> = _verificationState.asStateFlow()
     private val _hasDevicesToVerifyAgainst = MutableStateFlow(false)
@@ -794,6 +801,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
         override fun didFinish() {
             _verificationFlow.value = VerificationFlow.Verified
+            // Whoever was just verified, their DM details must not serve the answer from before.
+            dmIdentityCache.clear()
+            verificationHelpersCache.clear()
             refreshSecurityStatus()
         }
     }
@@ -1847,6 +1857,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 override fun onUpdate(status: VerificationState) {
                     if (encryption !== sdkEncryption) return
                     _verificationState.value = status
+                    // Who can answer a verification request may have changed with it.
+                    verificationHelpersCache.clear()
                     // Own-device changes drive this listener, so it is also when other sessions appear or get verified.
                     refreshSecurityStatus()
                 }
@@ -1879,6 +1891,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _account.value = null
         _recoveryState.value = RecoveryState.UNKNOWN
         _backupState.value = BackupState.UNKNOWN
+        _backupUploading.value = false
+        dmIdentityCache.clear()
+        verificationHelpersCache.clear()
         _verificationState.value = VerificationState.UNKNOWN
         _hasDevicesToVerifyAgainst.value = false
         _verificationFlow.value = VerificationFlow.Idle
@@ -1933,12 +1948,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal fun requireEncryption(): Encryption = encryption ?: error(str(R.string.sign_in_to_a_matrix_account_first))
 
     /**
-     * Creates key backup and secret storage (Encryption.enableRecovery), waiting until existing room keys are
-     * uploaded, and returns the recovery key. The key is never stored by Send.
+     * Creates key backup and secret storage (Encryption.enableRecovery) and returns the recovery key, which
+     * Send never stores. It does not wait for existing room keys to upload: with thousands held locally that
+     * held the key itself behind a spinner for minutes on a slow homeserver, and killing the app meanwhile
+     * left a backup whose key nobody had ever seen. The upload carries on in the background
+     * ([backupUploading] until it settles, and the reveal screen says so); signing out while it is still
+     * going waits for it to settle rather than for the usual brief grace (see [logout]).
      */
     suspend fun enableRecovery(onProgress: (String) -> Unit): String = withContext(Dispatchers.IO) {
-        requireEncryption().enableRecovery(
-            waitForBackupsToUpload = true,
+        val sdkEncryption = requireEncryption()
+        val key = sdkEncryption.enableRecovery(
+            waitForBackupsToUpload = false,
             key = null,
             progressListener = object : EnableRecoveryProgressListener {
                 override fun onUpdate(status: EnableRecoveryProgress) {
@@ -1954,7 +1974,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 }
             },
         )
+        _backupUploading.value = true
+        repositoryScope.launch {
+            try {
+                sdkEncryption.waitForBackupUploadSteadyState(null)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // The SDK retries the upload later; the notice simply stops claiming it is under way.
+                android.util.Log.w(TAG, "Background key backup did not settle", error)
+            } finally {
+                if (encryption === sdkEncryption) _backupUploading.value = false
+            }
+        }
+        key
     }
+
+    /** A DM identity this device just accepted or verified: [roomDetails] must not serve the old answer. */
+    internal fun forgetDmIdentity(userId: String) = dmIdentityCache.remove(userId)
 
     /** Unlocks secret storage with the recovery key: imports cross-signing keys (verifying this device) and the backup key. */
     suspend fun recover(recoveryKey: String) = withContext(Dispatchers.IO) {
@@ -2020,6 +2057,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** Whom a request to verify this device reaches, for the screen that waits for an answer. */
     suspend fun verificationHelpers(): VerificationHelpers = withContext(Dispatchers.IO) {
         val sdk = requireClient()
+        // Re-entering the waiting screen (cancel, ask again, another try) used to re-query every device
+        // key of this account each time. The answer is only shown, never trusted, and it is dropped when
+        // this device's verification state changes, which is when who can answer changes with it.
+        val cacheKey = sdk.userId() + "/" + sdk.deviceId()
+        verificationHelpersCache.get(cacheKey, now())?.let { return@withContext it }
         val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
         val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
         check(code in 200..299) { apiError(text) ?: str(R.string.your_devices_couldnt_be_loaded) }
@@ -2039,6 +2081,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             }
         }
         parseVerificationHelpers(response, sdk.userId(), sdk.deviceId(), names)
+            .also { verificationHelpersCache.put(cacheKey, it, now()) }
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */
@@ -2083,9 +2126,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // Pushers outlive the access token on some servers; remove this device's while the session still works.
             PushRegistration.removePusher(appContext, this@MatrixRepository)
             LiveLocationSharing.get(appContext).stopAll()
-            if (_backupState.value == BackupState.ENABLED) {
+            if (_backupState.value == BackupState.ENABLED || _backupUploading.value) {
                 try {
-                    withTimeoutOrNull(BACKUP_UPLOAD_TIMEOUT_MS) { encryption?.waitForBackupUploadSteadyState(null) }
+                    // Ordinarily a brief grace for the last keys. After a recovery setup whose upload is
+                    // still going in the background there is no grace to give up on: this device may hold
+                    // the only copies, and signing out wipes them, so wait for the upload to settle (it
+                    // ends on a connection error too, rather than hanging on a dead server).
+                    val timeoutMs = backupWaitTimeoutMs(_backupUploading.value)
+                    if (timeoutMs == null) encryption?.waitForBackupUploadSteadyState(null)
+                    else withTimeoutOrNull(timeoutMs) { encryption?.waitForBackupUploadSteadyState(null) }
                 } catch (error: Exception) {
                     android.util.Log.w(TAG, "Key backup did not settle before sign-out", error)
                 }
@@ -5266,15 +5315,29 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val direct = matrixDirect || contact?.direct == true
             val person = if (direct && contact == null) info.heroes.singleOrNull { it.userId != bridge?.botId } else null
             val dmUserId = if (direct) contact?.userId ?: person?.userId ?: people.singleOrNull { !it.isMe }?.userId else null
-            val identity = dmUserId?.let { userId ->
+            // Only an encrypted DM has an identity to show. Asking anyway — every bridged chat of two,
+            // whose person the crypto store has never heard of — put a homeserver round trip in front of
+            // the whole details page, every time it opened, for a line the page does not even draw there.
+            val identity = dmUserId?.takeIf { info?.encryptionState != uniffi.matrix_sdk_base.EncryptionState.NOT_ENCRYPTED }?.let { userId ->
                 try {
-                    requireEncryption().userIdentity(userId, true)?.use { identity ->
+                    val sdkEncryption = requireEncryption()
+                    fun stateOf(identity: org.matrix.rustcomponents.sdk.UserIdentity) = identity.use {
                         when {
-                            identity.hasVerificationViolation() -> IdentityState.Changed
-                            identity.isVerified() -> IdentityState.Verified
+                            it.hasVerificationViolation() -> IdentityState.Changed
+                            it.isVerified() -> IdentityState.Verified
                             else -> IdentityState.NotVerified
                         }
-                    } ?: IdentityState.Unknown
+                    }
+                    // The store first: a person this device shares an encrypted room with is already there.
+                    // Only a miss asks the server, and that answer is kept briefly — a person with no
+                    // cross-signing identity leaves nothing in the store, so without this every opening of
+                    // their details asked again. The kept answer is only ever served on a store miss, so a
+                    // tracked identity that changes is read fresh, and verifying or accepting someone
+                    // drops it ([forgetDmIdentity]).
+                    sdkEncryption.userIdentity(userId, false)?.let(::stateOf)
+                        ?: dmIdentityCache.get(userId, now())
+                        ?: (sdkEncryption.userIdentity(userId, true)?.let(::stateOf) ?: IdentityState.Unknown)
+                            .also { dmIdentityCache.put(userId, it, now()) }
                 } catch (error: Exception) {
                     android.util.Log.w(TAG, "Identity of $userId unavailable", error)
                     IdentityState.Unknown
@@ -5856,7 +5919,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         internal const val STORE_SEARCH_DIR = "search-index"
         internal const val LEGACY_UNENCRYPTED_STORE_DIR = "crypto-store"
         internal const val STORE_KEY_ALIAS = "send.matrix.store-key"
-        private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
+        private const val DM_IDENTITY_CACHE_MS = 10 * 60_000L
+        private const val VERIFICATION_HELPERS_CACHE_MS = 60_000L
         private const val REPLY_SEND_TIMEOUT_MS = 30_000L
         /** Extra wait per attachment of a scheduled message (upload and send). */
         private const val ATTACHMENT_SEND_TIMEOUT_MS = 120_000L
@@ -5967,6 +6031,43 @@ private val GROUP_POWER_LEVELS = PowerLevels(
         "m.beacon_info" to 0,
     ),
 )
+
+/**
+ * How long signing out waits for key backup to settle: the usual brief grace, or no limit while a recovery
+ * setup's background upload is still going, when this device may hold the only copies of the keys.
+ */
+internal fun backupWaitTimeoutMs(backgroundUploadGoing: Boolean): Long? =
+    if (backgroundUploadGoing) null else BACKUP_UPLOAD_TIMEOUT_MS
+
+private const val BACKUP_UPLOAD_TIMEOUT_MS = 30_000L
+
+/**
+ * Answers kept for [ttlMs] from when they were put, by key, with the clock passed in. For answers that cost
+ * a homeserver round trip, are only shown rather than trusted, and go stale slowly; [clear] and [remove]
+ * are for the changes that must not wait for the expiry.
+ */
+internal class ExpiringCache<K, V>(private val ttlMs: Long) {
+    private val kept = HashMap<K, Pair<Long, V>>()
+
+    @Synchronized fun get(key: K, nowMs: Long): V? {
+        val (putMs, value) = kept[key] ?: return null
+        if (nowMs - putMs >= ttlMs) {
+            kept.remove(key)
+            return null
+        }
+        return value
+    }
+
+    @Synchronized fun put(key: K, value: V, nowMs: Long) {
+        kept[key] = nowMs to value
+    }
+
+    @Synchronized fun remove(key: K) {
+        kept.remove(key)
+    }
+
+    @Synchronized fun clear() = kept.clear()
+}
 
 /**
  * A client's user ID, asked once per client and kept with the client it came from, by identity: a new client

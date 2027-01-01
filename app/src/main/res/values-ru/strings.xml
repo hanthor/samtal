@@ -796,6 +796,7 @@
     <string name="creating_recovery_key">Создание ключа восстановления…</string>
     <string name="backing_up_keys_of">Резервное копирование ключей (%1$s из %2$s)…</string>
     <string name="some_keys_will_finish_backing_up_in">Копирование некоторых ключей завершится в фоновом режиме.</string>
+    <string name="your_message_keys_are_still_backing_up">Ключи ваших сообщений ещё сохраняются в фоновом режиме. Оставайтесь в аккаунте на этом устройстве, пока это не завершится; выход будет ждать окончания.</string>
     <string name="enter_your_recovery_key">Введите ключ восстановления.</string>
     <string name="your_devices_couldnt_be_loaded">Не удалось загрузить список ваших устройств.</string>
     <string name="the_signed_out_session_could_not_be">Не удалось удалить данные завершённого сеанса.</string>

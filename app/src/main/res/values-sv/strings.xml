@@ -760,6 +760,7 @@
     <string name="creating_recovery_key">Skapar återställningsnyckel…</string>
     <string name="backing_up_keys_of">Säkerhetskopierar nycklar (%1$s av %2$s)…</string>
     <string name="some_keys_will_finish_backing_up_in">Säkerhetskopieringen av vissa nycklar slutförs i bakgrunden.</string>
+    <string name="your_message_keys_are_still_backing_up">Dina meddelandenycklar säkerhetskopieras fortfarande i bakgrunden. Förbli inloggad på den här enheten tills det är klart; utloggningen väntar på det.</string>
     <string name="enter_your_recovery_key">Ange din återställningsnyckel.</string>
     <string name="your_devices_couldnt_be_loaded">Dina enheter kunde inte läsas in.</string>
     <string name="the_signed_out_session_could_not_be">Den utloggade sessionen kunde inte rensas.</string>
