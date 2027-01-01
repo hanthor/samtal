@@ -277,9 +277,13 @@ internal fun ForwardScreen(
     val known by remember(people, searched) { people?.known?.takeIf { searched } ?: flowOf(emptyList()) }.collectAsState(emptyList())
     val contacts by PhoneContacts.people.collectAsState()
     val directory = rememberDirectorySearch(people, typed)
-    val found = remember(typed, rooms, people, known, contacts, directory.found, hiddenPeople) {
-        findRecipients(typed, rooms, known, contacts?.values.orEmpty(), directory.found, hiddenPeople)
-            .let { if (people == null) FoundRecipients(it.rooms) else it }
+    // The hash structures over every conversation and known person, built once searching starts and
+    // kept across keystrokes; without people to offer they aren't built at all.
+    val recipientIndex = remember(rooms, known, hiddenPeople, people != null, typed.isEmpty()) {
+        if (people == null || typed.isEmpty()) null else RecipientIndex(rooms, known, hiddenPeople)
+    }
+    val found = remember(typed, rooms, people, known, contacts, directory.found, hiddenPeople, recipientIndex) {
+        findRecipients(typed, rooms, known, contacts?.values.orEmpty(), directory.found, hiddenPeople, recipientIndex, withPeople = people != null)
     }
     val list = rememberLazyListState()
     val colors = MaterialTheme.colorScheme

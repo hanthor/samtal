@@ -2508,18 +2508,19 @@ internal fun HomeScreen(
     var searchSelection by rememberFilterSelection()
     val filter = (if (searching) searchSelection else listSelection).among(groups)
     val searchScope = rememberCoroutineScope()
-    fun matchesFilter(room: MatrixRoom) = filter.isEmpty || room.copies.any { filter.matches(it, groups, starredRoomIds) }
     val sendAs = LocalRowAccounts.current?.sendAs.orEmpty()
     // Deriving the list is several passes over every conversation; it only changes with these inputs, not
-    // with every recomposition the rest of the screen asks for.
-    val (inboxRooms, visibleRooms) = remember(rooms, blockedUserIds, trashedRoomIds, searching, filter, query, severalAccounts, sendAs, openRoomId, groups, starredRoomIds) {
-        val inbox = inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = query.isNotBlank() || !filter.isEmpty, withMoved = query.isNotBlank())
+    // with every recomposition the rest of the screen asks for. The inbox itself only cares whether
+    // anything was typed (snoozed and moved conversations join a search), so it is keyed on that, not
+    // the text: keyed on the text, each of eight keystrokes re-derived it whole to narrow it by one
+    // more letter. The narrowing below is the only part that follows the typing.
+    val queryBlank = query.isBlank()
+    val inboxRooms = remember(rooms, blockedUserIds, trashedRoomIds, searching, filter, queryBlank, severalAccounts, sendAs, openRoomId) {
+        inboxConversations(rooms, blockedUserIds, trashedRoomIds, withHidden = searching || !filter.isEmpty, withSnoozed = !queryBlank || !filter.isEmpty, withMoved = !queryBlank)
             .let { if (severalAccounts) oneRowPerRoom(it, sendAs, openRoomId) else it }
-        val trimmed = query.trim()
-        val visible = if (query.isBlank() && filter.isEmpty) inbox else inbox.filter { room ->
-            (trimmed.isEmpty() || room.name.contains(trimmed, ignoreCase = true)) && matchesFilter(room)
-        }
-        inbox to visible
+    }
+    val visibleRooms = remember(inboxRooms, query, filter, groups, starredRoomIds) {
+        visibleConversations(inboxRooms, query, filter, groups, starredRoomIds)
     }
     val colors = MaterialTheme.colorScheme
     val listState = rememberConversationListState()
@@ -2615,11 +2616,12 @@ internal fun HomeScreen(
         }
     }
     val foundMessages = if (messageQuery.isEmpty()) MessageSearchState() else messageSearch?.state?.collectAsState()?.value ?: MessageSearchState()
-    // Archived conversations are found too, as in Messages; blocked and trashed ones aren't.
-    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds, groups) {
-        rooms.filter { room ->
-            room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) && matchesFilter(room)
-        }.associateBy { it.id }
+    // Archived conversations are found too, as in Messages; blocked and trashed ones aren't. Only once
+    // messages are actually being searched for: built unconditionally, this was a map of every
+    // conversation rebuilt on every publish of the list even with the search closed. Keyed on whether
+    // there is a message query, not its text, so typing doesn't rebuild it either.
+    val searchableRooms = remember(rooms, blockedUserIds, trashedRoomIds, filter, starredRoomIds, groups, messageQuery.isNotEmpty()) {
+        searchableConversations(rooms, blockedUserIds, trashedRoomIds, filter, groups, starredRoomIds, wanted = messageQuery.isNotEmpty())
     }
     val messagesFound = foundMessages.hits.any { it.roomId in searchableRooms }
     Scaffold(

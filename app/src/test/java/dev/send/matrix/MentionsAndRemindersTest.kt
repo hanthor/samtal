@@ -82,6 +82,19 @@ class MentionsAndRemindersTest {
     }
 
     @Test
+    fun anIdStartsWithWhatWasTypedExactlyAsDroppingItsAtSignWould() {
+        val ids = listOf("", "@", "@sam:example.org", "@SAM:example.org", "sam:example.org", "@säm:example.org")
+        val typed = listOf("", "s", "SA", "sam", "sam:", "sam:example.org", "sam:example.orgx", "@s", "sä", "x")
+        for (id in ids) for (prefix in typed) {
+            assertEquals(
+                "userIdStartsWith(\"$id\", \"$prefix\")",
+                id.drop(1).startsWith(prefix, ignoreCase = true),
+                userIdStartsWith(id, prefix),
+            )
+        }
+    }
+
+    @Test
     fun mentionMatchesStopAtTheChoicesShown() {
         val people = listOf(me) + (1..6).map { RoomPerson("@sam$it:example.org", "Sam $it", null) } +
             RoomPerson("@invited:example.org", "Sam Invited", null, invited = true)

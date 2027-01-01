@@ -91,6 +91,41 @@ class ListFiltersTest {
     }
 
     @Test
+    fun narrowingTheInboxByTypingAndFilters() {
+        assertTrue("nothing typed, no filter: the inbox itself", visibleConversations(rooms, "  ", FilterSelection(), groups) === rooms)
+        assertEquals(listOf("Maya"), visibleConversations(rooms, " may ", FilterSelection(), groups).map { it.name })
+        val unread = FilterSelection().toggle(state(StateFilter.Unread))
+        assertEquals(listOf("Rota"), visibleConversations(rooms, "", unread, groups).map { it.name })
+        assertEquals(emptyList<String>(), visibleConversations(rooms, "maya", unread, groups).map { it.name })
+        // A filter one account's copy matches is a match for the row.
+        val labelledCopy = room("Maya").copy(alsoIn = listOf(room("Maya").copy(id = "!maya2:x", labels = setOf("family"))))
+        val family = FilterSelection(mapOf(FilterKind.Label to "family"))
+        assertEquals(listOf(labelledCopy), visibleConversations(listOf(labelledCopy), "", family, groups))
+    }
+
+    @Test
+    fun searchableConversationsAreBuiltOnlyWhenWanted() {
+        val maya = room("Maya", direct = true).copy(dmUserId = "@maya:x")
+        val archived = room("Old").copy(archived = true)
+        val trashed = room("Trash")
+        val all = listOf(maya, archived, trashed, room("Rota", unread = 2))
+        assertTrue(
+            "search closed: no map of every conversation",
+            searchableConversations(all, emptySet(), setOf(trashed.id), FilterSelection(), groups, wanted = false).isEmpty(),
+        )
+        assertEquals(
+            "archived found, trashed and blocked not",
+            setOf(archived.id, "!rota:example.org"),
+            searchableConversations(all, setOf("@maya:x"), setOf(trashed.id), FilterSelection(), groups, wanted = true).keys,
+        )
+        val unread = FilterSelection().toggle(state(StateFilter.Unread))
+        assertEquals(
+            setOf("!rota:example.org"),
+            searchableConversations(all, emptySet(), emptySet(), unread, groups, wanted = true).keys,
+        )
+    }
+
+    @Test
     fun innerSpacesShowBesideTheirSpace() {
         fun labels(selection: FilterSelection) = groupFilters(groups, selection).map { it.label }
         assertEquals(listOf("Work", "Hiking club"), labels(FilterSelection()))
