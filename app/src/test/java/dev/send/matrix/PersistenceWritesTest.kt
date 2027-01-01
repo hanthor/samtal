@@ -100,8 +100,9 @@ class PersistenceWritesTest {
         val held = store.hold("!room:example.org", HeldDraft("On my way", emptyList(), null, emptyList()), 5_000)
         now += 5_000
         store.sendDue()
+        assertTrue(store.confirmSent(held.id))
         assertEquals(listOf("On my way"), queue.queued)
-        assertNull(ScheduledMessages.get(context).find(held.id))
+        assertNull(store.find(held.id))
 
         // The process ended before the queued note and the removal reached disk: only the
         // started note (committed before hand-over) is there. Recovery asks the queue first.
@@ -110,6 +111,7 @@ class PersistenceWritesTest {
         assertEquals(1, restarted.messages.value.size)
         assertNull("too late to undo", restarted.undo(held.id))
         restarted.sendDue()
+        assertTrue(restarted.confirmSent(held.id))
         assertEquals("not sent again", listOf("On my way"), queue.queued)
         assertNull(restarted.find(held.id))
     }
@@ -120,6 +122,7 @@ class PersistenceWritesTest {
         val held = store.hold("!room:example.org", HeldDraft("On my way", emptyList(), null, emptyList()), 5_000)
         now += 5_000
         store.sendDue()
+        assertTrue(store.confirmSent(held.id))
         assertEquals(listOf("On my way"), queue.queued)
 
         // The queued note reached disk, the removal after confirmation did not.
