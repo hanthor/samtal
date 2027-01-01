@@ -722,6 +722,7 @@ impl Session {
             pin_mut!(stream);
             let mut asked = HashSet::new();
             ask_for_answers(&items, &answers, &mut asked);
+            let mut handed_at = 0.0;
             while let Some(diffs) = stream.next().await {
                 // Another conversation is open now.
                 if weak.strong_count() == 0 {
@@ -729,15 +730,21 @@ impl Session {
                 }
                 diffs.into_iter().for_each(|diff| diff.apply(&mut items));
                 // During a sync these come in bursts, and each one re-sends the whole conversation to the
-                // page to decode and draw anew. A frame's worth gathered together is shown once.
-                sleep(FRAME).await;
-                while let Some(Some(diffs)) = stream.next().now_or_never() {
-                    diffs.into_iter().for_each(|diff| diff.apply(&mut items));
-                }
-                if weak.strong_count() == 0 {
-                    return;
+                // page to decode and draw anew, so a burst is gathered for a frame and shown once. A change
+                // on its own — a message arriving, one's own going out — is shown at once, as before:
+                // gathering must never make the conversation feel slower to save work nobody sees.
+                let since = js_sys::Date::now() - handed_at;
+                if since < FRAME.as_millis() as f64 {
+                    sleep(Duration::from_millis((FRAME.as_millis() as f64 - since) as u64)).await;
+                    while let Some(Some(diffs)) = stream.next().now_or_never() {
+                        diffs.into_iter().for_each(|diff| diff.apply(&mut items));
+                    }
+                    if weak.strong_count() == 0 {
+                        return;
+                    }
                 }
                 hand(&changed, &list(&items));
+                handed_at = js_sys::Date::now();
                 ask_for_answers(&items, &answers, &mut asked);
             }
         });
