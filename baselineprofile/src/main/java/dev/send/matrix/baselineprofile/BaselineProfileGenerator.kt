@@ -32,8 +32,14 @@ class BaselineProfileGenerator {
     ) {
         pressHome()
         startActivityAndWait()
-        waitUntil(timeoutMs = 90_000) {
-            device.findObject(By.desc("Search")) != null || device.findObject(By.text("Get started")) != null
+        try {
+            waitUntil(timeoutMs = 120_000) {
+                device.findObject(By.text("Not now"))?.click()
+                device.findObject(By.text("Don't allow"))?.click()
+                device.findObject(By.desc("Search")) != null || device.findObject(By.text("Get started")) != null
+            }
+        } catch (timeout: IllegalStateException) {
+            throw IllegalStateException("No first screen; on screen: ${device.visibleTexts()}", timeout)
         }
         if (device.findObject(By.desc("Search")) == null) device.signInAsAlice()
         // Let the list publish and settle, then move it the way a thumb would.
