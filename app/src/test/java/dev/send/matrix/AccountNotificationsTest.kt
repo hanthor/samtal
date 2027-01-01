@@ -82,6 +82,9 @@ class AccountNotificationsTest {
         second = registry.prepare()
         registry.signedIn(second, "@a.moreau:work.example.com")
         registry.setProfile(second, "Alice at work", null)
+        // Published shortcuts are remembered for the whole process, which the tests share, while the
+        // system's side of them is reset between tests.
+        MessageNotifier.clearAll(first)
     }
 
     private val first get() = AccountContext(app, FIRST_ACCOUNT)

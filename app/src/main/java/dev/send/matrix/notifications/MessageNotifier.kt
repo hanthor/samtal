@@ -305,7 +305,9 @@ internal object MessageNotifier {
             // Android keeps those with a notification or a bubble also after newer ones took their place.
             ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
         ).map { it.id }.filter { splitAccountKey(it).first == account }
-        synchronized(publishedShortcuts) { ids.forEach { publishedShortcuts.remove(it) } }
+        // Every remembered shortcut of the account, not only the ones the system still has: one it trimmed
+        // must not be remembered as published once the account signs out or locks.
+        synchronized(publishedShortcuts) { publishedShortcuts.keys.removeAll { splitAccountKey(it).first == account } }
         synchronized(conversationPictures) { conversationPictures.keys.removeAll { splitAccountKey(it).first == account } }
         if (ids.isEmpty()) return
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
