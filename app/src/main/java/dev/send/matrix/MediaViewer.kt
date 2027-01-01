@@ -604,7 +604,7 @@ private fun saveToGallery(context: Context, file: File, attachment: MatrixAttach
     val uri = resolver.insert(collection, values) ?: throw IOException(str(R.string.mediastore_refused, name))
     try {
         val output = resolver.openOutputStream(uri) ?: throw IOException(str(R.string.cant_write, uri))
-        output.use { sink -> file.inputStream().use { it.copyTo(sink) } }
+        output.use { sink -> file.inputStream().use { it.copyLargeTo(sink) } }
         resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
     } catch (failure: Exception) {
         resolver.delete(uri, null, null)

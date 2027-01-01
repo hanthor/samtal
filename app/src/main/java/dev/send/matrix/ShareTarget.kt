@@ -86,7 +86,7 @@ internal fun copyToCache(context: Context, uri: Uri, dir: File, fallbackMimeType
     dir.mkdirs()
     val file = File(dir, name)
     val input = resolver.openInputStream(uri) ?: error(str(R.string.the_selected_file_could_not_be_read))
-    input.use { source -> file.outputStream().use { source.copyTo(it) } }
+    input.use { source -> file.outputStream().use { source.copyLargeTo(it) } }
     return SharedFile(file, name, mimeType)
 }
 
