@@ -18,6 +18,8 @@ const say = (text) => process.stdout.write(`${text}\n`);
 const step = (text) => say(`✓ ${text}`);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const people = [];
+/** Many screens tall on the phone. */
+const LONG = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the plan`).join("\n");
 
 async function person(name, displayName, keys = {}) {
   const username = `${name}-${run}`;
@@ -74,6 +76,8 @@ async function seed() {
   const group = await room(alice, bob, { name: "Hiking group", initial_state: [encrypted] });
   const old = await room(alice, bob, { name: "Old project", initial_state: [encrypted] });
   await alice.client.setRoomTag(old, "m.lowpriority", {});
+  await bob.client.sendTextMessage(old, LONG);
+  await bob.client.sendTextMessage(old, "That was all");
   for (let i = 1; i <= 25; i++) await bob.client.sendTextMessage(group, `walk ${i}`);
   for (const body of ["Are we still on for Saturday?", "I can bring the coffee"]) await bob.client.sendTextMessage(chat, body);
 
@@ -202,6 +206,32 @@ async function main() {
     await page.getByText("Archived chats").click();
     await see("Old project");
     step("the archived chat is listed apart");
+
+    await page.getByText("Old project").click();
+    await message("That was all").waitFor();
+    // Which pixel rows of the long message come into view, going up through it and down again.
+    const read = async (key) => {
+      const rows = new Set();
+      let height = 0;
+      for (let i = 0; i < 20; i++) {
+        if (i) await press(key);
+        const part = await page.evaluate(() => {
+          const list = document.querySelector(".chat").getBoundingClientRect();
+          const long = [...document.querySelectorAll(".msg")].find((node) => node.textContent.startsWith("Line 1 "));
+          const { top, height } = long.getBoundingClientRect();
+          return { from: Math.max(0, list.top - top), to: Math.min(height, list.bottom - top), height };
+        });
+        height = part.height;
+        for (let y = Math.ceil(part.from); y < part.to; y++) rows.add(y);
+      }
+      if (height < 640 || rows.size < height - 2) throw new Error(`${key}: ${rows.size} of ${height} px of a long message can be read`);
+    };
+    await read("ArrowUp");
+    await read("ArrowDown");
+    // Down ends in the message box, as before.
+    if (!(await page.getByLabel("Message").evaluate((node) => node === document.activeElement))) throw new Error("The message box was not reached");
+    step("a message taller than the screen can be read from end to end");
+    await phone("SoftRight");
     await press("Backspace");
     await title(/^Chats$/);
     await phone("SoftLeft");
@@ -209,6 +239,56 @@ async function main() {
     await page.getByText("Sign out", { exact: true }).last().click();
     await see("Matrix account");
     step("signed out");
+
+    const token = () => page.evaluate(() => JSON.parse(localStorage.getItem("samtal.session")).accessToken);
+    const revoke = async () => {
+      const headers = { authorization: `Bearer ${await token()}` };
+      const answer = await fetch(`${HOMESERVER}/_matrix/client/v3/logout`, { method: "POST", headers });
+      if (!answer.ok) throw new Error("The session could not be ended");
+    };
+    const signIn = async () => {
+      await page.getByText("Matrix account").click();
+      await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
+      await page.getByLabel("Username").fill(alice.username);
+      await page.getByLabel("Password").fill(PASSWORD);
+      await press("Enter");
+    };
+    await signIn();
+    await title("Verify this phone");
+    await revoke();
+    await title("Signed out");
+    await page.reload();
+    await title("Signed out");
+    await shot("signed-out");
+    step("a session ended elsewhere says so, at once and after a restart");
+    await press("Enter");
+    await see("Matrix account");
+
+    // The first sync never gets through, so nothing is stored yet.
+    await page.route("**/sync?*", (route) => route.abort());
+    await signIn();
+    await title("Can't reach the server");
+    await shot("unreachable");
+    await page.unroute("**/sync?*");
+    await title("Verify this phone");
+    step("a first sync that fails says so, and goes on when the server answers");
+    await phone("SoftLeft");
+    await title("Chats");
+    await phone("SoftLeft");
+    await page.getByText("Sign out").click();
+    await page.getByText("Sign out", { exact: true }).last().click();
+    await see("Matrix account");
+
+    await page.route("**/sync?*", (route) => route.abort());
+    await signIn();
+    await title("Can't reach the server");
+    await revoke();
+    await page.unroute("**/sync?*");
+    await page.reload();
+    await title("Signed out");
+    await press("Enter");
+    await see("Matrix account");
+    step("an ended session with nothing stored doesn't hang");
     if (errors.length) throw new Error(`Errors in the page: ${errors.join("; ")}`);
   } catch (error) {
     await shot("failure");

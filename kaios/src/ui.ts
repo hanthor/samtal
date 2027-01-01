@@ -65,8 +65,22 @@ function focusables(): HTMLElement[] {
   return [...$("screen").querySelectorAll<HTMLElement>("input, .row, .msg")];
 }
 
+/** Scrolls through a focused item that is taller than the screen. False once its end that way is in view. */
+function scrollWithin(item: HTMLElement | null, step: number): boolean {
+  const view = item?.closest(".chat") ?? $("screen");
+  if (!item || !view.contains(item)) return false;
+  const inner = item.getBoundingClientRect();
+  const outer = view.getBoundingClientRect();
+  const hidden = step > 0 ? inner.bottom - outer.bottom : outer.top - inner.top;
+  if (hidden <= 1) return false;
+  // A line or two stays in view, to read on from.
+  view.scrollTop += step * Math.min(hidden, outer.height - 40);
+  return true;
+}
+
 function move(step: number): void {
   const items = focusables();
+  if (scrollWithin(document.activeElement as HTMLElement | null, step)) return;
   const at = items.indexOf(document.activeElement as HTMLElement);
   const next = items[Math.max(0, Math.min(items.length - 1, at + step))];
   next?.focus();

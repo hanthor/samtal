@@ -1,4 +1,5 @@
 import {
+  HttpApiEvent,
   type MatrixClient,
   type MatrixEvent,
   MatrixEventEvent,
@@ -9,7 +10,7 @@ import {
 
 import "./style.css";
 import { accountOf, beeperAccount, bridgeOf, deliveries, encrypted, isBridged, nameOf, stateOf, textOf, writerOf } from "./chats.ts";
-import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
+import { clientFor, isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
 import { el, redraw, type Screen, show } from "./ui";
@@ -18,6 +19,8 @@ import { el, redraw, type Screen, show } from "./ui";
 const ROWS = 40;
 
 let client: MatrixClient;
+/** The server no longer knows this session: its notice stays, whatever was still on its way to another screen. */
+let signedOut = false;
 let onChange: (() => void) | undefined;
 
 function message(title: string, text: string): void {
@@ -152,15 +155,12 @@ function matrixForm(): void {
 
 async function open(session: Session): Promise<void> {
   message("Samtal", "Loading your chats… The first time takes longest.");
+  client = clientFor(session);
+  client.on(HttpApiEvent.SessionLoggedOut, ended);
   try {
-    client = await start(session);
+    await start(client, () => cantStart("Can't reach the server", "Still trying. Your chats open when it answers."));
   } catch (error) {
-    show({
-      title: "Couldn't start",
-      left: { label: "Sign out", run: () => (localStorage.clear(), location.reload()) },
-      right: { label: "Retry", run: () => location.reload() },
-      render: (root) => root.append(el("p", { className: "note error" }, reason(error))),
-    });
+    cantStart("Couldn't start", reason(error));
     return;
   }
   // Many events arrive at once during a sync; one redraw covers them.
@@ -181,7 +181,33 @@ async function open(session: Session): Promise<void> {
   else verify();
 }
 
+function cantStart(title: string, text: string): void {
+  if (signedOut) return;
+  show({
+    title,
+    left: { label: "Sign out", run: signOut },
+    right: { label: "Retry", run: () => location.reload() },
+    render: (root) => root.append(el("p", { className: "note error" }, text)),
+  });
+}
+
+/** Signed out from another device, or by the server. The chats here can't be brought up to date any more. */
+function ended(): void {
+  if (signedOut) return;
+  signedOut = true;
+  onChange = undefined;
+  show({
+    title: "Signed out",
+    ok: { label: "Sign in", run: signOut },
+    render: (root) =>
+      root.append(
+        el("p", { className: "note" }, "This phone was signed out from another device or by the server. Sign in again to see your chats."),
+      ),
+  });
+}
+
 function verify(): void {
+  if (signedOut) return;
   onChange = undefined;
   form(
     "Verify this phone",
@@ -218,6 +244,7 @@ function lastMessageOf(room: Room): MatrixEvent | undefined {
 const unread = (room: Room) => room.getUnreadNotificationCount(NotificationCountType.Total) ?? 0;
 
 function chats(focus?: string, limit = ROWS, archived = false): void {
+  if (signedOut) return;
   const screen: Screen = {
     title: archived ? "Archived" : "Chats",
     back: archived ? () => chats() : undefined,
@@ -314,6 +341,8 @@ function chat(room: Room, limit: number, archived: boolean): void {
     const events = messagesOf(room);
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
+    // Where on the screen the focused message is, which may be read halfway.
+    const offset = focused ? (document.activeElement as HTMLElement).offsetTop - list.scrollTop : 0;
     // The room's bridge, parsed once for the draw, not once per message in it.
     const botId = bridgeOf(room)?.botId ?? null;
     const reports = deliveries(room, botId);
@@ -337,8 +366,11 @@ function chat(room: Room, limit: number, archived: boolean): void {
         return node;
       }),
     );
-    if (focused) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
-    else if (atEnd) list.scrollTop = list.scrollHeight;
+    const again = focused && list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`);
+    if (again) {
+      again.focus({ preventScroll: true });
+      list.scrollTop = again.offsetTop - offset;
+    } else if (atEnd) list.scrollTop = list.scrollHeight;
     const last = events.at(-1);
     if (last && !last.status && last.getId() !== read && !document.hidden) {
       read = last.getId()!;

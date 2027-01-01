@@ -64,20 +64,25 @@ export async function login(baseUrl: string, request: LoginRequest): Promise<Ses
   return session;
 }
 
-export async function start(session: Session): Promise<MatrixClient> {
+export function clientFor(session: Session): MatrixClient {
   // Kept across launches, so that only the first sync downloads every chat.
   const store = new IndexedDBStore({ indexedDB, localStorage, dbName: STORE });
-  const client = createClient({
+  return createClient({
     ...session,
     store,
     cryptoCallbacks: {
       getSecretStorageKey: async ({ keys }) => (secretKey ? [Object.keys(keys)[0], secretKey] : null),
     },
   });
-  await store.startup();
+}
+
+/** Resolves once there are chats to show. `onTrouble` hears of a first sync that fails; it is tried again all the same. */
+export async function start(client: MatrixClient, onTrouble: () => void): Promise<void> {
+  await client.store.startup();
   await client.initRustCrypto({ cryptoDatabasePrefix: STORE });
   const ready = new Promise<void>((resolve) => {
     const onSync = (state: SyncState) => {
+      if (state === SyncState.Error) onTrouble();
       if (state !== SyncState.Prepared && state !== SyncState.Syncing) return;
       client.off(ClientEvent.Sync, onSync);
       resolve();
@@ -87,7 +92,6 @@ export async function start(session: Session): Promise<MatrixClient> {
   // A small first page of each chat: a flip phone has little memory.
   await client.startClient({ initialSyncLimit: 10, lazyLoadMembers: true });
   await ready;
-  return client;
 }
 
 export async function isVerified(client: MatrixClient): Promise<boolean> {
