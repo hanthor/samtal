@@ -9,20 +9,20 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.GraphicEq
@@ -45,12 +45,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -86,7 +89,9 @@ internal fun copyToCache(context: Context, uri: Uri, dir: File, fallbackMimeType
     dir.mkdirs()
     val file = File(dir, name)
     val input = resolver.openInputStream(uri) ?: error(str(R.string.the_selected_file_could_not_be_read))
-    input.use { source -> file.outputStream().use { source.copyTo(it) } }
+    // A large buffer: copyTo's 8 KiB default is 12,800 read/write pairs for a 100 MiB video shared in (or
+    // picked), each pair a trip through the provider; 256 KiB is 400.
+    input.use { source -> file.outputStream().use { source.copyTo(it, bufferSize = MEDIA_COPY_BUFFER_BYTES) } }
     return SharedFile(file, name, mimeType)
 }
 
@@ -99,6 +104,8 @@ internal object ShareTarget {
     const val CATEGORY_SHARE_TARGET = "dev.send.matrix.category.SHARE_TARGET"
     private const val DIR = "share"
     private const val MANIFEST = "share.json"
+    /** How many shared files are copied into the cache together while staging (see [asyncBounded]). */
+    private const val COPIES_AT_ONCE = 4
 
     private fun root(context: Context): File = context.cacheDir.resolve(DIR)
 
@@ -112,8 +119,8 @@ internal object ShareTarget {
      * Returns null for other intents or when nothing was shared. `file:` URIs and Send's own provider are refused,
      * so a share can't pick up Send's private files.
      */
-    fun stage(context: Context, intent: Intent): SharePayload? {
-        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE && intent.action != Intent.ACTION_PROCESS_TEXT) return null
+    suspend fun stage(context: Context, intent: Intent): SharePayload? = withContext(Dispatchers.IO) {
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE && intent.action != Intent.ACTION_PROCESS_TEXT) return@withContext null
         val text = sharedText(intent)
         val uris = LinkedHashSet<Uri>()
         if (intent.action == Intent.ACTION_SEND) {
@@ -122,27 +129,36 @@ internal object ShareTarget {
             intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(uris::addAll)
         }
         intent.clipData?.let { clip -> for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(uris::add) }
-        if (text == null && uris.isEmpty()) return null
+        if (text == null && uris.isEmpty()) return@withContext null
         val id = UUID.randomUUID().toString()
         val dir = root(context).resolve(id)
         val fallbackType = intent.type?.takeUnless { '*' in it }
-        val files = ArrayList<SharedFile>(uris.size)
-        var unreadable = 0
-        uris.forEachIndexed { index, uri ->
+        // Copied a few at a time, as the composer stages picked files: each copy pays its provider's
+        // getType, name query and open before any bytes move, and this translucent activity waits for
+        // the whole share, so a slow provider at a modelled 100 ms a file kept it waiting 2.0 s for
+        // twenty photos copied in a row, where four at a time is ~0.5 s. Awaited in share order, so
+        // the files, their numbered directories and the unreadable count are the sequential loop's,
+        // however the copies finish; one that can't be read still only counts as unreadable.
+        val copied = asyncBounded(uris.withIndex().toList(), COPIES_AT_ONCE) { (index, uri) ->
             val allowed = uri.scheme == ContentResolver.SCHEME_CONTENT && uri.authority?.startsWith(context.packageName) == false
-            val copied = if (allowed) {
+            if (!allowed) {
+                null
+            } else {
                 try {
                     copyToCache(context, uri, dir.resolve(index.toString()), fallbackType)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: Exception) {
                     android.util.Log.w("ShareTarget", "A shared item could not be read", failure)
                     null
                 }
-            } else null
-            if (copied != null) files += copied else unreadable++
-        }
+            }
+        }.awaitAll()
+        val files = copied.filterNotNull()
+        val unreadable = copied.size - files.size
         if (text == null && files.isEmpty()) {
             dir.deleteRecursively()
-            return null
+            return@withContext null
         }
         val payload = SharePayload(id, text, files, unreadable, intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID))
         dir.mkdirs()
@@ -154,7 +170,7 @@ internal object ShareTarget {
                 .put("files", JSONArray(files.map { JSONObject().put("dir", it.file.parentFile?.name).put("name", it.name).put("mime", it.mimeType) }))
                 .toString(),
         )
-        return payload
+        payload
     }
 
     /** Text from `EXTRA_TEXT`, led by `EXTRA_SUBJECT` (a page title, say) when that isn't already part of it. */
@@ -218,7 +234,7 @@ class ShareActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val shared = intent
         lifecycleScope.launch {
-            val payload = withContext(Dispatchers.IO) { ShareTarget.stage(applicationContext, shared) }
+            val payload = ShareTarget.stage(applicationContext, shared)
             if (payload != null) {
                 startActivity(ShareTarget.openIntent(this@ShareActivity, payload.id))
             } else {
@@ -323,34 +339,45 @@ internal fun ShareConfirmDialog(
         onDismissRequest = onCancel,
         title = { Text(str(R.string.send_to, recipient)) },
         text = {
-            Column(
-                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            // Lazy, not a scrolling column of every file: a hundred-photo share composed a hundred
+            // rows and started a hundred thumbnail decodes (up to ~14.7 MB of 192 px bitmaps) before
+            // Send was even tapped, where the 360 dp window shows about six rows, so about six decode.
+            LazyColumn(
+                Modifier.heightIn(max = 360.dp).testTag("share-confirm-files"),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (newChatWith != null) {
-                    Text(str(R.string.this_starts_a_new_chat_with, newChatWith), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    item(key = "new-chat", contentType = "note") {
+                        Text(str(R.string.this_starts_a_new_chat_with, newChatWith), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
                 }
                 if (share.files.isNotEmpty()) {
-                    Text(shareSummary(share), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    for (file in share.files) SharedFileRow(file)
+                    item(key = "summary", contentType = "note") {
+                        Text(shareSummary(share), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    items(share.files, key = { it.file.absolutePath }, contentType = { "shared-file" }) { file -> SharedFileRow(file) }
                 }
                 if (share.text != null) {
-                    Surface(shape = RoundedCornerShape(20.dp), color = colors.secondaryContainer) {
-                        Text(
-                            share.text,
-                            maxLines = 8,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("share-text"),
-                        )
+                    item(key = "text", contentType = "text") {
+                        Surface(shape = RoundedCornerShape(20.dp), color = colors.secondaryContainer) {
+                            Text(
+                                share.text,
+                                maxLines = 8,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("share-text"),
+                            )
+                        }
                     }
                 }
                 if (share.unreadable > 0) {
-                    Text(
-                        plural(R.plurals.items_couldnt_be_read_and_wont_be, share.unreadable),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.error,
-                    )
+                    item(key = "unreadable", contentType = "note") {
+                        Text(
+                            plural(R.plurals.items_couldnt_be_read_and_wont_be, share.unreadable),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.error,
+                        )
+                    }
                 }
             }
         },
@@ -359,11 +386,15 @@ internal fun ShareConfirmDialog(
     )
 }
 
-/** A file in the confirmation: a thumbnail for photos and videos, an icon otherwise, and its name. */
+/**
+ * A file in the confirmation: a thumbnail for photos and videos, an icon otherwise, and its name.
+ * One TalkBack stop naming the file: the tile beside the name is not described again, where the
+ * thumbnail's "Preview of <name>" (or the icon's name) and then the name itself stopped twice a file.
+ */
 @Composable
 private fun SharedFileRow(file: SharedFile) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        StagedFileTile(file, Modifier.size(56.dp))
+    Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+        StagedFileTile(file, Modifier.size(56.dp), described = false)
         Text(
             file.name,
             maxLines = 2,
@@ -374,23 +405,41 @@ private fun SharedFileRow(file: SharedFile) {
     }
 }
 
-/** A staged file as a rounded tile: a thumbnail for photos and videos, a file (or audio) icon otherwise. */
+/**
+ * Thumbnails of staged files already decoded, a handful at a time: a tile scrolling out of the tray and back
+ * (or the tray reopening) showed its icon and decoded the same picture again. Keyed by the file as it stands,
+ * so a file replaced at the same path is decoded afresh. At 192px a thumbnail is at most ~144 KiB.
+ */
+private object StagedThumbnails : LruCache<String, Bitmap>(16)
+
+private fun stagedThumbnailKey(file: SharedFile): String =
+    "${file.file.absolutePath}|${file.mimeType}|${file.file.length()}|${file.file.lastModified()}"
+
+/**
+ * A staged file as a rounded tile: a thumbnail for photos and videos, a file (or audio) icon otherwise.
+ * Without [described] TalkBack skips it, for places that name the file next to it.
+ */
 @Composable
-internal fun StagedFileTile(file: SharedFile, modifier: Modifier = Modifier) {
+internal fun StagedFileTile(file: SharedFile, modifier: Modifier = Modifier, described: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    val thumbnail by produceState<ImageBitmap?>(null, file.file) {
-        value = withContext(Dispatchers.IO) { shareThumbnail(file, 192) }?.asImageBitmap()
+    val key = remember(file.file, file.mimeType) { stagedThumbnailKey(file) }
+    val thumbnail by produceState<ImageBitmap?>(StagedThumbnails.get(key)?.asImageBitmap(), key) {
+        if (value == null) {
+            val decoded = withContext(Dispatchers.IO) { shareThumbnail(file, 192) }
+            if (decoded != null) StagedThumbnails.put(key, decoded)
+            value = decoded?.asImageBitmap()
+        }
     }
     Box(modifier.clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         val shown = thumbnail
         if (shown != null) {
-            Image(shown, contentDescription = str(R.string.preview_of, file.name), contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            Image(shown, contentDescription = if (described) str(R.string.preview_of, file.name) else null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         } else {
             Surface(color = colors.surfaceContainerHighest, modifier = Modifier.matchParentSize()) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         if (file.mimeType.startsWith("audio/")) Icons.Filled.GraphicEq else Icons.AutoMirrored.Outlined.InsertDriveFile,
-                        contentDescription = file.name,
+                        contentDescription = if (described) file.name else null,
                         tint = colors.onSurfaceVariant,
                     )
                 }

@@ -37,9 +37,23 @@ internal data class FoundRecipients(
 }
 
 /**
+ * What a recipient search needs of [rooms], [known] and [hidden] whatever was typed: who already has a
+ * conversation (or is hidden), and the known people by ID. Built once and kept across keystrokes, this
+ * is two hash structures of every conversation and person that were otherwise rebuilt per keystroke.
+ * It is never mutated by a search, so one index serves every query until its inputs change.
+ */
+internal class RecipientIndex(rooms: List<MatrixRoom>, known: List<KnownPerson>, hidden: Set<String>) {
+    val withConversation: Set<String> = rooms.mapNotNullTo(HashSet(hidden)) { it.dmUserId }
+    val knownById: Map<String, KnownPerson> = known.associateBy { it.userId }
+}
+
+/**
  * One search over conversations and people. [rooms] keep their order; with nothing typed they are all there is.
  * Someone with a conversation in [rooms] is found as that conversation, also by the name that the phone's [contacts] or
  * the [directory] have for them. Nobody in [hidden] is offered, nor anyone behind a bridge, whom Matrix can't start a chat with.
+ * [index], where the caller keeps one across keystrokes, must be [RecipientIndex] of these same
+ * [rooms], [known] and [hidden]. Without [withPeople] only the conversations are found, and none of
+ * the people structures are built at all.
  */
 internal fun findRecipients(
     typed: String,
@@ -48,6 +62,8 @@ internal fun findRecipients(
     contacts: Collection<PhoneContact> = emptyList(),
     directory: List<KnownPerson> = emptyList(),
     hidden: Set<String> = emptySet(),
+    index: RecipientIndex? = null,
+    withPeople: Boolean = true,
 ): FoundRecipients {
     val text = typed.trim()
     if (text.isEmpty()) return FoundRecipients(rooms)
@@ -56,10 +72,12 @@ internal fun findRecipients(
     val matching = rooms.filter { room ->
         room.name.contains(text, ignoreCase = true) || room.dmUserId?.let { it.contains(text, ignoreCase = true) || it in named } == true
     }
-    val taken = rooms.mapNotNullTo(HashSet(hidden)) { it.dmUserId }
-    val knownById = known.associateBy { it.userId }
-    fun offered(person: KnownPerson) = !person.bridged && taken.add(person.userId)
-    val people = contactNames.map { (userId, name) -> knownById[userId]?.copy(name = name) ?: KnownPerson(userId, name) }.filter(::offered) +
+    if (!withPeople) return FoundRecipients(matching)
+    val index = index ?: RecipientIndex(rooms, known, hidden)
+    // Only who this query has offered, a handful: the index's set is read, never copied or added to.
+    val offeredIds = HashSet<String>()
+    fun offered(person: KnownPerson) = !person.bridged && person.userId !in index.withConversation && offeredIds.add(person.userId)
+    val people = contactNames.map { (userId, name) -> index.knownById[userId]?.copy(name = name) ?: KnownPerson(userId, name) }.filter(::offered) +
         known.filter { it.matches(text) && offered(it) }
     val more = directory.filter(::offered)
     val typedId = if (isMatrixUserId(text)) KnownPerson(text, localPart(text)).takeIf(::offered) else null

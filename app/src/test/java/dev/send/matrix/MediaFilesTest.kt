@@ -362,4 +362,44 @@ class MediaFilesTest {
         assertTrue(runCatching { downloadTo(dest, { false }, { error("offline") }) }.exceptionOrNull() is IllegalStateException)
         assertFalse(dest.exists())
     }
+
+    /** Staging and share-sending run a few files together, never all of them, and keep their order. */
+    @Test
+    fun boundedWorkRunsAFewAtOnceAndKeepsItsOrder() = run {
+        val running = AtomicInteger()
+        val mostAtOnce = AtomicInteger()
+        // Later items finish first; the results still come back in the items' own order.
+        val results = asyncBounded((1..12).toList(), atOnce = 3) { item ->
+            val now = running.incrementAndGet()
+            mostAtOnce.updateAndGet { maxOf(it, now) }
+            try {
+                delay((13 - item) * 5L)
+                item * 10
+            } finally {
+                running.decrementAndGet()
+            }
+        }.awaitAll()
+        assertEquals((1..12).map { it * 10 }, results)
+        assertTrue("at most three together, was ${mostAtOnce.get()}", mostAtOnce.get() in 2..3)
+        // One item failing does not stop the others being attempted.
+        val attempted = AtomicInteger()
+        val outcomes = asyncBounded((1..6).toList(), atOnce = 2) { item ->
+            attempted.incrementAndGet()
+            runCatching { if (item == 2) error("no") else item }
+        }.awaitAll()
+        assertEquals(6, attempted.get())
+        assertEquals(listOf(1, null, 3, 4, 5, 6), outcomes.map { it.getOrNull() })
+    }
+
+    /** The media-sized copy buffer moves the same bytes, empty and many-buffer files alike. */
+    @Test
+    fun copyingMediaMovesEveryByte() {
+        val big = ByteArray(MEDIA_COPY_BUFFER_BYTES * 3 + 17) { (it % 251).toByte() }
+        val out = java.io.ByteArrayOutputStream()
+        assertEquals(big.size.toLong(), java.io.ByteArrayInputStream(big).copyLargeTo(out))
+        assertArrayEquals(big, out.toByteArray())
+        val empty = java.io.ByteArrayOutputStream()
+        assertEquals(0L, java.io.ByteArrayInputStream(ByteArray(0)).copyLargeTo(empty))
+        assertEquals(0, empty.size())
+    }
 }

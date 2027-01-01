@@ -32,6 +32,15 @@ class ChatFeaturesTest {
     }
 
     @Test
+    fun chatSettingsReadFromParsedAccountDataMatchTheText() {
+        // The server's copy arrives already parsed; reading it must not need it turned back into text.
+        val json = chatSettingsJson(mapOf("!a:x" to ChatSettings(theme = "Teal", mutedUntilMillis = now + 1)), now)
+        assertEquals(parseChatSettings(json, now), parseChatSettings(org.json.JSONObject(json), now))
+        assertEquals(emptyMap<String, ChatSettings>(), parseChatSettings(null as org.json.JSONObject?, now))
+        assertEquals(emptyMap<String, ChatSettings>(), parseChatSettings(org.json.JSONObject("{}"), now))
+    }
+
+    @Test
     fun unreadableChatSettingsCountAsNone() {
         for (json in listOf(null, "", "not json", "{}", """{"rooms":[]}""", """{"rooms":{"!a:x":7}}""")) {
             assertEquals(json, emptyMap<String, ChatSettings>(), parseChatSettings(json, now))

@@ -1,15 +1,23 @@
 package dev.send.matrix
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +68,39 @@ class ShareSearchUiTest {
         compose.onNodeWithText("@sam:x").performClick()
         compose.onNodeWithText("Send").performClick()
         assertEquals(listOf("person @sam:x"), calls)
+    }
+
+    private fun photos(count: Int) = SharePayload(
+        "1", null,
+        (0 until count).map { SharedFile(File("/share/photo-$it.jpg"), "photo-$it.jpg", "image/jpeg") },
+        0, null,
+    )
+
+    @Test
+    fun aHundredPhotosComposeOnlyTheRowsOnShow() {
+        compose.setContent { SendTheme(ThemeChoice.Light) { ShareConfirmDialog(photos(100), "Maya", onSend = {}, onCancel = {}) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("100 photos").assertIsDisplayed()
+        compose.onNodeWithText("photo-0.jpg").assertIsDisplayed()
+        // The 360 dp window shows about six 56 dp rows: only those compose (and decode a thumbnail),
+        // not all hundred. One TalkBack stop per file, naming it once, thumbnail undescribed.
+        val composed = compose.onAllNodes(hasText("photo-", substring = true)).fetchSemanticsNodes().size
+        assertTrue("composed $composed of 100 rows", composed in 1..12)
+        compose.onAllNodesWithText("photo-0.jpg").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("Preview of photo-0.jpg").assertCountEquals(0)
+        assertEquals(0, count("photo-99.jpg"))
+        // The rest are still there to scroll to: summary, then the hundred files.
+        compose.onNodeWithTag("share-confirm-files").performScrollToIndex(100)
+        compose.onNodeWithText("photo-99.jpg").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSmallShareDoesNotStretchTheConfirmation() {
+        compose.setContent { SendTheme(ThemeChoice.Light) { ShareConfirmDialog(photos(1), "Maya", onSend = {}, onCancel = {}) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("photo-0.jpg").assertIsDisplayed()
+        val height = with(compose.density) { compose.onNodeWithTag("share-confirm-files").fetchSemanticsNode().boundsInRoot.height.toDp() }
+        assertTrue("one photo took $height of the 360.dp window", height < 200.dp)
     }
 
     @Test

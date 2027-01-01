@@ -17,7 +17,7 @@ import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
 import { callable } from "./call-rules.ts";
 import type { First } from "./boot.ts";
 import { breathe } from "./breathe.ts";
-import { bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
+import { botOf, bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { watchContacts } from "./contacts.ts";
 import { placer } from "./inbox.ts";
 import { openActions } from "./message-ui.ts";
@@ -25,6 +25,7 @@ import { ask, isMessage, lastMessage } from "./recency.ts";
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
 import { answerCode, BEEPER_HOMESERVER, sendCode } from "./rules/beeper.ts";
 import { effectiveServerInput, isBeeper, typedMxid } from "./rules/servers.ts";
+import { clockTime } from "./rules/time.ts";
 import { fetchImage, type Media, mediaOf } from "./media.ts";
 import { dismiss, dismissAll, notificationState, notify, toggleNotifications } from "./notify.ts";
 import { checkPush, forgetPush, syncPush, testPush } from "./push.ts";
@@ -409,7 +410,8 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
         if (last?.shouldAttemptDecryption()) void client.decryptEventIfNeeded(last);
         if (unsure) ask(client, room, () => onChange?.());
         const count = unread(room);
-        const name = nameOf(client, room);
+        const bridge = bridgeOf(room);
+        const name = nameOf(client, room, bridge);
         const marks = [pinned && "📌", !encrypted(room) && "🔓"].filter(Boolean).join("");
         const waiting = queue.items(room.roomId);
         const draft = drafts.of(room.roomId);
@@ -417,7 +419,7 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
           ? `✎ ${waiting.length} ${waiting.some((one) => one.failed) ? "not sent" : "waiting to send"}`
           : draft
             ? `Draft: ${draft.text}`
-            : [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
+            : [bridge?.name, last ? textOf(last, isBridged(last, bridge?.botId ?? null)) : ""].filter(Boolean).join(" · ");
         const row = el(
           "button",
           { className: count ? "row unread" : "row", onclick: () => chat(room, limit, archived) },
@@ -679,7 +681,10 @@ function chat(
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
     const scrolled = list.scrollTop;
-    const reports = deliveries(room);
+    // The room's bridge, parsed once for the draw, not once per message in it.
+    const botId = botOf(room);
+    const reports = deliveries(room, botId);
+    const myId = client.getUserId();
     media.clear();
     const mode = composing.get(room.roomId);
     const target = mode && room.findEventById(mode.edit ?? mode.reply!);
@@ -692,7 +697,7 @@ function chat(
       target && !target.isRedacted()
         ? mode!.edit
           ? `✎ Editing: ${plainText(room, target)}`
-          : `↩ ${writerOf(room, target).name}: ${writerOf(room, target).text}`
+          : `↩ ${writerOf(room, target, botId).name}: ${writerOf(room, target, botId).text}`
         : "";
     about.hidden = !about.textContent;
     retitle(screen, nameOf(client, room));
@@ -707,10 +712,10 @@ function chat(
       ...(more ? [top] : []),
       ...kept.slice(0, Math.max(joins, 0)).map(savedBubble),
       ...events.map((event) => {
-        const mine = event.getSender() === client.getUserId();
-        const writer = writerOf(room, event);
+        const mine = event.getSender() === myId;
+        const writer = writerOf(room, event, botId);
         const who = mine ? "" : writer.name;
-        const time = new Date(event.getTs()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const time = clockTime(event.getTs());
         const report = mine ? reports[event.getId()!] : undefined;
         const state =
           event.status === "not_sent" ? " · not sent"
@@ -721,7 +726,7 @@ function chat(
         const node = el("div", { className: mine ? "msg mine" : "msg", tabIndex: -1 }, writer.text);
         if (event.replyEventId && !event.isRedacted()) {
           const original = quotedIn(room, event.replyEventId);
-          const said = original ? writerOf(room, original) : undefined;
+          const said = original ? writerOf(room, original, botId) : undefined;
           node.prepend(el("span", { className: "quote" }, said ? `${said.name}: ${said.text}` : "Reply to an earlier message"));
         }
         const edited = event.replacingEvent() && !event.isRedacted() ? " · edited" : "";
@@ -732,7 +737,7 @@ function chat(
           node.append(el("span", { className: "reactions" }, ...chips));
         }
         node.dataset.id = event.getId();
-        const found = mediaOf(event, isBridged(room, event));
+        const found = mediaOf(event, isBridged(event, botId));
         if (found) {
           media.set(event.getId()!, found);
           node.dataset.media = found.kind;

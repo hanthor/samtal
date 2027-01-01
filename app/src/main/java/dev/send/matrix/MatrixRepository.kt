@@ -516,6 +516,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val syncLock = Mutex()
     /** Serialises [restore] so a notification action, a worker and the activity never build two clients on one store. */
     private val restoreLock = Mutex()
+    /**
+     * What sign-in discovery last found, for five minutes ([DiscoveryCache]): the sign-in screen asks a
+     * server how it signs people in, and signing in then used to resolve its well-known and read its
+     * login details all over again before the login itself. Per account instance, which is the one
+     * signing in; a recreated repository simply asks again, as before.
+     */
+    private val discoveryCache = DiscoveryCache()
+    /** Security-status refreshes coalesced to one running plus one trailing ([CoalescedRefresh]). */
+    private val securityRefresh = CoalescedRefresh()
     @Volatile private var notificationClient: NotificationClient? = null
     private val notificationClientLock = Mutex()
     @Volatile private var notificationSettings: NotificationSettings? = null
@@ -576,6 +585,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         save = { saveSealed(KEY_ROOM_MARKS, it) },
         classic = { usesClassicSync() },
         beeper = { beeperAccount },
+        mainSyncCaughtUp = { classicMainSyncCaughtUp() },
         changed = { renamed ->
             synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
             refreshRooms(renamed)
@@ -663,7 +673,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             client?.getRoom(roomId)?.use { room ->
                 if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
             }
-            refreshRoom(roomId)
+            // Only where the list still shows something to clear: a busy conversation watched on screen
+            // sends a receipt every few seconds, and re-publishing the whole list for each, when it
+            // already shows read, is the list put together again to say what it already says.
+            val shown = _joinedRooms.value.firstOrNull { it.id == roomId }
+            if (receiptRefreshNeeded(shown?.unreadCount, shown?.markedUnread == true)) refreshRoom(roomId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -897,6 +911,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 // Signed in already: restoring the session on this client as well would crash the SDK.
                 saveAuthenticatedClient(sdk)
             } catch (error: Exception) {
+                discoveryCache.invalidate(server)
                 sdk.close()
                 throw error
             }
@@ -933,19 +948,34 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** Asks [server] (a name, an address or a Matrix ID) how it signs people in. Nothing is kept of it on this device. */
+    /**
+     * Asks [server] (a name, an address or a Matrix ID) how it signs people in. The answer is kept
+     * in memory for five minutes ([discoveryCache]) so signing in does not ask it all again;
+     * nothing is kept on this device beyond that.
+     */
     internal suspend fun signInWays(server: String): SignInWays = withContext(Dispatchers.IO) {
-        val url = resolveHomeserverUrl(server)
+        discoveryCache.get(server, android.os.SystemClock.elapsedRealtime())?.ways?.let { return@withContext it }
+        val (url, cacheable) = resolveDiscovery(server)
         val name = serverLabel(server)
         val beeper = needsClassicSync(url)
+        var browser: BrowserSignIn? = null
+        // Only a complete answer is cached: a QR check that failed may be a server that didn't answer.
+        var complete = false
         val ways = try {
             reaching(url) {
                 ClientBuilder().homeserverUrl(url).slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE).inMemoryStore().build().use { sdk ->
                     val found = sdk.homeserverLoginDetails().use {
-                        SignInWays(browser = it.supportsOauthLogin() || it.supportsSsoLogin(), password = it.supportsPasswordLogin(), qr = false, beeper = beeper)
+                        val oauth = it.supportsOauthLogin()
+                        val sso = it.supportsSsoLogin()
+                        browser = when {
+                            oauth -> BrowserSignIn.OAuth
+                            sso -> BrowserSignIn.Sso
+                            else -> null
+                        }
+                        SignInWays(browser = oauth || sso, password = it.supportsPasswordLogin(), qr = false, beeper = beeper)
                     }
                     try {
-                        found.copy(qr = sdk.isLoginWithQrCodeSupported())
+                        found.copy(qr = sdk.isLoginWithQrCodeSupported()).also { complete = true }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -958,12 +988,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (explained: IllegalStateException) {
+            discoveryCache.invalidate(server)
             throw explained
         } catch (failure: Exception) {
+            discoveryCache.invalidate(server)
             android.util.Log.w(TAG, "The server's ways to sign in could not be read", failure)
             throw IllegalStateException(str(R.string.doesnt_answer_like_a_matrix_server_check, name), failure)
         }
-        check(ways.any) { str(R.string.doesnt_offer_a_way_to_sign_in, name) }
+        if (!ways.any) {
+            discoveryCache.invalidate(server)
+            error(str(R.string.doesnt_offer_a_way_to_sign_in, name))
+        }
+        if (cacheable && complete) {
+            discoveryCache.put(server, url, ways = ways, browser = browser, nowMillis = android.os.SystemClock.elapsedRealtime())
+        }
         ways
     }
 
@@ -975,11 +1013,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun beginSsoLogin(homeserver: String): String = withContext(Dispatchers.IO) {
         cancelSsoLogin()
         discardUnrestorableStore()
-        val url = resolveHomeserverUrl(homeserver)
-        val sdk = createClient(url)
+        val cached = discoveryCache.get(homeserver, android.os.SystemClock.elapsedRealtime())
+        val (url, cacheable) = resolveDiscovery(homeserver)
+        val sdk = try {
+            createClient(url)
+        } catch (error: Exception) {
+            discoveryCache.invalidate(homeserver)
+            throw error
+        }
         try {
             reaching(url) {
-                val way = sdk.homeserverLoginDetails().use { browserSignIn(oauth = it.supportsOauthLogin(), sso = it.supportsSsoLogin()) }
+                // The sign-in screen already asked which browser sign-in this server has; only ask again
+                // when that answer is not cached for this exact input and address.
+                val way = cached?.takeIf { it.url == url }?.browser
+                    ?: sdk.homeserverLoginDetails().use { browserSignIn(oauth = it.supportsOauthLogin(), sso = it.supportsSsoLogin()) }
+                        .also { fresh ->
+                            if (cacheable) discoveryCache.put(homeserver, url, browser = fresh, nowMillis = android.os.SystemClock.elapsedRealtime())
+                        }
                 val handler = if (way == BrowserSignIn.Sso) sdk.startSsoLogin(SSO_REDIRECT_URI, null) else null
                 val page = handler?.url() ?: sdk.urlForOauth(oauthConfiguration(), null, null, null, null).use { it.loginUrl() }
                 ssoClient = sdk
@@ -988,6 +1038,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 page
             }
         } catch (error: Exception) {
+            // Whatever was cached may be why this failed (a delegation that moved): the retry asks afresh.
+            discoveryCache.invalidate(homeserver)
             sdk.close()
             throw error
         }
@@ -1020,12 +1072,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
-        val url = resolveHomeserverUrl(effectiveServerInput(homeserver, user))
-        val sdk = createClient(url)
+        val input = effectiveServerInput(homeserver, user)
+        val url = resolveHomeserverUrl(input)
+        val sdk = try {
+            createClient(url)
+        } catch (error: Exception) {
+            discoveryCache.invalidate(input)
+            throw error
+        }
         try {
             reaching(url) { sdk.login(user, password, "Samtal Android", null) }
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
+            // Whatever was cached may be why this failed (a delegation that moved): the retry asks afresh.
+            discoveryCache.invalidate(input)
             sdk.close()
             throw error
         }
@@ -1257,6 +1317,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private fun usesClassicSync(): Boolean = classicSyncEverywhere || beeperAccount
 
+    /** Whether [roomMarks] may ask over the classic sync without acknowledging this sync's to-device messages. */
+    private fun classicMainSyncCaughtUp(): Boolean = classicSync?.arrivedWithin(MAIN_SYNC_FRESH_MS) == true
+
     private fun classicSync(sdk: Client): ClassicSync = ClassicSync(
         repositoryScope, now = android.os.SystemClock::elapsedRealtime,
         request = { timeout ->
@@ -1419,33 +1482,22 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 android.util.Log.w(TAG, "Spaces could not be followed", error)
             }
         }
+        // Together, not one after another: own profile, chat settings and Trash each wait on the homeserver, and
+        // none of these reads needs another's answer (see refreshListStateTogether). The Trash purge still waits
+        // for the Trash read it purges from.
         repositoryScope.launch {
-            try {
-                refreshOwnProfile()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Own profile could not be read", error)
-            }
-            try {
-                refreshIgnoredUsers()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Blocked users could not be read", error)
-            }
-            try {
-                refreshStarred()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Starred messages could not be read", error)
-            }
-            try {
-                refreshChatSettings()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Chat settings could not be read", error)
-            }
-            try {
-                refreshTrash()
-                purgeTrash()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Trash could not be read", error)
-            }
+            refreshListStateTogether(
+                listOf(
+                    ListStateRead("Own profile could not be read") { refreshOwnProfile() },
+                    ListStateRead("Blocked users could not be read") { refreshIgnoredUsers() },
+                    ListStateRead("Starred messages could not be read") { refreshStarred() },
+                    ListStateRead("Chat settings could not be read") { refreshChatSettings() },
+                    ListStateRead("Trash could not be read") {
+                        refreshTrash()
+                        purgeTrash()
+                    },
+                ),
+            ) { couldNotBeRead, error -> android.util.Log.w(TAG, couldNotBeRead, error) }
         }
     }
 
@@ -1772,7 +1824,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requireClient().deletePusher(PusherIdentifiers(pushkey, PUSHER_APP_ID))
     }
 
-    internal val isSignedIn: Boolean get() = client != null || savedSession() != null
+    /**
+     * Whether a session is live or saved. The saved check is the session's presence, not unsealing
+     * it: this is asked per account whenever push registration is reconsidered, and unsealing was a
+     * Keystore decrypt and a JSON parse for a yes/no. A saved session that no longer unseals (its
+     * Keystore key invalidated) now counts as signed in until signing in again replaces it or
+     * signing out clears it; [restore] still fails closed on it, so nothing is trusted for it.
+     */
+    internal val isSignedIn: Boolean get() = client != null || prefs().contains(KEY_SESSION)
 
     /** Subscribes to the SDK's recovery, key-backup and verification state and prepares the verification controller. */
     private fun startSecurity(sdk: Client) {
@@ -1805,7 +1864,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         securityJob = repositoryScope.launch {
             // Cross-signing bootstrap (autoEnableCrossSigning) runs here after a first login.
             sdkEncryption.waitForE2eeInitializationTasks()
-            updateSecurityStatus(sdkEncryption)
+            // Through the coalesced refresh: if one is already running, its trailing run is the
+            // one that sees the finished bootstrap.
+            refreshSecurityStatus()
         }
     }
 
@@ -1832,18 +1893,36 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _verificationFlow.value = VerificationFlow.Idle
     }
 
-    /** Re-checks whether other sessions can verify this one and makes sure incoming verification requests are handled. */
+    /**
+     * Re-checks whether other sessions can verify this one and makes sure incoming verification
+     * requests are handled. Coalesced ([securityRefresh]): the verification-state listener, a
+     * finished verification and opening the security screen can all ask in one burst, and each
+     * used to launch its own check on the repository's single thread. A burst now runs at most
+     * twice, and the trailing run reads the current session, not the one captured by an ask that
+     * arrived during the first.
+     */
     fun refreshSecurityStatus() {
-        val sdkEncryption = encryption ?: return
-        repositoryScope.launch { updateSecurityStatus(sdkEncryption) }
+        if (encryption == null) return
+        if (!securityRefresh.request()) return
+        repositoryScope.launch {
+            do {
+                encryption?.let { updateSecurityStatus(it) }
+            } while (securityRefresh.finish())
+        }
     }
 
     private suspend fun updateSecurityStatus(sdkEncryption: Encryption) {
-        try {
-            val hasDevices = sdkEncryption.hasDevicesToVerifyAgainst()
-            if (encryption === sdkEncryption) _hasDevicesToVerifyAgainst.value = hasDevices
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Could not list sessions to verify against", error)
+        // Whether other sessions could verify this one is only shown while it is unverified (the
+        // security screen reads it in that branch alone), so a verified device does not pay the
+        // SDK's device query on every cold start and state change. Becoming unverified fires the
+        // verification-state listener, which refreshes and asks then.
+        if (_verificationState.value != VerificationState.VERIFIED) {
+            try {
+                val hasDevices = sdkEncryption.hasDevicesToVerifyAgainst()
+                if (encryption === sdkEncryption) _hasDevicesToVerifyAgainst.value = hasDevices
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Could not list sessions to verify against", error)
+            }
         }
         try {
             ensureVerificationController()
@@ -1953,14 +2032,22 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
         val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
         check(code in 200..299) { apiError(text) ?: str(R.string.your_devices_couldnt_be_loaded) }
-        // Not every server says a device's name along with its keys.
-        val names = try {
-            loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Device names unavailable", error)
+        val response = org.json.JSONObject(text)
+        // The device list is asked only for display names the keys lack: where every shown device
+        // is named in its keys (the common case) that second request is not made at all. Where a
+        // name is missing it is made after the keys, so that case pays a round trip the parallel
+        // ask did not, to save the request in every other case.
+        val names = if (!verificationHelpersNeedNames(response, sdk.userId(), sdk.deviceId())) {
             emptyMap()
+        } else {
+            try {
+                loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Device names unavailable", error)
+                emptyMap()
+            }
         }
-        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId(), names)
+        parseVerificationHelpers(response, sdk.userId(), sdk.deviceId(), names)
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */
@@ -2032,6 +2119,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun wipeLocalSession() {
+        // Discovery answers were this account's sign-in; the next one asks its own server afresh.
+        discoveryCache.clear()
         appContext.filesDir.resolve(STORE_DIR).deleteStore()
         mediaFiles.clear()
         // The signed-out account's packs must not be shown to the next one.
@@ -3268,7 +3357,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private suspend fun readChatSettings(): Map<String, ChatSettings> =
         serverAccountDataJson(CHAT_SETTINGS_EVENT_TYPE).fold(
-            onSuccess = { parseChatSettings(it?.toString()) },
+            onSuccess = { parseChatSettings(it) },
             onFailure = { _chatSettings.value ?: parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE)) },
         )
 
@@ -4060,6 +4149,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 key = key,
             )
         }
+        val (reactions, reactionSenders) = reactionsOf(event)
         if (kind is MsgLikeKind.UnableToDecrypt) {
             // Kept in the timeline as a placeholder; the SDK swaps in the decrypted event once the key arrives.
             return MatrixMessage(
@@ -4068,8 +4158,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 text = "",
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
-                reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+                reactions = reactions,
+                reactionSenders = reactionSenders,
                 status = status,
                 decryptionFailure = decryptionFailureOf(kind.msg),
                 senderName = senderName,
@@ -4086,8 +4176,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 text = "",
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
-                reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+                reactions = reactions,
+                reactionSenders = reactionSenders,
                 attachment = MatrixAttachment(
                     kind = AttachmentKind.Sticker,
                     filename = kind.body.ifBlank { str(R.string.sticker) },
@@ -4116,8 +4206,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 text = str(R.string.live_location),
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
-                reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+                reactions = reactions,
+                reactionSenders = reactionSenders,
                 location = live.locations.maxByOrNull { it.ts }?.let { parseGeoUri(it.geoUri) },
                 live = LiveLocationMessage(endsMillis = (live.ts + live.timeoutMs).toLong(), stopped = !live.isLive),
                 status = status,
@@ -4154,8 +4244,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             typed = text.takeIf { formatted != null },
             own = event.isOwn,
             timestampMillis = event.timestamp.toLong(),
-            reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+            reactions = reactions,
+            reactionSenders = reactionSenders,
             attachment = attachment,
             mentions = mentionedNames(html),
             mentionsMe = ownUserId != null && mentionsPerson(html, message.body, ownUserId),
@@ -4198,9 +4288,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             else -> ReplyQuote(quotedId, sender = null, own = false, text = null)
         }
     }
-
-    private fun reactionSendersOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): Map<String, List<String>> =
-        event.reactions.associate { reaction -> reaction.key to reaction.senders.map { it.senderId } }
 
     private fun decryptionFailureOf(message: EncryptedMessage): DecryptionFailure =
         when ((message as? EncryptedMessage.MegolmV1AesSha2)?.cause) {
@@ -4612,11 +4699,31 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      */
     internal suspend fun sendShared(timeline: Timeline, room: Room, text: String?, files: List<SharedFile>) = withContext(Dispatchers.IO) {
         if (!text.isNullOrBlank()) sendText(timeline, room, text)
-        for (shared in files) {
-            // Thumbnails go beside the copy, not over a shared file that happens to be called thumbnail.jpg.
-            val workDir = (shared.file.parentFile ?: appContext.cacheDir).resolve("work").apply { mkdirs() }
-            sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, roomId = room.id())
+        // A few at a time, as the composer already sends its tray: one after another, each
+        // file's decode, thumbnail and upload waited for the last file's upload to finish, so
+        // a share of twenty photos paid twenty preparations end to end on top of the bytes.
+        // Every file is attempted; the first failure, in the share's own order, is the one told.
+        val sends = asyncBounded(files, SHARED_SENDS_AT_ONCE) { shared ->
+            try {
+                // Thumbnails go beside the copy, not over a shared file that happens to be called thumbnail.jpg,
+                // and each send has a work directory of its own now that several run together.
+                val workDir = (shared.file.parentFile ?: appContext.cacheDir)
+                    .resolve("work-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+                try {
+                    sendFileAttachment(timeline, shared.file, shared.mimeType, workDir, roomId = room.id())
+                } finally {
+                    workDir.deleteRecursively()
+                }
+                Result.success(Unit)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
         }
+        // All awaited before any failure is thrown, so leaving this scope cannot cancel a
+        // send still running beside the one that failed.
+        sends.map { it.await() }.forEach { it.getOrThrow() }
     }
 
     /** Sends an already-materialised file; [workDir] receives any generated thumbnail. */
@@ -4651,8 +4758,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 val width = bounds.outWidth.takeIf { it > 0 }
                 val height = bounds.outHeight.takeIf { it > 0 }
                 val thumbnail = if (width != null && height != null && maxOf(width, height) > THUMBNAIL_PX) {
+                    // Sampling alone lands anywhere in [THUMBNAIL_PX, 2·THUMBNAIL_PX) — a photo
+                    // optimized to 2048 px sampled to a 1024 px thumbnail, some 64% more pixels
+                    // (and, measured on a proxy encode, ~39% more thumbnail bytes) uploaded than
+                    // the 800 px asked for. Scaled the rest of the way, as previews already are.
                     BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sampleSize(width, height, THUMBNAIL_PX) })
-                        ?.let { writeThumbnail(it, workDir) }
+                        ?.let { sampled ->
+                            val (thumbWidth, thumbHeight) = previewSize(sampled.width, sampled.height, THUMBNAIL_PX)
+                            val exact = if (thumbWidth == sampled.width && thumbHeight == sampled.height) sampled
+                            else Bitmap.createScaledBitmap(sampled, thumbWidth, thumbHeight, true).also { if (it !== sampled) sampled.recycle() }
+                            writeThumbnail(exact, workDir)
+                        }
                 } else null
                 timeline.sendImage(
                     params,
@@ -4910,14 +5026,35 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * `.well-known/matrix/client` discovery first, falling back to
      * `https://<server>` when the server publishes no delegation.
      */
-    suspend fun resolveHomeserverUrl(value: String): String = withContext(Dispatchers.IO) {
+    suspend fun resolveHomeserverUrl(value: String): String = resolveDiscovery(value).first
+
+    /**
+     * [resolveHomeserverUrl], and whether the answer may be cached with what else discovery
+     * learns ([discoveryCache]). A delegation a server published, and an explicit URL (which no
+     * lookup produced), may; the `https://<server>` fallback may not, because a failed well-known
+     * lookup looks exactly like a server with no delegation, and caching it would keep a
+     * transient failure, or a delegation published meanwhile, from being seen for five minutes.
+     * The cache is keyed by [value] exactly as given, so only the same input reuses an answer.
+     */
+    private suspend fun resolveDiscovery(value: String): Pair<String, Boolean> = withContext(Dispatchers.IO) {
+        discoveryCache.get(value, android.os.SystemClock.elapsedRealtime())?.let { return@withContext it.url to true }
         val input = value.trim()
         require(input.isNotBlank()) { str(R.string.enter_your_homeserver_address) }
         val candidate = serverNameFromMxid(input) ?: input
-        if ("://" in candidate) return@withContext normalizeHomeserverUrl(candidate)
+        if ("://" in candidate) {
+            val url = normalizeHomeserverUrl(candidate)
+            discoveryCache.put(value, url, nowMillis = android.os.SystemClock.elapsedRealtime())
+            return@withContext url to true
+        }
         val server = candidate.substringBefore('/').trim()
         require(server.isValidServerName()) { str(R.string.enter_a_valid_https_homeserver_url) }
-        discoverHomeserverBaseUrl(server) ?: "https://$server"
+        val delegated = discoverHomeserverBaseUrl(server)
+        if (delegated != null) {
+            discoveryCache.put(value, delegated, nowMillis = android.os.SystemClock.elapsedRealtime())
+            delegated to true
+        } else {
+            "https://$server" to false
+        }
     }
 
     private fun discoverHomeserverBaseUrl(server: String): String? {
@@ -4971,8 +5108,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val root = appContext.filesDir.resolve(STORE_DIR).apply { mkdirs() }
         // State and crypto stores in `data`, event and media caches in `store-cache`, all encrypted with the store key.
         // No `sessionPaths` here: it replaces the store configuration with an unencrypted one.
+        // Unsealed once: each storeKey() is a preferences read, a Base64 decode and a Keystore decrypt.
+        val key = storeKey()
         val store = SqliteStoreBuilder(root.resolve(STORE_DATA_DIR).absolutePath, root.resolve(STORE_CACHE_DIR).absolutePath)
-            .key(storeKey())
+            .key(key)
         val builder = ClientBuilder()
             .homeserverUrl(homeserver)
             .slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE)
@@ -4984,7 +5123,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // A conversation's unread count then leaves its threads out ([threadReads] looks after those).
             .threadsEnabled(enabled = true, threadSubscriptions = false)
             // Searching messages: their decrypted words are indexed on this device, encrypted like the other stores.
-            .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(storeKey()))
+            .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(key))
         return reaching(homeserver) { builder.build() }
     }
 
@@ -5762,6 +5901,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val MAX_STICKER_BYTES = 4_000_000L
         /** Room-pack state reads at once when the panel loads: parallel, without opening a connection per pack. */
         private const val IMAGE_PACK_REQUESTS_AT_ONCE = 8
+        /** Shared files prepared and uploaded together: preparation overlaps the upload, without twenty decoded photos at once. */
+        private const val SHARED_SENDS_AT_ONCE = 3
         internal const val PREFS = "matrix_session_locator"
         private const val KEY_STORE_KEY = "sdk_store_key"
         internal const val KEY_SESSION = "sdk_session"
@@ -5788,6 +5929,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val SYNCED_AT_ONCE = 50
         /** Well below the 500 changes the SDK holds: a conversation may bring more than one. */
         private const val LATEST_EVENTS_AT_ONCE = 200
+        /**
+         * How recently the main classic sync must have brought an answer in for [RoomMarkStore] to ask over the
+         * classic sync itself: its long poll is 30 s, so this leaves room to take an answer in, and no more.
+         */
+        private const val MAIN_SYNC_FRESH_MS = 45_000L
         private val NEWEST_SEARCHES_MS = listOf(3_000L, 30_000L)
         private const val NEWEST_AT_ONCE = 4
         private const val NEWEST_READ_MS = 5_000L

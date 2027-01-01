@@ -42,8 +42,15 @@ internal class MessageReminders private constructor(private val context: Context
         WorkManager.getInstance(context).cancelUniqueWork(workName(context.accountKey(eventId)))
     }
 
-    /** Sign-out: nothing of the old account comes up later. */
-    fun clear() = _reminders.value.forEach { remove(it.eventId) }
+    /** Sign-out: nothing of the old account comes up later. One write, however many there are. */
+    fun clear() {
+        val eventIds = _reminders.value.map { it.eventId }
+        if (eventIds.isEmpty()) return
+        // Off the list first: a job that fires meanwhile finds nothing due.
+        change { emptyList() }
+        val manager = WorkManager.getInstance(context)
+        eventIds.forEach { manager.cancelUniqueWork(workName(context.accountKey(it))) }
+    }
 
     /** Takes a reminder whose time has come off the list; null when it was removed meanwhile. */
     fun due(eventId: String): MessageReminder? {
@@ -53,8 +60,12 @@ internal class MessageReminders private constructor(private val context: Context
     }
 
     private fun change(transform: (List<MessageReminder>) -> List<MessageReminder>) = synchronized(this) {
-        _reminders.value = transform(_reminders.value)
-        prefs.edit().putString(KEY, remindersJson(_reminders.value)).apply()
+        val next = transform(_reminders.value)
+        // Removing one that is not there writes nothing: the whole list is one blob.
+        if (next != _reminders.value) {
+            _reminders.value = next
+            prefs.edit().putString(KEY, remindersJson(next)).apply()
+        }
     }
 
     companion object {

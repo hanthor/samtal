@@ -6,6 +6,7 @@ import {
   type Bridge,
   BRIDGE_EVENT_TYPES,
   type Delivery,
+  type Extras,
   fromBridge,
   messageExtras,
   parseBridge,
@@ -30,11 +31,13 @@ export function bridgeOf(room: Room): Bridge | null {
   return null;
 }
 
+/** The account of the room's bridge bot. */
+export const botOf = (room: Room) => bridgeOf(room)?.botId ?? null;
+
 export const encrypted = (room: Room) => room.hasEncryptionStateEvent();
 
 /** BRG-2: a chat with one person on a bridge goes by their name, and the bot is nobody in it. */
-export function nameOf(client: MatrixClient, room: Room): string {
-  const bridge = bridgeOf(room);
+export function nameOf(client: MatrixClient, room: Room, bridge = bridgeOf(room)): string {
   if (!bridge?.botId) return room.name;
   const others = room
     .getMembers()
@@ -48,8 +51,7 @@ export function nameOf(client: MatrixClient, room: Room): string {
 }
 
 /** BRG-6: what the room's bridge bot reported about the account's own messages. */
-export function deliveries(room: Room): Record<string, Delivery> {
-  const botId = bridgeOf(room)?.botId;
+export function deliveries(room: Room, botId = botOf(room)): Record<string, Delivery> {
   if (!botId) return {};
   const reports = room
     .getLiveTimeline()
@@ -59,13 +61,13 @@ export function deliveries(room: Room): Record<string, Delivery> {
   return parseSendStatuses(reports, botId);
 }
 
-/** What a message reads as, in the list and in the chat. */
-export function textOf(event: MatrixEvent, bridged: boolean): string {
+/** What a message reads as, in the list and in the chat. `extras` is the caller's parse of the same content, if it has one. */
+export function textOf(event: MatrixEvent, bridged: boolean, extras?: Extras): string {
   if (event.isDecryptionFailure()) return "Can't read this message yet";
   if (event.isRedacted()) return "Message deleted";
   if (event.getType() === "m.room.encrypted") return "Decrypting…";
   const content = event.getContent();
-  const extras = messageExtras(content, bridged);
+  extras ??= messageExtras(content, bridged);
   if (extras.videoCall !== null) return extras.videoCall ? "Video call" : "Voice call";
   if (extras.viewLimit) return "View-once media. Open it in the app it came from.";
   if (extras.unfetchedType) return "Media not fetched yet";
@@ -90,16 +92,17 @@ export function textOf(event: MatrixEvent, bridged: boolean): string {
   return event.replyEventId ? withoutReplyFallback(body) : body;
 }
 
-export function isBridged(room: Room, event: MatrixEvent): boolean {
-  return fromBridge(event.getSender()!, bridgeOf(room)?.botId ?? null);
+export function isBridged(event: MatrixEvent, botId: string | null): boolean {
+  return fromBridge(event.getSender()!, botId);
 }
 
-/** BRG-7: a relayed message shows the writer's own name. */
-export function writerOf(room: Room, event: MatrixEvent): { name: string; text: string } {
-  const bridged = isBridged(room, event);
-  const profile = messageExtras(event.getContent(), bridged).profile;
+/** BRG-7: a relayed message shows the writer's own name. Whoever draws many passes the room's bridge bot, parsed once. */
+export function writerOf(room: Room, event: MatrixEvent, botId = botOf(room)): { name: string; text: string } {
+  const bridged = isBridged(event, botId);
+  const extras = messageExtras(event.getContent(), bridged);
+  const profile = extras.profile;
   const name = profile?.name ?? personName(room, event.getSender()!);
-  let text = textOf(event, bridged);
+  let text = textOf(event, bridged, extras);
   if (profile?.inText && profile.name && text.startsWith(`${profile.name}: `)) text = text.slice(profile.name.length + 2);
   return { name, text };
 }

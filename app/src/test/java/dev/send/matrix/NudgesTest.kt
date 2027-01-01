@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.performScrollTo
@@ -43,7 +44,8 @@ class NudgesTest {
     @get:Rule val compose = createComposeRule()
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val berlin = ZoneId.of("Europe/Berlin")
-    private val today = LocalDate.of(2026, 12, 22)
+    // Today itself, not a fixed date: dismissals are pruned against the real day, so a fixed one would age out.
+    private val today: LocalDate = LocalDate.now()
 
     private fun at(day: LocalDate, hour: Int = 12, minute: Int = 0, zone: ZoneId = berlin) = day.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
@@ -145,6 +147,37 @@ class NudgesTest {
             clearDismissed()
         }
         assertEquals("sign-out forgets conversations, not the switches", NudgeSettings(reply = false), NudgeStore.open(context).settings.value)
+    }
+
+    @Test
+    fun dismissalsPastTheNudgeWindowAreForgotten() {
+        // The first moment of the oldest day that can still be nudged about, over Berlin's clock change.
+        val edge = at(LocalDate.of(2026, 3, 16), 0, 0)
+        val kept = prunedDismissed(
+            mapOf("!edge:x" to edge, "!just-past:x" to edge - 1, "!ancient:x" to 1L, "!ahead:x" to edge + 86_400_000L),
+            LocalDate.of(2026, 3, 30), berlin,
+        )
+        assertEquals(setOf("!edge:x", "!ahead:x"), kept.keys)
+        assertEquals(emptyMap<String, Long>(), prunedDismissed(emptyMap(), today, berlin))
+    }
+
+    @Test
+    fun openingAndDismissingPruneWhatIsKept() {
+        val prefs = context.getSharedPreferences("nudges", Context.MODE_PRIVATE)
+        val recent = System.currentTimeMillis() - 3 * 86_400_000L
+        prefs.edit()
+            .putLong("dismissed:!stale:x", System.currentTimeMillis() - 30 * 86_400_000L)
+            .putLong("dismissed:!recent:x", recent)
+            .putString("dismissed:!not-a-time:x", "never")
+            .commit()
+        val store = NudgeStore.open(context)
+        assertEquals(mapOf("!recent:x" to recent), store.settings.value.dismissed)
+        assertEquals("gone from the file too", setOf("dismissed:!recent:x"), prefs.all.keys.filter { it.startsWith("dismissed:") }.toSet())
+        // Dismissing a message already past the window stores nothing; a current one is kept.
+        store.dismiss(chat("Old", days = 30))
+        assertEquals(setOf("!recent:x"), store.settings.value.dismissed.keys)
+        store.dismiss(chat("Maya"))
+        assertEquals(setOf("!recent:x", "!maya:x"), NudgeStore.open(context).settings.value.dismissed.keys)
     }
 
     @Test

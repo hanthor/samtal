@@ -65,6 +65,25 @@ test("encrypts as the example in RFC 8291 does", async () => {
   assert.equal(toBase64Url(body), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
 });
 
+test("encrypts the older aesgcm exactly as before, byte for byte", async () => {
+  // The same fixed sender, phone key, auth and salt as the RFC 8291 example above; the expected body is what the
+  // sequential derivation made, so deriving the content key and nonce together cannot change a byte unnoticed.
+  const pub = fromBase64Url("BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8");
+  const jwk = { kty: "EC", crv: "P-256", x: toBase64Url(pub.slice(1, 33)), y: toBase64Url(pub.slice(33)) };
+  const sender = {
+    publicKey: await crypto.subtle.importKey("jwk", jwk, ECDH, true, []),
+    privateKey: await crypto.subtle.importKey("jwk", { ...jwk, d: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw" }, ECDH, true, ["deriveBits"]),
+  };
+  const sealed = await encryptAesgcm(
+    new TextEncoder().encode("When I grow up, I want to be a watermelon"),
+    fromBase64Url("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"),
+    fromBase64Url("BTBZMqHH6r4Tts7J_aSIgg"), sender, fromBase64Url("DGv6ra1nlYgDCS1FRnbzlw"),
+  );
+  assert.equal(toBase64Url(sealed.body), "4qwOLFm_mNy0vf1A8f3Bm6B5UD15y3aV_xZy14pixUhcPTIoZKHzq5i3dZ6PzqSMxBI_-VDUZ4jW04M");
+  assert.equal(toBase64Url(sealed.salt), "DGv6ra1nlYgDCS1FRnbzlw");
+  assert.equal(toBase64Url(sealed.sender), "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8");
+});
+
 test("the phone gets the event's and the room's ID and nothing else", async () => {
   const response = await post(event(device()));
   assert.deepEqual([response.status, await response.json()], [200, { rejected: [] }]);
@@ -163,6 +182,16 @@ test("signs the VAPID token once while it lasts, and afresh for another key or a
   const other = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"]);
   const otherJwk = await crypto.subtle.exportKey("jwk", other.privateKey);
   assert.notEqual(await vapidHeader(otherJwk, "https://fcm.googleapis.com", env.CONTACT, now), first);
+});
+
+test("twenty devices at once on a cold cache sign the VAPID token once, not twenty times", async () => {
+  const jwk = JSON.parse(env.VAPID_KEY);
+  // An audience no earlier test signed for, so the cache is cold for it. ECDSA signatures differ each time, so
+  // twenty identical headers are one signing shared, not twenty that happen to agree.
+  const headers = await Promise.all(
+    Array.from({ length: 20 }, () => vapidHeader(jwk, "https://cold.example.org", env.CONTACT)),
+  );
+  assert.equal(new Set(headers).size, 1);
 });
 
 test("pushes to Mozilla's and KaiOS's servers, signed for each, and to KaiOS in the older encryption", async () => {

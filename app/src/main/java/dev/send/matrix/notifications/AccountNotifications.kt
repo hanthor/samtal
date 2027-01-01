@@ -1,10 +1,12 @@
 package dev.send.matrix.notifications
 
 import android.Manifest
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,37 +82,43 @@ private data class Child(val tag: String, val id: Int)
  * they are all from, or the conversation list when they are from several.
  */
 internal object AccountGroups {
-    /** After the notification [tag] with [id] of this context's account was posted. */
-    fun posted(context: Context, tag: String, id: Int) {
+    /**
+     * After the notification [tag] with [id] of this context's account was posted. [known] is the shade as the
+     * caller already fetched it for this event: asking the system again parcels every notification up, each
+     * with its messages and their pictures, and this ran twice more per message on top of the caller's fetch.
+     * The summary is as it was in [known], as posting a child does not change it.
+     */
+    fun posted(context: Context, tag: String, id: Int, known: List<StatusBarNotification>? = null) {
+        val up = known ?: NotificationManagerCompat.from(context).activeNotifications
         // It may not be listed yet.
-        val children = (children(context) + Child(tag, id)).distinct()
-        if (children.size > 1 || context.accountLabel() != null) summarize(context, children)
+        val children = (children(context, up) + Child(tag, id)).distinct()
+        if (children.size > 1 || context.accountLabel() != null) summarize(context, children, summary(context, up))
     }
 
-    /** After the notifications [tags] were taken away; they may still be listed for a moment. */
-    fun cancelled(context: Context, tags: List<String>, id: Int) {
-        val rest = children(context).filterNot { it.tag in tags && it.id == id }
+    /** After the notifications [tags] were taken away; they may still be listed for a moment. [known] as [posted]. */
+    fun cancelled(context: Context, tags: List<String>, id: Int, known: List<StatusBarNotification>? = null) {
+        val up = known ?: NotificationManagerCompat.from(context).activeNotifications
+        val rest = children(context, up).filterNot { it.tag in tags && it.id == id }
         // Taking the summary away takes what is left under it, so it stays while anything is.
-        if (rest.isEmpty()) clear(context) else if (summary(context) != null) summarize(context, rest)
+        if (rest.isEmpty()) clear(context) else summary(context, up)?.let { summarize(context, rest, it) }
     }
 
     fun clear(context: Context) = NotificationManagerCompat.from(context).cancel(context.accountId(), SUMMARY_ID)
 
-    private fun children(context: Context): List<Child> = NotificationManagerCompat.from(context).activeNotifications.mapNotNull {
+    private fun children(context: Context, up: List<StatusBarNotification>): List<Child> = up.mapNotNull {
         val tag = it.tag ?: return@mapNotNull null
         if (it.id == SUMMARY_ID || it.notification.group != groupKey(context) || splitAccountKey(tag).first != context.accountId()) null else Child(tag, it.id)
     }
 
-    private fun summary(context: Context) =
-        NotificationManagerCompat.from(context).activeNotifications.firstOrNull { it.id == SUMMARY_ID && it.tag == context.accountId() }?.notification
+    private fun summary(context: Context, up: List<StatusBarNotification>) =
+        up.firstOrNull { it.id == SUMMARY_ID && it.tag == context.accountId() }?.notification
 
-    private fun summarize(context: Context, children: List<Child>) {
+    private fun summarize(context: Context, children: List<Child>, up: Notification?) {
         // What was posted may be in another channel.
         MessageNotifier.ensureChannel(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         // Invitations are of no conversation yet.
         val room = children.map { if (it.id == MessageNotifier.NOTIFICATION_ID) splitAccountKey(it.tag).second.substringBefore(" thread ") else null }.distinct().singleOrNull()
-        val up = summary(context)
         // Android limits how often an app may post, so only a summary that would differ is posted again.
         if (up != null && up.extras.getString(EXTRA_SUMMARY_ROOM) == room) return
         val open = if (room != null) MessageNotifier.conversationIntent(context, room) else MainActivity.chatsIntent(context)

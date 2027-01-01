@@ -25,5 +25,19 @@ internal fun parseVerificationHelpers(response: JSONObject, userId: String, ownD
     return VerificationHelpers(userId, asked.countedNames(), notAsked.countedNames())
 }
 
+/**
+ * Whether [parseVerificationHelpers] would leave a shown device unnamed without the device list:
+ * some other device (not this one, not dehydrated, as there) carries no display name in its keys.
+ * The device list is a second request asked only for those names, so it is fetched only then.
+ */
+internal fun verificationHelpersNeedNames(response: JSONObject, userId: String, ownDeviceId: String): Boolean {
+    val devices = response.optJSONObject("device_keys")?.optJSONObject(userId) ?: return false
+    return devices.keys().asSequence().any { id ->
+        val device = devices.optJSONObject(id)
+        device != null && id != ownDeviceId && !device.optBoolean("dehydrated") &&
+            device.optJSONObject("unsigned")?.optString("device_display_name")?.trim().isNullOrEmpty()
+    }
+}
+
 /** "Element X Android (2)" for two of the same name. */
 private fun List<String>.countedNames() = groupingBy { it }.eachCount().map { (name, count) -> if (count > 1) "$name ($count)" else name }.sorted()

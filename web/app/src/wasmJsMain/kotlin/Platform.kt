@@ -57,18 +57,31 @@ internal fun plural(id: Int, count: Int, vararg args: Any): String {
     return fill(forms[pluralForm(language, count)] ?: forms.getValue("other"), arrayOf(count, *args))
 }
 
-private fun pluralForm(language: String, count: Int): String = js("new Intl.PluralRules(language).select(count)")
+/** resources/intl.js, which start.js loads before this: the browser's formats, each made once and kept. */
+@JsName("samtalIntl")
+internal external object IntlFormats {
+    fun pluralForm(language: String, count: Int): String
+    fun time(language: String, at: Double): String
+    fun weekday(language: String, at: Double): String
+    fun date(language: String, at: Double, year: Boolean): String
+    fun longDate(language: String, at: Double): String
+    fun ago(language: String, count: Double, unit: String): String
+    fun size(language: String, value: Double, unit: String): String
+    fun regionName(language: String, region: String): String
+    fun emojiCount(text: String): Int
+}
+
+private fun pluralForm(language: String, count: Int): String = IntlFormats.pluralForm(language, count)
 
 // ---- Times ------------------------------------------------------------------------------------------------------
 
 internal fun now(): Double = js("Date.now()")
 private fun sameDay(a: Double, b: Double): Boolean = js("new Date(a).toDateString() === new Date(b).toDateString()")
 private fun sameYear(a: Double, b: Double): Boolean = js("new Date(a).getFullYear() === new Date(b).getFullYear()")
-private fun time(language: String, at: Double): String = js("new Intl.DateTimeFormat(language, {hour: 'numeric', minute: '2-digit'}).format(at)")
-private fun weekday(language: String, at: Double): String = js("new Intl.DateTimeFormat(language, {weekday: 'short'}).format(at)")
-private fun date(language: String, at: Double, year: Boolean): String =
-    js("new Intl.DateTimeFormat(language, year ? {year: 'numeric', month: 'short', day: 'numeric'} : {month: 'short', day: 'numeric'}).format(at)")
-private fun longDate(language: String, at: Double): String = js("new Intl.DateTimeFormat(language, {weekday: 'long', month: 'short', day: 'numeric'}).format(at)")
+private fun time(language: String, at: Double): String = IntlFormats.time(language, at)
+private fun weekday(language: String, at: Double): String = IntlFormats.weekday(language, at)
+private fun date(language: String, at: Double, year: Boolean): String = IntlFormats.date(language, at, year)
+private fun longDate(language: String, at: Double): String = IntlFormats.longDate(language, at)
 
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
@@ -88,7 +101,7 @@ internal fun listTimestamp(timestampMillis: Long): String {
     }
 }
 
-private fun ago(language: String, count: Double, unit: String): String = js("new Intl.RelativeTimeFormat(language, {style: 'short'}).format(-count, unit)")
+private fun ago(language: String, count: Double, unit: String): String = IntlFormats.ago(language, count, unit)
 
 internal fun howLongAgo(timestampMillis: Long): String {
     val age = (now().toLong() - timestampMillis).coerceAtLeast(0)
@@ -122,15 +135,8 @@ internal fun findLinks(text: String): List<TextLink> = WEB_ADDRESS.findAll(text)
     TextLink(found.range.first, found.range.first + address.length, if (address.startsWith("www.", ignoreCase = true)) "https://$address" else address)
 }.toList()
 
-private fun emojiCount(text: String): Int = js(
-    """{
-        const parts = [...new Intl.Segmenter().segment(text)].map(part => part.segment).filter(part => part.trim());
-        return parts.length <= 3 && parts.every(part => /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F?|\p{Regional_Indicator}{2}/u.test(part)) ? parts.length : 0;
-    }""",
-)
-
 /** How many emoji [text] is made of when it is nothing but one to three of them, else 0. */
-internal fun jumboEmoji(text: String): Int = if (text.isBlank() || text.length > 64) 0 else emojiCount(text)
+internal fun jumboEmoji(text: String): Int = if (text.isBlank() || text.length > 64) 0 else IntlFormats.emojiCount(text)
 
 /** Previews of links aren't in the web app yet. */
 class LinkPreview
@@ -186,8 +192,7 @@ internal data class CallTileId(val memberId: String, val kind: CallTileKind)
 internal fun keptText(file: String, key: String): String? = kept("samtal.$file.$key")
 internal fun keepText(file: String, key: String, value: String) = keep("samtal.$file.$key", value)
 
-private fun regionName(language: String, region: String): String =
-    js("{ try { return new Intl.DisplayNames([language], {type: 'region'}).of(region) ?? ''; } catch { return ''; } }")
+private fun regionName(language: String, region: String): String = IntlFormats.regionName(language, region)
 
 /** resources/emoji.json, which the build makes: the phone's lists, and Unicode's names as words to search by. */
 @Serializable

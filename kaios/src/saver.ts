@@ -4,7 +4,7 @@
 import { MatrixEventEvent, type MatrixClient, type MatrixEvent, type Room, RoomEvent } from "matrix-js-sdk";
 
 import { breathe } from "./breathe.ts";
-import { bridgeOf, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
+import { botOf, bridgeOf, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { listing, unmade } from "./window.ts";
 import { isMessage, lastMessage } from "./recency.ts";
 import { type Chat, CHATS_KEPT, cut, loadSnapshot, merge, type Message, MESSAGES_KEPT, ROWS_KEPT, saveSnapshot } from "./snapshot.ts";
@@ -64,7 +64,7 @@ async function build(client: MatrixClient): Promise<void> {
       chat.messages = merge(old.get(room.roomId)?.messages, now, gone);
       last = events.at(-1) ?? last;
     } else if (last?.shouldAttemptDecryption()) last = undefined;
-    const text = last ? textOf(last, isBridged(room, last)) : "";
+    const text = last ? textOf(last, isBridged(last, botOf(room))) : "";
     const ts = last?.getTs() ?? old.get(room.roomId)?.ts;
     if (ts) chat.ts = ts;
     const kept = old.get(room.roomId)?.about;

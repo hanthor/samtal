@@ -2,6 +2,7 @@
 
 import { Drafts, type Kept } from "./drafts.ts";
 import { Outbox, type Queued } from "./outbox.ts";
+import { clockTime } from "./rules/time.ts";
 import type { Message } from "./snapshot.ts";
 import { el } from "./ui.ts";
 import { get, getBytes, names, put, putBytes, remove } from "./vault.ts";
@@ -34,7 +35,7 @@ export function forgetOutbox(): void {
 export function savedBubble(one: Message): HTMLElement {
   const node = el("div", { className: one.mine ? "msg mine" : "msg", tabIndex: -1 }, one.text);
   if (one.quote) node.prepend(el("span", { className: "quote" }, one.quote));
-  const time = new Date(one.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = clockTime(one.ts);
   node.append(el("small", {}, `${one.who ? `${one.who} · ` : ""}${time}`));
   node.dataset.id = one.id;
   return node;
@@ -92,7 +93,7 @@ export function openDrafts(userId: string): Promise<void> {
 export function when(ts: number | undefined, now = Date.now()): string {
   if (!ts) return "";
   const then = new Date(ts);
-  if (then.toDateString() === new Date(now).toDateString()) return then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (then.toDateString() === new Date(now).toDateString()) return clockTime(ts);
   if (now - ts < 6 * 24 * 60 * 60 * 1000 && ts <= now) return then.toLocaleDateString([], { weekday: "short" });
   return then.toLocaleDateString([], { month: "short", day: "numeric" });
 }

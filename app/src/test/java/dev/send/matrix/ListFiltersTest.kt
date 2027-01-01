@@ -75,6 +75,25 @@ class ListFiltersTest {
     }
 
     @Test
+    fun aSpaceSeenTwiceHoldsWhatEitherCopyHolds() {
+        // The same space from two accounts, before merging: narrowing resolves it once, and must keep
+        // holding what any copy holds, as scanning the spaces per conversation did.
+        val twice = ListGroups(
+            listOf(
+                JoinedSpace("!work", "Work", setOf("!rota:example.org")),
+                JoinedSpace("!work", "Work", setOf("!design:example.org")),
+                JoinedSpace("!club", "Hiking club", setOf("!camping:example.org")),
+            ),
+        )
+        val work = FilterSelection().toggle(space("!work"))
+        assertEquals(listOf("Rota", "Design"), visibleConversations(rooms, "", work, twice).map { it.name })
+        assertEquals(listOf("Rota", "Design"), rooms.filter { work.matches(it, twice) }.map { it.name })
+        // A chosen space that is gone holds nothing, rather than everything.
+        val gone = FilterSelection().toggle(space("!gone"))
+        assertEquals(emptyList<String>(), visibleConversations(rooms, "", gone, twice).map { it.name })
+    }
+
+    @Test
     fun oneFilterOfAKindAndAllKindsTogether() {
         val work = FilterSelection().toggle(space("!work"))
         assertEquals(listOf("Rota"), names(work.toggle(state(StateFilter.Unread))))
@@ -88,6 +107,41 @@ class ListFiltersTest {
         assertTrue(FilterSelection().toggle(space("!work")).among(ListGroups()).isEmpty)
         val unread = FilterSelection().toggle(state(StateFilter.Unread))
         assertEquals(unread, unread.toggle(space("!work")).among(ListGroups()))
+    }
+
+    @Test
+    fun narrowingTheInboxByTypingAndFilters() {
+        assertTrue("nothing typed, no filter: the inbox itself", visibleConversations(rooms, "  ", FilterSelection(), groups) === rooms)
+        assertEquals(listOf("Maya"), visibleConversations(rooms, " may ", FilterSelection(), groups).map { it.name })
+        val unread = FilterSelection().toggle(state(StateFilter.Unread))
+        assertEquals(listOf("Rota"), visibleConversations(rooms, "", unread, groups).map { it.name })
+        assertEquals(emptyList<String>(), visibleConversations(rooms, "maya", unread, groups).map { it.name })
+        // A filter one account's copy matches is a match for the row.
+        val labelledCopy = room("Maya").copy(alsoIn = listOf(room("Maya").copy(id = "!maya2:x", labels = setOf("family"))))
+        val family = FilterSelection(mapOf(FilterKind.Label to "family"))
+        assertEquals(listOf(labelledCopy), visibleConversations(listOf(labelledCopy), "", family, groups))
+    }
+
+    @Test
+    fun searchableConversationsAreBuiltOnlyWhenWanted() {
+        val maya = room("Maya", direct = true).copy(dmUserId = "@maya:x")
+        val archived = room("Old").copy(archived = true)
+        val trashed = room("Trash")
+        val all = listOf(maya, archived, trashed, room("Rota", unread = 2))
+        assertTrue(
+            "search closed: no map of every conversation",
+            searchableConversations(all, emptySet(), setOf(trashed.id), FilterSelection(), groups, wanted = false).isEmpty(),
+        )
+        assertEquals(
+            "archived found, trashed and blocked not",
+            setOf(archived.id, "!rota:example.org"),
+            searchableConversations(all, setOf("@maya:x"), setOf(trashed.id), FilterSelection(), groups, wanted = true).keys,
+        )
+        val unread = FilterSelection().toggle(state(StateFilter.Unread))
+        assertEquals(
+            setOf("!rota:example.org"),
+            searchableConversations(all, emptySet(), emptySet(), unread, groups, wanted = true).keys,
+        )
     }
 
     @Test

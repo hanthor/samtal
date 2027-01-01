@@ -196,8 +196,23 @@ private const val TILE_PREVIEW_PX = 512
 private const val STICKER_PREVIEW_PX = 512
 
 /** Decoded thumbnails, keyed by media source JSON and the size decoded at, bounded by bitmap bytes. */
-private object MediaBitmapCache : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+internal object MediaBitmapCache : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+}
+
+/**
+ * The preview of [attachment] already decoded for its bubble (or, failing that, its shared-photo
+ * tile), for the full-screen viewer to show while the original loads: the tapped bubble's 720 px
+ * bitmap is in memory, so opening the viewer need not be a black spinner for the whole download
+ * (modelled: a 5 MB photo at 1 Mbps is ~40 s of spinner; a cache hit shows instantly, for no extra
+ * bytes). Null when nothing was decoded yet — the viewer then loads as before.
+ */
+internal fun cachedMediaPreview(attachment: MatrixAttachment): ImageBitmap? {
+    val previewSource = attachment.thumbnailSourceJson ?: attachment.sourceJson.takeIf { attachment.kind != AttachmentKind.Video } ?: return null
+    for (targetPx in intArrayOf(BUBBLE_PREVIEW_PX, TILE_PREVIEW_PX, GRID_PREVIEW_PX)) {
+        MediaBitmapCache.get("$previewSource@$targetPx")?.let { return it.asImageBitmap() }
+    }
+    return null
 }
 
 /** [width]×[height] scaled so its longest side is [targetPx], or itself when already no larger. */
@@ -272,9 +287,18 @@ internal class VoicePlayback {
 
     fun tick() {
         val mediaPlayer = player ?: return
-        positionMillis = mediaPlayer.currentPosition.toLong()
-        val duration = mediaPlayer.duration
-        progress = if (duration > 0) (positionMillis.toFloat() / duration).coerceIn(0f, 1f) else 0f
+        ticked(mediaPlayer.currentPosition.toLong(), mediaPlayer.duration)
+    }
+
+    /**
+     * Publishes where playback has got to. The position is only read as a clock, to the second, so it is
+     * published when the shown second changes and not ten times a second in between: each publish recomposes
+     * the whole bubble. [progress] stays exact; it is read in the waveform's draw phase, so it redraws the
+     * bars without recomposing anything.
+     */
+    internal fun ticked(position: Long, duration: Int) {
+        if (position / 1000 != positionMillis / 1000) positionMillis = position
+        progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     }
 
     fun stop() {
@@ -798,7 +822,7 @@ private fun AudioRow(
                 if (attachment.kind == AttachmentKind.Voice) {
                     Waveform(
                         samples = attachment.waveform,
-                        progress = if (playing) playback.progress else 0f,
+                        progress = { if (playing) playback.progress else 0f },
                         played = content,
                         pending = content.copy(alpha = 0.35f),
                         modifier = Modifier.width(140.dp).height(32.dp),

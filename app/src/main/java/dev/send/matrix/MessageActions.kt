@@ -81,7 +81,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 
 internal fun actionsFor(message: MatrixMessage, features: RoomFeatures? = null, now: Long = System.currentTimeMillis()): MessageActionSet {
@@ -277,9 +276,13 @@ internal fun ForwardScreen(
     val known by remember(people, searched) { people?.known?.takeIf { searched } ?: flowOf(emptyList()) }.collectAsState(emptyList())
     val contacts by PhoneContacts.people.collectAsState()
     val directory = rememberDirectorySearch(people, typed)
-    val found = remember(typed, rooms, people, known, contacts, directory.found, hiddenPeople) {
-        findRecipients(typed, rooms, known, contacts?.values.orEmpty(), directory.found, hiddenPeople)
-            .let { if (people == null) FoundRecipients(it.rooms) else it }
+    // The hash structures over every conversation and known person, built once searching starts and
+    // kept across keystrokes; without people to offer they aren't built at all.
+    val recipientIndex = remember(rooms, known, hiddenPeople, people != null, typed.isEmpty()) {
+        if (people == null || typed.isEmpty()) null else RecipientIndex(rooms, known, hiddenPeople)
+    }
+    val found = remember(typed, rooms, people, known, contacts, directory.found, hiddenPeople, recipientIndex) {
+        findRecipients(typed, rooms, known, contacts?.values.orEmpty(), directory.found, hiddenPeople, recipientIndex, withPeople = people != null)
     }
     val list = rememberLazyListState()
     val colors = MaterialTheme.colorScheme
@@ -376,12 +379,7 @@ internal fun LockedRecordingPanel(
     val colors = MaterialTheme.colorScheme
     val state = if (clip != null) RecorderState.Stopped else if (recording) RecorderState.Recording else RecorderState.Ready
     var effect by remember(clip?.file) { mutableStateOf<String?>(null) }
-    LaunchedEffect(playing) {
-        while (playing) {
-            playback.tick()
-            delay(50)
-        }
-    }
+    // Playback is ticked centrally (see rememberVoicePlayback); no second ticker here.
     Column(modifier.fillMaxWidth().padding(top = 16.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             // Always in the same corner, whatever the panel shows.
@@ -483,7 +481,7 @@ private fun ClipPlayer(
         }
         Waveform(
             samples = clip.waveform,
-            progress = if (playing) playback.progress else 0f,
+            progress = { if (playing) playback.progress else 0f },
             played = colors.primary,
             pending = colors.outline,
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(waveformHeight).semantics { contentDescription = str(R.string.audio_recording_waveform) },
@@ -528,12 +526,7 @@ private fun NoiseCancellationChip(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 internal fun AttachedRecordingBar(clip: VoiceRecording, playback: VoicePlayback, playing: Boolean, onDelete: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    LaunchedEffect(playing) {
-        while (playing) {
-            playback.tick()
-            delay(50)
-        }
-    }
+    // Playback is ticked centrally (see rememberVoicePlayback); no second ticker here.
     Row(modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHighest, modifier = Modifier.weight(1f)) {
             ClipPlayer(clip, playback, playing, onTogglePlay, Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), buttonSize = 40.dp, waveformHeight = 32.dp)

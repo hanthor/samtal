@@ -138,7 +138,7 @@ internal class ThreadReads(private val load: () -> String?, private val save: (S
         val all = kept ?: parse(load()).also { kept = it }
         val before = all[roomId].orEmpty()
         val after = change(before)
-        if (after == before) {
+        if (after === before || after == before) {
             // Asked through here so that what was kept is loaded ([anyUnread], for every conversation the
             // list converts): that first load still has to be shown, after it a no-op copies nothing.
             if (!published) {
@@ -157,20 +157,37 @@ internal class ThreadReads(private val load: () -> String?, private val save: (S
 
     /** The conversation's newest message is in the thread [rootId]; an own one means that the thread was read. */
     fun note(roomId: String, rootId: String, timestampMillis: Long, own: Boolean) = change(roomId) { threads ->
-        if (own) threads - rootId else threads + (rootId to maxOf(timestampMillis, threads[rootId] ?: 0))
+        // The newest message is looked at again and again: a note that says nothing new hands the map
+        // itself back, rather than a copy of it for [change] to find equal and throw away.
+        when {
+            own -> if (rootId in threads) threads - rootId else threads
+            rootId !in threads || timestampMillis > threads.getValue(rootId) -> threads + (rootId to maxOf(timestampMillis, threads[rootId] ?: 0))
+            else -> threads
+        }
     }
 
     fun markRead(roomId: String, rootId: String, upToMillis: Long) {
-        synchronized(this) { _read.value += rootId to maxOf(upToMillis, _read.value[rootId] ?: 0) }
-        change(roomId) { threads -> threads.filterNot { (root, at) -> root == rootId && at <= upToMillis } }
+        synchronized(this) { if (upToMillis > (_read.value[rootId] ?: 0)) _read.value += rootId to upToMillis }
+        change(roomId) { threads ->
+            if (threads[rootId]?.let { it <= upToMillis } == true) threads.filterNot { (root, at) -> root == rootId && at <= upToMillis } else threads
+        }
     }
 
     /** Everything in the conversation was marked as read. */
     fun markAllRead(roomId: String, upToMillis: Long) {
         val roots = _waiting.value[roomId].orEmpty().keys.toSet()
         if (roots.isEmpty()) return
-        synchronized(this) { _read.value += roots.associateWith { maxOf(upToMillis, _read.value[it] ?: 0) } }
-        change(roomId) { threads -> threads.filterNot { (root, at) -> root in roots && at <= upToMillis } }
+        synchronized(this) {
+            val ahead = roots.filter { upToMillis > (_read.value[it] ?: 0) }
+            if (ahead.isNotEmpty()) _read.value += ahead.associateWith { upToMillis }
+        }
+        change(roomId) { threads ->
+            if (threads.any { (root, at) -> root in roots && at <= upToMillis }) {
+                threads.filterNot { (root, at) -> root in roots && at <= upToMillis }
+            } else {
+                threads
+            }
+        }
     }
 
     /** Whether a thread of [roomId] waits to be read; [readAt] tells when a thread was last read according to its receipts. */

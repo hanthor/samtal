@@ -2,7 +2,7 @@
 
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 
-import { encrypted, isBridged } from "./chats.ts";
+import { botOf, encrypted, isBridged } from "./chats.ts";
 import { messageExtras } from "./rules/bridges.ts";
 import {
   type Actions,
@@ -33,7 +33,7 @@ export function plainText(room: Room, event: MatrixEvent): string {
   let body = typeof content.body === "string" ? content.body : "";
   if (attached(event)) body = content.filename && content.filename !== body ? body : "";
   else if (event.replyEventId) body = withoutReplyFallback(body);
-  const profile = messageExtras(content, isBridged(room, event)).profile;
+  const profile = messageExtras(content, isBridged(event, botOf(room))).profile;
   if (profile?.inText && profile.name && body.startsWith(`${profile.name}: `)) body = body.slice(profile.name.length + 2);
   return body;
 }
@@ -44,7 +44,7 @@ export const onServer = (event: MatrixEvent) =>
 
 export function actionsOf(client: MatrixClient, room: Room, event: MatrixEvent, now = Date.now()): Actions {
   const content = event.getContent();
-  const extras = messageExtras(content, isBridged(room, event));
+  const extras = messageExtras(content, isBridged(event, botOf(room)));
   const type = event.getType();
   return messageActions(
     {

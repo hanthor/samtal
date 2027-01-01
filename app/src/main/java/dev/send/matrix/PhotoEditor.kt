@@ -106,35 +106,54 @@ internal fun decodePhoto(file: File, maxPx: Int): Bitmap = ImageDecoder.decodeBi
 /** [source] with [edits] made to it, in order. [source] itself stays as it is. */
 internal fun applyEdits(source: Bitmap, edits: List<PhotoEdit>): Bitmap {
     var photo = source
-    for (edit in edits) photo = when (edit) {
-        PhotoEdit.Rotate -> Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(90f) }, true)
-        is PhotoEdit.Crop -> {
-            val left = (edit.area.left * photo.width).roundToInt().coerceIn(0, photo.width - 1)
-            val top = (edit.area.top * photo.height).roundToInt().coerceIn(0, photo.height - 1)
-            val width = (edit.area.width * photo.width).roundToInt().coerceIn(1, photo.width - left)
-            val height = (edit.area.height * photo.height).roundToInt().coerceIn(1, photo.height - top)
-            Bitmap.createBitmap(photo, left, top, width, height)
-        }
-        is PhotoEdit.Line -> photo.copy(Bitmap.Config.ARGB_8888, true).also { copy ->
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = edit.color.toArgb()
-                style = Paint.Style.STROKE
-                strokeWidth = edit.width * minOf(copy.width, copy.height)
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
+    var index = 0
+    while (index < edits.size) {
+        when (val edit = edits[index]) {
+            PhotoEdit.Rotate -> {
+                photo = Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(90f) }, true)
+                index += 1
             }
-            val path = Path()
-            edit.points.forEachIndexed { index, point ->
-                val x = point.x * copy.width
-                val y = point.y * copy.height
-                if (index == 0) path.moveTo(x, y)
-                // A tap is a dot: a line to where it already is draws its round end.
-                if (index > 0 || edit.points.size == 1) path.lineTo(x, y)
+            is PhotoEdit.Crop -> {
+                val left = (edit.area.left * photo.width).roundToInt().coerceIn(0, photo.width - 1)
+                val top = (edit.area.top * photo.height).roundToInt().coerceIn(0, photo.height - 1)
+                val width = (edit.area.width * photo.width).roundToInt().coerceIn(1, photo.width - left)
+                val height = (edit.area.height * photo.height).roundToInt().coerceIn(1, photo.height - top)
+                photo = Bitmap.createBitmap(photo, left, top, width, height)
+                index += 1
             }
-            Canvas(copy).drawPath(path, paint)
+            is PhotoEdit.Line -> {
+                // One copy of the whole photo for the run of lines, drawn on in turn, not a fresh
+                // full-size copy (tens of megabytes at save size) for every line.
+                val copy = photo.copy(Bitmap.Config.ARGB_8888, true)
+                val canvas = Canvas(copy)
+                while (index < edits.size && edits[index] is PhotoEdit.Line) {
+                    drawLine(canvas, edits[index] as PhotoEdit.Line, copy.width, copy.height)
+                    index += 1
+                }
+                photo = copy
+            }
         }
     }
     return photo
+}
+
+private fun drawLine(canvas: Canvas, line: PhotoEdit.Line, width: Int, height: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = line.color.toArgb()
+        style = Paint.Style.STROKE
+        strokeWidth = line.width * minOf(width, height)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val path = Path()
+    line.points.forEachIndexed { index, point ->
+        val x = point.x * width
+        val y = point.y * height
+        if (index == 0) path.moveTo(x, y)
+        // A tap is a dot: a line to where it already is draws its round end.
+        if (index > 0 || line.points.size == 1) path.lineTo(x, y)
+    }
+    canvas.drawPath(path, paint)
 }
 
 /** Saves [original] with [edits] as a new JPEG in [dir]. */

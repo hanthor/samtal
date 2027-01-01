@@ -157,6 +157,8 @@ import kotlinx.coroutines.withContext
 private const val RECORDED_CLIP_ID = "composer-recording"
 /** How many photos and videos can be picked at once. */
 private const val MAX_PICKED_MEDIA = 20
+/** How many picked files are copied into the cache together while staging (see [asyncBounded]). */
+private const val STAGE_AT_ONCE = 4
 /** Test tag of the conversation's timeline list. */
 internal const val TIMELINE_TAG = "conversation-timeline"
 /** Older history is requested when the oldest loaded message is within this many rows of the top. */
@@ -410,6 +412,8 @@ internal fun ConversationScreen(
     var mentioned by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
     val mentioning = if (isDirect || details == null || !field.selection.collapsed) null else mentionQuery(field.text, field.selection.end)
     var people by remember { mutableStateOf<List<RoomPerson>>(emptyList()) }
+    // Worked out when the people or the @ being typed change, not on every recomposition of the composer.
+    val mentionChoices = remember(people, mentioning) { mentioning?.let { mentionMatches(people, it.typed) }.orEmpty() }
     /** Whose picture was tapped, and who is about to be blocked from there. */
     var person by remember { mutableStateOf<RoomPerson?>(null) }
     var blocking by remember { mutableStateOf<RoomPerson?>(null) }
@@ -508,16 +512,23 @@ internal fun ConversationScreen(
             staging += 1
             try {
                 composerHint = ""
-                // One after the other, so that they stay in the order they were picked in.
-                uris.forEach { uri ->
+                // Copied a few at a time — each copy pays its provider's open latency before any
+                // bytes move, and twenty of those in a row kept the tray waiting — but awaited
+                // and added in the order they were picked in, each as its turn comes.
+                val copies = asyncBounded(uris, STAGE_AT_ONCE) { uri ->
                     try {
                         val dir = context.cacheDir.resolve("composer/${java.util.UUID.randomUUID()}")
-                        attachments += withContext(Dispatchers.IO) { copyToCache(context, uri, dir) }
+                        Result.success(withContext(Dispatchers.IO) { copyToCache(context, uri, dir) })
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        composerHint = failure.message ?: str(R.string.the_selected_file_could_not_be_read)
+                        Result.failure(failure)
                     }
+                }
+                copies.forEach { copy ->
+                    copy.await()
+                        .onSuccess { attachments += it }
+                        .onFailure { composerHint = it.message ?: str(R.string.the_selected_file_could_not_be_read) }
                 }
             } finally {
                 done()
@@ -1171,7 +1182,7 @@ internal fun ConversationScreen(
                         }
                         val idle = draft.isBlank() && attachments.isEmpty() && editing == null && updatingScheduled == null &&
                             replyingTo == null && !recording && !recordingLocked && !searching
-                        MentionChoices(mentioning?.let { mentionMatches(people, it.typed) }.orEmpty(), onPick = ::mention)
+                        MentionChoices(mentionChoices, onPick = ::mention)
                         SmartReplyRow(if (idle) suggested else emptyList(), onPick = onDraft, onSendNow = { sendSuggestedReply(it, undoSend?.hold, onDraft, onSendMentioning, onSend) { problem -> composerHint = problem } })
                         if (attachments.isNotEmpty() && editing == null) {
                             ComposerAttachmentTray(attachments, onRemove = ::unstage, onEdit = { editingPhoto = it }, modifier = Modifier.padding(bottom = 8.dp))

@@ -10,7 +10,7 @@ import {
 } from "matrix-js-sdk";
 
 import { mayAlert } from "./alerted.ts";
-import { isBridged, nameOf, textOf, writerOf } from "./chats.ts";
+import { botOf, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { placer } from "./inbox.ts";
 import { isMessage } from "./recency.ts";
 import { allowNotification, LABELS_EVENT_TYPE, MUTE_EVENT_TYPE } from "./rules/marks.ts";
@@ -94,7 +94,7 @@ export function notify(client: MatrixClient, { reading, open }: Watcher): void {
     // What is in the trash, snoozed, blocked or hidden stays quiet.
     if (!placer(client)(room)) return;
     if (notificationState() !== "on") return;
-    const bridged = isBridged(room, event);
+    const bridged = isBridged(event, botOf(room));
     const { name, text } = writerOf(room, event);
     const title = nameOf(client, room);
     // NTF-3: a chat with one person goes by their name, which needn't be said twice.

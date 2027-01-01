@@ -95,18 +95,16 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
         },
     )
 
-    fun matches(room: MatrixRoom, groups: ListGroups, starredRoomIds: Set<String> = emptySet()): Boolean = ids.all { (kind, id) ->
-        when (kind) {
-            FilterKind.State -> when (StateFilter.valueOf(id)) {
-                StateFilter.Unread -> room.isUnread
-                StateFilter.Starred -> room.id in starredRoomIds
-                StateFilter.Groups -> !room.direct
-            }
-            FilterKind.Space -> groups.spaces.any { it.id == id && room.id in it.roomIds }
-            FilterKind.Label -> id in room.labels
-            FilterKind.Network -> room.bridge?.id == id
-        }
-    }
+    fun matches(room: MatrixRoom, groups: ListGroups, starredRoomIds: Set<String> = emptySet()): Boolean =
+        resolved(groups).matches(room, starredRoomIds)
+
+    /**
+     * This selection with what it goes by worked out once, for narrowing a whole list: resolving the chosen
+     * space (and the state filter's name) again for every conversation scanned every space per conversation
+     * — modelled at 2,777 conversations in 19 spaces, some 52,763 space comparisons where one scan of the
+     * 19 and a hash lookup per conversation do.
+     */
+    fun resolved(groups: ListGroups): ResolvedFilterSelection = ResolvedFilterSelection(ids, groups)
 
     companion object {
         /** Saves the filters over a rotation or a restart of the app's process. */
@@ -116,6 +114,80 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
         )
     }
 }
+
+/** A [FilterSelection] resolved against the groups once; see [FilterSelection.resolved]. */
+internal class ResolvedFilterSelection(ids: Map<FilterKind, String>, groups: ListGroups) {
+    private val state = ids[FilterKind.State]?.let { StateFilter.valueOf(it) }
+    // The chosen space's rooms, as they stand when there is one such space; several spaces sharing the ID
+    // (the same space seen by several accounts, before they are merged) hold what any of them holds, as
+    // the per-conversation scan this replaces had it. A space that is gone holds nothing.
+    private val spaceRoomIds: Set<String>? = ids[FilterKind.Space]?.let { id ->
+        val chosen = groups.spaces.filter { it.id == id }
+        when (chosen.size) {
+            0 -> emptySet()
+            1 -> chosen[0].roomIds
+            else -> chosen.flatMapTo(HashSet()) { it.roomIds }
+        }
+    }
+    private val label = ids[FilterKind.Label]
+    private val network = ids[FilterKind.Network]
+
+    val isEmpty: Boolean = ids.isEmpty()
+
+    fun matches(room: MatrixRoom, starredRoomIds: Set<String> = emptySet()): Boolean {
+        val stateMatches = when (state) {
+            null -> true
+            StateFilter.Unread -> room.isUnread
+            StateFilter.Starred -> room.id in starredRoomIds
+            StateFilter.Groups -> !room.direct
+        }
+        return stateMatches &&
+            (spaceRoomIds == null || room.id in spaceRoomIds) &&
+            (label == null || label in room.labels) &&
+            (network == null || room.bridge?.id == network)
+    }
+
+    /** Whether [room], in any account that has it, matches: in place, without listing its copies first. */
+    fun matchesAnyCopy(room: MatrixRoom, starredRoomIds: Set<String> = emptySet()): Boolean =
+        isEmpty || matches(room, starredRoomIds) || room.alsoIn.any { matches(it, starredRoomIds) }
+}
+
+/** Whether [room], in any account that has it, matches: in place, without listing its copies first. */
+internal fun FilterSelection.matchesAnyCopy(room: MatrixRoom, groups: ListGroups, starredRoomIds: Set<String> = emptySet()): Boolean =
+    resolved(groups).matchesAnyCopy(room, starredRoomIds)
+
+/**
+ * The [inbox] narrowed by what was typed and the filters on. Split from deriving the inbox itself, which
+ * only cares whether anything was typed: keyed together, every keystroke re-derived the whole inbox
+ * (thousands of conversations) to change only this narrowing.
+ */
+internal fun visibleConversations(
+    inbox: List<MatrixRoom>, query: String, filter: FilterSelection, groups: ListGroups, starredRoomIds: Set<String> = emptySet(),
+): List<MatrixRoom> {
+    if (query.isBlank() && filter.isEmpty) return inbox
+    val trimmed = query.trim()
+    val resolved = filter.resolved(groups)
+    return inbox.filter { room ->
+        (trimmed.isEmpty() || room.name.contains(trimmed, ignoreCase = true)) && resolved.matchesAnyCopy(room, starredRoomIds)
+    }
+}
+
+/**
+ * The conversations a message search may show hits from, by ID: archived ones too, blocked and trashed
+ * ones not. Nothing is built while [wanted] is false — with the search closed this was a map of every
+ * conversation rebuilt on every publish of the list, for hits nobody was looking at.
+ */
+internal fun searchableConversations(
+    rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String>,
+    filter: FilterSelection, groups: ListGroups, starredRoomIds: Set<String> = emptySet(), wanted: Boolean,
+): Map<String, MatrixRoom> =
+    if (!wanted) emptyMap()
+    else filter.resolved(groups).let { resolved ->
+        rooms.filter { room ->
+            room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) &&
+                resolved.matchesAnyCopy(room, starredRoomIds)
+        }.associateBy { it.id }
+    }
 
 @Composable
 internal fun rememberFilterSelection(): MutableState<FilterSelection> =

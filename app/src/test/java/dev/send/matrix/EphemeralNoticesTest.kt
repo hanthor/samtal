@@ -118,4 +118,18 @@ class EphemeralNoticesTest {
         assertTrue(notices.shouldSend(other, typing = false))
         assertTrue(notices.shouldSend(other, typing = true))
     }
+
+    @Test
+    fun aReceiptRefreshesTheListOnlyWhereItStillShowsSomethingToClear() {
+        // Already read on the list: no badge to clear, so no re-reading the room and no re-publishing
+        // every conversation to say what the list already says. A busy room watched on screen sends a
+        // receipt every few seconds; each of those used to pay for the whole list again.
+        assertFalse(receiptRefreshNeeded(shownUnreadCount = 0, shownMarkedUnread = false))
+        // Anything still showing refreshes, so opening a conversation still clears its badge at once.
+        assertTrue(receiptRefreshNeeded(shownUnreadCount = 3, shownMarkedUnread = false))
+        assertTrue(receiptRefreshNeeded(shownUnreadCount = 0, shownMarkedUnread = true))
+        assertTrue(receiptRefreshNeeded(shownUnreadCount = 1, shownMarkedUnread = true))
+        // Not on the list at all is unknown, not read.
+        assertTrue(receiptRefreshNeeded(shownUnreadCount = null, shownMarkedUnread = false))
+    }
 }
