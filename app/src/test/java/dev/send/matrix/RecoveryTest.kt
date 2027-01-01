@@ -73,11 +73,12 @@ class RecoveryTest {
     private var shown by mutableStateOf(true)
     private var scale by mutableStateOf(1f)
 
-    private fun security(verification: VerificationState, recovery: RecoveryState, theme: ThemeChoice = ThemeChoice.Light) = compose.setContent {
+    private fun security(verification: VerificationState, recovery: RecoveryState, theme: ThemeChoice = ThemeChoice.Light, backupUploading: Boolean = false) = compose.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
             SendTheme(theme) {
                 if (shown) SecurityScreen(
                     account = AccountInfo("@alice:example.org", "DEVICE"), verification = verification, recovery = recovery, backup = BackupState.ENABLED,
+                    backupUploading = backupUploading,
                     hasOtherDevices = false, onBack = { calls += "back" }, onVerifyWithDevice = {}, enableRecovery = { "EsFirst" }, recover = {},
                     changeKey = { calls += "change"; newKey() }, startReset = { calls += "start"; started() }, state = state,
                 )
@@ -208,6 +209,25 @@ class RecoveryTest {
     fun theWaitingScreenSaysWhenNoDeviceCanAnswer() {
         waiting { VerificationHelpers("@alice:example.org", emptyList(), listOf("Element X")) }
         compose.onNodeWithText("None of your other devices can verify this one.", substring = true).assertExists()
+    }
+
+    @Test
+    fun settingUpRecoveryShowsTheKeyWhileKeysBackUpBehindIt() {
+        security(VerificationState.VERIFIED, RecoveryState.DISABLED, backupUploading = true)
+        compose.onNodeWithText("still backing up in the background", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Set up recovery").performScrollTo().performClick()
+        // The key itself is not held behind the upload; the notice says what is still going on.
+        compose.onNodeWithText("EsFirst").assertIsDisplayed()
+        compose.onNodeWithText("still backing up in the background", substring = true).assertIsDisplayed()
+        saveScreenshot(compose, "recovery-setup-background-backup")
+    }
+
+    @Test
+    fun noBackgroundBackupNoticeWhenNothingIsUploading() {
+        security(VerificationState.VERIFIED, RecoveryState.DISABLED)
+        compose.onNodeWithText("Set up recovery").performScrollTo().performClick()
+        compose.onNodeWithText("EsFirst").assertIsDisplayed()
+        gone("Your message keys are still backing up in the background. Keep this device signed in until that finishes; signing out waits for it.")
     }
 
     @Test

@@ -760,6 +760,7 @@
     <string name="creating_recovery_key">Wiederherstellungsschlüssel wird erstellt…</string>
     <string name="backing_up_keys_of">Schlüssel werden gesichert (%1$s von %2$s)…</string>
     <string name="some_keys_will_finish_backing_up_in">Einige Schlüssel werden noch im Hintergrund gesichert.</string>
+    <string name="your_message_keys_are_still_backing_up">Deine Nachrichtenschlüssel werden noch im Hintergrund gesichert. Bleibe auf diesem Gerät angemeldet, bis das fertig ist; beim Abmelden wird darauf gewartet.</string>
     <string name="enter_your_recovery_key">Gib deinen Wiederherstellungsschlüssel ein.</string>
     <string name="your_devices_couldnt_be_loaded">Deine Geräte konnten nicht geladen werden.</string>
     <string name="the_signed_out_session_could_not_be">Die abgemeldete Sitzung konnte nicht entfernt werden.</string>

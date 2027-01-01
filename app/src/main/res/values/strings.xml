@@ -761,6 +761,7 @@
     <string name="creating_recovery_key">Creating recovery key…</string>
     <string name="backing_up_keys_of">Backing up keys (%1$s of %2$s)…</string>
     <string name="some_keys_will_finish_backing_up_in">Some keys will finish backing up in the background.</string>
+    <string name="your_message_keys_are_still_backing_up">Your message keys are still backing up in the background. Keep this device signed in until that finishes; signing out waits for it.</string>
     <string name="enter_your_recovery_key">Enter your recovery key.</string>
     <string name="your_devices_couldnt_be_loaded">Your devices couldn\'t be loaded.</string>
     <string name="the_signed_out_session_could_not_be">The signed-out session could not be cleared.</string>

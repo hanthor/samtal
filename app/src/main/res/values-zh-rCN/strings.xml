@@ -742,6 +742,7 @@
     <string name="creating_recovery_key">正在创建恢复密钥…</string>
     <string name="backing_up_keys_of">正在备份密钥（%1$s/%2$s）…</string>
     <string name="some_keys_will_finish_backing_up_in">部分密钥将在后台完成备份。</string>
+    <string name="your_message_keys_are_still_backing_up">你的消息密钥仍在后台备份。请在此设备上保持登录，直到备份完成；退出登录会等待它完成。</string>
     <string name="enter_your_recovery_key">请输入你的恢复密钥。</string>
     <string name="your_devices_couldnt_be_loaded">无法加载你的设备。</string>
     <string name="the_signed_out_session_could_not_be">无法清除已退出登录的会话。</string>
