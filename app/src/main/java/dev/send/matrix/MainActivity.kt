@@ -881,7 +881,7 @@ private fun SendApp(
     var forwarding by remember { mutableStateOf<List<MatrixMessage>?>(null) }
     /** The thread they are from; null for the conversation itself. */
     var forwardingFrom by remember { mutableStateOf<Timeline?>(null) }
-    val threads = rememberThreadActions(repository, room, timeline, activeRoomId, messages, open = { openThread = it })
+    val threads = rememberThreadActions(repository, room, timeline, activeRoomId, messages, recheck = activity.resumes.intValue, open = { openThread = it })
     val decryptionActionLabel = when {
         verificationState == VerificationState.UNVERIFIED -> str(R.string.verify_this_device)
         recoveryState == RecoveryState.INCOMPLETE -> str(R.string.enter_recovery_key)

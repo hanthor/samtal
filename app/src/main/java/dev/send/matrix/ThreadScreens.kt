@@ -76,9 +76,13 @@ internal class ThreadActions(
     val markAllRead: () -> Unit = {},
 )
 
-/** The open conversation's threads, following [room] and the loaded [messages]. */
+/**
+ * The open conversation's threads, following [room] and the loaded [messages]. [recheck] changing
+ * (the app coming back to the front) asks every thread's receipt again; between those, see
+ * [ThreadReceiptGate].
+ */
 @Composable
-internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, timeline: Timeline?, roomId: String, messages: List<MatrixMessage>, open: (rootId: String) -> Unit): ThreadActions {
+internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, timeline: Timeline?, roomId: String, messages: List<MatrixMessage>, recheck: Int = 0, open: (rootId: String) -> Unit): ThreadActions {
     val scope = rememberCoroutineScope()
     var list by remember(room) { mutableStateOf<RoomThreads?>(null) }
     LaunchedEffect(room) {
@@ -112,7 +116,14 @@ internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, ti
         }
     }
     val listed by (list?.threads ?: remember { MutableStateFlow(emptyList()) }).collectAsState()
-    val threads = remember(listed, messages) { currentThreads(listed, messages) }
+    // A publish that changes no thread (a reaction elsewhere) hands back the same list, so what
+    // follows it — the receipt check, the list screen — isn't run again for nothing.
+    val shownThreads = remember(room) { arrayOfNulls<List<ConversationThread>>(1) }
+    val threads = remember(listed, messages) {
+        val next = currentThreads(listed, messages)
+        val shown = shownThreads[0]
+        if (shown != null && shown == next) shown else next.also { shownThreads[0] = it }
+    }
     val read by repository.threadReads.read.collectAsState()
     val waiting by repository.threadReads.waiting.collectAsState()
     // A reply just made a thread of a message that is neither loaded nor listed.
@@ -129,23 +140,29 @@ internal fun rememberThreadActions(repository: MatrixRepository, room: Room?, ti
         }
     }
     var unread by remember(room) { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(room, threads, read, waiting[roomId]) {
-        val current = room ?: return@LaunchedEffect
-        // Only somebody else's newest reply can wait, and one this device already read needs no receipt asked for.
-        // The rest are asked together: this runs whenever the messages change, and a receipt per thread per
-        // message is the kind of thing a long thread list makes expensive.
-        val candidates = threads.filter { thread ->
+    val receipts = remember(room) { ThreadReceiptGate() }
+    // Only somebody else's newest reply can wait, and one this device already read needs no receipt asked for.
+    // Keyed on the candidates themselves, not the thread list: a publish that changes none of them
+    // (a reaction elsewhere) doesn't run this at all, and the gate keeps the rest to the threads
+    // whose newest reply is new. See [ThreadReceiptGate].
+    val candidates = remember(threads, read) {
+        threads.mapNotNull { thread ->
             val latest = thread.thread.latest
-            latest != null && !latest.own && latest.timestampMillis > (read[thread.rootId] ?: 0L)
+            if (latest != null && !latest.own && latest.timestampMillis > (read[thread.rootId] ?: 0L)) thread.rootId to latest.timestampMillis else null
         }
-        val readAt = if (candidates.isEmpty()) emptyMap() else repository.threadReadAt(current, candidates.map { it.rootId })
-        unread = candidates.filterTo(ArrayList()) { thread ->
-            val latest = checkNotNull(thread.thread.latest)
-            val waits = latest.timestampMillis > (readAt[thread.rootId] ?: 0L)
+    }
+    LaunchedEffect(room, candidates, waiting[roomId], recheck) {
+        val current = room ?: return@LaunchedEffect
+        val ask = receipts.askFor(candidates, waiting[roomId].orEmpty().keys, recheck)
+        val asked = if (ask.isEmpty()) emptyMap() else repository.threadReadAt(current, ask)
+        unread = candidates.filterTo(ArrayList()) { (rootId, latest) ->
+            val readAt = asked[rootId] ?: receipts.readAt(rootId, latest) ?: 0L
+            val waits = latest > readAt
+            receipts.remember(rootId, latest, readAt, waits)
             // The list has to know as well: the SDK doesn't tell it that a conversation's newest message is in a thread.
-            if (waits && waiting[roomId]?.get(thread.rootId).let { it == null || it < latest.timestampMillis }) repository.noteThreadReply(roomId, thread.rootId, latest.timestampMillis)
+            if (waits && waiting[roomId]?.get(rootId).let { it == null || it < latest }) repository.noteThreadReply(roomId, rootId, latest)
             waits
-        }.mapTo(HashSet()) { it.rootId }
+        }.mapTo(HashSet()) { it.first }
     }
     return ThreadActions(
         threads = threads,

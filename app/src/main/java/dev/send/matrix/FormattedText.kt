@@ -43,11 +43,34 @@ internal fun formattedMessage(body: String, html: String?, own: Boolean): Format
     return result
 }
 
-/** The same message in one line, for the conversation list, notifications and quotes. */
+/** Most of a preview anyone is shown: a few lines in the list, a notification or a quote. */
+internal const val PREVIEW_TEXT_CHARS = 1_024
+
+/** Most a preview parses. Beyond a few lines the rest is parsed only to be ellipsised away. */
+private const val PREVIEW_PARSE_CHARS = 2_048
+
+/**
+ * The same message in one line, for the conversation list, notifications and quotes. Only the
+ * first [PREVIEW_PARSE_CHARS] are read and only [PREVIEW_TEXT_CHARS] kept: a reply quoting a
+ * 60,000-character message parsed the whole of it, every publish, for three lines of quote, and
+ * the whole text was then kept in the list row and the quote alike. Nothing shown changes — the
+ * cap is well past what those few lines hold — and a formatting span left unclosed by the cut is
+ * left as typed, as one past [MAX_FORMATTED] already was.
+ */
 internal fun formattedPreview(body: String, html: String?, own: Boolean): FormattedText {
-    if ((html ?: body).length > MAX_FORMATTED) return FormattedText(body)
-    val source = html ?: (if (own) null else markdownToHtml(body)) ?: return FormattedText(body)
-    return HtmlReader(source, singleLine = true).read().takeIf { it.text.isNotBlank() } ?: FormattedText(body)
+    val keptBody = body.take(PREVIEW_TEXT_CHARS)
+    val source = html?.take(PREVIEW_PARSE_CHARS)
+        ?: (if (own) null else markdownToHtml(body.take(PREVIEW_PARSE_CHARS)))
+        ?: return FormattedText(keptBody)
+    val read = HtmlReader(source, singleLine = true).read().takeIf { it.text.isNotBlank() } ?: return FormattedText(keptBody)
+    if (read.text.length <= PREVIEW_TEXT_CHARS) return read
+    return FormattedText(
+        read.text.take(PREVIEW_TEXT_CHARS),
+        read.spans.mapNotNull { span ->
+            if (span.start >= PREVIEW_TEXT_CHARS) null else span.copy(end = minOf(span.end, PREVIEW_TEXT_CHARS))
+        },
+        read.links.filter { it.start < PREVIEW_TEXT_CHARS },
+    )
 }
 
 private fun String.onOneLine() = trim().replace(WHITESPACE, " ")
