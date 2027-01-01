@@ -30,3 +30,38 @@ internal class InFlight<K, V>(
         }
     }
 }
+
+/**
+ * One refresh at a time, with at most one more owed: [request] says whether the caller is the
+ * one to run it, and asks that arrive while it runs are remembered as a single trailing run
+ * rather than each launching its own. The runner loops while [finish] says a trailing run is
+ * owed, so a burst of N asks costs at most 2 runs, and the last of them still sees whatever
+ * changed during the first.
+ */
+internal class CoalescedRefresh {
+    private var running = false
+    private var owed = false
+
+    /** True when the caller should run the refresh now; false when one is running and will run once more. */
+    fun request(): Boolean = synchronized(this) {
+        if (running) {
+            owed = true
+            false
+        } else {
+            running = true
+            owed = false
+            true
+        }
+    }
+
+    /** True when asks arrived during the run and it should run once more; otherwise the refresh is done. */
+    fun finish(): Boolean = synchronized(this) {
+        if (owed) {
+            owed = false
+            true
+        } else {
+            running = false
+            false
+        }
+    }
+}

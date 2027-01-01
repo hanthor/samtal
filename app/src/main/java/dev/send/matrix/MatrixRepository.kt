@@ -513,6 +513,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val syncLock = Mutex()
     /** Serialises [restore] so a notification action, a worker and the activity never build two clients on one store. */
     private val restoreLock = Mutex()
+    /**
+     * What sign-in discovery last found, for five minutes ([DiscoveryCache]): the sign-in screen asks a
+     * server how it signs people in, and signing in then used to resolve its well-known and read its
+     * login details all over again before the login itself. Per account instance, which is the one
+     * signing in; a recreated repository simply asks again, as before.
+     */
+    private val discoveryCache = DiscoveryCache()
+    /** Security-status refreshes coalesced to one running plus one trailing ([CoalescedRefresh]). */
+    private val securityRefresh = CoalescedRefresh()
     @Volatile private var notificationClient: NotificationClient? = null
     private val notificationClientLock = Mutex()
     @Volatile private var notificationSettings: NotificationSettings? = null
@@ -892,6 +901,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 // Signed in already: restoring the session on this client as well would crash the SDK.
                 saveAuthenticatedClient(sdk)
             } catch (error: Exception) {
+                discoveryCache.invalidate(server)
                 sdk.close()
                 throw error
             }
@@ -928,19 +938,34 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** Asks [server] (a name, an address or a Matrix ID) how it signs people in. Nothing is kept of it on this device. */
+    /**
+     * Asks [server] (a name, an address or a Matrix ID) how it signs people in. The answer is kept
+     * in memory for five minutes ([discoveryCache]) so signing in does not ask it all again;
+     * nothing is kept on this device beyond that.
+     */
     internal suspend fun signInWays(server: String): SignInWays = withContext(Dispatchers.IO) {
-        val url = resolveHomeserverUrl(server)
+        discoveryCache.get(server, android.os.SystemClock.elapsedRealtime())?.ways?.let { return@withContext it }
+        val (url, cacheable) = resolveDiscovery(server)
         val name = serverLabel(server)
         val beeper = needsClassicSync(url)
+        var browser: BrowserSignIn? = null
+        // Only a complete answer is cached: a QR check that failed may be a server that didn't answer.
+        var complete = false
         val ways = try {
             reaching(url) {
                 ClientBuilder().homeserverUrl(url).slidingSyncVersionBuilder(SlidingSyncVersionBuilder.UNSTABLE).inMemoryStore().build().use { sdk ->
                     val found = sdk.homeserverLoginDetails().use {
-                        SignInWays(browser = it.supportsOauthLogin() || it.supportsSsoLogin(), password = it.supportsPasswordLogin(), qr = false, beeper = beeper)
+                        val oauth = it.supportsOauthLogin()
+                        val sso = it.supportsSsoLogin()
+                        browser = when {
+                            oauth -> BrowserSignIn.OAuth
+                            sso -> BrowserSignIn.Sso
+                            else -> null
+                        }
+                        SignInWays(browser = oauth || sso, password = it.supportsPasswordLogin(), qr = false, beeper = beeper)
                     }
                     try {
-                        found.copy(qr = sdk.isLoginWithQrCodeSupported())
+                        found.copy(qr = sdk.isLoginWithQrCodeSupported()).also { complete = true }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -953,12 +978,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (explained: IllegalStateException) {
+            discoveryCache.invalidate(server)
             throw explained
         } catch (failure: Exception) {
+            discoveryCache.invalidate(server)
             android.util.Log.w(TAG, "The server's ways to sign in could not be read", failure)
             throw IllegalStateException(str(R.string.doesnt_answer_like_a_matrix_server_check, name), failure)
         }
-        check(ways.any) { str(R.string.doesnt_offer_a_way_to_sign_in, name) }
+        if (!ways.any) {
+            discoveryCache.invalidate(server)
+            error(str(R.string.doesnt_offer_a_way_to_sign_in, name))
+        }
+        if (cacheable && complete) {
+            discoveryCache.put(server, url, ways = ways, browser = browser, nowMillis = android.os.SystemClock.elapsedRealtime())
+        }
         ways
     }
 
@@ -970,11 +1003,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun beginSsoLogin(homeserver: String): String = withContext(Dispatchers.IO) {
         cancelSsoLogin()
         discardUnrestorableStore()
-        val url = resolveHomeserverUrl(homeserver)
-        val sdk = createClient(url)
+        val cached = discoveryCache.get(homeserver, android.os.SystemClock.elapsedRealtime())
+        val (url, cacheable) = resolveDiscovery(homeserver)
+        val sdk = try {
+            createClient(url)
+        } catch (error: Exception) {
+            discoveryCache.invalidate(homeserver)
+            throw error
+        }
         try {
             reaching(url) {
-                val way = sdk.homeserverLoginDetails().use { browserSignIn(oauth = it.supportsOauthLogin(), sso = it.supportsSsoLogin()) }
+                // The sign-in screen already asked which browser sign-in this server has; only ask again
+                // when that answer is not cached for this exact input and address.
+                val way = cached?.takeIf { it.url == url }?.browser
+                    ?: sdk.homeserverLoginDetails().use { browserSignIn(oauth = it.supportsOauthLogin(), sso = it.supportsSsoLogin()) }
+                        .also { fresh ->
+                            if (cacheable) discoveryCache.put(homeserver, url, browser = fresh, nowMillis = android.os.SystemClock.elapsedRealtime())
+                        }
                 val handler = if (way == BrowserSignIn.Sso) sdk.startSsoLogin(SSO_REDIRECT_URI, null) else null
                 val page = handler?.url() ?: sdk.urlForOauth(oauthConfiguration(), null, null, null, null).use { it.loginUrl() }
                 ssoClient = sdk
@@ -983,6 +1028,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 page
             }
         } catch (error: Exception) {
+            // Whatever was cached may be why this failed (a delegation that moved): the retry asks afresh.
+            discoveryCache.invalidate(homeserver)
             sdk.close()
             throw error
         }
@@ -1015,12 +1062,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
     suspend fun passwordLogin(homeserver: String, user: String, password: String) = withContext(Dispatchers.IO) {
         discardUnrestorableStore()
-        val url = resolveHomeserverUrl(effectiveServerInput(homeserver, user))
-        val sdk = createClient(url)
+        val input = effectiveServerInput(homeserver, user)
+        val url = resolveHomeserverUrl(input)
+        val sdk = try {
+            createClient(url)
+        } catch (error: Exception) {
+            discoveryCache.invalidate(input)
+            throw error
+        }
         try {
             reaching(url) { sdk.login(user, password, "Samtal Android", null) }
             saveAuthenticatedClient(sdk)
         } catch (error: Exception) {
+            // Whatever was cached may be why this failed (a delegation that moved): the retry asks afresh.
+            discoveryCache.invalidate(input)
             sdk.close()
             throw error
         }
@@ -1756,7 +1811,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         requireClient().deletePusher(PusherIdentifiers(pushkey, PUSHER_APP_ID))
     }
 
-    internal val isSignedIn: Boolean get() = client != null || savedSession() != null
+    /**
+     * Whether a session is live or saved. The saved check is the session's presence, not unsealing
+     * it: this is asked per account whenever push registration is reconsidered, and unsealing was a
+     * Keystore decrypt and a JSON parse for a yes/no. A saved session that no longer unseals (its
+     * Keystore key invalidated) now counts as signed in until signing in again replaces it or
+     * signing out clears it; [restore] still fails closed on it, so nothing is trusted for it.
+     */
+    internal val isSignedIn: Boolean get() = client != null || prefs().contains(KEY_SESSION)
 
     /** Subscribes to the SDK's recovery, key-backup and verification state and prepares the verification controller. */
     private fun startSecurity(sdk: Client) {
@@ -1789,7 +1851,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         securityJob = repositoryScope.launch {
             // Cross-signing bootstrap (autoEnableCrossSigning) runs here after a first login.
             sdkEncryption.waitForE2eeInitializationTasks()
-            updateSecurityStatus(sdkEncryption)
+            // Through the coalesced refresh: if one is already running, its trailing run is the
+            // one that sees the finished bootstrap.
+            refreshSecurityStatus()
         }
     }
 
@@ -1816,18 +1880,36 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _verificationFlow.value = VerificationFlow.Idle
     }
 
-    /** Re-checks whether other sessions can verify this one and makes sure incoming verification requests are handled. */
+    /**
+     * Re-checks whether other sessions can verify this one and makes sure incoming verification
+     * requests are handled. Coalesced ([securityRefresh]): the verification-state listener, a
+     * finished verification and opening the security screen can all ask in one burst, and each
+     * used to launch its own check on the repository's single thread. A burst now runs at most
+     * twice, and the trailing run reads the current session, not the one captured by an ask that
+     * arrived during the first.
+     */
     fun refreshSecurityStatus() {
-        val sdkEncryption = encryption ?: return
-        repositoryScope.launch { updateSecurityStatus(sdkEncryption) }
+        if (encryption == null) return
+        if (!securityRefresh.request()) return
+        repositoryScope.launch {
+            do {
+                encryption?.let { updateSecurityStatus(it) }
+            } while (securityRefresh.finish())
+        }
     }
 
     private suspend fun updateSecurityStatus(sdkEncryption: Encryption) {
-        try {
-            val hasDevices = sdkEncryption.hasDevicesToVerifyAgainst()
-            if (encryption === sdkEncryption) _hasDevicesToVerifyAgainst.value = hasDevices
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Could not list sessions to verify against", error)
+        // Whether other sessions could verify this one is only shown while it is unverified (the
+        // security screen reads it in that branch alone), so a verified device does not pay the
+        // SDK's device query on every cold start and state change. Becoming unverified fires the
+        // verification-state listener, which refreshes and asks then.
+        if (_verificationState.value != VerificationState.VERIFIED) {
+            try {
+                val hasDevices = sdkEncryption.hasDevicesToVerifyAgainst()
+                if (encryption === sdkEncryption) _hasDevicesToVerifyAgainst.value = hasDevices
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Could not list sessions to verify against", error)
+            }
         }
         try {
             ensureVerificationController()
@@ -1935,22 +2017,24 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun verificationHelpers(): VerificationHelpers = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
-        // The keys and the device names are independent reads: ask for both at once, one round trip instead of two.
-        coroutineScope {
-            val keys = async { clientApi("POST", "/_matrix/client/v3/keys/query", query.toString()) }
-            // Not every server says a device's name along with its keys.
-            val names = async {
-                try {
-                    loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
-                } catch (error: Exception) {
-                    android.util.Log.w(TAG, "Device names unavailable", error)
-                    emptyMap()
-                }
+        val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
+        check(code in 200..299) { apiError(text) ?: str(R.string.your_devices_couldnt_be_loaded) }
+        val response = org.json.JSONObject(text)
+        // The device list is asked only for display names the keys lack: where every shown device
+        // is named in its keys (the common case) that second request is not made at all. Where a
+        // name is missing it is made after the keys, so that case pays a round trip the parallel
+        // ask did not, to save the request in every other case.
+        val names = if (!verificationHelpersNeedNames(response, sdk.userId(), sdk.deviceId())) {
+            emptyMap()
+        } else {
+            try {
+                loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Device names unavailable", error)
+                emptyMap()
             }
-            val (code, text) = keys.await()
-            check(code in 200..299) { apiError(text) ?: str(R.string.your_devices_couldnt_be_loaded) }
-            parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId(), names.await())
         }
+        parseVerificationHelpers(response, sdk.userId(), sdk.deviceId(), names)
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */
@@ -2022,6 +2106,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun wipeLocalSession() {
+        // Discovery answers were this account's sign-in; the next one asks its own server afresh.
+        discoveryCache.clear()
         appContext.filesDir.resolve(STORE_DIR).deleteStore()
         mediaFiles.clear()
         // The signed-out account's packs must not be shown to the next one.
@@ -4834,14 +4920,35 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * `.well-known/matrix/client` discovery first, falling back to
      * `https://<server>` when the server publishes no delegation.
      */
-    suspend fun resolveHomeserverUrl(value: String): String = withContext(Dispatchers.IO) {
+    suspend fun resolveHomeserverUrl(value: String): String = resolveDiscovery(value).first
+
+    /**
+     * [resolveHomeserverUrl], and whether the answer may be cached with what else discovery
+     * learns ([discoveryCache]). A delegation a server published, and an explicit URL (which no
+     * lookup produced), may; the `https://<server>` fallback may not, because a failed well-known
+     * lookup looks exactly like a server with no delegation, and caching it would keep a
+     * transient failure, or a delegation published meanwhile, from being seen for five minutes.
+     * The cache is keyed by [value] exactly as given, so only the same input reuses an answer.
+     */
+    private suspend fun resolveDiscovery(value: String): Pair<String, Boolean> = withContext(Dispatchers.IO) {
+        discoveryCache.get(value, android.os.SystemClock.elapsedRealtime())?.let { return@withContext it.url to true }
         val input = value.trim()
         require(input.isNotBlank()) { str(R.string.enter_your_homeserver_address) }
         val candidate = serverNameFromMxid(input) ?: input
-        if ("://" in candidate) return@withContext normalizeHomeserverUrl(candidate)
+        if ("://" in candidate) {
+            val url = normalizeHomeserverUrl(candidate)
+            discoveryCache.put(value, url, nowMillis = android.os.SystemClock.elapsedRealtime())
+            return@withContext url to true
+        }
         val server = candidate.substringBefore('/').trim()
         require(server.isValidServerName()) { str(R.string.enter_a_valid_https_homeserver_url) }
-        discoverHomeserverBaseUrl(server) ?: "https://$server"
+        val delegated = discoverHomeserverBaseUrl(server)
+        if (delegated != null) {
+            discoveryCache.put(value, delegated, nowMillis = android.os.SystemClock.elapsedRealtime())
+            delegated to true
+        } else {
+            "https://$server" to false
+        }
     }
 
     private fun discoverHomeserverBaseUrl(server: String): String? {

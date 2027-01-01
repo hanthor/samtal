@@ -34,6 +34,24 @@ class InFlightTest {
     }
 
     @Test
+    fun aBurstOfRefreshesRunsAtMostTwice() {
+        val refresh = CoalescedRefresh()
+        var runs = 0
+        // The first ask runs; the rest of the burst, arriving while it runs, owe one trailing run.
+        assertEquals(true, refresh.request())
+        repeat(9) { assertEquals(false, refresh.request()) }
+        runs++
+        assertEquals(true, refresh.finish())
+        runs++
+        // Nothing arrived during the trailing run, so there is no third.
+        assertEquals(false, refresh.finish())
+        assertEquals(2, runs)
+        // Once done, the next ask runs at once again, with no trailing run owed.
+        assertEquals(true, refresh.request())
+        assertEquals(false, refresh.finish())
+    }
+
+    @Test
     fun differentKeysLoadApart() = run {
         val requests = InFlight<String, String>()
         val loads = AtomicInteger()
