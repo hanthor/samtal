@@ -122,12 +122,19 @@ class ConversationWidget : AppWidgetProvider() {
         @OptIn(FlowPreview::class)
         private suspend fun followAll(context: Context, ids: List<String>) {
             val repositories = ids.map { MatrixRepository.forAccount(context, it) }
+            // The rows last drawn: a change below the widget's twelve, or in an account whose rows they push
+            // out, redraws nothing. The one-account path gets this from distinctUntilChanged; here the merged
+            // rows are the thing to compare, before the RemoteViews and the update IPC are paid for.
+            var drawn: List<WidgetConversation>? = null
             combine(repositories.map { repository -> combine(repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { _, _, _, _ -> } }) { }
                 .debounce(1_000).collect {
-                    val manager = AppWidgetManager.getInstance(context) ?: return@collect
-                    if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return@collect
                     try {
-                        draw(context, mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }, SendSettings.get(context).sendAs.value))
+                        val rows = mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }, SendSettings.get(context).sendAs.value)
+                        if (rows == drawn) return@collect
+                        val manager = AppWidgetManager.getInstance(context) ?: return@collect
+                        if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return@collect
+                        draw(context, rows)
+                        drawn = rows
                     } catch (error: Exception) {
                         android.util.Log.w("SendWidget", "The widget could not be updated", error)
                     }

@@ -86,7 +86,9 @@ internal fun copyToCache(context: Context, uri: Uri, dir: File, fallbackMimeType
     dir.mkdirs()
     val file = File(dir, name)
     val input = resolver.openInputStream(uri) ?: error(str(R.string.the_selected_file_could_not_be_read))
-    input.use { source -> file.outputStream().use { source.copyTo(it) } }
+    // A large buffer: copyTo's 8 KiB default is 12,800 read/write pairs for a 100 MiB video shared in (or
+    // picked), each pair a trip through the provider; 256 KiB is 400.
+    input.use { source -> file.outputStream().use { source.copyTo(it, bufferSize = 256 * 1024) } }
     return SharedFile(file, name, mimeType)
 }
 
