@@ -176,7 +176,7 @@ class ScheduledMessages internal constructor(
 
     private fun move(from: File, to: File): File {
         if (!from.renameTo(to)) {
-            from.copyTo(to, overwrite = true)
+            from.copyTo(to, overwrite = true, bufferSize = MEDIA_COPY_BUFFER_BYTES)
             from.delete()
         }
         return to
