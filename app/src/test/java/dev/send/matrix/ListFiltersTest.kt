@@ -75,6 +75,25 @@ class ListFiltersTest {
     }
 
     @Test
+    fun aSpaceSeenTwiceHoldsWhatEitherCopyHolds() {
+        // The same space from two accounts, before merging: narrowing resolves it once, and must keep
+        // holding what any copy holds, as scanning the spaces per conversation did.
+        val twice = ListGroups(
+            listOf(
+                JoinedSpace("!work", "Work", setOf("!rota:example.org")),
+                JoinedSpace("!work", "Work", setOf("!design:example.org")),
+                JoinedSpace("!club", "Hiking club", setOf("!camping:example.org")),
+            ),
+        )
+        val work = FilterSelection().toggle(space("!work"))
+        assertEquals(listOf("Rota", "Design"), visibleConversations(rooms, "", work, twice).map { it.name })
+        assertEquals(listOf("Rota", "Design"), rooms.filter { work.matches(it, twice) }.map { it.name })
+        // A chosen space that is gone holds nothing, rather than everything.
+        val gone = FilterSelection().toggle(space("!gone"))
+        assertEquals(emptyList<String>(), visibleConversations(rooms, "", gone, twice).map { it.name })
+    }
+
+    @Test
     fun oneFilterOfAKindAndAllKindsTogether() {
         val work = FilterSelection().toggle(space("!work"))
         assertEquals(listOf("Rota"), names(work.toggle(state(StateFilter.Unread))))

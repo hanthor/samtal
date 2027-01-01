@@ -38,7 +38,10 @@ internal fun joinedSpaces(levels: List<SpaceLevel>): List<JoinedSpace> {
     var held: MutableSet<String>? = null
     fun settle() {
         val gathering = held ?: return
-        spaces[top] = spaces[top].copy(roomIds = gathering.toSet())
+        // The gathering set is handed over as it stands, not copied: nothing gathers into it after this
+        // (the next top space starts a set of its own), so the copy only rehashed everything the top
+        // space holds, once per space, on every read of the spaces.
+        spaces[top] = spaces[top].copy(roomIds = gathering)
         held = null
     }
     for (level in levels) {
