@@ -103,6 +103,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+        // Test-only: the release build without R8, signed with the debug key, profileable and allowed the local
+        // Synapse (src/benchmark), so :baselineprofile can record a baseline profile of the cold start to the
+        // conversation list with class and method names R8 can rewrite for the release build. Never shipped;
+        // DEVELOPMENT.md, "Baseline profile".
+        create("benchmark") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     // Per-ABI APKs for sideloading from GitHub Releases, plus a universal one; release.yml passes -PsendAbiSplits=true.
     // Off by default so debug keeps its single app-debug.apk. All split APKs share the tag's versionCode (they are not
@@ -177,9 +188,10 @@ dependencies {
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.work)
     implementation(libs.androidx.emoji2.emojipicker)
-    // The libraries (Compose and friends) ship baseline profiles, which AGP merges into the APK, but a sideloaded
-    // APK has no store to install them on the phone: ProfileInstaller does it on first run and after updates, so
-    // ART ahead-of-time compiles the startup paths instead of interpreting them until its own profile builds up.
+    // Samtal's own baseline profile (src/main/baselineProfiles, recorded by :baselineprofile) and the libraries'
+    // (Compose and friends) are merged by AGP into the APK, but a sideloaded APK has no store to install them on
+    // the phone: ProfileInstaller does it on first run and after updates, so ART ahead-of-time compiles the
+    // startup paths instead of interpreting them until its own profile builds up.
     implementation(libs.androidx.profileinstaller)
     implementation(libs.unifiedpush.connector)
     // Push through Google Play services where no other distributor is installed; free software, no Firebase library.

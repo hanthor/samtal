@@ -1,0 +1,93 @@
+name: Baseline profile
+
+# Records app/src/main/baselineProfiles from a real run of the app (the :baselineprofile module driving the
+# benchmark build type against the disposable CI Synapse, signed in as Alice). Run it by hand when the startup
+# path changes materially, download the baseline-profile artifact, and commit its files over
+# app/src/main/baselineProfiles/. It also runs on pull requests that touch the generator, so a broken journey
+# is caught there rather than at the next regeneration. DEVELOPMENT.md, "Baseline profile".
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'baselineprofile/**'
+      - 'app/src/benchmark/**'
+      - '.github/workflows/baseline-profile.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-profile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Install Android API 37 SDK and the NDK (android.ndkVersion; strips the bundled .so files)
+        run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+      # The emulator is x86_64; the other ABIs' RTC cores are not needed to record the profile.
+      - uses: $/.github/actions/rtc-core
+        with:
+          abi: x86_64
+      - name: Start disposable local Synapse and seed demo Matrix accounts
+        run: |
+          sudo ip addr add 10.0.2.2/32 dev lo
+          docker compose -f dev/matrix/compose.yaml config --quiet
+          docker compose -f dev/matrix/compose.yaml run --rm synapse generate
+          docker compose -f dev/matrix/compose.yaml up -d
+          ready=
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8008/_matrix/client/versions >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$ready" ]; then docker compose -f dev/matrix/compose.yaml logs synapse; exit 1; fi
+          dev/matrix/seed-demo.sh
+      - name: Enable Android emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Record the baseline profile on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-baseline-profile.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :baselineprofile:connectedBenchmarkAndroidTest
+      - name: Collect the recorded profile
+        run: |
+          mkdir -p "$RUNNER_TEMP/baseline-profile"
+          find baselineprofile/build/outputs -name '*-baseline-prof.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/baseline-prof.txt" \;
+          find baselineprofile/build/outputs -name '*-startup-prof.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/startup-prof.txt" \;
+          ls -l "$RUNNER_TEMP/baseline-profile"
+          test -s "$RUNNER_TEMP/baseline-profile/baseline-prof.txt"
+          # The profile is only worth committing if it covers Samtal's own code, not just the libraries'.
+          grep -c 'Ldev/send/matrix/' "$RUNNER_TEMP/baseline-profile/baseline-prof.txt"
+          wc -l "$RUNNER_TEMP/baseline-profile/"*.txt
+      - name: Upload the recorded profile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: baseline-profile
+          path: ${{ runner.temp }}/baseline-profile/*.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Show backend logs
+        if: failure()
+        run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse
+      - name: Stop disposable local Synapse backend
+        if: always()
+        run: docker compose -f dev/matrix/compose.yaml down

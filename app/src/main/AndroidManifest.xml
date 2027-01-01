@@ -225,7 +225,11 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
-        <!-- WorkManager on first use, not at startup: SendApplication gives its configuration (see there). -->
+        <!-- WorkManager on first use, not at startup: SendApplication gives its configuration (see there).
+             EmojiCompat likewise never starts: nothing calls its API (the picker only reads the emoji lists
+             that come with emoji2-emojipicker, SharedPlatform.kt) and minSdk 34's own emoji font draws the
+             glyphs, so its initializer would only set up a downloadable-font load on every process start,
+             push wakes included. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
@@ -233,6 +237,10 @@
             tools:node="merge">
             <meta-data
                 android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>

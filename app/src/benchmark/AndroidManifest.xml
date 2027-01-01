@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- The baseline-profile generator (the :baselineprofile module) dumps ART's profile of this build
+             through the shell; without this it would need a rooted device. Test-only build type, never shipped. -->
+        <profileable android:shell="true" />
+    </application>
+</manifest>

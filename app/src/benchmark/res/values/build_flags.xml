@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Test-only benchmark build: sign in to the CI Synapse over plain HTTP, like debug and minified. -->
+    <bool name="allow_local_dev_homeserver">true</bool>
+</resources>

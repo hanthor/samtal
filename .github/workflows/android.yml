@@ -66,7 +66,17 @@ jobs:
       - name: Start Element Call in a browser, the other side of the test calls
         run: dev/matrix/start-caller.sh "$RUNNER_TEMP/caller"
       - name: Assemble, test, and lint
-        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-build.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-build.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :baselineprofile:compileBenchmarkKotlin
+      - name: EmojiCompat never starts, and ProfileInstaller still does
+        run: |
+          # The merged manifest is what the phone reads: EmojiCompatInitializer is removed in
+          # app/src/main/AndroidManifest.xml (nothing calls EmojiCompat), while ProfileInstaller's
+          # initializer must stay or the baseline profiles would never be installed on sideloaded builds.
+          manifest=$(find app/build/intermediates -path '*merged*manifest*debug*' -name AndroidManifest.xml | head -n 1)
+          test -n "$manifest"
+          echo "$manifest"
+          ! grep -q EmojiCompatInitializer "$manifest"
+          grep -q ProfileInstallerInitializer "$manifest"
       - name: Send's copy of the RTC core is in the APK, for phones too
         run: dev/rtc-core/check.sh app/build/outputs/apk/debug/app-debug.apk
       - name: Third-party notices cover every bundled native library
@@ -161,6 +171,11 @@ jobs:
           abi: armeabi-v7a
       - name: Assemble the release APKs
         run: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-release.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :app:assembleRelease -PsendAbiSplits=true
+      - name: The baseline profile is in the release APK
+        run: |
+          # app/src/main/baselineProfiles, merged with the libraries' and compiled by AGP/R8; if this
+          # entry goes missing the profile has silently stopped shipping.
+          unzip -l app/build/outputs/apk/release/*universal*.apk | grep 'assets/dexopt/baseline.prof'
       - name: Upload the unsigned release APKs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
