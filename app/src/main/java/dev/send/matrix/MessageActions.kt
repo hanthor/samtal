@@ -81,7 +81,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 
 internal fun actionsFor(message: MatrixMessage, features: RoomFeatures? = null, now: Long = System.currentTimeMillis()): MessageActionSet {
@@ -380,12 +379,7 @@ internal fun LockedRecordingPanel(
     val colors = MaterialTheme.colorScheme
     val state = if (clip != null) RecorderState.Stopped else if (recording) RecorderState.Recording else RecorderState.Ready
     var effect by remember(clip?.file) { mutableStateOf<String?>(null) }
-    LaunchedEffect(playing) {
-        while (playing) {
-            playback.tick()
-            delay(50)
-        }
-    }
+    // Playback is ticked centrally (see rememberVoicePlayback); no second ticker here.
     Column(modifier.fillMaxWidth().padding(top = 16.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             // Always in the same corner, whatever the panel shows.
@@ -487,7 +481,7 @@ private fun ClipPlayer(
         }
         Waveform(
             samples = clip.waveform,
-            progress = if (playing) playback.progress else 0f,
+            progress = { if (playing) playback.progress else 0f },
             played = colors.primary,
             pending = colors.outline,
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(waveformHeight).semantics { contentDescription = str(R.string.audio_recording_waveform) },
@@ -532,12 +526,7 @@ private fun NoiseCancellationChip(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 internal fun AttachedRecordingBar(clip: VoiceRecording, playback: VoicePlayback, playing: Boolean, onDelete: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    LaunchedEffect(playing) {
-        while (playing) {
-            playback.tick()
-            delay(50)
-        }
-    }
+    // Playback is ticked centrally (see rememberVoicePlayback); no second ticker here.
     Row(modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerHighest, modifier = Modifier.weight(1f)) {
             ClipPlayer(clip, playback, playing, onTogglePlay, Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), buttonSize = 40.dp, waveformHeight = 32.dp)

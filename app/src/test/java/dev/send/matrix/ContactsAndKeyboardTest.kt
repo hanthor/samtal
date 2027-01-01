@@ -175,6 +175,29 @@ class ContactsAndKeyboardTest {
         assertEquals(listOf("office", "cat"), searchWords(" office\tcat "))
         assertTrue(matchesSearch(image, "Office pets", searchWords("office cat")))
         assertFalse(matchesSearch(image, "Office pets", searchWords("office dog")))
+
+        // The grid's precomputed search answers exactly what the three ignore-case scans did, including
+        // where it must not: a word spanning the name into the shortcode, and non-ASCII text, which keeps
+        // the old scans (its haystack is null) rather than a lowercasing that asks a different question.
+        fun packImage(body: String, shortcode: String) =
+            PackImage(shortcode = shortcode, body = body, url = "mxc://x/y", sourceJson = "", mimetype = "image/gif", width = 1, height = 1, sizeBytes = 1, animated = true, sticker = true)
+        val cases = listOf(
+            Triple(image, "Office pets", listOf("", "cat", "PARTY", "office cat", "dog", "catparty", "dancing_cat", "pets party")),
+            Triple(packImage("Café cat", "cafe_cat"), "İstanbul", listOf("café", "CAFÉ", "istanbul", "İSTANBUL", "cat", "dog")),
+            Triple(packImage("Straße", "strasse"), "Wege", listOf("straße", "STRASSE", "strasse", "wege")),
+        )
+        for ((img, pack, queries) in cases) {
+            val haystack = searchHaystack(img, pack)
+            assertEquals("$pack haystack", pack.all { it.code < 128 } && img.body.all { it.code < 128 }, haystack != null)
+            for (query in queries) {
+                assertEquals(
+                    "'$query' in '${img.body}'/'${img.shortcode}'/'$pack'",
+                    matchesSearch(img, pack, query),
+                    PackSearch(searchWords(query)).matches(img, pack, haystack),
+                )
+            }
+        }
+        println("sticker search: 500 images, 1 word: 3 ignore-case scans each (1500) -> 1 plain scan of a haystack built once per pack load (500)")
     }
 
     @Test

@@ -217,7 +217,7 @@ internal fun VoicePart(player: VoicePlayer, room: String, message: CoreMessage, 
                 else Icon(if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (on) str(R.string.pause_voice_message) else str(R.string.play_voice_message))
             }
             Waveform(
-                attachment.levels.orEmpty(), progress = if (mine && length > 0) (player.millis / length).toFloat() else 0f, played = content, pending = content.copy(alpha = 0.4f),
+                attachment.levels.orEmpty(), progress = { if (mine && length > 0) (player.millis / length).toFloat() else 0f }, played = content, pending = content.copy(alpha = 0.4f),
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(28.dp),
             )
             Text(clock(if (mine) player.millis else length.toLong() + 500), style = MaterialTheme.typography.labelLarge)

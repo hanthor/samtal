@@ -223,9 +223,18 @@ private fun PackImageGrid(gifs: Boolean, packs: List<ImagePack>?, actions: Stick
         loaded?.map { pack -> pack.copy(images = pack.images.filter { if (gifs) it.animated else it.sticker }) }?.filter { it.images.isNotEmpty() }
     }
     val words = remember(query) { searchWords(query) }
-    val found = remember(shown, words) {
+    // Each image's searchable text is worked out once with the packs, not three ignore-case scans per keystroke.
+    val indexed = remember(shown) {
+        shown?.map { pack -> pack to pack.images.map { it to searchHaystack(it, pack.name) } }
+    }
+    val found = remember(indexed, words) {
         if (words.isEmpty()) shown.orEmpty()
-        else shown?.map { pack -> pack.copy(images = pack.images.filter { matchesSearch(it, pack.name, words) }) }?.filter { it.images.isNotEmpty() }.orEmpty()
+        else {
+            val search = PackSearch(words)
+            indexed?.map { (pack, images) ->
+                pack.copy(images = images.filter { (image, haystack) -> search.matches(image, pack.name, haystack) }.map { it.first })
+            }?.filter { it.images.isNotEmpty() }.orEmpty()
+        }
     }
     val addLabel = if (gifs) str(R.string.add_a_gif_from_your_photos) else str(R.string.add_a_sticker_from_your_photos)
     when {
@@ -365,6 +374,33 @@ internal fun matchesSearch(image: PackImage, packName: String, words: List<Strin
     words.all { word ->
         image.body.contains(word, ignoreCase = true) || image.shortcode.contains(word, ignoreCase = true) || packName.contains(word, ignoreCase = true)
     }
+
+/**
+ * What a pack image is searched by, lowercased once when its pack loads: name, shortcode and pack name on
+ * separate lines, so one plain [String.contains] per word answers what three ignore-case scans did. A word
+ * holds no whitespace (see [searchWords]), so it cannot span a line break into the next field. Null when any
+ * of the text is not plain ASCII, where lowercasing is not the same question as ignoring case; those images
+ * keep the ignore-case scans above, exactly as before.
+ */
+internal fun searchHaystack(image: PackImage, packName: String): String? {
+    val joined = image.body + "\n" + image.shortcode + "\n" + packName
+    return if (joined.all { it.code < 128 }) joined.lowercase() else null
+}
+
+/** A pack search ready to run over every image: its [words] lowercased once, not once per image. */
+internal class PackSearch(private val words: List<String>) {
+    private val lowered: List<String?> = words.map { word -> if (word.all { it.code < 128 }) word.lowercase() else null }
+
+    /** Whether [image] answers the search, by its precomputed [haystack] where there is one (see [searchHaystack]). */
+    fun matches(image: PackImage, packName: String, haystack: String?): Boolean =
+        words.indices.all { index ->
+            val word = lowered[index]
+            if (haystack != null && word != null) haystack.contains(word)
+            else image.body.contains(words[index], ignoreCase = true) ||
+                image.shortcode.contains(words[index], ignoreCase = true) ||
+                packName.contains(words[index], ignoreCase = true)
+        }
+}
 
 /** Messages' search pill at the top of a panel tab. */
 @Composable
