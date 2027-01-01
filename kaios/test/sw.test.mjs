@@ -165,3 +165,18 @@ test("subscribes again after the subscription is lost, and tells the homeserver"
   const set = JSON.parse(asked.at(-1).body);
   assert.deepEqual([set.pushkey, set.data.format, set.data.default_payload], ["https://new.example/x", "event_id_only", { p256dh: "p", auth: "a" }]);
 });
+
+test("a chat that alerted within 30 s only has its text changed", async () => {
+  server["/event/$e"] = message("m.room.message");
+  await push();
+  await push();
+  await push("!group:example.org");
+  assert.deepEqual(shown.map((one) => [one.title, one.renotify, one.silent]), [
+    ["Bob", true, false],
+    ["Bob", false, true],
+    ["Hikers", true, false],
+  ]);
+  stored.set("http://samtal.localhost/__alerted", JSON.stringify({ [ROOM]: Date.now() - 31_000 }));
+  await push();
+  assert.deepEqual([shown[3].renotify, shown[3].silent], [true, false]);
+});

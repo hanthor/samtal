@@ -9,6 +9,7 @@ import {
   RoomEvent,
 } from "matrix-js-sdk";
 
+import { mayAlert } from "./alerted.ts";
 import { isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { placer } from "./inbox.ts";
 import { isMessage } from "./recency.ts";
@@ -50,7 +51,9 @@ export function dismissAll(): void {
 }
 
 async function post(roomId: string, eventId: string, title: string, body: string, open: () => void): Promise<void> {
-  const options = { body, tag: roomId, icon: "./icon-112.png", data: { room: roomId } };
+  const loud = await mayAlert(roomId);
+  // `renotify` and `silent` say it both ways, as engines differ in which of them they know.
+  const options = { body, tag: roomId, icon: "./icon-112.png", data: { room: roomId }, renotify: loud, silent: !loud };
   // Through the service worker where there is one (the installed app): its notifications stay in KaiOS's list.
   const worker = navigator.serviceWorker?.controller ? await navigator.serviceWorker.ready : undefined;
   if (worker) {

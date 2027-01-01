@@ -74,6 +74,18 @@ async function isCall(context, roomId, eventId) {
     CALL_MEMBERS.includes(one.type) && one.sender !== context.userId && fresh(one) && Object.keys(one.content).length > 0);
 }
 
+/** A chat that has just made a sound doesn't make another (src/alerted.ts, which shares what is kept). */
+const QUIET_MILLIS = 30 * 1000;
+
+async function mayAlert(roomId) {
+  const now = Date.now();
+  const all = (await read("__alerted")) ?? {};
+  if (now - all[roomId] < QUIET_MILLIS) return false;
+  const recent = Object.fromEntries(Object.entries(all).filter(([, at]) => now - at < QUIET_MILLIS));
+  await write("__alerted", { ...recent, [roomId]: now });
+  return true;
+}
+
 const windows = () => self.clients.matchAll({ type: "window", includeUncontrolled: true });
 
 function show(title, body, tag, data, extra) {
@@ -117,7 +129,8 @@ async function pushed(data) {
   if (room?.quiet) return;
   // A page still alive behind has the message itself; its notification is not to be written over.
   if (open.length && (await self.registration.getNotifications({ tag: roomId })).length) return;
-  return show(name, "New message", roomId, { room: roomId, event: eventId }, { renotify: true });
+  const loud = await mayAlert(roomId);
+  return show(name, "New message", roomId, { room: roomId, event: eventId }, { renotify: loud, silent: !loud });
 }
 
 self.addEventListener("push", (event) => {

@@ -6,6 +6,11 @@
 then Beeper's mute and the labels' settings. A chat outside both lists stays quiet, as does the chat on screen. Messages
 older than a day don't notify. A tap opens the chat; reading it, here or elsewhere, takes the notification away.
 
+A chat that made a sound in the last 30 s doesn't make another: its notification is shown again with the new text,
+`silent` and without `renotify`. The page and the push worker share when each chat last did (`src/alerted.ts`). Calls are
+not held back. Whether KaiOS 4 honours either option when a notification is replaced is **untested**; Gecko may not know
+them.
+
 ## A closed app
 
     homeserver ──IDs──▶ ../push-gateway ──IDs, encrypted──▶ KaiOS's or Mozilla's push service ──▶ sw.js on the phone
