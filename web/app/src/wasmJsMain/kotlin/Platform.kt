@@ -25,6 +25,35 @@ internal fun Picture.shown(): ImageBitmap = this
 
 internal fun note(tag: String, message: String) = println("$tag: $message")
 
+private fun byteView(bytes: JsAny): JsAny = js("new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)")
+private fun byteLength(bytes: JsAny): Int = js("bytes.length")
+private fun wordAt(view: JsAny, at: Int): Int = js("view.getInt32(at, true)")
+private fun byteAtView(view: JsAny, at: Int): Byte = js("view.getInt8(at)")
+
+/**
+ * The bytes of a typed array from the page or the core, copied four at a time: asking for them one by one
+ * crosses into JavaScript for every byte of every font, avatar and preview.
+ */
+internal fun bulkBytes(bytes: JsAny): ByteArray {
+    val length = byteLength(bytes)
+    val view = byteView(bytes)
+    val out = ByteArray(length)
+    var at = 0
+    while (at + 4 <= length) {
+        val word = wordAt(view, at)
+        out[at] = word.toByte()
+        out[at + 1] = (word ushr 8).toByte()
+        out[at + 2] = (word ushr 16).toByte()
+        out[at + 3] = (word ushr 24).toByte()
+        at += 4
+    }
+    while (at < length) {
+        out[at] = byteAtView(view, at)
+        at++
+    }
+    return out
+}
+
 /** Set before anything is drawn ([main]). */
 internal var webFont: FontFamily = FontFamily.Default
 internal val GoogleSans: FontFamily get() = webFont

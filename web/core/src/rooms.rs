@@ -207,7 +207,7 @@ impl Session {
                                 MessageType::Emote(emote) => ("emote", Some(emote.body.as_str())),
                                 other => ("text", Some(other.body())),
                             };
-                            let text = text.unwrap_or_default().to_owned();
+                            let text = crate::snippet(text.unwrap_or_default().to_owned());
                             hand(&changed, &News { room: room.room_id().to_string(), id: message.event_id.to_string(), sender: message.sender.to_string(), name, kind, text });
                         });
                     });

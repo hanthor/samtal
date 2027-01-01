@@ -24,14 +24,15 @@ private fun dropQuery(): Unit = js("history.replaceState(null, '', location.path
 private fun deleteStores(start: String): Unit = js(
     "indexedDB.databases && indexedDB.databases().then(all => all.filter(db => db.name && db.name.includes(start)).forEach(db => indexedDB.deleteDatabase(db.name)))",
 )
-private fun byteCount(bytes: JsAny): Int = js("bytes.length")
-private fun byteAt(bytes: JsAny, at: Int): Byte = js("bytes[at]")
 
 private const val HIDE_READ = "samtal.read.hide"
 private const val HIDE_TYPING = "samtal.typing.hide"
 private const val SESSION = "samtal.session"
 private const val STORE = "samtal.store"
 private const val SERVER = "samtal.server"
+
+/** How many decoded previews of the open conversation are kept; the oldest goes first. */
+private const val PREVIEWS_KEPT = 96
 
 /** How far back to look for something before giving up. */
 internal const val PAGES_TO_SEARCH = 10
@@ -396,7 +397,13 @@ internal class Account {
         val session = session ?: return null
         val room = openId ?: return null
         return try {
-            decoded(Files.small(session.media(room, message.id, small = true).await<JsAny>(), 720).await<JsAny>()).also { if (openId == room) previews[message.key] = it }
+            decoded(Files.small(session.media(room, message.id, small = true).await<JsAny>(), 720).await<JsAny>()).also {
+                if (openId == room) {
+                    // Kept without limit, a long scroll through pictures holds every one of them decoded.
+                    while (previews.size >= PREVIEWS_KEPT) previews.remove(previews.keys.first())
+                    previews[message.key] = it
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
@@ -420,7 +427,7 @@ internal class Account {
     }
 
     private fun decoded(bytes: JsAny): ImageBitmap =
-        org.jetbrains.skia.Image.makeFromEncoded(ByteArray(byteCount(bytes)) { byteAt(bytes, it) }).toComposeImageBitmap()
+        org.jetbrains.skia.Image.makeFromEncoded(bulkBytes(bytes)).toComposeImageBitmap()
 
     /**
      * Loads older messages. The beginning may be reached and yet something be missing: a sync that skipped messages

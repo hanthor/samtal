@@ -9,20 +9,22 @@ import androidx.compose.ui.window.ComposeViewport
 import kotlin.js.Promise
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.await
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 private fun wanted(): String = js("navigator.languages.join(',')")
 internal fun fetchText(address: String): Promise<JsString> = js("fetch(address).then(answer => answer.text())")
 private fun fetchBytes(address: String): Promise<JsAny> = js("fetch(address).then(answer => answer.arrayBuffer()).then(bytes => new Int8Array(bytes))")
-private fun length(bytes: JsAny): Int = js("bytes.length")
-private fun at(bytes: JsAny, index: Int): Byte = js("bytes[index]")
+/** start.js starts the fonts coming while the core and the app load; null where it didn't. */
+private fun earlyFont(name: String): Promise<JsAny>? = js("globalThis.samtalFonts ? globalThis.samtalFonts[name] : null")
 private fun setPageLanguage(language: String): Unit = js("document.documentElement.lang = language")
 private fun ready(): Unit = js("document.getElementById('starting')?.remove()")
 
-private suspend fun bytes(address: String): ByteArray {
-    val loaded = fetchBytes(address).await<JsAny>()
-    return ByteArray(length(loaded)) { at(loaded, it) }
+private suspend fun bytes(name: String): ByteArray {
+    val loaded = (earlyFont(name) ?: fetchBytes("font/google_sans_flex_$name.ttf")).await<JsAny>()
+    return bulkBytes(loaded)
 }
 
 @OptIn(DelicateCoroutinesApi::class)
@@ -30,11 +32,15 @@ fun main() {
     GlobalScope.launch {
         language = pickLanguage(wanted().split(','))
         setPageLanguage(language)
-        texts = lenient.decodeFromString(fetchText("texts/$language.json").await<JsString>().toString())
-        webFont = FontFamily(
-            listOf("regular" to FontWeight.Normal, "medium" to FontWeight.Medium, "bold" to FontWeight.Bold)
-                .map { (name, weight) -> Font("google-sans-$name", bytes("font/google_sans_flex_$name.ttf"), weight) },
-        )
+        // The texts and the three fonts are each a fetch of their own; one after another, the page waits
+        // for four round trips in a row before anything is drawn.
+        coroutineScope {
+            val loadingTexts = async { fetchText("texts/$language.json").await<JsString>().toString() }
+            val weights = listOf("regular" to FontWeight.Normal, "medium" to FontWeight.Medium, "bold" to FontWeight.Bold)
+            val loadingFonts = weights.map { (name, _) -> async { bytes(name) } }
+            texts = lenient.decodeFromString(loadingTexts.await())
+            webFont = FontFamily(weights.mapIndexed { at, (name, weight) -> Font("google-sans-$name", loadingFonts[at].await(), weight) })
+        }
         ready()
         listenForFiles()
         // The site's own copies, not Google's server.

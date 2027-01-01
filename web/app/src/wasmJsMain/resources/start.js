@@ -4,6 +4,13 @@ import './typing.js';
 const say = text => { document.getElementById('starting').textContent = text; };
 
 async function start() {
+    // The fonts the app draws with, started now so they arrive while the core and the app load;
+    // Main.kt picks these promises up instead of fetching anew. A failure is left for it to retry.
+    globalThis.samtalFonts = Object.fromEntries(['regular', 'medium', 'bold'].map(name => {
+        const font = fetch(`font/google_sans_flex_${name}.ttf`).then(answer => answer.arrayBuffer()).then(bytes => new Int8Array(bytes));
+        font.catch(() => {}); // Main.kt still sees the failure when it awaits this; this only keeps it quiet until then.
+        return [name, font];
+    }));
     // Both are large, so they come at the same time.
     const app = document.createElement('link');
     Object.assign(app, { rel: 'preload', as: 'script', href: 'samtal.js' });
