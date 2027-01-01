@@ -231,12 +231,6 @@ data class MatrixAttachment(
     val waveform: List<Float> = emptyList(),
 )
 
-/** Errors further apart than this start the send retries over; longer than the longest [sendRetryDelay]. */
-private const val SEND_RETRY_RESET_MS = 10 * 60_000L
-
-/** Wait before retry number [attempt] (from 0) of the send queues: 5 s, doubling up to 5 minutes. */
-internal fun sendRetryDelay(attempt: Int): Long = (5_000L shl attempt.coerceIn(0, 6)).coerceAtMost(5 * 60_000L)
-
 /** How often the account on screen re-reads its chat settings from the store sync fills. */
 internal const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
 
@@ -621,10 +615,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val pendingRemovals = HashSet<String>()
     @Volatile private var ignoredUsersHandle: TaskHandle? = null
     @Volatile private var sendQueueHandle: TaskHandle? = null
-    /** The pending retry of the send queues; only touched on [repositoryScope], one at a time. */
-    @Volatile private var sendRetry: Job? = null
-    private var sendRetries = 0
-    private var lastSendErrorAt = 0L
+    /** Retries of the send queues after an error, and when a network returns; see [SendQueueRetries]. */
+    @Volatile private var sendQueueRetries: SendQueueRetries? = null
     /** Guarded by the [roomEntries] monitor: the invitations as sync has them, and those being answered here. */
     private var requestEntries: List<MessageRequest> = emptyList()
     private val answeredRequests = mutableSetOf<String>()
@@ -1168,8 +1160,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _ignoredUsers.value = emptySet()
         sendQueueHandle?.close()
         sendQueueHandle = null
-        sendRetry?.cancel()
-        sendRetry = null
+        sendQueueRetries?.cancel()
+        sendQueueRetries = null
         ownProfileHandle?.close()
         ownProfileHandle = null
         _ownProfile.value = null
@@ -1356,7 +1348,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             override fun onUpdate(state: org.matrix.rustcomponents.sdk.SyncServiceState) = restarts.onState(state)
         })
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) = restarts.onNetwork()
+            override fun onAvailable(network: android.net.Network) {
+                restarts.onNetwork()
+                // Queued messages waiting out a send-error timer need not wait for it now.
+                sendQueueRetries?.onNetwork()
+            }
         }
         try {
             appContext.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
@@ -1420,26 +1416,19 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     /**
-     * Keeps unsent messages going. The SDK switches a room's send queue off after an error such as a lost
-     * connection and leaves switching it back on to the app; without that, everything written there stays unsent.
-     * Retries after [sendRetryDelay], which grows while errors keep coming; [startSync] (the app coming to the
-     * foreground) retries at once.
+     * Keeps unsent messages going; see [SendQueueRetries]. [startSync] (the app coming to the foreground) also
+     * switches the queues back on at once.
      */
     private fun watchSendQueues(sdk: Client) {
         sendQueueHandle?.close()
+        sendQueueRetries?.cancel()
+        val retries = SendQueueRetries(repositoryScope, now = android.os.SystemClock::elapsedRealtime) {
+            if (client === sdk) sdk.enableAllSendQueues(true)
+        }
+        sendQueueRetries = retries
         sendQueueHandle = sdk.subscribeToSendQueueStatus(object : SendQueueRoomErrorListener {
             override fun onError(roomId: String, error: ClientException) {
-                repositoryScope.launch {
-                    if (client !== sdk || sendRetry?.isActive == true) return@launch
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    // A quiet spell since the last error means that sending worked in between.
-                    if (now - lastSendErrorAt > SEND_RETRY_RESET_MS) sendRetries = 0
-                    lastSendErrorAt = now
-                    sendRetry = repositoryScope.launch {
-                        delay(sendRetryDelay(sendRetries++))
-                        if (client === sdk) sdk.enableAllSendQueues(true)
-                    }
-                }
+                if (client === sdk) retries.onError()
             }
         })
     }
@@ -1755,18 +1744,29 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val expected = files.size + if (text.isBlank()) 0 else 1
         require(expected > 0)
         openRoom(roomId).use { room ->
-            val sentCount = java.util.concurrent.atomic.AtomicInteger()
+            // Only this send's own events count; see [SendConfirmation].
+            val confirmation = SendConfirmation(expected)
             val allSent = CompletableDeferred<Unit>()
             val handle = room.subscribeToSendQueueUpdates(object : SendQueueListener {
                 override fun onUpdate(update: RoomSendQueueUpdate) {
                     when (update) {
-                        is RoomSendQueueUpdate.SentEvent -> if (sentCount.incrementAndGet() >= expected) allSent.complete(Unit)
+                        is RoomSendQueueUpdate.NewLocalEvent -> confirmation.onQueued(update.transactionId)
+                        is RoomSendQueueUpdate.SentEvent ->
+                            if (confirmation.onSent(update.transactionId)) allSent.complete(Unit)
                         is RoomSendQueueUpdate.SendError ->
-                            if (!update.isRecoverable) allSent.completeExceptionally(IllegalStateException(str(R.string.the_message_could_not_be_sent)))
+                            if (!update.isRecoverable && confirmation.isOurs(update.transactionId)) {
+                                allSent.completeExceptionally(IllegalStateException(str(R.string.the_message_could_not_be_sent)))
+                            }
+                        is RoomSendQueueUpdate.CancelledLocalEvent ->
+                            if (confirmation.isOurs(update.transactionId)) {
+                                allSent.completeExceptionally(IllegalStateException(str(R.string.the_message_could_not_be_sent)))
+                            }
                         else -> Unit
                     }
                 }
             })
+            // Subscribing replayed the echoes already queued; what is queued from here is this send's.
+            confirmation.arm()
             try {
                 (if (threadRoot == null) timeline(room) else threadTimeline(room, threadRoot)).use { timeline ->
                     for (shared in files) {
