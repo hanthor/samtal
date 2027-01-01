@@ -86,8 +86,18 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/baseline-profile"
           find baselineprofile/build/outputs -name '*.txt' | sort
-          find baselineprofile/build/outputs -name '*baseline-prof*.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/baseline-prof.txt" \;
-          find baselineprofile/build/outputs -name '*startup-prof*.txt' -exec cp {} "$RUNNER_TEMP/baseline-profile/startup-prof.txt" \;
+          startup=$(find baselineprofile/build/outputs -name '*startup-prof.txt' | head -n 1)
+          baseline=$(find baselineprofile/build/outputs -name '*baseline-prof.txt' | head -n 1)
+          test -n "$startup"
+          cp "$startup" "$RUNNER_TEMP/baseline-profile/startup-prof.txt"
+          if [ -n "$baseline" ]; then
+            cp "$baseline" "$RUNNER_TEMP/baseline-profile/baseline-prof.txt"
+          else
+            # The only journey is a startup journey, so the rule writes just the startup profile; its rules
+            # are also the baseline profile (that is the merge the Gradle plugin would do), so commit the
+            # same recorded rules under both names.
+            cp "$startup" "$RUNNER_TEMP/baseline-profile/baseline-prof.txt"
+          fi
           ls -l "$RUNNER_TEMP/baseline-profile"
           test -s "$RUNNER_TEMP/baseline-profile/baseline-prof.txt"
           # The profile is only worth committing if it covers Samtal's own code, not just the libraries'.
