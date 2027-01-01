@@ -123,6 +123,24 @@ class FormattedTextTest {
     }
 
     @Test
+    fun aPreviewOfALongMessageIsCapped() {
+        // A quote shows three lines, the list two: a 60,000-character body is neither parsed whole
+        // nor kept whole for them, and its spans stay inside what is kept.
+        val body = "**start** " + "word ".repeat(12_000)
+        val preview = formattedPreview(body, null, own = false)
+        assertEquals(PREVIEW_TEXT_CHARS, preview.text.length)
+        assertTrue(preview.text.startsWith("start word"))
+        assertEquals(listOf("start"), preview.look(TextLook.Bold))
+        assertTrue(preview.spans.all { it.end <= preview.text.length })
+        val rich = formattedPreview("body", "<b>" + "word ".repeat(12_000) + "</b>", own = false)
+        assertEquals(PREVIEW_TEXT_CHARS, rich.text.length)
+        assertTrue(rich.spans.all { it.end <= rich.text.length })
+        // Own messages and plain ones are capped the same, and short ones are untouched.
+        assertEquals(PREVIEW_TEXT_CHARS, formattedPreview(body, null, own = true).text.length)
+        assertEquals("short", formattedPreview("short", null, own = false).text)
+    }
+
+    @Test
     fun theListAndTheBubbleShowIt() {
         val preview = formattedPreview(bot, null, own = false)
         val message = formattedMessage(bot, null, own = false)!!

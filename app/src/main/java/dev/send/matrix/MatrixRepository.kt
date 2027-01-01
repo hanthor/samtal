@@ -4248,7 +4248,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 eventId = quotedId,
                 sender = BridgedContacts.name(quoted.sender, (quoted.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() }) ?: quoted.sender,
                 own = quoted.sender == ownUserId,
-                text = describe(quoted.content, own = false),
+                // Three lines of quote; a quoted photo's caption or file name is not a preview
+                // [describe] capped, so the cap is kept here too.
+                text = describe(quoted.content, own = false)?.take(PREVIEW_TEXT_CHARS),
             )
             is EmbeddedEventDetails.Unavailable -> {
                 if (replyEventId != null && timeline != null && replyDetailsRequested.add(replyEventId)) {

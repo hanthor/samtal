@@ -74,16 +74,83 @@ internal fun currentThreads(listed: List<ConversationThread>, messages: List<Mat
         val known = threads[message.id]?.thread
         val newer = known == null || (thread.latest?.timestampMillis ?: 0) >= (known.latest?.timestampMillis ?: 0)
         if (newer) {
-            val root = ThreadReply(message.id, message.senderName ?: message.sender, message.own, messagePreviewText(message), message.timestampMillis)
+            // The list shows two lines of the root; keeping a whole long message for it is waste.
+            val root = ThreadReply(message.id, message.senderName ?: message.sender, message.own, messagePreviewText(message).take(PREVIEW_TEXT_CHARS), message.timestampMillis)
             threads[message.id] = ConversationThread(root, thread)
         }
     }
     return threads.values.sortedByDescending { it.thread.latest?.timestampMillis ?: it.root.timestampMillis }
 }
 
+/**
+ * Which threads' read receipts still have to be asked for. Asking is two store calls per thread
+ * (read and read-private), and the open conversation republishes on every event in it, a reaction
+ * elsewhere included: five hundred never-opened threads were a thousand calls per publish. A
+ * thread whose newest reply is the one already checked keeps its answer; only a new reply in it,
+ * its waiting mark being cleared elsewhere (read on another device), or a fresh [recheck] token
+ * (the conversation opened, the app resumed) asks again, and then only for the threads that need it.
+ */
+internal class ThreadReceiptGate {
+    private var lastRecheck: Int? = null
+    /** Root to its newest reply's time and when it was read then. */
+    private val checked = HashMap<String, Pair<Long, Long>>()
+    /** Threads last found waiting, so a waiting mark cleared elsewhere is noticed. */
+    private val noted = HashSet<String>()
+
+    /** Of [candidates] (root to newest reply's time), the roots to ask about now. */
+    fun askFor(candidates: List<Pair<String, Long>>, waiting: Set<String>, recheck: Int): List<String> {
+        if (lastRecheck != recheck) {
+            checked.clear()
+            lastRecheck = recheck
+        }
+        val roots = candidates.mapTo(HashSet()) { it.first }
+        checked.keys.retainAll(roots)
+        noted.retainAll(roots)
+        return candidates.filter { (root, latest) ->
+            val known = checked[root]
+            known == null || known.first != latest || (root in noted && root !in waiting && known.second < latest)
+        }.map { it.first }
+    }
+
+    /** Keeps what asking about [root] said: read up to [readAt], and whether it waits. */
+    fun remember(root: String, latest: Long, readAt: Long, waits: Boolean) {
+        checked[root] = latest to readAt
+        if (waits) noted += root else noted -= root
+    }
+
+    /** When [root] was read, for the newest reply at [latest] already checked; null when it wasn't. */
+    fun readAt(root: String, latest: Long): Long? = checked[root]?.takeIf { it.first == latest }?.second
+}
+
+/**
+ * Threads already described for the list, by root. Every update of the list re-described every
+ * thread in it (root and newest reply parsed as previews: two hundred parses for a hundred
+ * threads when one reply arrived); one whose key says nothing changed is handed back as it was.
+ * The key carries the events' contents, so an edit still shows, and the resolved names, so a
+ * bridged contact renamed still shows.
+ */
+internal class DescribedThreads {
+    private val kept = HashMap<String, Pair<Any, ConversationThread>>()
+
+    fun thread(rootId: String, key: Any, make: () -> ConversationThread): ConversationThread {
+        kept[rootId]?.let { (keptKey, thread) -> if (keptKey == key) return thread }
+        // Bounded: a list paged far enough starts over rather than holding every preview.
+        if (kept.size >= MAX_KEPT) kept.clear()
+        return make().also { kept[rootId] = key to it }
+    }
+
+    /** Forgets threads the list no longer has. */
+    fun retain(rootIds: Collection<String>) = kept.keys.retainAll(rootIds.toSet())
+
+    private companion object {
+        const val MAX_KEPT = 512
+    }
+}
+
 /** A conversation's threads as the homeserver lists them, a page at a time; new replies to those listed come in by themselves. */
 internal class RoomThreads(room: Room, private val describe: (TimelineItemContent) -> String?) : AutoCloseable {
     private val service = room.threadListService()
+    private val described = DescribedThreads()
     private val _threads = MutableStateFlow<List<ConversationThread>>(emptyList())
     val threads: StateFlow<List<ConversationThread>> = _threads.asStateFlow()
     private val handle: TaskHandle = service.subscribeToItemsUpdates(object : ThreadListEntriesListener {
@@ -91,7 +158,20 @@ internal class RoomThreads(room: Room, private val describe: (TimelineItemConten
     })
 
     private fun publish() {
-        _threads.value = service.items().map { item -> ConversationThread(reply(item.rootEvent), MessageThread(item.numReplies.toInt(), item.latestEvent?.let(::reply))) }
+        val items = service.items()
+        described.retain(items.map { it.rootEvent.eventId })
+        _threads.value = items.map { item ->
+            val key = listOf(
+                item.rootEvent.eventId, item.rootEvent.sender, nameOf(item.rootEvent.senderProfile, item.rootEvent.sender),
+                item.rootEvent.isOwn, item.rootEvent.timestamp, item.rootEvent.content, item.numReplies,
+                item.latestEvent?.eventId, item.latestEvent?.sender,
+                item.latestEvent?.let { nameOf(it.senderProfile, it.sender) },
+                item.latestEvent?.isOwn, item.latestEvent?.timestamp, item.latestEvent?.content,
+            )
+            described.thread(item.rootEvent.eventId, key) {
+                ConversationThread(reply(item.rootEvent), MessageThread(item.numReplies.toInt(), item.latestEvent?.let(::reply)))
+            }
+        }
     }
 
     private fun reply(event: ThreadListItemEvent) =

@@ -88,6 +88,51 @@ class ThreadsTest {
     }
 
     @Test
+    fun receiptsAreAskedOncePerNewestReply() {
+        // Five hundred never-opened threads: asking is two store calls each, and the conversation
+        // republishes on every event in it. The first check asks about all of them; a publish that
+        // changes none of them (a reaction elsewhere) asks about none, one new reply asks about
+        // its thread alone, and coming back to the front asks about all of them again.
+        val gate = ThreadReceiptGate()
+        val candidates = (0 until 500).map { "\$$it" to 1_000L + it }
+        assertEquals(500, gate.askFor(candidates, emptySet(), recheck = 0).size)
+        candidates.forEach { (root, latest) -> gate.remember(root, latest, readAt = 0, waits = true) }
+        val waiting = candidates.mapTo(HashSet()) { it.first }
+        assertEquals(emptyList<String>(), gate.askFor(candidates, waiting, recheck = 0))
+        assertEquals(0L, gate.readAt("\$7", 1_007))
+        val oneNew = candidates.map { if (it.first == "\$7") it.first to 2_000L else it }
+        assertEquals(listOf("\$7"), gate.askFor(oneNew, waiting, recheck = 0))
+        gate.remember("\$7", 2_000, readAt = 2_000, waits = false)
+        assertEquals(emptyList<String>(), gate.askFor(oneNew, waiting - "\$7", recheck = 0))
+        // Read on another device: its waiting mark goes, and only that thread is asked again.
+        assertEquals(listOf("\$8"), gate.askFor(oneNew, waiting - "\$7" - "\$8", recheck = 0))
+        gate.remember("\$8", 1_008, readAt = 1_008, waits = false)
+        assertEquals(500, gate.askFor(oneNew, waiting - "\$7" - "\$8", recheck = 1).size)
+    }
+
+    @Test
+    fun aThreadIsDescribedOnceUntilItChanges() {
+        // A hundred listed threads, one update: describing is a preview parse of root and newest
+        // reply each. Unchanged threads are handed back; a changed one is described again, and
+        // one the list drops is forgotten.
+        val described = DescribedThreads()
+        var parses = 0
+        fun thread(root: String, key: String) = described.thread(root, key) {
+            parses += 2
+            ConversationThread(reply(root.removePrefix("\$"), key, 60), MessageThread(1, reply("r", key, 4)))
+        }
+        val first = (0 until 100).map { thread("\$$it", "same") }
+        assertEquals(200, parses)
+        val again = (0 until 100).map { thread("\$$it", if (it == 7) "edited" else "same") }
+        assertEquals(202, parses)
+        assertSame(first[0], again[0])
+        assertEquals("edited", again[7].root.text)
+        described.retain(listOf("\$0"))
+        thread("\$1", "same")
+        assertEquals(204, parses)
+    }
+
+    @Test
     fun aThreadWaitsUntilItIsRead() = runBlocking {
         var stored: String? = null
         val never: suspend (String) -> Long = { 0 }

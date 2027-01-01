@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -233,23 +236,31 @@ internal fun ReactionsSheet(message: MatrixMessage, ownUserId: String?, nameOf: 
 @Composable
 internal fun ReactionList(message: MatrixMessage, ownUserId: String?, nameOf: (userId: String) -> String, onRemove: (emoji: String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp).testTag(REACTIONS_SHEET_TAG)) {
-        Text(str(R.string.reactions), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
-        message.reactions.forEach { emoji ->
-            message.reactionSenders[emoji].orEmpty().forEach { userId ->
-                val own = userId == ownUserId
-                Row(
-                    Modifier.fillMaxWidth().then(if (own) Modifier.clickable(onClickLabel = str(R.string.remove_2)) { onRemove(emoji) } else Modifier)
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(name = nameOf(userId), size = 40.dp)
-                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                        Text(if (own) str(R.string.you) else nameOf(userId), style = MaterialTheme.typography.bodyLarge)
-                        if (own) Text(str(R.string.tap_to_remove), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
-                    Box { Text(emoji, fontSize = 24.sp) }
+    // Everyone who reacted, in the order they are listed; the sheet composes the rows on screen
+    // and scrolls to the rest, where a column composed all five hundred of a busy message at once
+    // (and had nowhere to scroll to). Nobody is capped out of the list.
+    val rows = remember(message.reactions, message.reactionSenders) {
+        message.reactions.flatMap { emoji -> message.reactionSenders[emoji].orEmpty().map { userId -> emoji to userId } }
+    }
+    LazyColumn(
+        Modifier.fillMaxWidth().heightIn(max = 600.dp).navigationBarsPadding().padding(bottom = 16.dp).testTag(REACTIONS_SHEET_TAG),
+    ) {
+        item(key = "title") {
+            Text(str(R.string.reactions), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+        }
+        items(rows, key = { (emoji, userId) -> "$emoji $userId" }) { (emoji, userId) ->
+            val own = userId == ownUserId
+            Row(
+                Modifier.fillMaxWidth().then(if (own) Modifier.clickable(onClickLabel = str(R.string.remove_2)) { onRemove(emoji) } else Modifier)
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(name = nameOf(userId), size = 40.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                    Text(if (own) str(R.string.you) else nameOf(userId), style = MaterialTheme.typography.bodyLarge)
+                    if (own) Text(str(R.string.tap_to_remove), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
+                Box { Text(emoji, fontSize = 24.sp) }
             }
         }
     }

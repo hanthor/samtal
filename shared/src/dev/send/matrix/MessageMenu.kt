@@ -354,12 +354,25 @@ internal fun ComposerContextBar(title: String, text: String, cancelDescription: 
     }
 }
 
-/** The reactions on a bubble's corner, each emoji with a count once several people left it. New ones pop in. */
+/** Most distinct reactions a pill draws; the rest are a "+N" into the same sheet a tap opens. */
+internal const val REACTION_PILL_SHOWN = 6
+
+/** Distinct reactions past the pill's cap, for its "+N"; 0 when all of them are drawn. */
+internal fun reactionPillOverflow(reactions: List<String>): Int = (reactions.size - REACTION_PILL_SHOWN).coerceAtLeast(0)
+
+/**
+ * The reactions on a bubble's corner, each emoji with a count once several people left it. New
+ * ones pop in. Past [REACTION_PILL_SHOWN] distinct reactions the pill stops growing — five
+ * hundred of them composed five hundred animated texts wider than the bubble — and says "+N"
+ * instead; the tap, the sheet and everyone in it are unchanged.
+ */
 @Composable
 internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: String) -> Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val shown = reactions.take(REACTION_PILL_SHOWN)
+    val overflow = reactionPillOverflow(reactions)
     // Reactions there when the row first appears don't pop.
-    val settled = remember(key) { reactions.toMutableSet() }
+    val settled = remember(key) { shown.toMutableSet() }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = colors.surfaceContainerLow,
@@ -370,7 +383,7 @@ internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: S
     ) {
         // One reaction makes a round badge, as in Messages.
         Row(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            reactions.forEach { emoji ->
+            shown.forEach { emoji ->
                 androidx.compose.runtime.key(emoji) {
                     val pop = remember { Animatable(if (emoji in settled) 1f else 0f) }
                     LaunchedEffect(Unit) {
@@ -388,6 +401,7 @@ internal fun ReactionPill(key: String, reactions: List<String>, count: (emoji: S
                     )
                 }
             }
+            if (overflow > 0) Text("+$overflow", fontSize = 14.sp, color = colors.onSurfaceVariant)
         }
     }
 }
