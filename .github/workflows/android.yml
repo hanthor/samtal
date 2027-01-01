@@ -176,6 +176,12 @@ jobs:
           # app/src/main/baselineProfiles, merged with the libraries' and compiled by AGP/R8; if this
           # entry goes missing the profile has silently stopped shipping.
           unzip -l app/build/outputs/apk/release/*universal*.apk | grep 'assets/dexopt/baseline.prof'
+          # ART ignores a binary profile over 1.5 MB, and the committed profile must cover Samtal's own
+          # code, not just the libraries' (DEVELOPMENT.md, "Baseline profile").
+          size=$(unzip -l app/build/outputs/apk/release/*universal*.apk | awk '$4 == "assets/dexopt/baseline.prof" {print $1}')
+          echo "baseline.prof is $size bytes"
+          test "$size" -lt 1500000
+          grep -q 'Ldev/send/matrix/' app/src/main/baselineProfiles/baseline-prof.txt
       - name: Upload the unsigned release APKs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
