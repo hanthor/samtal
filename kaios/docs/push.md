@@ -35,6 +35,15 @@ Without it no pusher is registered.
 - Turning notifications off, or signing out, removes the pusher and the subscription.
 - A notification isn't taken away when the chat is read on another device while the app is closed.
 
+## A page that is alive but hidden
+
+Every push also tells any open page to try its connection now (`retryImmediately()` in matrix-js-sdk), so that a sync
+that is waiting longer and longer after a lost connection doesn't stay behind. This adds no timer and no wake-up: it runs
+only when a push has already woken the phone, so its battery cost is a request that the app would have made a little
+later. It does nothing for a page that KaiOS has frozen or killed, nor for a long-poll on a dead connection that the SDK
+hasn't given up on yet. Alarms that wake the app on a schedule are **not** used: until a phone shows that the above isn't
+enough, their cost (a radio wake-up each time) buys nothing.
+
 ## The gateway
 
 `../push-gateway` must be new enough to know these push services; the change is proposed separately, in

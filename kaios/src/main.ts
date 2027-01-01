@@ -283,7 +283,14 @@ export async function open(session: Session, first?: First): Promise<void> {
   const room = was.room ?? (hash && decodeURIComponent(hash));
   // Someone in the middle of a chat is not taken out of it; Options has it too.
   if (!verified && !was.room) return verify();
-  navigator.serviceWorker?.addEventListener("message", (event) => event.data?.share && void receiveShare());
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if (event.data?.share) void receiveShare();
+    // A push while the page is alive: the sync that is backing off after a failure is tried at once.
+    if (event.data?.retry) {
+      client.retryImmediately();
+      flush();
+    }
+  });
   chats(was.focus);
   void receiveShare();
   if (!room) return;

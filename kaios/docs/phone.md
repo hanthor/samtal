@@ -58,4 +58,5 @@ The same command installs over an existing copy, to update it.
 | Sharing into Samtal from the gallery and the browser: whether it is offered, and opens or raises the app | **Untested** |
 | Sending a photo: the camera and gallery picker, its time and memory on a large picture | **Untested** |
 | A second message within 30 s replacing the notification without a sound | **Untested** |
+| A push making a hidden, living app catch up | **Untested** |
 | Notifications while the app is hidden: whether KaiOS keeps it syncing, how they look, whether a tap brings it forward | **Untested** |

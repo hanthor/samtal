@@ -180,3 +180,14 @@ test("a chat that alerted within 30 s only has its text changed", async () => {
   await push();
   assert.deepEqual([shown[3].renotify, shown[3].silent], [true, false]);
 });
+
+test("a push tells a page that is alive to try its connection now, hidden or not", async () => {
+  const told = [];
+  const page = (visibilityState) => ({ visibilityState, postMessage: (one) => told.push([visibilityState, one.retry]) });
+  for (const state of ["hidden", "visible"]) {
+    open = [page(state)];
+    await push();
+  }
+  assert.deepEqual(told, [["hidden", true], ["visible", true]]);
+  assert.equal(alarms.length, 0);
+});

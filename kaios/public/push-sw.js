@@ -112,6 +112,8 @@ async function pushed(data) {
   if (eventId === CHECK) return show("Push check", "The push arrived.", "samtal.check", {});
 
   const open = await windows();
+  // A page that is alive behind may be waiting out a lost connection: something has arrived, so it tries now.
+  for (const one of open) one.postMessage?.({ retry: true });
   // On screen, the app shows what arrived itself.
   if (open.some((one) => one.visibilityState === "visible")) return;
   if (!context || !roomId || !eventId) return show("Samtal", "New message", roomId || "samtal", { room: roomId });
