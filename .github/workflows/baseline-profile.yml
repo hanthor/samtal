@@ -68,6 +68,20 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: dev/ci/gradle-log.sh "$RUNNER_TEMP/gradle-baseline-profile.log" --no-daemon "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" :baselineprofile:connectedBenchmarkAndroidTest
+      - name: Show the generator test result
+        if: always()
+        run: |
+          find baselineprofile/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; || true
+      - name: Upload the generator test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: baseline-profile-test-reports
+          path: |
+            baselineprofile/build/reports/androidTests/**
+            baselineprofile/build/outputs/androidTest-results/**
+          if-no-files-found: warn
+          retention-days: 30
       - name: Collect the recorded profile
         run: |
           mkdir -p "$RUNNER_TEMP/baseline-profile"
