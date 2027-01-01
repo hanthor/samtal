@@ -54,22 +54,43 @@ export function publicKey(jwk) {
   return toBase64Url(concat(new Uint8Array([4]), fromBase64Url(jwk.x), fromBase64Url(jwk.y)));
 }
 
-// The last header signed, and what it was signed for. A token is good for twelve hours, and signing one
+/**
+ * The same for `Content-Encoding: aesgcm` (draft-ietf-webpush-encryption-04), which KaiOS's older push server is the
+ * reason for: the salt and the sender's key travel in headers. The last two are for tests.
+ */
+export async function encryptAesgcm(plaintext, p256dh, auth, sender = undefined, salt = crypto.getRandomValues(new Uint8Array(16))) {
+  const pair = sender ?? (await crypto.subtle.generateKey(CURVE, true, ["deriveBits"]));
+  const phoneKey = await crypto.subtle.importKey("raw", p256dh, CURVE, false, []);
+  const senderPublic = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: phoneKey }, pair.privateKey, 256));
+  const secret = await hkdf(auth, shared, encoder.encode("Content-Encoding: auth\0"), 32);
+  const length = (key) => new Uint8Array([0, key.length]);
+  const context = concat(encoder.encode("P-256\0"), length(p256dh), p256dh, length(senderPublic), senderPublic);
+  const contentKey = await hkdf(salt, secret, concat(encoder.encode("Content-Encoding: aesgcm\0"), context), 16);
+  const nonce = await hkdf(salt, secret, concat(encoder.encode("Content-Encoding: nonce\0"), context), 12);
+  const key = await crypto.subtle.importKey("raw", contentKey, "AES-GCM", false, ["encrypt"]);
+  // Two bytes say how much padding follows: none.
+  const body = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, key, concat(new Uint8Array(2), plaintext)));
+  return { body, salt, sender: senderPublic };
+}
+
+// The last header signed for each push server, and what it was signed for. A token is good for twelve hours, and signing one
 // (importing the key, an ECDSA signature) was the gateway's whole cost on every push but the fetch itself;
 // a worker that stays warm now signs about twice a day. The public half names the key, so a rotated key
 // signs afresh. Kept an hour short of its expiry, so a push never carries a token about to lapse.
-let signed = null;
+const signed = new Map(); // by push server, of which there are few
 
 /** The Authorization header that lets this gateway, and nobody else, push to tokens registered with its key. */
 export async function vapidHeader(jwk, audience, subject, now = Date.now()) {
   const forWhat = `${audience}\n${subject}\n${jwk.x}\n${jwk.y}`;
-  if (signed?.forWhat === forWhat && now < signed.until) return signed.header;
+  const last = signed.get(audience);
+  if (last?.forWhat === forWhat && now < last.until) return last.header;
   const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d }, SIGNING, false, ["sign"]);
   const part = (value) => toBase64Url(encoder.encode(JSON.stringify(value)));
   const expires = Math.floor(now / 1000) + 12 * 3600;
   const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: audience, exp: expires, sub: subject })}`;
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(unsigned));
   const header = `vapid t=${unsigned}.${toBase64Url(signature)}, k=${publicKey(jwk)}`;
-  signed = { forWhat, header, until: (expires - 3600) * 1000 };
+  signed.set(audience, { forWhat, header, until: (expires - 3600) * 1000 });
   return header;
 }
