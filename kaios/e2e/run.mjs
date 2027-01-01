@@ -198,9 +198,9 @@ async function calls(browser, alice, bob, chat, errors) {
   // A server can't read the chat, but it could slip a call of its own into it, which can't be encrypted.
   const invite = { call_id: "forged", party_id: "ELSEWHERE", version: "1", lifetime: 60_000, offer: { type: "offer", sdp } };
   const path = `/_matrix/client/v3/rooms/${encodeURIComponent(chat)}/send/m.call.invite/forged`;
-  const headers = { authorization: `Bearer ${bob.client.getAccessToken()}` };
+  const headers = { authorization: `Bearer ${bob.client.getAccessToken()}`, "content-type": "application/json" };
   const sent = await fetch(HOMESERVER + path, { method: "PUT", headers, body: JSON.stringify(invite) });
-  if (!sent.ok) throw new Error("The forged call wasn't sent");
+  if (!sent.ok) throw new Error(`The forged call wasn't sent: ${sent.status}`);
   await pause(4000);
   if (await a.page.locator(".call").count()) throw new Error("A call that wasn't encrypted rings");
   step("a call that the server could have made up doesn't ring");
