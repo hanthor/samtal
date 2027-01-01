@@ -530,6 +530,7 @@ function find(text = "", picking?: Picking): void {
   const input = el("input", { type: "text", placeholder: "Name of a chat", value: text });
   input.setAttribute("aria-label", "Name of a chat");
   const results = el("div", {});
+  let rows: HTMLElement[] = [];
   const open = async (roomId: string) => {
     await want([roomId]);
     const room = client.getRoom(roomId);
@@ -543,14 +544,16 @@ function find(text = "", picking?: Picking): void {
       picking && !input.value.trim()
         ? listing(client, false).entries.map(({ room }) => ({ id: room.roomId, name: nameOf(client, room), archived: false }))
         : search(client, input.value);
-    results.replaceChildren(
-      ...found.slice(0, ROWS).map((one) => {
-        const row = el("button", { className: "row", onclick: () => void open(one.id) }, el("b", {}, one.name));
-        if (one.archived) row.append(el("span", {}, "Archived"));
-        row.dataset.id = one.id;
-        return row;
-      }),
-    );
+    // A row that is still found stays in the page: taken out, it would lose the focus, or the press that is on it.
+    const before = new Map(rows.map((row) => [`${row.dataset.id} ${row.textContent}`, row]));
+    rows = found.slice(0, ROWS).map((one) => {
+      const row = el("button", { className: "row", onclick: () => void open(one.id) }, el("b", {}, one.name));
+      if (one.archived) row.append(el("span", {}, "Archived"));
+      row.dataset.id = one.id;
+      return before.get(`${one.id} ${row.textContent}`) ?? row;
+    });
+    for (const node of [...results.children]) if (!rows.includes(node as HTMLElement)) node.remove();
+    rows.forEach((row, i) => results.children[i] !== row && results.insertBefore(row, results.children[i] ?? null));
     if (found.length > ROWS) results.append(el("p", { className: "note" }, `${found.length - ROWS} more: type more of the name.`));
     if (input.value.trim() && !found.length) results.append(el("p", { className: "note" }, "No chat has that in its name."));
   };
