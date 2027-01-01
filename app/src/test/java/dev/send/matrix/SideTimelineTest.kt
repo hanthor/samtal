@@ -5,7 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.matrix.rustcomponents.sdk.NoHandle
 import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.TimelineItem
+import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 
 /**
  * A side timeline's mirror: a change converts the items it touched, a change in what every conversion
@@ -130,5 +132,15 @@ class SideTimelineTest {
         contextFails = false
         context = "b"
         assertEquals(listOf("x@b", "z@b"), mirror.update(emptyList()))
+    }
+
+    @Test
+    fun pinnedMessagesDoNotFollowReadReceiptsTheyNeverShow() {
+        // The pinned screen shows a sender, a preview and a time; every receipt in the room used to
+        // become a diff and a reconversion there anyway.
+        assertEquals(TimelineReadReceiptTracking.DISABLED, readReceiptTrackingFor(TimelineFocus.PinnedEvents))
+        // The conversation and its threads show "Read" / "Seen by N", so they keep following everyone's.
+        assertEquals(TimelineReadReceiptTracking.ALL_EVENTS, readReceiptTrackingFor(TimelineFocus.Live(hideThreadedEvents = true)))
+        assertEquals(TimelineReadReceiptTracking.ALL_EVENTS, readReceiptTrackingFor(TimelineFocus.Thread("root")))
     }
 }

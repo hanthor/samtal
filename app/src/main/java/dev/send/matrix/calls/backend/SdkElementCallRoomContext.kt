@@ -15,6 +15,7 @@ import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.api.rtc.id.UserId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -46,22 +47,55 @@ class SdkElementCallRoomContext(
         }
         // The first read may fetch the members from the homeserver, which a room we are joined to but have
         // never opened needs. Later reads stay in the store: a room info update is not a reason to hit the
-        // network again.
+        // network again. Nor is it a reason to re-read the whole member list from the store: during a call
+        // the info changes for unread counts, the latest event and call participants, none of which move a
+        // member's name or picture, and converting every member again for each of those is the whole room
+        // paid per update. Members are re-read when the membership signature moves (joined/invited counts
+        // or a hero's name or picture), and at most a minute stale otherwise, so a rename the signature
+        // cannot see still lands. An update that changes nothing the call shows emits nothing.
         var hasLoadedMembers = false
+        var members: Map<UserId, ElementCallRoomMember> = emptyMap()
+        var emitted: ElementCallRoomContext? = null
+        val gate = CallMemberReloadGate(MEMBER_MAX_AGE_MS)
         emitAll(
             room.roomInfoUpdates(dispatchers).map { info ->
-                val members = room.loadMembers(roomId, fromStoreOnly = hasLoadedMembers)
-                hasLoadedMembers = true
-                ElementCallRoomContext(
+                val signature = buildString {
+                    append(info.joinedMembersCount).append('/').append(info.invitedMembersCount)
+                    for (hero in info.heroes) {
+                        append('/').append(hero.userId).append(':').append(hero.displayName).append(':').append(hero.avatarUrl)
+                    }
+                }
+                if (gate.shouldReload(signature, System.currentTimeMillis())) {
+                    val loaded = room.loadMembers(roomId, fromStoreOnly = hasLoadedMembers)
+                    if (loaded == null) {
+                        // Keep the names already showing and try again on the next update, rather than
+                        // blanking every member for one failed read.
+                        gate.forget()
+                    } else {
+                        members = loaded
+                        hasLoadedMembers = true
+                    }
+                }
+                val context = ElementCallRoomContext(
                     displayName = info.displayName,
                     isDm = info.isDm,
                     members = members,
                 )
-            }
+                val last = emitted
+                if (last != null && last.displayName == context.displayName && last.isDm == context.isDm &&
+                    last.members === context.members
+                ) {
+                    null
+                } else {
+                    emitted = context
+                    context
+                }
+            }.filterNotNull()
         )
     }
 
-    private suspend fun Room.loadMembers(roomId: RoomId, fromStoreOnly: Boolean): Map<UserId, ElementCallRoomMember> =
+    /** The members as the store has them, or null when they could not be read at all. */
+    private suspend fun Room.loadMembers(roomId: RoomId, fromStoreOnly: Boolean): Map<UserId, ElementCallRoomMember>? =
         withContext(dispatchers.io) {
             runCatchingExceptions {
                 val iterator = if (fromStoreOnly) membersNoSync() else members()
@@ -77,6 +111,33 @@ class SdkElementCallRoomContext(
                     .toMap()
             }.onFailure {
                 Timber.w(it, "ElementCallMatrix: cannot load the members of $roomId")
-            }.getOrDefault(emptyMap())
+            }.getOrNull()
         }
+}
+
+/** How stale a call's member names and pictures may be before an info update re-reads them anyway. */
+private const val MEMBER_MAX_AGE_MS = 60_000L
+
+/**
+ * Whether a room info update is worth re-reading the member list for: the first read, a changed membership
+ * [signature] (joined/invited counts and the heroes' names and pictures, as the caller builds it), or a list
+ * older than [maxAgeMillis]. Everything else the info carries — unread counts, the latest event, who is in
+ * the call — leaves every member as they were, and re-reading them is converting the whole room again.
+ */
+internal class CallMemberReloadGate(private val maxAgeMillis: Long) {
+    private var signature: String? = null
+    private var loadedAtMillis: Long? = null
+
+    fun shouldReload(signature: String, nowMillis: Long): Boolean {
+        val loadedAt = loadedAtMillis
+        if (loadedAt != null && signature == this.signature && nowMillis - loadedAt < maxAgeMillis) return false
+        this.signature = signature
+        loadedAtMillis = nowMillis
+        return true
+    }
+
+    /** The read this gate allowed failed: the next update may try again, whatever the signature says. */
+    fun forget() {
+        loadedAtMillis = null
+    }
 }

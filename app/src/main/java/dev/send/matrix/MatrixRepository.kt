@@ -654,7 +654,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             client?.getRoom(roomId)?.use { room ->
                 if (room.roomInfo().isMarkedUnread) room.setUnreadFlag(false)
             }
-            refreshRoom(roomId)
+            // Only where the list still shows something to clear: a busy conversation watched on screen
+            // sends a receipt every few seconds, and re-publishing the whole list for each, when it
+            // already shows read, is the list put together again to say what it already says.
+            val shown = _joinedRooms.value.firstOrNull { it.id == roomId }
+            if (receiptRefreshNeeded(shown?.unreadCount, shown?.markedUnread == true)) refreshRoom(roomId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

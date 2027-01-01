@@ -162,3 +162,16 @@ internal class TypingNotices(
         return true
     }
 }
+
+/**
+ * Whether sending a read receipt for a conversation is worth re-reading its summary and re-publishing the
+ * whole conversation list for. That refresh exists to clear the badge without waiting for the next list
+ * diff; where the list already shows the conversation read — no unread count, no marked-unread — there is
+ * no badge to clear, and the refresh only re-converts the room and puts the whole list together again
+ * (several passes over every conversation, and a new list for every collector) to publish what already
+ * shows. A conversation the list does not show at all still refreshes: unknown is not read. What the
+ * refresh would also have brought forward early — a newer snippet, a changed name — arrives with the list
+ * diff sync already owes, behind the open conversation where it cannot be seen yet.
+ */
+internal fun receiptRefreshNeeded(shownUnreadCount: Int?, shownMarkedUnread: Boolean): Boolean =
+    shownUnreadCount == null || shownUnreadCount > 0 || shownMarkedUnread
