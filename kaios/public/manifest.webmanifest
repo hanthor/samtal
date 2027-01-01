@@ -36,7 +36,7 @@
         "description": "To tell you about new messages."
       },
       "audio-capture": {
-        "description": "To talk in calls."
+        "description": "To talk in calls and to record voice messages."
       },
       "audio-channel-telephony": {
         "description": "To play calls in the earpiece."
@@ -52,6 +52,14 @@
       },
       "alarms": {
         "description": "To show an incoming call over other apps."
+      }
+    },
+    "activities": {
+      "share": {
+        "filters": { "type": ["image/*", "url"] },
+        "disposition": "window",
+        "href": "/index.html",
+        "returnValue": false
       }
     },
     "messages": ["alarm"],

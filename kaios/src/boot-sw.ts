@@ -6,4 +6,10 @@ if (location.hostname.endsWith(".localhost") && "serviceWorker" in navigator && 
     location.reload();
   });
 }
+// KaiOS hands what another app shares only to a worker that asked for it.
+if (location.hostname.endsWith(".localhost") && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.ready
+    .then((worker) => (worker as { systemMessageManager?: { subscribe(name: string): Promise<void> } }).systemMessageManager?.subscribe("share"))
+    .catch(() => {});
+}
 export {};

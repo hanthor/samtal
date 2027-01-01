@@ -35,15 +35,23 @@ packaged app.
 **The closed app.** It imports `push-sw.js`, which handles pushes, call alarms and dropped subscriptions
 ([push.md](push.md)), and it brings the app forward when a notification is tapped.
 
+**Sharing.** The manifest registers a `share` activity for `image/*` and `url`. KaiOS hands it to the worker as a
+system message (`public/share-sw.js`), which puts what was shared into Cache Storage, unencrypted, and opens the app or
+brings it forward. The page takes it out at once (`src/share.ts`), asks which chat, and for a photo shows it before
+sending. What nobody takes within 10 minutes is dropped at the next look, and signing out drops it. Written from
+[kaios.dev's notes](https://kaios.dev/2023/02/web-activities-on-kaios) on KaiOS 3; **untried on a phone**.
+
 ## The manifest
 
 `public/manifest.webmanifest` (with a copy in `manifest.en-US.webmanifest`) declares a **privileged** app with
-`"core": true` and the origin `samtal`. Its permissions:
+`"core": true` and the origin `samtal`. It registers the `share` activity, which needs no permission; neither do the
+file picker and the `view` activity. Its permissions:
 
 | Permission | For |
 | --- | --- |
 | `desktop-notification` | New messages |
-| `audio-capture`, `video-capture` | Calls |
+| `audio-capture` | Calls and voice messages |
+| `video-capture` | Calls |
 | `audio-channel-telephony` | The earpiece |
 | `audio-channel-ringer` | Ringing |
 | `push` | Messages and calls while closed |

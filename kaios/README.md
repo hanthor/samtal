@@ -42,6 +42,7 @@ whole host, so every page on the same host can read them.
 - Send photos from the camera or gallery, made smaller and without their EXIF data.
 - Record voice messages (MSC3245, Ogg Opus where the phone records it), listen before sending, and play recordings at
   1.5× or 2× and go back in them.
+- Share photos and links into Samtal from the gallery and other apps, choosing the chat.
 - Open a message's web links (http and https only), after showing the whole address.
 - React, reply, edit, copy, forward, delete and see a message's details, as far as the chat's network allows.
 - Names for iMessage contacts, from the phone's contacts or a list Samtal for Android shares, encrypted.

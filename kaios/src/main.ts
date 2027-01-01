@@ -10,7 +10,8 @@ import {
   RoomEvent,
 } from "matrix-js-sdk";
 
-import { attachMenu } from "./attach.ts";
+import { attachMenu, confirmPhoto } from "./attach.ts";
+import { type Shared, takeShared } from "./share.ts";
 import { actionsOf, editContent, featuresOf, plainText, reactionsOf, textContent, toggleReaction } from "./actions.ts";
 import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
 import { callable } from "./call-rules.ts";
@@ -282,7 +283,9 @@ export async function open(session: Session, first?: First): Promise<void> {
   const room = was.room ?? (hash && decodeURIComponent(hash));
   // Someone in the middle of a chat is not taken out of it; Options has it too.
   if (!verified && !was.room) return verify();
+  navigator.serviceWorker?.addEventListener("message", (event) => event.data?.share && void receiveShare());
   chats(was.focus);
+  void receiveShare();
   if (!room) return;
   await openRoom(room);
   const input = document.querySelector<HTMLInputElement>(".composer input");
@@ -471,8 +474,16 @@ function options(focus = 0): void {
   document.querySelectorAll<HTMLElement>("#screen .row")[focus]?.focus();
 }
 
+/** What else the search of chats is used for: choosing where something goes. */
+interface Picking {
+  title: string;
+  note: string;
+  back: () => void;
+  choose: (roomId: string) => void;
+}
+
 /** Chats by name, those that haven't been made among them. */
-function find(text = ""): void {
+function find(text = "", picking?: Picking): void {
   onChange = reading = undefined;
   stop();
   const input = el("input", { type: "text", placeholder: "Name of a chat", value: text });
@@ -481,11 +492,16 @@ function find(text = ""): void {
   const open = async (roomId: string) => {
     await want([roomId]);
     const room = client.getRoom(roomId);
+    if (picking) return room && !inCall() ? picking.choose(roomId) : undefined;
     // Back goes to what was found.
     if (room && !inCall()) chat(room, ROWS, placer(client)(room)?.archived ?? false, { from: () => find(input.value) });
   };
   const draw = () => {
-    const found = search(client, input.value);
+    // Something being shared most often goes to a recent chat: those, until a name is typed.
+    const found =
+      picking && !input.value.trim()
+        ? listing(client, false).entries.map(({ room }) => ({ id: room.roomId, name: nameOf(client, room), archived: false }))
+        : search(client, input.value);
     results.replaceChildren(
       ...found.slice(0, ROWS).map((one) => {
         const row = el("button", { className: "row", onclick: () => void open(one.id) }, el("b", {}, one.name));
@@ -503,19 +519,50 @@ function find(text = ""): void {
     // With thousands of chats, not at every letter.
     later = setTimeout(draw, coldCount() > 500 ? 300 : 50);
   };
-  const back = () => chats();
+  const back = picking?.back ?? (() => chats());
   show({
-    title: "Find a chat",
+    title: picking?.title ?? "Find a chat",
     back,
     left: { label: "Back", run: back },
     ok: {
-      label: "Open",
+      label: picking ? "Select" : "Open",
       run: () => (document.activeElement === input ? results.querySelector<HTMLElement>(".row") : (document.activeElement as HTMLElement))?.click(),
     },
-    render: (root) => root.append(el("div", { className: "composer" }, input), results),
+    render: (root) =>
+      root.append(...(picking ? [el("p", { className: "note about" }, picking.note)] : []), el("div", { className: "composer" }, input), results),
   });
   draw();
   input.focus();
+}
+
+/** What another app shared: which chat, and for a photo, a look at it before it goes. Nothing is sent unasked. */
+async function receiveShare(): Promise<void> {
+  // A call keeps the screen, and what was shared waits.
+  if (inCall()) return;
+  const shared = await takeShared();
+  if (shared) shareTo(shared);
+}
+
+function shareTo({ files, text }: Shared): void {
+  const count = files.length;
+  find("", {
+    title: "Share to",
+    note: count ? (count === 1 ? "1 photo" : `${count} photos`) : text,
+    back: () => chats(),
+    choose: (roomId) => {
+      const room = client.getRoom(roomId)!;
+      // Words go into the message box, to be looked over and sent from there.
+      if (text) drafts.set(roomId, [drafts.get(roomId), text].filter(Boolean).join(" "));
+      const done = () => void openRoom(roomId);
+      const to = { client, room, queue, flush, back: done };
+      const photo = (i: number): void => {
+        const next = i + 1 < count ? () => photo(i + 1) : done;
+        void confirmPhoto(to, files[i], next, count > 1 ? `Send photo ${i + 1} of ${count}` : undefined);
+      };
+      if (count) photo(0);
+      else done();
+    },
+  });
 }
 
 function signOutQuestion(): string {

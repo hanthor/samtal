@@ -1,6 +1,8 @@
 "use strict";
 // New messages and calls while the app is closed.
 self.importScripts?.("push-sw.js");
+// What other apps share with this one.
+self.importScripts?.("share-sw.js");
 // KaiOS 4 serves app pages with a CSP whose script-src blocks WebAssembly, which the
 // crypto library needs. Add only 'wasm-unsafe-eval' to the app's own page loads.
 self.addEventListener("install", () => self.skipWaiting());

@@ -65,12 +65,14 @@ function complain(why: string, back: () => void): void {
 }
 
 /** The picture as it will be sent, to look at before it goes. `sent` is where to go after that. */
-export async function confirmPhoto(to: Attaching, file: Blob, sent: () => void = to.back): Promise<void> {
+export async function confirmPhoto(to: Attaching, file: Blob, sent: () => void = to.back, title = "Send photo"): Promise<void> {
   const { room, queue, flush, back } = to;
+  const why = refused(room, "image", "image/jpeg");
+  if (why) return complain(why, back);
   let url: string | undefined;
   const status = el("p", { className: "note" }, "Preparing the photo…");
   const screen: Screen = {
-    title: "Send photo",
+    title,
     back,
     left: { label: "Cancel", run: back },
     leave: () => url && URL.revokeObjectURL(url),

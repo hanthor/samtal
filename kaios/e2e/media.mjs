@@ -129,6 +129,34 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await title("Media room");
   step("a link is shown with its whole address, then opened");
 
+  // What another app shares arrives through the worker, which this browser can't be made to call as KaiOS does
+  // (test/share.test.mjs): what it leaves for the page is put there, and the app launched.
+  await phone("GoBack");
+  await title(/^Chats$/);
+  await page.evaluate(async (jpeg) => {
+    const cache = await caches.open("samtal.share");
+    const at = (name) => new URL(name, location.href).href;
+    await cache.put(at("__share/0"), new Response(new Uint8Array(jpeg), { headers: { "Content-Type": "image/jpeg" } }));
+    await cache.put(at("__share"), new Response(JSON.stringify({ at: Date.now(), count: 1, text: "" })));
+  }, [...picture]);
+  const before = images().length;
+  await page.reload();
+  await title("Share to");
+  await see("1 photo");
+  await shot("share");
+  await page.getByLabel("Name of a chat").fill("media");
+  await page.locator("#screen .row", { hasText: "Media room" }).click();
+  await title("Send photo");
+  await page.locator("#sk-ok", { hasText: "Send" }).waitFor();
+  await pause(1000);
+  if (images().length !== before) throw new Error("A shared photo went without being asked");
+  await phone("MicrophoneToggle");
+  await title("Media room");
+  for (let i = 0; i < 100 && images().length === before; i++) await pause(200);
+  if (images().length !== before + 1) throw new Error("The shared photo didn't arrive");
+  if (await page.evaluate(() => caches.has("samtal.share"))) throw new Error("The shared photo was left in the cache");
+  step("something shared from another app is sent where it is chosen, after a look at it");
+
   // A draft is on the chat's row, and still there after a restart.
   await box.focus();
   await box.fill("half a thought");

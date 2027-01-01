@@ -123,6 +123,8 @@ export async function wipe(): Promise<void> {
   const open = await opening?.catch(() => undefined);
   open?.close();
   opening = keying = undefined;
+  // Nor what another app shared and no one has dealt with.
+  await globalThis.caches?.delete("samtal.share").catch(() => {});
   await new Promise<void>((resolve) => {
     const request = indexedDB.deleteDatabase(VAULT);
     request.onsuccess = request.onerror = request.onblocked = () => resolve();
