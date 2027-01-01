@@ -167,6 +167,72 @@ class RoomMarksTest {
     }
 
     @Test
+    fun aClassicAskingWaitsForTheMainSyncSoItCannotTakeItsKeys() = runBlocking {
+        // A homeserver's to-device queue: an answer carries what is queued for this device, whatever the filter
+        // says, and a later asking from that answer's next_batch acknowledges it, so it is deleted. The marks
+        // reader throws the messages away; only the main sync would have used them.
+        var batch = 0
+        val queued = mutableListOf("a room key")
+        val deliveredIn = mutableMapOf<String, Int>()
+        val asked = mutableListOf<String>()
+        fun classicApi(method: String, path: String, body: String?): Pair<Int, String> {
+            asked += "$method ${java.net.URLDecoder.decode(path, "UTF-8")}"
+            Regex("since=s(\\d+)").find(path)?.groupValues?.get(1)?.toInt()?.let { since ->
+                queued.removeAll { (deliveredIn[it] ?: Int.MAX_VALUE) <= since }
+            }
+            batch++
+            queued.forEach { deliveredIn[it] = batch }
+            val tag = """{"type":"m.tag","content":{"tags":{"u.Family":{}}}}"""
+            return 200 to """{"next_batch":"s$batch","to_device":{"events":[{"type":"m.room_key","content":{}}]},
+                "rooms":{"join":{"!a":{"account_data":{"events":[$tag]}}}}}"""
+        }
+        var caughtUp = false
+        val store = RoomMarkStore(
+            { user }, ::classicApi, { saved }, { saved = it },
+            classic = { true }, mainSyncCaughtUp = { caughtUp },
+        )
+        // The main sync hasn't brought anything in yet: not asked at all, so nothing is acknowledged.
+        assertEquals(MarksPoll.HeldBack, store.refresh())
+        assertTrue(asked.isEmpty())
+        assertEquals(listOf("a room key"), queued)
+        // Caught up, the marks are read. The key came with the answer and was thrown away, but asking once
+        // doesn't acknowledge it.
+        caughtUp = true
+        assertEquals(MarksPoll.Changed, store.refresh())
+        assertEquals(family, store.current().labels["!a"])
+        assertEquals(listOf("a room key"), queued)
+        // The main sync falls behind — an error, a restart waiting, a long first answer — before it has seen the
+        // key. Asking again now would acknowledge and delete it, so the asking is held back instead.
+        caughtUp = false
+        assertEquals(MarksPoll.HeldBack, store.refresh())
+        assertEquals(1, asked.size)
+        assertEquals(listOf("a room key"), queued)
+        // Once the main sync is caught up it has the key, and the next asking may acknowledge it.
+        caughtUp = true
+        assertEquals(MarksPoll.Unchanged, store.refresh())
+        assertTrue(asked.last(), asked.last().endsWith("&since=s1"))
+        assertTrue(queued.isEmpty())
+    }
+
+    @Test
+    fun aSlidingAskingIsNotHeldBack() = runBlocking {
+        // The sliding connection asks for the account-data extension only, so it can take nothing from the SDK.
+        val store = RoomMarkStore({ user }, server::api, { saved }, { saved = it }, mainSyncCaughtUp = { false })
+        assertEquals(MarksPoll.Changed, store.refresh())
+        assertEquals(family, store.current().labels["!a"])
+    }
+
+    @Test
+    fun aQuietAccountIsAskedLessAndLessOften() {
+        // Sixty askings an hour while nothing changes, down to one every eight minutes: about eight an hour.
+        var wait = 60_000L
+        val waits = List(4) { marksRefreshDelay(wait, changed = false).also { wait = it } }
+        assertEquals(listOf(120_000L, 240_000L, 480_000L, 480_000L), waits)
+        // A change starts over, so the next one is seen within a minute.
+        assertEquals(60_000L, marksRefreshDelay(wait, changed = true))
+    }
+
+    @Test
     fun aPositionInTheOtherSyncIsNotUsedForTheClassicOne() = runBlocking {
         val asked = mutableListOf<String>()
         saved = JSONObject().put("version", 6).put("pos", "7").put("marks", JSONObject()).toString()

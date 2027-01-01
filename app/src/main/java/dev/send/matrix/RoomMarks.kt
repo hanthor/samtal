@@ -239,10 +239,37 @@ internal data class RoomMarks(
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
+/** What one asking of the homeserver for the marks came to. */
+internal enum class MarksPoll {
+    /** The marks changed. */
+    Changed,
+
+    /** They didn't. */
+    Unchanged,
+
+    /** Not asked at all: the classic sync is the main sync's to run first; see [RoomMarkStore]. */
+    HeldBack,
+}
+
+/** How long [RoomMarkStore.follow] waits before asking again, after a wait of [previousMs]. */
+internal fun marksRefreshDelay(previousMs: Long, changed: Boolean): Long =
+    if (changed) MARKS_REFRESH_MS else (previousMs * 2).coerceIn(MARKS_REFRESH_MS, MARKS_REFRESH_MAX_MS)
+
+/** The soonest the marks are asked for anew, and the longest a quiet account waits between askings. */
+private const val MARKS_REFRESH_MS = 60_000L
+private const val MARKS_REFRESH_MAX_MS = 480_000L
+
 /**
  * Keeps [RoomMarks] for the signed-in account. The SDK's own sync leaves these out, so this asks the same sliding sync
- * endpoint over a connection of its own: the first answer holds every conversation, later ones only what changed. It
- * asks for nothing that a second connection could take away from the SDK, encryption keys above all.
+ * endpoint over a connection of its own: the first answer holds every conversation, later ones only what changed. That
+ * connection asks for the account-data extension only, so it takes nothing away from the SDK, encryption keys above all.
+ *
+ * Where the classic sync is used instead, that is no longer true: a `/sync` answer carries this device's to-device
+ * messages whatever the filter says, this reader throws them away, and asking again from the answer's `next_batch`
+ * acknowledges them, so the homeserver deletes them — room keys, key requests and verification among them — even if
+ * the SDK's own sync, which is the one that would have used them, hasn't reached them yet. So a classic asking is
+ * held back while the main sync isn't running and caught up ([mainSyncCaughtUp]): while it is, its long poll brings
+ * those messages in well before the next asking here could acknowledge them.
  *
  * The last state is kept (sealed, see [MatrixRepository.saveSealed]) for a start without a connection, and for
  * notifications that arrive while Send isn't running.
@@ -262,6 +289,8 @@ internal class RoomMarkStore(
     private val stream: (path: String) -> Pair<Int, Reader> = { path -> api("GET", path, null).let { (code, text) -> code to StringReader(text) } },
     /** The account is Beeper's, which has an archive of its own beside the tag; see [needsClassicSync]. */
     private val beeper: () -> Boolean = { false },
+    /** The main sync is running and caught up, so a classic asking here can't acknowledge its to-device messages. */
+    private val mainSyncCaughtUp: () -> Boolean = { true },
     /** The time of day, in milliseconds. */
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -326,13 +355,15 @@ internal class RoomMarkStore(
         _marks.value = RoomMarks()
     }
 
-    private fun publish(user: String, next: RoomMarks, position: String?, window: Int) {
-        val before = replace(user, next, position, window) ?: return
-        if (before == next) return
+    /** Shows [next]; whether the marks changed. */
+    private fun publish(user: String, next: RoomMarks, position: String?, window: Int): Boolean {
+        val before = replace(user, next, position, window) ?: return false
+        if (before == next) return false
         // The same map object says no bridge moved, without walking every conversation's to find that out.
         val renamed = if (before.bridges === next.bridges) emptySet()
         else (before.bridges.keys + next.bridges.keys).filterTo(HashSet()) { before.bridge(it) != next.bridge(it) }
         changed(renamed)
+        return true
     }
 
     /** Keeps [next]; returns what was there before, or null when the session ended meanwhile. */
@@ -355,27 +386,39 @@ internal class RoomMarkStore(
         return before
     }
 
-    /** Keeps asking, while Send is in front. */
+    /**
+     * Keeps asking, while Send is in front. An asking that changes nothing doubles the wait, up to
+     * [MARKS_REFRESH_MAX_MS]: every asking is a sync the homeserver works out over every conversation, and a quiet
+     * account was paying for sixty of those an hour, per account, to be told nothing had changed. A change, a
+     * failure or a held-back asking starts the wait over, so what another device does still shows up within a
+     * minute of the last change, and the marks resume as soon as the main sync does. Conversations coming or going
+     * start [follow] anew, which asks at once.
+     */
     suspend fun follow() {
+        var wait = MARKS_REFRESH_MS
         while (true) {
             delay(SETTLE_MS)
-            try {
+            val poll = try {
                 refresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 android.util.Log.w(TAG, "Labels and networks could not be read", failure)
+                MarksPoll.Changed
             }
-            delay(REFRESH_MS)
+            wait = if (poll == MarksPoll.Unchanged) wait else MARKS_REFRESH_MS
+            delay(wait)
+            wait = marksRefreshDelay(wait, changed = poll != MarksPoll.Unchanged)
         }
     }
 
-    /** Asks the homeserver what changed. */
-    suspend fun refresh() = request { user ->
+    /** Asks the homeserver what changed, unless the classic sync would acknowledge the main sync's to-device messages. */
+    suspend fun refresh(): MarksPoll = request { user ->
         val known = current()
+        if (classic() && !mainSyncCaughtUp()) return@request MarksPoll.HeldBack
         val fetch = if (classic()) ::fetchClassic else ::fetch
         val (next, position, window) = position?.let { fetch(known, it, window) } ?: checkNotNull(fetch(RoomMarks(), null, 0))
-        publish(user, next, position, window)
+        if (publish(user, next, position, window)) MarksPoll.Changed else MarksPoll.Unchanged
     }
 
     /** What is new on top of [base] since [from]; null when the homeserver no longer knows that position, or it is the classic sync's. */
@@ -571,7 +614,7 @@ internal class RoomMarkStore(
         }
     }
 
-    private suspend fun request(block: suspend (user: String) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun <T> request(block: suspend (user: String) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock { block(userId() ?: error(str(R.string.sign_in_to_a_matrix_account_first))) }
     }
 
@@ -587,8 +630,7 @@ internal class RoomMarkStore(
         const val CLASSIC_POSITION = "classic "
         const val FIRST_WINDOW = 100
         const val WINDOW_STEP = 200
-        /** How often [follow] asks, and how long the list may settle first. */
-        const val REFRESH_MS = 60_000L
+        /** How long the list may settle before [follow] asks. */
         const val SETTLE_MS = 1_000L
         /** How often a moved-on position alone is worth keeping the whole marks anew for. */
         const val POSITION_KEPT_MS = 600_000L
