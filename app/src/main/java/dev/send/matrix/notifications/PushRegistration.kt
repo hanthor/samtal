@@ -150,6 +150,9 @@ internal object PushRegistration {
         if (prefs(context).getString(KEY_ENDPOINT, null) == null) start(context)
     }
 
+    /** Whether this account has a push endpoint, read without opening its session. */
+    internal fun hasEndpoint(context: Context): Boolean = prefs(context).getString(KEY_ENDPOINT, null) != null
+
     /** The user picked [packageName] in the Notifications dialog, for every account. */
     fun useDistributor(context: Context, packageName: String) {
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, false).apply()
@@ -502,6 +505,19 @@ internal fun pushCheckNeeded(signedIn: Boolean, backgroundChosen: Boolean, hasEn
     else -> null
 }
 
+/**
+ * Which of [accounts] a periodic worker should open. Background sync is scheduled because some signed-in account
+ * has no push, but only those accounts need it: one with push is woken by its pushes, exactly as when every account
+ * has push and the worker isn't scheduled at all. The push check is the mirror image: only an account with an
+ * endpoint has a pusher to look for, and opening the others' sessions to learn that is the waste. Signed-out
+ * accounts need neither.
+ */
+internal fun <T> accountsNeedingBackgroundSync(accounts: List<T>, signedIn: (T) -> Boolean, hasEndpoint: (T) -> Boolean): List<T> =
+    accounts.filter { signedIn(it) && !hasEndpoint(it) }
+
+internal fun <T> accountsNeedingPushCheck(accounts: List<T>, signedIn: (T) -> Boolean, hasEndpoint: (T) -> Boolean): List<T> =
+    accounts.filter { signedIn(it) && hasEndpoint(it) }
+
 /** The app's UnifiedPush receiver: endpoints become pushers, messages become notifications. */
 class SendPushService : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
@@ -600,7 +616,13 @@ class PushEventWorker(context: Context, params: WorkerParameters) : CoroutineWor
  */
 class PushCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = coroutineScope {
-        MatrixRepository.accountRepositories(applicationContext).map { async { check(it) } }.awaitAll()
+        // Only accounts with an endpoint have a pusher to look for; the rest aren't even restored.
+        val accounts = accountsNeedingPushCheck(
+            MatrixRepository.accountRepositories(applicationContext),
+            signedIn = { it.isSignedIn },
+            hasEndpoint = { PushRegistration.hasEndpoint(it.accountContext) },
+        )
+        accounts.map { async { check(it) } }.awaitAll()
         // What failed is asked again in a few hours.
         Result.success()
     }
@@ -625,14 +647,20 @@ class PushCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
 }
 
 /**
- * Fallback without push: every 15 minutes, restores each account's session if needed and (re)starts its SDK sync,
- * whose notification handler posts what arrived, then gives it time to catch up and decrypt. Sync keeps running for
- * as long as Android keeps the process alive.
+ * Fallback without push: every 15 minutes, restores the session of each account that has no push if needed and
+ * (re)starts its SDK sync, whose notification handler posts what arrived, then gives it time to catch up and
+ * decrypt. Accounts with push are left to their pushes, as they are when no account needs this worker at all.
+ * Sync keeps running for as long as Android keeps the process alive.
  */
 class BackgroundSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    /** All accounts at once: together they get no more time than one had. */
+    /** The accounts that need it at once: together they get no more time than one had. */
     override suspend fun doWork(): Result = coroutineScope {
-        val results = MatrixRepository.accountRepositories(applicationContext).map { async { visit(it) } }.awaitAll()
+        val accounts = accountsNeedingBackgroundSync(
+            MatrixRepository.accountRepositories(applicationContext),
+            signedIn = { it.isSignedIn },
+            hasEndpoint = { PushRegistration.hasEndpoint(it.accountContext) },
+        )
+        val results = accounts.map { async { visit(it) } }.awaitAll()
         if (results.all { it }) Result.success() else Result.retry()
     }
 

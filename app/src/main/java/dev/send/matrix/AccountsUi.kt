@@ -186,36 +186,80 @@ internal fun accountEntries(context: Context): Flow<List<AccountEntry>> = combin
 }.distinctUntilChanged()
 
 /**
+ * One run at a time per account, with at most one more owed. Resuming and switching accounts both ask for every
+ * other account to be kept up, so a burst of either used to queue a [AccountSync.keepUp] run per ask, each
+ * re-starting a sync that was already starting. A run asked for while one is going is remembered, not queued
+ * again and again: it happens once when the first finishes, so a resume that lands mid-run still gets its retry
+ * (offline, say) without the churn in between.
+ */
+internal class KeepUpGate {
+    private val running = mutableSetOf<String>()
+    private val owed = mutableSetOf<String>()
+
+    /** True when the caller should start a run for [id]; false when one is going and this ask is now owed. */
+    @Synchronized
+    fun tryStart(id: String): Boolean = if (running.add(id)) true else {
+        owed += id
+        false
+    }
+
+    /** A run for [id] finished: true when another was asked for meanwhile and should run now, once. */
+    @Synchronized
+    fun finish(id: String): Boolean = if (owed.remove(id)) true else {
+        running -= id
+        false
+    }
+
+    /** A run for [id] was cancelled: nothing is owed, and the next ask starts afresh. */
+    @Synchronized
+    fun abandon(id: String) {
+        running -= id
+        owed -= id
+    }
+}
+
+/**
  * Opens the sessions of the accounts that aren't on screen and keeps them in sync, so that their unread counts are
  * right and switching shows them as they are. Every account syncs while Send runs; [MAX_ACCOUNTS] bounds how many.
  */
 internal object AccountSync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gate = KeepUpGate()
 
     fun keepUp(context: Context, accountIds: List<String>) {
         val app = context.applicationContext
-        for (id in accountIds) {
-            val repository = MatrixRepository.forAccount(app, id)
+        for (id in accountIds.distinct()) {
+            if (!gate.tryStart(id)) continue
             scope.launch {
-                try {
-                    // Running already; one that ended on an error, or while Send was frozen, goes on.
-                    if (repository.isSyncStarted) {
-                        repository.startSync()
-                        // Background sync may have started it, which is what runs without push.
-                        return@launch PushRegistration.retry(AccountContext(app, id))
+                var again = true
+                while (again) {
+                    try {
+                        keepUpOne(app, id)
+                    } catch (cancelled: CancellationException) {
+                        gate.abandon(id)
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        // Offline, say: tried again when Send comes to the front.
+                        Log.w("SendAccounts", "Another account could not be synced", failure)
                     }
-                    if (!repository.restore()) return@launch
-                    repository.startSync()
-                    repository.loadDrafts()
-                    PushRegistration.start(AccountContext(app, id))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    // Offline, say: tried again when Send comes to the front.
-                    Log.w("SendAccounts", "Another account could not be synced", failure)
+                    again = gate.finish(id)
                 }
             }
         }
+    }
+
+    private suspend fun keepUpOne(app: Context, id: String) {
+        val repository = MatrixRepository.forAccount(app, id)
+        // Running already; one that ended on an error, or while Send was frozen, goes on.
+        if (repository.isSyncStarted) {
+            repository.startSync()
+            // Background sync may have started it, which is what runs without push.
+            return PushRegistration.retry(AccountContext(app, id))
+        }
+        if (!repository.restore()) return
+        repository.startSync()
+        repository.loadDrafts()
+        PushRegistration.start(AccountContext(app, id))
     }
 }
 
@@ -234,7 +278,7 @@ internal fun FollowOtherAccounts(activity: MainActivity, accountIds: List<String
                 repository.account.collectLatest { session ->
                     if (session == null) return@collectLatest
                     kotlinx.coroutines.coroutineScope {
-                        launch { repository.followChatSettings() }
+                        launch { repository.followChatSettings(onScreen = false) }
                         launch { repository.roomMarks.follow() }
                     }
                 }
