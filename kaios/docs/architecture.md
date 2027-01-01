@@ -173,6 +173,7 @@ push worker's list of chat names, both encrypted ([below](#what-is-kept-on-the-p
 | --- | --- | --- |
 | Titles of 200 chats and their last line; 20 messages of each of the 20 most recent, decrypted, cut at 2000 characters | IndexedDB `samtal.instant` | By the app |
 | Messages waiting to be sent, and the photos and recordings among them | IndexedDB `samtal.instant` | By the app |
+| Drafts: what is typed and not sent | IndexedDB `samtal.instant` | By the app |
 | Chat names for push | Cache Storage | By the app |
 | Access token, and when each chat last had a message (with room IDs) | `localStorage`, Cache Storage | No |
 | Rooms, state, and events as the server sent them (encrypted messages stay encrypted) | IndexedDB, the SDK's | No |
@@ -187,6 +188,9 @@ not protect against much else:
   key's bytes; non-extractable is a rule of the API, not of the disk.
 - The phone asks for nothing before showing the saved messages. Whoever holds it unlocked can read them at once, also
   with no network, and after the account has signed this device out elsewhere until the app next hears from the server.
+
+Drafts are written half a second after typing, and at once when the app is put away (`src/drafts.ts`). A message being
+edited isn't kept as a draft.
 
 The saved chats are written when the app is put away, when a message is deleted, and otherwise from 20 s after loading,
 so that a launch's sending comes first. If KaiOS kills the app sooner, the next launch shows the earlier ones.

@@ -27,6 +27,8 @@ export interface Chat {
   title: string;
   /** The line under the title. */
   about: string;
+  /** When its last message was. */
+  ts?: number;
   network?: string;
   unread?: number;
   pinned?: boolean;

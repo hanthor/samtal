@@ -65,6 +65,8 @@ async function build(client: MatrixClient): Promise<void> {
       last = events.at(-1) ?? last;
     } else if (last?.shouldAttemptDecryption()) last = undefined;
     const text = last ? textOf(last, isBridged(room, last)) : "";
+    const ts = last?.getTs() ?? old.get(room.roomId)?.ts;
+    if (ts) chat.ts = ts;
     const kept = old.get(room.roomId)?.about;
     chat.about = (!last || last.getType() === "m.room.encrypted") && kept ? kept : [network, cut(text)].filter(Boolean).join(" · ");
     chats.push(chat);

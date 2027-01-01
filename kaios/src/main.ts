@@ -31,7 +31,7 @@ import { faster, onPlayer, playerLine, playing, rewind, stop, toggle } from "./p
 import { type Verification, verifyWithDevice } from "./verify.ts";
 import { keepSnapshot } from "./saver.ts";
 import { sendQueued } from "./sending.ts";
-import { drafts, focusedQueued, outbox, queuedBubble, queuedKeys, savedBubble } from "./queue.ts";
+import { drafts, focusedQueued, openDrafts, outbox, queuedBubble, queuedKeys, savedBubble, when } from "./queue.ts";
 import type { Outbox } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
 import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show } from "./ui";
@@ -215,6 +215,7 @@ export async function open(session: Session, first?: First): Promise<void> {
   if (!first) message("Samtal", "Loading your chats… The first time takes longest.");
   saved = first?.saved ?? (() => []);
   queue = outbox(session.userId);
+  void openDrafts(session.userId);
   // Loading keeps the processor busy: the screen is painted first.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
   try {
@@ -399,12 +400,16 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
         const name = nameOf(client, room);
         const marks = [pinned && "📌", !encrypted(room) && "🔓"].filter(Boolean).join("");
         const waiting = queue.items(room.roomId);
+        const draft = drafts.of(room.roomId);
         const about = waiting.length
           ? `✎ ${waiting.length} ${waiting.some((one) => one.failed) ? "not sent" : "waiting to send"}`
-          : [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
+          : draft
+            ? `Draft: ${draft.text}`
+            : [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
         const row = el(
           "button",
           { className: count ? "row unread" : "row", onclick: () => chat(room, limit, archived) },
+          el("time", {}, when(draft?.at ?? last?.getTs())),
           el("b", {}, `${marks ? `${marks} ` : ""}${name}${count ? ` (${count})` : ""}`),
           el("span", {}, about || " "),
         );

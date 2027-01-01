@@ -107,6 +107,35 @@ export async function media({ page, alice, bob, press, phone, see, title, messag
   await page.locator(".row", { hasText: "Media room" }).click();
   await title("Media room");
 
+  // A draft is on the chat's row, and still there after a restart.
+  await box.focus();
+  await box.fill("half a thought");
+  await phone("GoBack");
+  await title(/^Chats$/);
+  const row = page.locator("#screen .row", { hasText: "Media room" });
+  await row.locator("span", { hasText: "Draft: half a thought" }).waitFor();
+  if (!(await row.locator("time").innerText())) throw new Error("The row has no time");
+  await shot("draft");
+  await page.reload();
+  await title(/^Chats$/);
+  await row.locator("span", { hasText: "Draft: half a thought" }).waitFor();
+  const clear = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open("samtal.instant");
+        open.onsuccess = () => {
+          const get = open.result.transaction("sealed").objectStore("sealed").get("drafts");
+          get.onsuccess = () => (open.result.close(), resolve(new TextDecoder().decode(get.result.data)));
+        };
+      }),
+  );
+  if (clear.includes("half a thought")) throw new Error("The draft is kept in the clear");
+  await row.click();
+  await title("Media room");
+  if ((await box.inputValue()) !== "half a thought") throw new Error(`The draft came back as ${await box.inputValue()}`);
+  await box.fill("");
+  step("a draft shows on its chat's row with the time, and outlives a restart, sealed");
+
   // A bridged chat's limits: the size of a photo, and no photos at all.
   const features = (file) => bob.client.sendStateEvent(roomId, "com.beeper.room_features", { reply: 2, file }, "test");
   await features({ "m.image": { mime_types: { "image/jpeg": 2 }, max_width: 400, max_height: 400, max_size: 100_000 } });

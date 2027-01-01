@@ -37,6 +37,7 @@ whole host, so every page on the same host can read them.
 - An inbox and an archive, following the Android app's rules. Bridged chats show their network and delivery reports.
 - Starting: the recent chats can be read, and answered, before the account has loaded. What is written waits on the
   phone, across restarts, and can be cancelled.
+- What is typed and not sent is kept across restarts, and shows on the chat's row as "Draft:", with the time.
 - Read and send text. Open photos and stickers, play voice messages and recordings.
 - Send photos from the camera or gallery, made smaller and without their EXIF data.
 - Record voice messages (MSC3245, Ogg Opus where the phone records it), listen before sending, and play recordings at

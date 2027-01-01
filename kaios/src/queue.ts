@@ -1,5 +1,6 @@
 // The one outbox of the app, and how a message in it is drawn. No SDK here.
 
+import { Drafts, type Kept } from "./drafts.ts";
 import { Outbox, type Queued } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
 import { el } from "./ui.ts";
@@ -72,5 +73,26 @@ export function queuedKeys(queue: Outbox, one: Queued, flush: () => void): Keys 
   return { left: { label: "Delete", run: cancel }, ok: { label: "Send again", run: () => (queue.retry(one.txnId), flush()) } };
 }
 
-/** What is typed and not sent, by chat, across screens and from the first screen to the app's. */
-export const drafts = new Map<string, string>();
+export const drafts = new Drafts();
+
+/** Reads the account's drafts, and keeps them from now on. */
+export function openDrafts(userId: string): Promise<void> {
+  addEventListener("pagehide", () => void drafts.flush());
+  document.addEventListener("visibilitychange", () => document.hidden && void drafts.flush());
+  return drafts.open({
+    load: async () => {
+      const kept = await get<{ userId: string; all: Kept }>("drafts");
+      return kept?.userId === userId ? kept.all : undefined;
+    },
+    save: (all) => put("drafts", { userId, all }),
+  });
+}
+
+/** When, as a chat's row has it: the time today, the day this week, else the date. */
+export function when(ts: number | undefined, now = Date.now()): string {
+  if (!ts) return "";
+  const then = new Date(ts);
+  if (then.toDateString() === new Date(now).toDateString()) return then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (now - ts < 6 * 24 * 60 * 60 * 1000 && ts <= now) return then.toLocaleDateString([], { weekday: "short" });
+  return then.toLocaleDateString([], { month: "short", day: "numeric" });
+}

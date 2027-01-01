@@ -68,7 +68,10 @@ export function take(chat: Chat, one: Message): void {
   if (at < 0) messages.push(one);
   else if (!one.waiting) messages[at] = one;
   messages.splice(0, messages.length - MESSAGES_KEPT);
-  if (messages.at(-1)?.id === one.id) chat.about = line(chat, one.text);
+  if (messages.at(-1)?.id === one.id) {
+    chat.about = line(chat, one.text);
+    chat.ts = one.ts;
+  }
 }
 
 /** Adds to the snapshot what is new. The answer holds the encrypted events, newest last. */

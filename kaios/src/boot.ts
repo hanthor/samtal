@@ -5,7 +5,7 @@ import "./boot-sw";
 import "./style.css";
 import type { Queued } from "./outbox.ts";
 import { peek, place, type Raw, readable, take } from "./peek.ts";
-import { drafts, focusedQueued, outbox, queuedBubble, queuedKeys, savedBubble } from "./queue.ts";
+import { drafts, focusedQueued, openDrafts, outbox, queuedBubble, queuedKeys, savedBubble, when } from "./queue.ts";
 import { savedSession, type Session } from "./session.ts";
 import { type Chat, loadSnapshot, type Message, type Snapshot } from "./snapshot.ts";
 import { el, labels, redraw, type Screen, show } from "./ui.ts";
@@ -52,10 +52,16 @@ async function loading(session: Session): Promise<void> {
           const marks = [one.pinned && "📌", !one.encrypted && "🔓"].filter(Boolean).join("");
           const count = one.unread ?? 0;
           const waiting = queue.items(one.id);
-          const about = waiting.length ? `✎ ${waiting.length} ${waiting.some((q) => q.failed) ? "not sent" : "waiting to send"}` : one.about;
+          const draft = drafts.of(one.id);
+          const about = waiting.length
+            ? `✎ ${waiting.length} ${waiting.some((q) => q.failed) ? "not sent" : "waiting to send"}`
+            : draft
+              ? `Draft: ${draft.text}`
+              : one.about;
           const row = el(
             "button",
             { className: count ? "row unread" : "row", onclick: () => chat(one.id) },
+            el("time", {}, when(draft?.at ?? one.ts)),
             el("b", {}, `${marks ? `${marks} ` : ""}${one.title}${count ? ` (${count})` : ""}`),
             el("span", {}, about || " "),
           );
@@ -133,11 +139,14 @@ async function loading(session: Session): Promise<void> {
 
   // A vault that doesn't answer must not keep the app from loading.
   await Promise.race([
-    loadSnapshot(session.userId).then((kept) => (snapshot = kept)),
+    Promise.all([loadSnapshot(session.userId).then((kept) => (snapshot = kept)), openDrafts(session.userId)]),
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
-  // Whoever has already chosen something keeps it.
-  if (!at) {
+  // Whoever has already chosen something keeps it, and gets its draft where nothing is typed yet.
+  if (at) {
+    const input = document.querySelector<HTMLInputElement>(".composer input");
+    if (input && !input.value) input.value = drafts.get(at) ?? "";
+  } else {
     if (wanted) chat(decodeURIComponent(wanted));
     else list();
   }
