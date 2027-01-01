@@ -5,6 +5,7 @@ import { ClientEvent, EventStatus, type MatrixClient, type MatrixEvent, type Roo
 import { featuresOf, textContent } from "./actions.ts";
 import { encrypted } from "./chats.ts";
 import type { Outbox, Queued, Sender } from "./outbox.ts";
+import { want } from "./window.ts";
 
 const ownWith = (client: MatrixClient, room: Room, txnId: string): MatrixEvent | undefined =>
   room
@@ -64,6 +65,8 @@ export function sendQueued(client: MatrixClient, queue: Outbox): () => void {
   let wait = 5000;
   const flush = async () => {
     clearTimeout(later);
+    // A message may wait in a chat that hasn't been made.
+    await want(queue.items().map((one) => one.roomId)).catch(() => {});
     await queue.flush(how).catch(() => {});
     // What is still waiting is tried again, less and less often.
     if (queue.items().some((one) => !one.failed)) {

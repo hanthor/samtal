@@ -10,6 +10,7 @@ import { savedSession } from "./matrix.ts";
 import { notificationState } from "./notify.ts";
 import { allowNotification, LABELS_EVENT_TYPE, MUTE_EVENT_TYPE } from "./rules/marks.ts";
 import { seal } from "./vault.ts";
+import { coldRooms, isRestoring } from "./window.ts";
 
 const APP_ID = "io.github.hanthor.samtal.kaios";
 const CACHE = "samtal.push";
@@ -82,6 +83,17 @@ async function keep(client: MatrixClient, pusher: object, vapid: string): Promis
     // Small enough to ask for its whole state: two people, and a bridge's bot.
     const direct = room.getJoinedMemberCount() <= 3;
     entries.push([room.roomId, { name: nameOf(client, room), ...(direct && { direct }), ...(quiet && { quiet }) }]);
+  }
+  for (const { roomId, name, direct, tags, mute } of coldRooms(client)) {
+    await breathe();
+    const quiet = !allowNotification({
+      tags,
+      labelSettings: client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents)?.getContent(),
+      mute,
+      mention: false,
+      now: Date.now(),
+    });
+    entries.push([roomId, { name, ...(direct && { direct }), ...(quiet && { quiet }) }]);
   }
   // Names can be the phone's contacts': they are sealed (vault.ts), and the worker opens them.
   const sealed = await seal("push", Object.fromEntries(entries));
@@ -160,7 +172,7 @@ function watch(client: MatrixClient): void {
   watching = client;
   const save = () => current && void keep(client, current.pusher, current.vapid);
   document.addEventListener("visibilitychange", () => document.hidden && save());
-  client.on(RoomEvent.MyMembership, save);
+  client.on(RoomEvent.MyMembership, (room) => isRestoring(room.roomId) || save());
   client.on(ClientEvent.Sync, (state, previous) => state === SyncState.Syncing && previous !== SyncState.Syncing && save());
 }
 

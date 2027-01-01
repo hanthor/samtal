@@ -17,7 +17,7 @@ import type { First } from "./boot.ts";
 import { breathe } from "./breathe.ts";
 import { bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { watchContacts } from "./contacts.ts";
-import { conversations, placer } from "./inbox.ts";
+import { placer } from "./inbox.ts";
 import { openActions } from "./message-ui.ts";
 import { ask, isMessage, lastMessage } from "./recency.ts";
 import { isVerified, login, logout, resolveServer, savedSession, type Session, start, takesPassword, unlock } from "./matrix";
@@ -33,8 +33,9 @@ import { sendQueued } from "./sending.ts";
 import { drafts, focusedQueued, outbox, queuedBubble, queuedKeys, savedBubble } from "./queue.ts";
 import type { Outbox } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
-import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show, STAYS } from "./ui";
+import { el, isShowing, kaios, labels, redraw, retitle, type Screen, show } from "./ui";
 import { wipe } from "./vault.ts";
+import { coldCount, fill, grow, listing, search, want, watchWindow } from "./window.ts";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
 const ROWS = 40;
@@ -254,6 +255,7 @@ export async function open(session: Session, first?: First): Promise<void> {
   client.on(ClientEvent.AccountData, changed);
   client.on(RoomEvent.MyMembership, changed);
   watchContacts(client, changed);
+  watchWindow(client, changed);
   notify(client, { reading: () => reading, open: openRoom });
   watchCalls(client, {
     takeOver: () => {
@@ -280,12 +282,13 @@ export async function open(session: Session, first?: First): Promise<void> {
   if (!verified && !was.room) return verify();
   chats(was.focus);
   if (!room) return;
-  openRoom(room);
+  await openRoom(room);
   const input = document.querySelector<HTMLInputElement>(".composer input");
   if (input && was.selection) input.setSelectionRange(...was.selection);
 }
 
-function openRoom(roomId: string, draft?: string): void {
+async function openRoom(roomId: string, draft?: string): Promise<void> {
+  await want([roomId]);
   const room = client.getRoom(roomId);
   // A call keeps the screen.
   if (!room || inCall()) return;
@@ -374,15 +377,18 @@ function verifyByKey(): void {
 
 const unread = (room: Room) => room.getUnreadNotificationCount(NotificationCountType.Total) ?? 0;
 
+/** A list is being lengthened. */
+let lengthening = false;
+
 function chats(focus?: string, limit = ROWS, archived = false): void {
   const screen: Screen = {
     title: archived ? "Archived" : "Chats",
-    // On KaiOS, Back would close the app, and the next launch would load the account all over again.
-    back: archived ? () => chats() : kaios() ? () => hint(STAYS) : undefined,
+    // The inbox has no Back of its own: KaiOS's takes the app home and leaves it running.
+    back: archived ? () => chats() : undefined,
     left: { label: "Options", run: () => options() },
     ok: { label: "Open", run: () => (document.activeElement as HTMLElement).click() },
     render: (root) => {
-      const rooms = conversations(client, archived);
+      const { entries: rooms, more } = listing(client, archived);
       for (const { room, pinned, unsure } of rooms.slice(0, limit)) {
         const last = lastMessage(room);
         // Only what is drawn is decrypted or asked for.
@@ -404,11 +410,27 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
         row.dataset.id = room.roomId;
         root.append(row);
       }
-      if (rooms.length > limit) {
-        const more = () => chats(undefined, limit + ROWS, archived);
-        root.append(el("button", { className: "row", onclick: more }, el("b", {}, "More chats…")));
+      if (rooms.length > limit || more) {
+        // Reaching the end of the list lengthens it.
+        const longer = async () => {
+          if (lengthening) return;
+          lengthening = true;
+          const last = rooms[Math.min(limit, rooms.length) - 1]?.room.roomId;
+          if (rooms.length <= limit) await grow(client, archived).catch(() => {});
+          lengthening = false;
+          if (isShowing(screen)) chats(last, limit + ROWS, archived);
+        };
+        root.append(el("button", { className: "row", onclick: () => void longer(), onfocus: () => void longer() }, el("b", {}, "More chats…")));
       }
-      if (!rooms.length) root.append(el("p", { className: "note" }, archived ? "Nothing archived." : "No chats yet."));
+      // Fewer than a screenful and older ones to come: the account has changed since the launch.
+      if (more && rooms.length < 8 && !lengthening) {
+        lengthening = true;
+        void grow(client, archived).finally(() => {
+          lengthening = false;
+          onChange?.();
+        });
+      }
+      if (!rooms.length && !more) root.append(el("p", { className: "note" }, archived ? "Nothing archived." : "No chats yet."));
     },
   };
   onChange = () => redraw(screen);
@@ -429,8 +451,9 @@ function options(focus = 0): void {
   menu(
     "Options",
     [
-      ["Archived chats", () => chats(undefined, ROWS, true)],
+      ["Archived chats", () => void fill(client, true).then(() => chats(undefined, ROWS, true))],
       [notificationsLabel(), () => void toggleNotifications().then(() => (void syncPush(client), options(1)))],
+      ["Find a chat", () => find()],
       ["Verify this phone", verify],
       ["Test calls on this phone", () => location.assign("./calltest/index.html")],
       ["Sign out", () => menu(signOutQuestion(), [["Keep me signed in", () => chats()], ["Sign out", signOut]], () => chats())],
@@ -440,6 +463,53 @@ function options(focus = 0): void {
     () => chats(),
   );
   document.querySelectorAll<HTMLElement>("#screen .row")[focus]?.focus();
+}
+
+/** Chats by name, those that haven't been made among them. */
+function find(text = ""): void {
+  onChange = reading = undefined;
+  stop();
+  const input = el("input", { type: "text", placeholder: "Name of a chat", value: text });
+  input.setAttribute("aria-label", "Name of a chat");
+  const results = el("div", {});
+  const open = async (roomId: string) => {
+    await want([roomId]);
+    const room = client.getRoom(roomId);
+    // Back goes to what was found.
+    if (room && !inCall()) chat(room, ROWS, placer(client)(room)?.archived ?? false, { from: () => find(input.value) });
+  };
+  const draw = () => {
+    const found = search(client, input.value);
+    results.replaceChildren(
+      ...found.slice(0, ROWS).map((one) => {
+        const row = el("button", { className: "row", onclick: () => void open(one.id) }, el("b", {}, one.name));
+        if (one.archived) row.append(el("span", {}, "Archived"));
+        row.dataset.id = one.id;
+        return row;
+      }),
+    );
+    if (found.length > ROWS) results.append(el("p", { className: "note" }, `${found.length - ROWS} more: type more of the name.`));
+    if (input.value.trim() && !found.length) results.append(el("p", { className: "note" }, "No chat has that in its name."));
+  };
+  let later: ReturnType<typeof setTimeout> | undefined;
+  input.oninput = () => {
+    clearTimeout(later);
+    // With thousands of chats, not at every letter.
+    later = setTimeout(draw, coldCount() > 500 ? 300 : 50);
+  };
+  const back = () => chats();
+  show({
+    title: "Find a chat",
+    back,
+    left: { label: "Back", run: back },
+    ok: {
+      label: "Open",
+      run: () => (document.activeElement === input ? results.querySelector<HTMLElement>(".row") : (document.activeElement as HTMLElement))?.click(),
+    },
+    render: (root) => root.append(el("div", { className: "composer" }, input), results),
+  });
+  draw();
+  input.focus();
 }
 
 function signOutQuestion(): string {
@@ -475,7 +545,12 @@ function quotedIn(room: Room, eventId: string): MatrixEvent | undefined {
     .catch(() => {});
 }
 
-function chat(room: Room, limit: number, archived: boolean, at: { focus?: string; draft?: string; said?: string } = {}): void {
+function chat(
+  room: Room,
+  limit: number,
+  archived: boolean,
+  at: { focus?: string; draft?: string; said?: string; from?: () => void } = {},
+): void {
   stop();
   const input = el("input", { type: "text", placeholder: "Message", value: at.draft ?? drafts.get(room.roomId) ?? "" });
   input.setAttribute("aria-label", "Message");
@@ -617,6 +692,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
   };
   const back = () => {
     if (leaveMode()) return;
+    if (at.from) return at.from();
     chats(room.roomId, limit, archived);
   };
   /** The message that has the focus, by its event. */
@@ -625,7 +701,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     // Only a message the SDK has: not one still to be sent, or one shown from what was saved.
     return node?.classList.contains("msg") && room.findEventById(node.dataset.id!) ? node.dataset.id : undefined;
   };
-  const reopen = (focus?: string, said?: string) => chat(room, limit, archived, { focus, draft: input.value, said });
+  const reopen = (focus?: string, said?: string) => chat(room, limit, archived, { focus, draft: input.value, said, from: at.from });
   const actions = (eventId: string) => {
     onChange = undefined;
     stop();
@@ -682,7 +758,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     },
     get right() {
       if (!callable(room)) return { label: "Chats", run: back };
-      return { label: "Call", run: () => callMenu(client, room, () => chat(room, limit, archived, { draft: input.value })) };
+      return { label: "Call", run: () => callMenu(client, room, () => chat(room, limit, archived, { draft: input.value, from: at.from })) };
     },
     // The green key dials straight away, as on any phone.
     get call() {

@@ -80,16 +80,33 @@ async function seed() {
   };
   let next = 0;
   const bridge = { type: "m.bridge", state_key: "perf", content: { protocol: { id: "whatsapp" }, bridgebot: bulk.user_id, "com.beeper.room_type": "group" } };
+  // What the inbox leaves out must not use up the window of rooms that is loaded: most of the newest chats are
+  // archived, hidden by a label or in the trash, and a few of the oldest are pinned.
+  const plain = ROOMS - encryptedChats;
+  const newest = plain - Math.min(600, plain >> 1);
+  const trashed = {};
+  const mark = async (i, id) => {
+    const tag = (name) => call(alice.access_token, "PUT", `/user/${encodeURIComponent(alice.user_id)}/rooms/${id}/tags/${name}`, {});
+    if (i < 10) await tag("m.favourite");
+    else if (i < newest || i % 4 === 0) return;
+    else if (i % 4 === 1) await tag("m.lowpriority");
+    else if (i % 4 === 2) await tag("u.hidden");
+    else trashed[id] = { trashed_at: Date.now() };
+  };
   const worker = async () => {
-    for (let i; (i = next++) < ROOMS - encryptedChats; ) {
+    for (let i; (i = next++) < plain; ) {
       const id = await chat(bulk, `Chat ${i}`, [bridge]);
       for (let m = 0; m < 3; m++) {
         await call(bulk.access_token, "PUT", `/rooms/${id}/send/m.room.message/${run}-${i}-${m}`, { msgtype: "m.text", body: `message ${m} of chat ${i}` });
       }
+      await mark(i, id);
       if (i % 200 === 0) say(`${i} rooms`);
     }
   };
   await Promise.all(Array.from({ length: 12 }, worker));
+  const data = (type, content) => call(alice.access_token, "PUT", `/user/${encodeURIComponent(alice.user_id)}/account_data/${type}`, content);
+  await data("dev.send.labels", { labels: { "u.hidden": { hidden: true } } });
+  await data("dev.send.trash", { rooms: trashed });
 
   // The newest chats, with messages that only the account's keys open.
   const ids = [];
@@ -113,6 +130,7 @@ function probe({ name, older, fresh, typed }) {
   let pressed = 0;
   const key = (target, name) => target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
   setInterval(() => {
+    if (window.done) return;
     const now = performance.now();
     if (!marks.loaded) {
       if (now - last > 250) (marks.gaps ??= []).push([Math.round(last), Math.round(now - last)]);
@@ -236,6 +254,16 @@ async function measure(dir) {
     const result = { ...marks, sent: sent ? sent.getTs() - origin : NaN, encrypted: sent?.isEncrypted() };
     results.push(result);
     say(`run ${i + 1}: ${JSON.stringify(result, (_, v) => (typeof v === "number" ? Math.round(v) : v))}`);
+    // The window must not have been used up by what the inbox leaves out.
+    await page.evaluate(() => (window.done = true));
+    await page.getByLabel("Message").fill("");
+    await page.getByLabel("Message").press("Backspace");
+    await page.locator("#title", { hasText: /^Chats$/ }).waitFor();
+    const rows = await page.locator("#screen .row[data-id] b").allInnerTexts();
+    const left = rows.filter((row) => / Chat (\d+)/.test(row)).map((row) => Number(/ Chat (\d+)/.exec(row)[1]));
+    const newest = ROOMS - 30 - Math.min(600, (ROOMS - 30) >> 1);
+    const wrong = left.filter((i) => i >= newest && i % 4 !== 0);
+    say(`listed: ${rows.length} rows, of which left out by the inbox: ${wrong.length}`);
     // For the next launch to start from.
     await pause(30_000);
     await context.close();

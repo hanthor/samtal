@@ -25,7 +25,13 @@ let current: Screen;
 
 /** KaiOS, whose Back key closes an app that doesn't take it. */
 export const kaios = () => "b2g" in navigator;
-export const STAYS = "End goes home";
+/** How long a second press of End still closes the app. */
+const AGAIN_MILLIS = 3000;
+/** A second Back so soon after one that went a level up is not meant to leave the app. */
+const SETTLE_MILLIS = 600;
+let endAt = -AGAIN_MILLIS;
+let endHeld = false;
+let backAt = -SETTLE_MILLIS;
 let hinting: ReturnType<typeof setTimeout> | undefined;
 
 /** A few words in place of the title, for a moment. */
@@ -135,10 +141,22 @@ document.addEventListener("keydown", (event) => {
   } else if (key === "Call" && current.call) {
     current.call.run();
   } else if (key === "EndCall" && current.end) {
+    endHeld = true;
     current.end.run();
+  } else if (key === "EndCall" && kaios()) {
+    // End closes the app outright unless the press is taken. The first one is; a second one soon after is not.
+    if (!event.repeat) {
+      if (performance.now() - endAt < AGAIN_MILLIS) return;
+      endAt = performance.now();
+      endHeld = true;
+      hint("Press End again to close");
+    }
   } else if (key === "Escape" || key === "GoBack" || (key === "Backspace" && !(typing && (document.activeElement as HTMLInputElement).value))) {
-    if (!current.back) return;
-    current.back();
+    // With nowhere to go back to, KaiOS takes the key: it goes to the home screen and the app runs on.
+    if (current.back) {
+      backAt = performance.now();
+      current.back();
+    } else if (!kaios() || performance.now() - backAt >= SETTLE_MILLIS) return;
   } else {
     // Typing while a message has the focus starts in the message box; the key itself is left to land there.
     if (key.length === 1 && !typing && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -146,6 +164,13 @@ document.addEventListener("keydown", (event) => {
     }
     return;
   }
+  event.preventDefault();
+});
+
+// The system acts on the release too.
+document.addEventListener("keyup", (event) => {
+  if (event.key !== "EndCall" || !endHeld) return;
+  endHeld = false;
   event.preventDefault();
 });
 

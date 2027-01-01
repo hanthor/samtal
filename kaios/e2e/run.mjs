@@ -250,6 +250,136 @@ async function messageActions({ page, alice, bob, older, press, see, title, mess
   await title(/^Chats$/);
 }
 
+/** Only the recent chats are made into rooms at a launch (src/window.ts); the rest when something needs them. */
+async function windowed({ page, alice, bob, press, phone, see, title, message, shot }) {
+  const make = async (name, initial_state = []) => {
+    const { room_id: id } = await bob.client.createRoom({ name, invite: [alice.userId], initial_state });
+    await alice.client.joinRoom(id);
+    await bob.client.sendTextMessage(id, `news of ${name}`);
+    return id;
+  };
+  // Oldest first: three that will be far down the list, then enough to fill the window and more, and newest of all
+  // ones that the inbox leaves out, which must not use the window up.
+  const harbour = await make("Ancient harbour", [encrypted]);
+  const lantern = await make("Ancient lantern", [encrypted]);
+  const meadow = await make("Ancient meadow", [encrypted]);
+  await pause(1100);
+  for (let i = 0; i < 20; i++) await make(`Filler ${i}`);
+  let last;
+  for (let i = 0; i < 12; i++) {
+    const id = (last = await make(`${i % 2 ? "Shelved" : "Secret"} ${i}`));
+    await alice.client.setRoomTag(id, i % 2 ? "m.lowpriority" : "u.hidden", {});
+  }
+  await page.evaluate(() => localStorage.setItem("samtal.window", "8"));
+  // The SDK writes what it has at a launch and then every five minutes: launches until the new chats are in it.
+  const saved = () =>
+    page.evaluate(
+      (id) =>
+        new Promise((resolve) => {
+          const open = indexedDB.open("matrix-js-sdk:samtal");
+          open.onsuccess = () => {
+            const all = open.result.transaction("sync").objectStore("sync").getAll();
+            all.onsuccess = () => (open.result.close(), resolve(all.result.some((one) => id in (one.roomsData?.join ?? {}))));
+          };
+        }),
+      last,
+    );
+  for (let i = 0; i < 5 && !(await saved()); i++) {
+    await page.reload();
+    await title(/^Chats$/);
+    await pause(5000);
+  }
+  if (!(await saved())) throw new Error("The new chats were never saved");
+  await page.reload();
+  await title(/^Chats$/);
+  await page.locator(".row", { hasText: "More chats…" }).waitFor();
+  await pause(2000);
+  const names = () => labels(page);
+  let rows = await names();
+  if (rows.some((row) => /Ancient|Secret|Shelved|Filler 0$/.test(row))) throw new Error(`The window lists ${rows}`);
+  if (rows.filter((row) => row.includes("Filler")).length < 7) throw new Error(`The window is filtered away: ${rows}`);
+  await shot("window");
+  step("a launch lists the recent chats only, and what the inbox leaves out doesn't use up the window");
+
+  const find = async (text) => {
+    await phone("SoftLeft");
+    await page.getByText("Find a chat").click();
+    await title("Find a chat");
+    await page.getByLabel("Name of a chat").fill(text);
+    await pause(500);
+    return names();
+  };
+  if ((await find("ancient")).length !== 3) throw new Error(`Found ${await names()}`);
+  await shot("find");
+  await phone("SoftLeft");
+  await title(/^Chats$/);
+  if ((await find("secret")).length) throw new Error(`Found hidden chats: ${await names()}`);
+  await page.getByLabel("Name of a chat").fill("shelved 1");
+  await page.locator(".row", { hasText: "Shelved 11" }).locator("span", { hasText: "Archived" }).waitFor();
+  await page.getByLabel("Name of a chat").fill("HARBÓUR");
+  await page.locator(".row", { hasText: "Ancient harbour" }).waitFor();
+  await page.getByLabel("Name of a chat").focus();
+  await press("Enter");
+  await title("Ancient harbour");
+  await message("news of Ancient harbour").waitFor();
+  await page.getByLabel("Message").fill("from far down the list");
+  await press("Enter");
+  await got(bob.client, harbour, (e) => e.getContent().body === "from far down the list" && e.isEncrypted(), "the message to an old chat");
+  await page.getByLabel("Message").focus();
+  await press("Backspace");
+  await title("Find a chat");
+  step("search finds a chat that wasn't loaded by its name, and it is read and written in, encrypted");
+
+  await phone("SoftLeft");
+  await title(/^Chats$/);
+  await bob.client.sendTextMessage(lantern, "a lamp is lit");
+  const lit = page.locator("#screen .row", { hasText: "a lamp is lit" });
+  await lit.locator("b", { hasText: "Ancient lantern (2)" }).waitFor();
+  await lit.click();
+  await message("a lamp is lit").waitFor();
+  await message("news of Ancient lantern").waitFor();
+  await page.getByLabel("Message").focus();
+  await press("Backspace");
+  step("a message in a chat that wasn't loaded brings it to the top, unread and decrypted, with its history");
+
+  const before = (await names()).length;
+  await page.locator(".row", { hasText: "More chats…" }).focus();
+  await page.waitForFunction((count) => document.querySelectorAll("#screen .row").length > count, before);
+  for (let i = 0; i < 8 && !(await page.locator(".row", { hasText: "Ancient meadow" }).count()); i++) {
+    await page.locator(".row", { hasText: "More chats…" }).focus().catch(() => {});
+    await pause(1000);
+  }
+  rows = await names();
+  const filler = (i) => rows.findIndex((row) => new RegExp(`Filler ${i}\\b`).test(row));
+  if (!(filler(19) < filler(10) && filler(10) < filler(0))) throw new Error(`Out of order: ${rows}`);
+  if (rows.some((row) => /Secret|Shelved/.test(row))) throw new Error(`Lengthening listed ${rows}`);
+  step("scrolling to the end of the list lengthens it, in order");
+
+  await phone("SoftLeft");
+  await page.getByText("Archived chats").click();
+  await page.locator(".row", { hasText: "Shelved 11" }).waitFor();
+  await press("Backspace");
+  step("the archive has its own recent chats");
+
+  // A message that couldn't be sent waits in a chat that the next launch doesn't load.
+  await page.route("**/rooms/*/send/**", (route) => route.abort());
+  await find("meadow");
+  await page.locator(".row", { hasText: "Ancient meadow" }).click();
+  await title("Ancient meadow");
+  await page.getByLabel("Message").fill("waiting far down");
+  await press("Enter");
+  await message("waiting far down").waitFor();
+  await pause(2000);
+  await page.reload();
+  await title(/^Chats/);
+  await page.unroute("**/rooms/*/send/**");
+  await got(bob.client, meadow, (e) => e.getContent().body === "waiting far down" && e.isEncrypted(), "the message left waiting");
+  step("a message waiting in a chat that wasn't loaded is sent after a restart");
+  await page.evaluate(() => localStorage.removeItem("samtal.window"));
+  await page.reload();
+  await title(/^Chats$/);
+}
+
 /** What the Android app uploads (ContactNames.kt), made here from the account's backup key. */
 async function sealedNames(client, names) {
   const backup = await client.getCrypto().getSessionBackupPrivateKey();
@@ -520,20 +650,33 @@ async function restarts({ page, alice, bob, chat, group, archived, gone, listed,
   await see("Secret while you were away");
   step("what arrived meanwhile is asked for at once: readable where it isn't encrypted, and then the rest");
 
-  // KaiOS would close the app on Back.
+  // KaiOS: a Back that the app doesn't take goes to the home screen and leaves it running; End closes it unless
+  // the press is taken.
   await title(/^Chats$/);
   await page.evaluate(() => Object.defineProperty(navigator, "b2g", { value: {}, configurable: true }));
+
+  const prevented = (key, type = "keydown") =>
+    page.evaluate(
+      ([key, type]) => !document.activeElement.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })),
+      [key, type],
+    );
   await phone("SoftLeft");
   await page.getByText("Close Samtal").waitFor();
   await phone("GoBack");
   await page.locator(".row", { hasText: "Hiking group" }).waitFor();
-  await phone("GoBack");
-  await title("End goes home");
+  if (!(await prevented("Backspace"))) throw new Error("A second Back at once would leave the app");
+  await pause(700);
+  if (await prevented("Backspace")) throw new Error("Back on the chat list was kept from the system");
   await title(/^Chats$/);
+  if (!(await prevented("EndCall"))) throw new Error("The first End would close the app");
+  await title("Press End again to close");
+  if (!(await prevented("EndCall", "keyup"))) throw new Error("The release of End was left to the system");
+  if (await prevented("EndCall")) throw new Error("A second End didn't close the app");
+  await pause(3200);
+  if (!(await prevented("EndCall"))) throw new Error("A late second End closed the app");
+  await prevented("EndCall", "keyup");
   await page.evaluate(() => delete navigator.b2g);
-  await phone("SoftLeft");
-  await phone("GoBack");
-  step("on KaiOS, Back on the chat list stays in the app");
+  step("on KaiOS, Back on the chat list leaves the app running, and End has to be pressed twice");
 }
 
 /** A file as another client sends it into an encrypted room; `spoiled` names a hash that isn't its own. */
@@ -875,6 +1018,7 @@ async function main() {
     await phone("GoBack");
     await messageActions({ page, alice, bob, older, press, see, title, message, shot });
     await contactNames({ page, alice, press, see, title, message, shot });
+    await windowed({ page, alice, bob, press, phone, see, title, message, shot });
 
     await phone("SoftLeft");
     await page.getByText("Sign out").click();

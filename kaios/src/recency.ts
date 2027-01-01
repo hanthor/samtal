@@ -9,7 +9,7 @@ const MOST = 200;
 const AT_ONCE = 4;
 /** Edits are messages too, and not every server filters by type, so more than one event is asked for. */
 const EVENTS = 30;
-const TYPES = [
+export const TYPES = [
   "m.room.message",
   "m.room.encrypted",
   "m.sticker",
@@ -32,6 +32,8 @@ let asked = 0;
 let running = 0;
 
 const known = () => (times ??= new Map(Object.entries(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, number>)));
+
+export const knownAt = (roomId: string): number => known().get(roomId) ?? 0;
 
 let saving = false;
 function keep(roomId: string, at: number): void {

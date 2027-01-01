@@ -20,6 +20,7 @@ import type { Raw } from "./peek.ts";
 import { serverNameFromMxid } from "./rules/servers.ts";
 import { SESSION, type Session } from "./session.ts";
 import { wipe } from "./vault.ts";
+import { isRestoring, windowStore } from "./window.ts";
 
 export { savedSession, type Session } from "./session.ts";
 
@@ -199,10 +200,20 @@ export async function start(session: Session, early: Early = {}): Promise<Matrix
   };
   await store.startup();
   const saved = !!(await store.getSavedSyncToken());
+  windowStore(client, store);
   const events = [RoomStateEvent.Events, RoomMemberEvent.Membership] as const;
   const earlier = events.map((name) => new Set<unknown>(client.listeners(name)));
   const caughtUp = defer(client, saved);
   await client.initRustCrypto({ cryptoDatabasePrefix: STORE });
+  // Rooms that are made later (window.ts) are as little news to the encryption as those made while loading.
+  if (saved) {
+    events.forEach((name, i) => {
+      for (const listener of client.listeners(name).filter((l) => !earlier[i].has(l))) {
+        client.off(name, listener as any);
+        client.on(name, ((...args: any[]) => isRestoring(args[0]?.getRoomId?.()) || (listener as any)(...args)) as any);
+      }
+    });
+  }
   // Before loading turns decryption off: what the first screen is waiting to read.
   const decrypt = client.decryptEventIfNeeded.bind(client);
   early.decrypt?.(async (raw) => {
@@ -228,7 +239,8 @@ export async function start(session: Session, early: Early = {}): Promise<Matrix
   const filter = new Filter(session.userId);
   filter.setDefinition({ presence: { not_types: ["*"] }, room: { ephemeral: { types: ["m.receipt"] } } });
   // On the first sync each chat brings only what its row in the list needs; a chat loads the rest when opened.
-  // Sliding sync is no way out: Beeper's leaves out every bridged chat (SYN-1).
+  // Sliding sync is no way out: Beeper's leaves out every bridged chat (SYN-1). What shortens later launches is
+  // window.ts, which makes only the recent chats out of what was saved.
   await client.startClient({ initialSyncLimit: FIRST_PAGE, lazyLoadMembers: true, filter });
   await ready;
   caughtUp();

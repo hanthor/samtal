@@ -106,7 +106,44 @@ and 7.2 s.
 On the phone, before this work, IndexedDB and encryption took about 9 s to open, the requests before the first sync
 about 6 s, and the rooms about 35 s. The times after it have not been taken on a phone.
 
-Sliding sync is not used: Beeper's leaves out every bridged chat (SYN-1).
+### Only the recent chats are made
+
+Every launch used to turn every saved room into an SDK room. `src/window.ts` hands the SDK the 80 most recent chats of
+the inbox and 40 of the archive; the rest stay as the saved data they were. The inbox's rules (tags, labels, done,
+trash, snooze, spaces, replaced rooms) are applied to that data first, so what the inbox leaves out takes no place. A
+room is made when something needs it:
+
+- the end of the list is reached, or marks change which chats come first;
+- a sync brings anything for it, and the saved data goes in before what is new;
+- it is opened from search or a notification, or a message waits to be sent in it.
+
+A list shows no chat older than one that hasn't been made, so its order has no holes. Rooms made later are made as the
+saved ones are at a launch: the encryption sets them up and isn't told of their members again, and nothing in them
+notifies or rings. The SDK's store keeps every room whether it was made or not.
+
+**Find a chat** searches names in the made rooms and in the saved data of the others, so it finds every joined chat in
+the inbox and the archive. It does not search messages, and it does not find what the inbox hides (trashed, snoozed or
+hidden by a label), invitations, or a group without a name by a member that the saved data doesn't name.
+
+The first launch after signing in still downloads and makes every room, and reading the store still reads all of it.
+`localStorage` `samtal.window` sets another size, for tests.
+
+With 2400 chats, on the same footing as the table above (a separate run, so compare within each table):
+
+| After a cold start | All rooms made | Recent ones only |
+| --- | --- | --- |
+| The account has loaded | 45 s | 11 s |
+| A message that arrived while closed is readable | 15 s | 9 s |
+| What was typed at once has arrived at the server | 60 s | 19 s |
+| Longest stretch that keys wait | 5.3 s | 1.0 s |
+
+### Why not sliding sync
+
+Beeper advertises simplified sliding sync but leaves every bridged chat out of it, without saying so (SYN-1). A user
+with a token counted 753 rooms through `/sync` and 4 through sliding sync, and Beeper's support said that third-party
+clients need `/sync` ([matui#39](https://github.com/pkulak/matui/issues/39), November 2026). Not tried here against
+Beeper. To ask the server again, compare the room count of `/_matrix/client/v3/joined_rooms` with a sliding sync
+list's `count`.
 
 ## Deletions in newer rooms
 

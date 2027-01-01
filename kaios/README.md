@@ -40,6 +40,8 @@ whole host, so every page on the same host can read them.
 - Read and send text. Open photos and stickers, play voice messages and recordings.
 - React, reply, edit, copy, forward, delete and see a message's details, as far as the chat's network allows.
 - Names for iMessage contacts, from the phone's contacts or a list Samtal for Android shares, encrypted.
+- The recent chats load at launch, older ones as the list is scrolled, and **Options → Find a chat** searches all of
+  them by name.
 - Notifications while the app runs, and by Web Push when it is closed.
 - Voice and video calls over MatrixRTC.
 
@@ -52,9 +54,9 @@ whole host, so every page on the same host can read them.
 | 1–9 | Choose in a message's menu, and among the reactions |
 | OK (Enter, or the Flip 4's centre key) | The action named in the middle of the bottom bar |
 | Soft keys | The actions named on the left and right |
-| Back (also Backspace outside a text field with text in it) | One level up. On the chat list under KaiOS it stays in the app (End goes home; Options → Close Samtal); on the sign-in screen it closes the app |
+| Back (also Backspace outside a text field with text in it) | One level up. On the chat list and the sign-in screen under KaiOS it goes to the home screen and leaves the app running. Holding it closes the app, which no app can prevent |
 | Green | Voice call, in a chat that can be called; answers a ringing call |
-| Red | Ends a call; declines a ringing one |
+| Red (End) | Ends a call; declines a ringing one. Elsewhere the first press is held with a notice, and a second within 3 s closes the app |
 
 | Screen | Left soft key | OK | Right soft key |
 | --- | --- | --- | --- |

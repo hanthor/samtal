@@ -41,7 +41,8 @@ The same command installs over an existing copy, to update it.
 | Installing the packaged app; WebAssembly in it | Works |
 | Beeper account with about 2400 rooms | Works. First launch with no saved list about 70 s; second launch not timed |
 | Reading and writing before the account has loaded; the outbox; how soon keys respond | **Untested** |
-| Back staying in the app, and whether End leaves it running | **Untested** |
+| Back on the chat list going home with the app running; the first End held with its notice | **Untested** here. Both follow what [signal4kaios](https://github.com/ambercaravalho/signal4kaios) reports measuring on this phone model |
+| How long a launch takes with only the recent chats loaded | **Untested** |
 | A non-extractable key surviving in IndexedDB across restarts, and in the push worker | **Untested** on a phone |
 | Recovery-key verification, encryption | Works |
 | Push subscription | Works, at KaiOS's service or, with Flipfull, Mozilla's ([push.md](push.md)) |

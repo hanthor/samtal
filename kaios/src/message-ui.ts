@@ -14,7 +14,7 @@ import {
   toggleReaction,
 } from "./actions.ts";
 import { deliveries, encrypted, nameOf, personName, textOf, writerOf } from "./chats.ts";
-import { conversations } from "./inbox.ts";
+import { grow, listing } from "./window.ts";
 import { contactAddress } from "./rules/contacts.ts";
 import { reactionChoices } from "./rules/features.ts";
 import { el, type Screen, show } from "./ui";
@@ -176,7 +176,7 @@ function forward(context: Context, back: () => void, limit = CHATS): void {
   const { client, room, eventId } = context;
   const event = room.findEventById(eventId);
   if (!event) return back();
-  const rooms = conversations(client, false);
+  const { entries: rooms, more } = listing(client, false);
   const send = (target: Room) => {
     const name = nameOf(client, target);
     const why = cannotForward(room, event, target);
@@ -209,8 +209,12 @@ function forward(context: Context, back: () => void, limit = CHATS): void {
           el("button", { className: "row", onclick: () => send(target) }, el("b", {}, nameOf(client, target))),
         ),
       );
-      if (rooms.length > limit) {
-        root.append(el("button", { className: "row", onclick: () => forward(context, back, limit + CHATS) }, el("b", {}, "More chats…")));
+      if (rooms.length > limit || more) {
+        const longer = async () => {
+          if (rooms.length <= limit) await grow(client, false);
+          forward(context, back, limit + CHATS);
+        };
+        root.append(el("button", { className: "row", onclick: () => void longer() }, el("b", {}, "More chats…")));
       }
     },
   });

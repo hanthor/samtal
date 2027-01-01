@@ -18,8 +18,8 @@ npm run spec      # the shared vectors of ../spec against src/rules/
 | `e2e/calls.sh` | Synapse, LiveKit and its token service in a podman pod, then the call test and calls between two browsers |
 
 `e2e/perf.mjs` times cold starts. It is not run in CI: it takes a while. Against a fresh throwaway Synapse, `node
-e2e/perf.mjs seed` makes 2400 chats; `node e2e/perf.mjs measure <dir with dist/>` signs that build in and restarts it.
-To stand in for a phone, give its container less processor when it says `settled`
+e2e/perf.mjs seed` makes 2400 chats, most of the newer ones archived, hidden or trashed; `node e2e/perf.mjs measure <dir with dist/>` signs that build in and restarts it.
+After each restart it counts the listed chats that the inbox should have left out. To stand in for a phone, give its container less processor when it says `settled`
 (`podman update --cpus=0.15 <container>`).
 
 CI (`.github/workflows/kaios.yml`) runs the build, `npm test`, `npm run spec`, the first against both servers and the

@@ -13,6 +13,7 @@ import { isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { placer } from "./inbox.ts";
 import { isMessage } from "./recency.ts";
 import { allowNotification, LABELS_EVENT_TYPE, MUTE_EVENT_TYPE } from "./rules/marks.ts";
+import { isRestoring } from "./window.ts";
 
 const OFF = "samtal.notify.off";
 /** What arrived longer ago than this is old news, however late this phone heard of it. */
@@ -109,7 +110,7 @@ export function notify(client: MatrixClient, { reading, open }: Watcher): void {
     });
 
   client.on(RoomEvent.Timeline, (event, _room, toStart, _removed, data) => {
-    if (toStart || !data.liveEvent) return;
+    if (toStart || !data.liveEvent || isRestoring(event.getRoomId())) return;
     if (event.getType() === "m.room.encrypted" && !event.isDecryptionFailure()) waiting.add(event.getId()!);
     else consider(event);
   });

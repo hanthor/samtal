@@ -7,6 +7,7 @@ import type { Call } from "./call.ts";
 import { ringing } from "./call-audio.ts";
 import { callable, callSession, DECLINE_TYPE, DECLINE_TYPES, type Ring, ringOf } from "./call-rules.ts";
 import { nameOf } from "./chats.ts";
+import { isRestoring } from "./window.ts";
 import { el, isShowing, labels, type Screen, show } from "./ui.ts";
 
 export interface Host {
@@ -237,7 +238,7 @@ export function watchCalls(client: MatrixClient, with_: Host): void {
     if (room && callable(room)) incoming(client, ring);
   };
   client.on(RoomEvent.Timeline, (event, _room, toStart, _removed, data) => {
-    if (toStart || !data.liveEvent) return;
+    if (toStart || !data.liveEvent || isRestoring(event.getRoomId())) return;
     if (event.getType() === "m.room.encrypted" && !event.isDecryptionFailure()) waiting.add(event.getId()!);
     else consider(event);
   });

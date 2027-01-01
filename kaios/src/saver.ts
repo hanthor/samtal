@@ -5,7 +5,7 @@ import { MatrixEventEvent, type MatrixClient, type MatrixEvent, type Room, RoomE
 
 import { breathe } from "./breathe.ts";
 import { bridgeOf, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
-import { conversations } from "./inbox.ts";
+import { listing, unmade } from "./window.ts";
 import { isMessage, lastMessage } from "./recency.ts";
 import { type Chat, CHATS_KEPT, cut, loadSnapshot, merge, type Message, MESSAGES_KEPT, ROWS_KEPT, saveSnapshot } from "./snapshot.ts";
 
@@ -38,7 +38,7 @@ async function build(client: MatrixClient): Promise<void> {
   // The token of what has been dealt with: the store's moves on before its events have been.
   const since = client.getSyncStateData()?.nextSyncToken;
   const chats: Chat[] = [];
-  for (const [index, { room, pinned }] of conversations(client, false).slice(0, ROWS_KEPT).entries()) {
+  for (const [index, { room, pinned }] of listing(client, false).entries.slice(0, ROWS_KEPT).entries()) {
     await breathe();
     const network = bridgeOf(room)?.name;
     const chat: Chat = {
@@ -69,6 +69,9 @@ async function build(client: MatrixClient): Promise<void> {
     chat.about = (!last || last.getType() === "m.room.encrypted") && kept ? kept : [network, cut(text)].filter(Boolean).join(" · ");
     chats.push(chat);
   }
+  // Rows from before, of chats this launch hasn't made: something new in one of them still shows on the first screen.
+  const rest = unmade(client);
+  chats.push(...(before?.chats ?? []).filter((chat) => rest.has(chat.id)).slice(0, ROWS_KEPT - chats.length));
   await saveSnapshot({ userId, since: since ?? before?.since, chats });
 }
 
@@ -121,7 +124,7 @@ export function keepSnapshot(client: MatrixClient): void {
   soon();
   // Then, a chat at a time, the newest chats get a screenful, for the next launch.
   setTimeout(async () => {
-    for (const { room } of conversations(client, false).slice(0, FILLED)) {
+    for (const { room } of listing(client, false).entries.slice(0, FILLED)) {
       const here = room.getLiveTimeline().getEvents().filter(isMessage).length;
       if (here < 8 && room.getLiveTimeline().getPaginationToken("b" as any)) await client.scrollback(room, 20).catch(() => {});
       await breathe();

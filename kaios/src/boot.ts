@@ -8,7 +8,7 @@ import { peek, place, type Raw, readable, take } from "./peek.ts";
 import { drafts, focusedQueued, outbox, queuedBubble, queuedKeys, savedBubble } from "./queue.ts";
 import { savedSession, type Session } from "./session.ts";
 import { type Chat, loadSnapshot, type Message, type Snapshot } from "./snapshot.ts";
-import { el, hint, kaios, labels, redraw, type Screen, show, STAYS } from "./ui.ts";
+import { el, labels, redraw, type Screen, show } from "./ui.ts";
 import { wipe, unwipe } from "./vault.ts";
 
 const ROWS = 40;
@@ -44,7 +44,6 @@ async function loading(session: Session): Promise<void> {
     at = undefined;
     current = {
       title: "Chats · updating",
-      back: kaios() ? () => hint(STAYS) : undefined,
       ok: { label: "Open", run: () => (document.activeElement as HTMLElement).click() },
       render: (root) => {
         const chats = snapshot?.chats ?? [];
