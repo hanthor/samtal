@@ -168,6 +168,8 @@ internal fun SettingsScreen(
     onProfile: (() -> Unit)? = null,
     /** How the connection to the homeserver is; null leaves the row out. */
     connection: StateFlow<RoomListServiceState>? = null,
+    /** Reopens Settings for another account, unified kept; null shows only this account's heading. */
+    onAccountSettings: ((String) -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -232,7 +234,11 @@ internal fun SettingsScreen(
                 row { TranscriptsRow { page = SettingsSubpage.Transcripts } }
             }
             SectionLabel(str(R.string.account))
-            AccountHeading()
+            // Unified: every account is listed and pickable; the rows below are the picked one's.
+            if (onAccountSettings != null && LocalAccountChoice.current?.unified == true) {
+                SettingsAccounts(onAccountSettings)
+                Spacer(Modifier.height(8.dp))
+            } else AccountHeading()
             SettingsGroup {
                 if (accountId != null && several) row { QuietHoursRow(accountId) { page = SettingsSubpage.QuietHours } }
                 row { SettingsRow(str(R.string.security), securitySummary, icon = Icons.Outlined.Security, onClick = onSecurity) }

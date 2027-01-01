@@ -2206,6 +2206,11 @@ private fun SendApp(
                     bridges = if (repository.isBeeperAccount) repository::bridgeStatuses else null,
                     onProfile = { showProfile = true },
                     connection = repository.roomListServiceState,
+                    // Like the account sheet's per-account places: switch window (unified stays on), Settings reopens there.
+                    onAccountSettings = { id ->
+                        activity.pendingPlace.value = Place.Settings
+                        activity.showAccount(id)
+                    },
                     onBack = { showSettings = false },
                 )
             }
