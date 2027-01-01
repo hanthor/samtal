@@ -94,6 +94,24 @@ internal fun zoomChoices(lower: Float, upper: Float): List<Float> = listOfNotNul
 /** How far a picture from a sensor mounted at [sensor] degrees is turned to stand upright on a display turned [display] degrees. */
 internal fun captureRotation(sensor: Int, display: Int, front: Boolean): Int = Math.floorMod(if (front) sensor + display else sensor - display, 360)
 
+/**
+ * Widest still the in-app camera takes for [quality]. Optimized photos are re-encoded to [CHAT_PHOTO_PX] before
+ * sending, so capturing at full sensor size only to throw most of it away wastes the capture, the copy and the
+ * write; 2560 keeps a quarter's headroom over what is sent, for the editor's crop. Original is the file as it is,
+ * so it stays uncapped.
+ */
+internal fun captureWidest(quality: PhotoQuality): Int = if (quality == PhotoQuality.Optimized) 2560 else Int.MAX_VALUE
+
+/**
+ * The largest 4:3 size in [offered] (width to height) no wider than [widest], else the largest no wider than it,
+ * else the smallest there is — the closest to the cap, never the largest past it. 640x480 when none is offered.
+ */
+internal fun fourByThreeSize(offered: List<Pair<Int, Int>>, widest: Int): Pair<Int, Int> {
+    val all = offered.sortedByDescending { it.first.toLong() * it.second }
+    return all.firstOrNull { it.first <= widest && it.first * 3 == it.second * 4 }
+        ?: all.firstOrNull { it.first <= widest } ?: all.lastOrNull() ?: (640 to 480)
+}
+
 private fun zoomLabel(zoom: Float) = String.format(Locale.getDefault(), "%.1f", zoom)
 
 /**
@@ -298,8 +316,8 @@ private fun cameraIds(context: Context): Pair<String?, String?> = try {
 }
 
 /**
- * One opened camera: a preview, a still photo, or a video with sound. Everything runs on the main thread; every call
- * the camera can refuse ends in [onFail] rather than a crash.
+ * One opened camera: a preview, a still photo, or a video with sound. The camera calls run on the main thread
+ * (the taken JPEG is copied and written off it); every call the camera can refuse ends in [onFail] rather than a crash.
  */
 private class CameraRig(private val context: Context, private val cameraId: String, private val onFail: () -> Unit) {
     private val manager = context.getSystemService(CameraManager::class.java)
@@ -311,7 +329,8 @@ private class CameraRig(private val context: Context, private val cameraId: Stri
     private val executor = ContextCompat.getMainExecutor(context)
 
     val previewSize: Size = fourByThree(sizes.getOutputSizes(SurfaceHolder::class.java), 1440)
-    private val photoSize = fourByThree(sizes.getOutputSizes(ImageFormat.JPEG), Int.MAX_VALUE)
+    // Read once, as the rig is made: the quality can't change while the camera is open.
+    private val photoSize = fourByThree(sizes.getOutputSizes(ImageFormat.JPEG), captureWidest(SendSettings.get(context).photoQuality.value))
     private val videoSize = fourByThree(sizes.getOutputSizes(MediaRecorder::class.java), 1440)
     val zoomRange: Pair<Float, Float> = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.let { it.lower to it.upper } ?: (1f to 1f)
 
@@ -326,12 +345,8 @@ private class CameraRig(private val context: Context, private val cameraId: Stri
     /** Counts closes, so that a camera or session arriving late is let go of. */
     private var generation = 0
 
-    /** The largest 4:3 size no wider than [widest], or else the largest there is. */
-    private fun fourByThree(offered: Array<Size>?, widest: Int): Size {
-        val all = offered.orEmpty().sortedByDescending { it.width.toLong() * it.height }
-        return all.firstOrNull { it.width <= widest && it.width * 3 == it.height * 4 }
-            ?: all.firstOrNull { it.width <= widest } ?: all.firstOrNull() ?: Size(640, 480)
-    }
+    private fun fourByThree(offered: Array<Size>?, widest: Int): Size =
+        fourByThreeSize(offered.orEmpty().map { it.width to it.height }, widest).let { Size(it.first, it.second) }
 
     @SuppressLint("MissingPermission") // The composer opens this only once CAMERA is granted.
     fun open(target: Surface) {
@@ -430,10 +445,15 @@ private class CameraRig(private val context: Context, private val cameraId: Stri
             return done(null)
         }
         stills.setOnImageAvailableListener({ source ->
-            val bytes = source.acquireNextImage()?.use { image -> image.planes[0].buffer.let { buffer -> ByteArray(buffer.remaining()).also(buffer::get) } }
+            // Only the acquire runs on the main thread; copying the whole JPEG out of the image and
+            // writing it happen off it, so a large photo can't stall the shutter's dismissal.
+            val image = source.acquireNextImage()
             source.setOnImageAvailableListener(null, null)
             thread {
-                val written = bytes != null && runCatching { file.writeBytes(bytes) }.isSuccess
+                val written = image != null && runCatching {
+                    image.use { it.planes[0].buffer.let { buffer -> ByteArray(buffer.remaining()).also(buffer::get) } }
+                        .also(file::writeBytes)
+                }.isSuccess
                 main.post { done(file.takeIf { written }) }
             }
         }, main)
