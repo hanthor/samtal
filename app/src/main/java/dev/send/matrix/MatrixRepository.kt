@@ -1931,16 +1931,22 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     suspend fun verificationHelpers(): VerificationHelpers = withContext(Dispatchers.IO) {
         val sdk = requireClient()
         val query = org.json.JSONObject().put("device_keys", org.json.JSONObject().put(sdk.userId(), org.json.JSONArray()))
-        val (code, text) = clientApi("POST", "/_matrix/client/v3/keys/query", query.toString())
-        check(code in 200..299) { apiError(text) ?: str(R.string.your_devices_couldnt_be_loaded) }
-        // Not every server says a device's name along with its keys.
-        val names = try {
-            loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "Device names unavailable", error)
-            emptyMap()
+        // The keys and the device names are independent reads: ask for both at once, one round trip instead of two.
+        coroutineScope {
+            val keys = async { clientApi("POST", "/_matrix/client/v3/keys/query", query.toString()) }
+            // Not every server says a device's name along with its keys.
+            val names = async {
+                try {
+                    loadDevices(sdk.deviceId()).mapNotNull { device -> device.name?.let { device.id to it } }.toMap()
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Device names unavailable", error)
+                    emptyMap()
+                }
+            }
+            val (code, text) = keys.await()
+            check(code in 200..299) { apiError(text) ?: str(R.string.your_devices_couldnt_be_loaded) }
+            parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId(), names.await())
         }
-        parseVerificationHelpers(org.json.JSONObject(text), sdk.userId(), sdk.deviceId(), names)
     }
 
     /** Reports whether the emoji (or numbers) shown on both devices match. */
