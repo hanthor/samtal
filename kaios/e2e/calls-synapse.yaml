@@ -1,0 +1,17 @@
+# Calls: the transport (MSC4143), the delayed leave (MSC4140) and the well-known file.
+public_baseurl: http://127.0.0.1:8008/
+experimental_features:
+  msc4143_enabled: true
+matrix_rtc:
+  transports:
+    - type: livekit
+      livekit_service_url: http://127.0.0.1:8090
+extra_well_known_client_content:
+  org.matrix.msc4143.rtc_foci:
+    - type: livekit
+      livekit_service_url: http://127.0.0.1:8090
+max_event_delay_duration: 24h
+rc_delayed_event_mgmt: { per_second: 100, burst_count: 100 }
+# And the one federation endpoint that lk-jwt-service asks.
+listeners:
+  - { port: 8008, type: http, bind_addresses: ["0.0.0.0"], resources: [{ names: [client, openid] }] }

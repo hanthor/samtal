@@ -375,7 +375,7 @@ async function main() {
     }
     await shot("chat");
     step("the reply arrived encrypted, and the other client read it");
-    await phone("SoftRight");
+    await phone("GoBack");
 
     // The server is kept waiting, to see what there is meanwhile.
     let release;
@@ -403,7 +403,7 @@ async function main() {
     await see("Not encrypted");
     await shot("bridged");
     step("a bridged chat shows its network, delivery and that it isn't encrypted");
-    await phone("SoftRight");
+    await phone("GoBack");
 
     await page.getByText("Hiking group").click();
     await message("walk 25").waitFor();
@@ -411,7 +411,7 @@ async function main() {
     await message(/^walk 1Bob/).waitFor({ state: "attached" });
     if (await page.getByText("Can't read").count()) throw new Error("Older messages can't be decrypted");
     step("older messages load, and the key backup decrypts them");
-    await phone("SoftRight");
+    await phone("GoBack");
 
     await phone("SoftLeft");
     await page.getByText("Archived chats").click();
@@ -454,7 +454,7 @@ async function main() {
     await hide(false);
     await page.waitForFunction(() => window.notes.at(-1).closed);
     step("the chat on screen stays quiet, the app behind notifies, and reading takes the notification away");
-    await phone("SoftRight");
+    await phone("GoBack");
 
     await phone("SoftLeft");
     await page.getByText("Notifications: on").click();
@@ -542,7 +542,7 @@ async function main() {
     await page.waitForTimeout(400);
     if ((await draft.inputValue()) !== "half a reply now") throw new Error(`Typed ${await draft.inputValue()}`);
     step("typing on a message goes to the message box");
-    await phone("SoftRight");
+    await phone("GoBack");
 
     const { content_uri } = await bob.client.uploadContent(picture, { type: "image/png" });
     await page.getByText("WhatsApp · Got it").click();
@@ -554,7 +554,7 @@ async function main() {
     // The server's thumbnail of a picture this small is the picture's own size or less.
     await page.waitForFunction(() => document.querySelector("img.photo")?.naturalWidth > 0);
     await phone("SoftLeft");
-    await phone("SoftRight");
+    await phone("GoBack");
     step("a photo in a chat that isn't encrypted opens");
 
     await phone("SoftLeft");

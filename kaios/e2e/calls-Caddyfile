@@ -1,0 +1,11 @@
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+# The federation API, only for lk-jwt-service to check a caller\x27s OpenID token.
+https://kaios.test:8448 {
+	tls internal
+	reverse_proxy 127.0.0.1:8008
+}

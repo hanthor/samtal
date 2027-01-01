@@ -10,6 +10,9 @@ export interface Screen {
   left?: Key;
   ok?: Key;
   right?: Key;
+  /** The phone's green and red keys. */
+  call?: Key;
+  end?: Key;
   /** Goes one level up. Screens without it leave Back to the system, which closes the app. */
   back?: () => void;
   render: (root: HTMLElement) => void;
@@ -108,6 +111,10 @@ document.addEventListener("keydown", (event) => {
     current.right?.run();
   } else if (OK.includes(key)) {
     current.ok?.run();
+  } else if (key === "Call" && current.call) {
+    current.call.run();
+  } else if (key === "EndCall" && current.end) {
+    current.end.run();
   } else if (key === "Escape" || key === "GoBack" || (key === "Backspace" && !(typing && (document.activeElement as HTMLInputElement).value))) {
     if (!current.back) return;
     current.back();

@@ -1,7 +1,7 @@
 {
   "name": "Samtal",
   "short_name": "Samtal",
-  "description": "Matrix and Beeper chats with end-to-end encryption.",
+  "description": "Matrix and Beeper chats and calls with end-to-end encryption.",
   "lang": "en-US",
   "start_url": "/index.html",
   "display": "standalone",
@@ -30,11 +30,24 @@
     "permissions": {
       "desktop-notification": {
         "description": "To tell you about new messages."
+      },
+      "audio-capture": {
+        "description": "To talk in calls."
+      },
+      "audio-channel-telephony": {
+        "description": "To play calls in the earpiece."
+      },
+      "audio-channel-ringer": {
+        "description": "To ring for incoming calls."
+      },
+      "video-capture": {
+        "description": "To show yourself in video calls."
       }
     },
     "serviceworker": {
       "script_url": "/sw.js",
       "update_via_cache": "none"
-    }
+    },
+    "core": true
   }
 }

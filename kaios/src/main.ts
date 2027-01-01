@@ -11,6 +11,8 @@ import {
 } from "matrix-js-sdk";
 
 import "./style.css";
+import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
+import { callable } from "./call-rules.ts";
 import { bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { conversations, placer } from "./inbox.ts";
 import { ask, isMessage, lastMessage } from "./recency.ts";
@@ -231,6 +233,15 @@ async function open(session: Session): Promise<void> {
   client.on(ClientEvent.AccountData, changed);
   client.on(RoomEvent.MyMembership, changed);
   notify(client, { reading: () => reading, open: openRoom });
+  watchCalls(client, {
+    takeOver: () => {
+      const was = reading;
+      const draft = document.querySelector<HTMLInputElement>(".composer input")?.value;
+      onChange = reading = undefined;
+      stop();
+      return () => (was && client.getRoom(was) ? openRoom(was, draft) : chats());
+    },
+  });
   // Coming back to the app reads what is on the screen.
   document.addEventListener("visibilitychange", () => !document.hidden && onChange?.());
   // A notification can have started the app, with its chat in the address.
@@ -247,11 +258,12 @@ async function open(session: Session): Promise<void> {
   }
 }
 
-function openRoom(roomId: string): void {
+function openRoom(roomId: string, draft?: string): void {
   const room = client.getRoom(roomId);
-  if (!room) return;
+  // A call keeps the screen.
+  if (!room || inCall()) return;
   dismiss(roomId);
-  if (reading !== roomId) chat(room, ROWS, placer(client)(room)?.archived ?? false);
+  if (reading !== roomId) chat(room, ROWS, placer(client)(room)?.archived ?? false, { draft });
 }
 
 function verify(): void {
@@ -397,6 +409,7 @@ function options(focus = 0): void {
       ["Archived chats", () => chats(undefined, ROWS, true)],
       [notificationsLabel(), () => void toggleNotifications().then(() => options(1))],
       ["Verify this phone", verify],
+      ["Test calls on this phone", () => location.assign("./calltest/index.html")],
       ["Sign out", () => menu("Sign out?", [["Keep me signed in", () => chats()], ["Sign out", signOut]], () => chats())],
     ],
     () => chats(),
@@ -506,7 +519,14 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     get ok() {
       return document.activeElement === input ? { label: "Send", run: send } : opener();
     },
-    right: { label: "Chats", run: back },
+    get right() {
+      if (!callable(room)) return { label: "Chats", run: back };
+      return { label: "Call", run: () => callMenu(client, room, () => chat(room, limit, archived, { draft: input.value })) };
+    },
+    // The green key dials straight away, as on any phone.
+    get call() {
+      return callable(room) ? { label: "Call", run: () => void placeCall(client, room, false) } : undefined;
+    },
     render: (root) => {
       // E2E-2: what is not encrypted says so above the message box.
       const warning = encrypted(room) ? [] : [el("p", { className: "note" }, "🔓 Not encrypted")];
