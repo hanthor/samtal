@@ -87,6 +87,48 @@ class HomeserverDiscoveryTest {
     }
 
     @Test
+    fun discoveryIsReusedOnlyForTheExactInputAndOnlyBriefly() {
+        val cache = DiscoveryCache()
+        val ways = SignInWays(browser = true, password = true, qr = true)
+        cache.put("reilly.asia", "https://matrix.reilly.asia", ways = ways, browser = BrowserSignIn.OAuth, nowMillis = 1_000)
+        assertEquals(ways, cache.get("reilly.asia", 1_000)?.ways)
+        assertEquals(BrowserSignIn.OAuth, cache.get("reilly.asia", 1_000)?.browser)
+        // A different spelling is a different server until it has been asked itself.
+        assertNull(cache.get("Reilly.asia", 1_000))
+        assertNull(cache.get("@james:reilly.asia", 1_000))
+        assertNull(cache.get(" reilly.asia", 1_000))
+        // Five minutes from when it was stored, and a hit does not extend it.
+        assertEquals(ways, cache.get("reilly.asia", 1_000 + DISCOVERY_CACHE_MILLIS - 1)?.ways)
+        assertNull(cache.get("reilly.asia", 1_000 + DISCOVERY_CACHE_MILLIS))
+    }
+
+    @Test
+    fun discoveryPartsFillInWithoutLosingWhatWasReadBefore() {
+        val cache = DiscoveryCache()
+        val ways = SignInWays(browser = true, password = false, qr = false)
+        // Resolving the address alone knows neither the ways nor the browser sign-in.
+        cache.put("example.org", "https://matrix.example.org", nowMillis = 0)
+        assertNull(cache.get("example.org", 0)?.ways)
+        assertNull(cache.get("example.org", 0)?.browser)
+        cache.put("example.org", "https://matrix.example.org", ways = ways, browser = BrowserSignIn.Sso, nowMillis = 10)
+        // Browser sign-in re-storing only its part keeps the ways read before it.
+        cache.put("example.org", "https://matrix.example.org", browser = BrowserSignIn.Sso, nowMillis = 20)
+        assertEquals(ways, cache.get("example.org", 20)?.ways)
+        // A different address for the same input starts over: the old ways were another server's.
+        cache.put("example.org", "https://elsewhere.example.org", nowMillis = 30)
+        assertNull(cache.get("example.org", 30)?.ways)
+        assertNull(cache.get("example.org", 30)?.browser)
+    }
+
+    @Test
+    fun aFailedSignInDropsTheCachedDiscovery() {
+        val cache = DiscoveryCache()
+        cache.put("example.org", "https://matrix.example.org", nowMillis = 0)
+        cache.invalidate("example.org")
+        assertNull(cache.get("example.org", 0))
+    }
+
+    @Test
     fun whoIsSigningInComesOutOfTheMatrixId() {
         assertEquals("@james:reilly.asia", typedMxid(" james:reilly.asia "))
         assertEquals("@james:reilly.asia", typedMxid("@james:reilly.asia"))

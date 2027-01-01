@@ -152,6 +152,25 @@ class RecoveryTest {
     }
 
     @Test
+    fun theDeviceListIsAskedOnlyForANameTheKeysLack() {
+        // BARE carries no display name in its keys, so the device list is wanted for it.
+        assertEquals(true, verificationHelpersNeedNames(deviceKeys, "@alice:example.org", "THIS"))
+        val named = JSONObject(
+            """{"device_keys": {"@alice:example.org": {
+              "THIS": {},
+              "WEB": {"unsigned": {"device_display_name": "Element Web"}},
+              "AWAY": {"dehydrated": true}}}}""",
+        )
+        // This device and a dehydrated one are not shown, so their missing names ask for nothing.
+        assertEquals(false, verificationHelpersNeedNames(named, "@alice:example.org", "THIS"))
+        assertEquals(false, verificationHelpersNeedNames(JSONObject(), "@alice:example.org", "THIS"))
+        val blank = JSONObject(
+            """{"device_keys": {"@alice:example.org": {"WEB": {"unsigned": {"device_display_name": "  "}}}}}""",
+        )
+        assertEquals(true, verificationHelpersNeedNames(blank, "@alice:example.org", "THIS"))
+    }
+
+    @Test
     fun aNameTheKeysLackComesFromTheDeviceList() {
         val named = parseVerificationHelpers(deviceKeys, "@alice:example.org", "THIS", mapOf("BARE" to "Samtal on Pixel", "WEB" to "Other"))
         assertEquals(listOf("Element Web"), named.asked)
