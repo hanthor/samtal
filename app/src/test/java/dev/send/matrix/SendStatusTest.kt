@@ -3,8 +3,6 @@ package dev.send.matrix
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -88,19 +86,66 @@ class SendStatusTest {
 
     @Test
     fun askingStopsOnceDeliveredAndDoesNotGoOnForEver() {
-        fun reports(delivery: BridgeDelivery) = mapOf("\$a" to SendStatusReport(delivery, 1))
-        assertTrue(sendStatusesWorthAsking(emptyMap(), "\$a", looks = 0))
-        // A bridge that failed once may yet deliver.
-        assertTrue(sendStatusesWorthAsking(reports(BridgeDelivery.Failed), "\$a", looks = 1))
-        assertTrue(sendStatusesWorthAsking(reports(BridgeDelivery.Unconfirmed), "\$a", looks = SEND_STATUS_LOOKS - 1))
-        assertFalse(sendStatusesWorthAsking(reports(BridgeDelivery.Delivered), "\$a", looks = 0))
-        assertFalse(sendStatusesWorthAsking(reports(BridgeDelivery.Delivered), "\$a", looks = 1))
-        // Looks that found nothing — a slow or dropped connection among them — still run out.
-        assertFalse(sendStatusesWorthAsking(emptyMap(), "\$a", looks = SEND_STATUS_LOOKS))
-        // A count of looks gone wrong stops asking rather than asking for ever.
-        assertFalse(sendStatusesWorthAsking(emptyMap(), "\$a", looks = -1))
+        val looks = SendStatusLooks()
         // Nothing of ours to ask about, nothing asked.
-        assertFalse(sendStatusesWorthAsking(emptyMap(), null, looks = 0))
+        assertEquals(null, looks.delayBeforeLook(0, null, delivered = false))
+        assertEquals(0L, looks.delayBeforeLook(0, "\$a", delivered = false))
+        looks.recordLook(0)
+        // A bridge that failed once may yet deliver, so an undelivered message is asked about again.
+        assertEquals(2_000L, looks.delayBeforeLook(0, "\$a", delivered = false))
+        assertEquals(null, looks.delayBeforeLook(2_000, "\$a", delivered = true))
+    }
+
+    @Test
+    fun looksRunOutAndTheNextMessageStartsOver() {
+        val looks = SendStatusLooks()
+        var at = 0L
+        repeat(SEND_STATUS_LOOKS) {
+            at += looks.delayBeforeLook(at, "\$a", delivered = false)!!
+            looks.recordLook(at)
+        }
+        // Looks that found nothing — a slow or dropped connection among them — still run out.
+        assertEquals(null, looks.delayBeforeLook(at, "\$a", delivered = false))
+        // The next message is looked for again, no sooner than the first wait after the last look.
+        assertEquals(2_000L, looks.delayBeforeLook(at, "\$b", delivered = false))
+        assertEquals(0L, looks.delayBeforeLook(at + 2_000, "\$b", delivered = false))
+    }
+
+    @Test
+    fun aBurstSharesOneScheduleOfLooks() {
+        val looks = SendStatusLooks()
+        val lookedAt = mutableListOf<Long>()
+        var at = 0L
+        // Twenty messages a second apart, none confirmed yet: the looks stay on the one schedule — at once, then
+        // after waits of 2, 4, 8 and 16 seconds — instead of an immediate look restarting per message.
+        for (message in 1..20) {
+            val newest = "\$m$message"
+            while (true) {
+                val wait = looks.delayBeforeLook(at, newest, delivered = false) ?: break
+                if (at + wait > message * 1_000L) break
+                at += wait
+                lookedAt += at
+                looks.recordLook(at)
+            }
+            at = message * 1_000L
+        }
+        assertEquals(listOf(0L, 2_000L, 6_000L, 14_000L), lookedAt)
+    }
+
+    @Test
+    fun aMessageAfterADeliveredOneWaitsForTheBridge() {
+        val looks = SendStatusLooks()
+        assertEquals(0L, looks.delayBeforeLook(0, "\$a", delivered = false))
+        looks.recordLook(0)
+        assertEquals(null, looks.delayBeforeLook(0, "\$a", delivered = true))
+        // Sent half a second after the look that confirmed the last: not asked about at once, and the waits
+        // start over rather than carrying on from where the last message left them.
+        assertEquals(1_500L, looks.delayBeforeLook(500, "\$b", delivered = false))
+        looks.recordLook(2_000)
+        assertEquals(2_000L, looks.delayBeforeLook(2_000, "\$b", delivered = false))
+        // Long after the last look, a new message is looked for at once again.
+        assertEquals(null, looks.delayBeforeLook(4_000, "\$b", delivered = true))
+        assertEquals(0L, looks.delayBeforeLook(600_000, "\$c", delivered = false))
     }
 
     @Test
