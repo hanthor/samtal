@@ -1,5 +1,5 @@
-// NTF-2, NTF-3: notifications for new messages while the app runs, in front or behind. A closed app gets none:
-// that needs Web Push and a push gateway, which there isn't one of.
+// NTF-2, NTF-3: notifications for new messages while the app runs, in front or behind. A closed app gets them by Web
+// Push (push.ts, public/push-sw.js). Both are tagged with the room, so that one replaces the other.
 
 import {
   type MatrixClient,

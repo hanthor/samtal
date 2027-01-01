@@ -122,6 +122,28 @@ export function callMenu(client: MatrixClient, room: Room, back: () => void): vo
   });
 }
 
+/**
+ * The ring's notification, through the service worker where there is one: a push for the same call then finds it, or
+ * is replaced by it, under one tag. public/sw.js handles a tap. Without a worker, returns the page's own.
+ */
+async function post(title: string, options: NotificationOptions & { tag: string }, roomId: string): Promise<Notification | undefined> {
+  if (navigator.serviceWorker?.controller) {
+    const worker = await navigator.serviceWorker.ready;
+    await worker.showNotification(title, { ...options, data: { room: roomId, call: true } });
+    return;
+  }
+  const note = new Notification(title, options);
+  note.onclick = () => window.focus();
+  return note;
+}
+
+/** Takes away a call's notification, whether the page or a push (public/push-sw.js) showed it. */
+function unpost(tag: string): void {
+  void navigator.serviceWorker?.getRegistration()
+    .then((worker) => worker?.getNotifications({ tag }))
+    .then((all) => all?.forEach((one) => one.close()));
+}
+
 function incoming(client: MatrixClient, ring: Ring): void {
   const room = client.getRoom(ring.roomId)!;
   const restore = host.takeOver();
@@ -131,13 +153,18 @@ function incoming(client: MatrixClient, ring: Ring): void {
   const stopRing = ringing("incoming");
   let over = false;
   let note: Notification | undefined;
+  const tag = `call:${room.roomId}`;
+  const unnotify = () => {
+    note?.close();
+    unpost(tag);
+  };
 
   const stop = () => {
     if (over) return false;
     over = true;
     busy = false;
     stopRing();
-    note?.close();
+    unnotify();
     clearTimeout(expiry);
     client.off(RoomEvent.Timeline, declined);
     client.off(MatrixEventEvent.Decrypted, declined);
@@ -184,16 +211,20 @@ function incoming(client: MatrixClient, ring: Ring): void {
     render: (root) => root.append(el("p", { className: "note caller" }, name), el("p", { className: "note" }, "is calling…")),
   });
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-    try {
-      note = new Notification(name, { body: `Incoming ${title.toLowerCase()}`, tag: `call:${room.roomId}`, requireInteraction: true });
-      note.onclick = () => window.focus();
-    } catch {
+    const options = { body: `Incoming ${title.toLowerCase()}`, tag, requireInteraction: true };
+    void post(name, options, room.roomId).then(
+      (posted) => {
+        note = posted;
+        // Answered or given up on while it was being shown.
+        if (over) unnotify();
+      },
       // Ringing has to do.
-    }
+      () => {},
+    );
   }
 }
 
-/** Rings for calls while the app runs, in front or behind. A closed app isn't rung: that needs a push gateway. */
+/** Rings for calls while the app runs, in front or behind. A closed app is rung by a push (public/push-sw.js). */
 export function watchCalls(client: MatrixClient, with_: Host): void {
   host = with_;
   const seen = new Set<string>();

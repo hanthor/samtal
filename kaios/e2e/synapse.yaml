@@ -12,3 +12,5 @@ rc_login:
 listeners:
   - { port: 8008, type: http, bind_addresses: ["0.0.0.0"], resources: [{ names: [client] }] }
 rc_room_creation: { per_second: 1000, burst_count: 1000 }
+# push.mjs runs a push gateway on this computer, which Synapse otherwise refuses to push to.
+ip_range_whitelist: ["127.0.0.1/32"]
