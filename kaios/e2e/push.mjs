@@ -145,7 +145,9 @@ try {
   // The worker's copy of the chats' names.
   await until("the stored chats", () => page.evaluate(async (id) => {
     const hit = await (await caches.open("samtal.push")).match(new URL("__push_context", location.href).href);
-    return (await hit?.json())?.rooms[id]?.name;
+    const context = await hit?.json();
+    if (context?.rooms) throw new Error("The chats' names are stored in the clear");
+    return context?.sealed?.data;
   }, room));
 
   // Closed: nothing of the app's is open while the pushes arrive.

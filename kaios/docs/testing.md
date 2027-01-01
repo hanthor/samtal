@@ -5,7 +5,7 @@ Node 22. All commands run in `kaios/`.
 ```sh
 npm ci
 npm run build     # type check, then dist/
-npm test          # the service worker's push handling and the contact names
+npm test          # the service worker's push handling, the contact names, the outbox and the saved chats
 npm run spec      # the shared vectors of ../spec against src/rules/
 ```
 
@@ -16,6 +16,11 @@ npm run spec      # the shared vectors of ../spec against src/rules/
 | `e2e/run.mjs` (`npm run e2e`) | The built app in Firefox 123 at 240×320 against a throwaway Synapse or [Spindle](https://github.com/tuna-os/spindle) |
 | `e2e/push.mjs` | Homeserver, gateway, a made-up push service and the closed app. `AESGCM=1` for KaiOS's older encryption |
 | `e2e/calls.sh` | Synapse, LiveKit and its token service in a podman pod, then the call test and calls between two browsers |
+
+`e2e/perf.mjs` times cold starts. It is not run in CI: it takes a while. Against a fresh throwaway Synapse, `node
+e2e/perf.mjs seed` makes 2400 chats; `node e2e/perf.mjs measure <dir with dist/>` signs that build in and restarts it.
+To stand in for a phone, give its container less processor when it says `settled`
+(`podman update --cpus=0.15 <container>`).
 
 CI (`.github/workflows/kaios.yml`) runs the build, `npm test`, `npm run spec`, the first against both servers and the
 second with both encryptions.

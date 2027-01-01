@@ -49,3 +49,4 @@ main:has(.composer) { display: flex; flex-direction: column; }
 .cell:focus { border-color: var(--accent); background: var(--focus); outline: none; }
 .cell.on { background: var(--theirs); }
 .cell small { position: absolute; left: 4px; top: 1px; font-size: 11px; color: var(--dim); }
+.msg.queued { opacity: 0.7; }

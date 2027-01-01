@@ -4,10 +4,12 @@
 
 import { ClientEvent, type MatrixClient, RoomEvent, SyncState } from "matrix-js-sdk";
 
+import { breathe } from "./breathe.ts";
 import { nameOf } from "./chats.ts";
 import { savedSession } from "./matrix.ts";
 import { notificationState } from "./notify.ts";
 import { allowNotification, LABELS_EVENT_TYPE, MUTE_EVENT_TYPE } from "./rules/marks.ts";
+import { seal } from "./vault.ts";
 
 const APP_ID = "io.github.hanthor.samtal.kaios";
 const CACHE = "samtal.push";
@@ -65,24 +67,33 @@ function payload(push: PushSubscription): { endpoint: string; keys: Record<strin
 async function keep(client: MatrixClient, pusher: object, vapid: string): Promise<void> {
   const session = savedSession();
   if (!session) return;
-  const rooms = Object.fromEntries(
-    client.getRooms().filter((room) => room.getMyMembership() === "join").map((room) => {
-      const quiet = !allowNotification({
-        tags: Object.keys(room.tags),
-        // The SDK types only the specification's account data.
-        labelSettings: client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents)?.getContent(),
-        mute: room.getAccountData(MUTE_EVENT_TYPE)?.getContent(),
-        mention: false,
-        now: Date.now(),
-      });
-      // Small enough to ask for its whole state: two people, and a bridge's bot.
-      const direct = room.getJoinedMemberCount() <= 3;
-      return [room.roomId, { name: nameOf(client, room), ...(direct && { direct }), ...(quiet && { quiet }) }];
-    }),
-  );
+  const entries: [string, object][] = [];
+  for (const room of client.getRooms()) {
+    await breathe();
+    if (room.getMyMembership() !== "join") continue;
+    const quiet = !allowNotification({
+      tags: Object.keys(room.tags),
+      // The SDK types only the specification's account data.
+      labelSettings: client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents)?.getContent(),
+      mute: room.getAccountData(MUTE_EVENT_TYPE)?.getContent(),
+      mention: false,
+      now: Date.now(),
+    });
+    // Small enough to ask for its whole state: two people, and a bridge's bot.
+    const direct = room.getJoinedMemberCount() <= 3;
+    entries.push([room.roomId, { name: nameOf(client, room), ...(direct && { direct }), ...(quiet && { quiet }) }]);
+  }
+  // Names can be the phone's contacts': they are sealed (vault.ts), and the worker opens them.
+  const sealed = await seal("push", Object.fromEntries(entries));
+  const base64 = (bytes: ArrayBuffer | Uint8Array) => {
+    let text = "";
+    for (const byte of new Uint8Array(bytes)) text += String.fromCharCode(byte);
+    return btoa(text);
+  };
+  const rooms = { iv: base64(sealed.iv), data: base64(sealed.data) };
   const { baseUrl, accessToken, userId } = session;
   await (await caches.open(CACHE)).put(kept("__push_context"),
-    new Response(JSON.stringify({ baseUrl, accessToken, userId, vapid, pusher, rooms })));
+    new Response(JSON.stringify({ baseUrl, accessToken, userId, vapid, pusher, sealed: rooms })));
 }
 
 /** Takes the pusher off the server and the subscription off the phone, while the session still works. */

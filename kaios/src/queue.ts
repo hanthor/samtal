@@ -1,0 +1,64 @@
+// The one outbox of the app, and how a message in it is drawn. No SDK here.
+
+import { Outbox, type Queued } from "./outbox.ts";
+import type { Message } from "./snapshot.ts";
+import { el } from "./ui.ts";
+import { get, put } from "./vault.ts";
+
+let box: Outbox | undefined;
+
+export function outbox(userId: string): Outbox {
+  return (box ??= new Outbox({
+    load: async () => {
+      const kept = await get<{ userId: string; all: Queued[] }>("outbox");
+      return kept?.userId === userId ? kept.all : undefined;
+    },
+    save: (all) => put("outbox", { userId, all }),
+  }));
+}
+
+export function forgetOutbox(): void {
+  box = undefined;
+}
+
+/** A message as it was saved: to be read, with nothing to do to it. */
+export function savedBubble(one: Message): HTMLElement {
+  const node = el("div", { className: one.mine ? "msg mine" : "msg", tabIndex: -1 }, one.text);
+  if (one.quote) node.prepend(el("span", { className: "quote" }, one.quote));
+  const time = new Date(one.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  node.append(el("small", {}, `${one.who ? `${one.who} · ` : ""}${time}`));
+  node.dataset.id = one.id;
+  return node;
+}
+
+export const queuedState = (queue: Outbox, one: Queued) =>
+  one.failed ? `not sent: ${one.failed}` : queue.isSending(one.txnId) ? "sending" : "waiting to send";
+
+export function queuedBubble(queue: Outbox, one: Queued): HTMLElement {
+  const node = el("div", { className: "msg mine queued", tabIndex: -1 }, one.text);
+  node.append(el("small", {}, queuedState(queue, one)));
+  node.dataset.id = `queued:${one.txnId}`;
+  return node;
+}
+
+/** The queued message that has the focus. */
+export function focusedQueued(queue: Outbox): Queued | undefined {
+  const id = (document.activeElement as HTMLElement | null)?.dataset.id;
+  return id?.startsWith("queued:") ? queue.items().find((one) => `queued:${one.txnId}` === id) : undefined;
+}
+
+type Keys = { left?: { label: string; run: () => void }; ok?: { label: string; run: () => void } };
+
+/** The soft keys of a queued message: cancel what waits; send again or delete what failed. */
+export function queuedKeys(queue: Outbox, one: Queued, flush: () => void): Keys {
+  if (queue.isSending(one.txnId)) return {};
+  const cancel = () => void queue.cancel(one.txnId);
+  if (!one.failed) {
+    const label = one.dispatched ? "Stop trying" : "Cancel send";
+    return { left: { label, run: cancel }, ok: { label, run: cancel } };
+  }
+  return { left: { label: "Delete", run: cancel }, ok: { label: "Send again", run: () => (queue.retry(one.txnId), flush()) } };
+}
+
+/** What is typed and not sent, by chat, across screens and from the first screen to the app's. */
+export const drafts = new Map<string, string>();

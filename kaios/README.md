@@ -35,6 +35,8 @@ whole host, so every page on the same host can read them.
 - Verify the phone by comparing emojis with another device, or with the recovery key or passphrase.
 - End-to-end encrypted chats, including older messages from key backup.
 - An inbox and an archive, following the Android app's rules. Bridged chats show their network and delivery reports.
+- Starting: the recent chats can be read, and answered, before the account has loaded. What is written waits on the
+  phone, across restarts, and can be cancelled.
 - Read and send text. Open photos and stickers, play voice messages and recordings.
 - React, reply, edit, copy, forward, delete and see a message's details, as far as the chat's network allows.
 - Names for iMessage contacts, from the phone's contacts or a list Samtal for Android shares, encrypted.
@@ -50,13 +52,15 @@ whole host, so every page on the same host can read them.
 | 1–9 | Choose in a message's menu, and among the reactions |
 | OK (Enter, or the Flip 4's centre key) | The action named in the middle of the bottom bar |
 | Soft keys | The actions named on the left and right |
-| Back (also Backspace outside a text field with text in it) | One level up; on the first screen, closes the app |
+| Back (also Backspace outside a text field with text in it) | One level up. On the chat list under KaiOS it stays in the app (End goes home; Options → Close Samtal); on the sign-in screen it closes the app |
 | Green | Voice call, in a chat that can be called; answers a ringing call |
 | Red | Ends a call; declines a ringing one |
 
 | Screen | Left soft key | OK | Right soft key |
 | --- | --- | --- | --- |
 | Chat list | Options | Open | |
+| Chat, on a message waiting to be sent | Cancel send | Cancel send | Chats |
+| Chat, on a message that wasn't sent | Delete | Send again | Chats or Call |
 | Chat, in the message box | Older messages, or Cancel while replying or editing | Send, or Save for an edit | Call, or Chats where the chat can't be called |
 | Chat, on a message | Actions | Actions; View on a photo; Play or Pause on a recording | As above |
 | Message actions | Back | Select | |
@@ -69,8 +73,8 @@ whole host, so every page on the same host can read them.
 | Push check | Back | Test push | Renew |
 | Couldn't start | Sign out | | Retry |
 
-**Options** holds Archived chats, Notifications on or off, Verify this phone, Test calls on this phone, Sign out and Push
-check. Push check is also on the first screen, before signing in.
+**Options** holds Archived chats, Notifications on or off, Verify this phone, Test calls on this phone, Sign out, Push
+check and, under KaiOS, Close Samtal. Push check is also on the first screen, before signing in.
 
 ## What the screens show
 
@@ -121,7 +125,10 @@ say what they are. Apart from text, only reactions and forwarded messages are se
 - No new attachments can be sent. No video or file viewing, no link previews, no network pictures or avatars.
 - Legacy Matrix (`m.call`) calls can't be answered, and bridged chats can't be called. There is no key to turn the camera
   off during a video call.
-- The saved chat list and the names kept for push include contact names, stored in the clear.
+- Messages of the most recent chats, decrypted, are kept on the phone so that they can be read at once. They are
+  encrypted at rest, which protects little: see [what is kept on the phone](docs/architecture.md#what-is-kept-on-the-phone).
+- Before the account has loaded, a saved chat can only be read and written in: no message actions, photos or calls.
+- A message still waiting when you sign out is lost; the question says so.
 - A browser can't keep the access token encrypted. The token is in the app's storage, and in Cache Storage for push.
 
 ## Shared requirements

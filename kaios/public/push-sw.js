@@ -21,6 +21,29 @@ async function write(name, value) {
   await (await caches.open(CACHE)).put(kept(name), new Response(JSON.stringify(value)));
 }
 
+/** The chats' names, which the page left sealed with the key it keeps in IndexedDB (src/vault.ts). */
+async function names(sealed) {
+  if (!sealed) return undefined;
+  try {
+    const done = (request) => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const opening = indexedDB.open("samtal.instant");
+    // Not there: nothing is made here.
+    opening.onupgradeneeded = () => opening.transaction.abort();
+    const db = await done(opening);
+    const key = await done(db.transaction("keys").objectStore("keys").get("key"));
+    db.close();
+    const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: bytes(sealed.iv), additionalData: new TextEncoder().encode("push") }, key, bytes(sealed.data));
+    return JSON.parse(new TextDecoder().decode(plain));
+  } catch {
+    return undefined;
+  }
+}
+
 /** A question to the homeserver; nothing when it can't be answered soon. */
 async function ask(context, path) {
   try {
@@ -80,6 +103,7 @@ async function pushed(data) {
   // On screen, the app shows what arrived itself.
   if (open.some((one) => one.visibilityState === "visible")) return;
   if (!context || !roomId || !eventId) return show("Samtal", "New message", roomId || "samtal", { room: roomId });
+  context.rooms = (await names(context.sealed)) ?? context.rooms;
   const room = context.rooms?.[roomId];
   const name = room?.name || "Samtal";
   if (await isCall(context, roomId, eventId)) {

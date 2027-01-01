@@ -23,6 +23,18 @@ export interface Screen {
 const $ = (id: string) => document.getElementById(id)!;
 let current: Screen;
 
+/** KaiOS, whose Back key closes an app that doesn't take it. */
+export const kaios = () => "b2g" in navigator;
+export const STAYS = "End goes home";
+let hinting: ReturnType<typeof setTimeout> | undefined;
+
+/** A few words in place of the title, for a moment. */
+export function hint(text: string): void {
+  clearTimeout(hinting);
+  $("title").textContent = text;
+  hinting = setTimeout(() => ($("title").textContent = current.title), 3000);
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: Partial<HTMLElementTagNameMap[K]> = {},

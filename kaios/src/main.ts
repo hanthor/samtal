@@ -1,7 +1,7 @@
-import "./boot-sw";
 import {
   ClientEvent,
   Direction,
+  HttpApiEvent,
   type MatrixClient,
   type MatrixEvent,
   MatrixEventEvent,
@@ -10,10 +10,11 @@ import {
   RoomEvent,
 } from "matrix-js-sdk";
 
-import "./style.css";
 import { actionsOf, editContent, featuresOf, plainText, reactionsOf, textContent, toggleReaction } from "./actions.ts";
 import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
 import { callable } from "./call-rules.ts";
+import type { First } from "./boot.ts";
+import { breathe } from "./breathe.ts";
 import { bridgeOf, deliveries, encrypted, isBridged, nameOf, textOf, writerOf } from "./chats.ts";
 import { watchContacts } from "./contacts.ts";
 import { conversations, placer } from "./inbox.ts";
@@ -27,13 +28,22 @@ import { dismiss, dismissAll, notificationState, notify, toggleNotifications } f
 import { checkPush, forgetPush, syncPush, testPush } from "./push.ts";
 import { onPlayer, playerLine, playing, stop, toggle } from "./player.ts";
 import { type Verification, verifyWithDevice } from "./verify.ts";
-import { remember, remembered, type Row } from "./snapshot.ts";
-import { el, isShowing, labels, redraw, retitle, type Screen, show } from "./ui";
+import { keepSnapshot } from "./saver.ts";
+import { sendQueued } from "./sending.ts";
+import { drafts, focusedQueued, outbox, queuedBubble, queuedKeys, savedBubble } from "./queue.ts";
+import type { Outbox } from "./outbox.ts";
+import type { Message } from "./snapshot.ts";
+import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show, STAYS } from "./ui";
+import { wipe } from "./vault.ts";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
 const ROWS = 40;
 
 let client: MatrixClient;
+let queue: Outbox;
+let flush: () => void = () => {};
+/** The messages that were saved of a chat, for one that has only a few loaded. */
+let saved: (roomId: string) => Message[] = () => [];
 let onChange: (() => void) | undefined;
 /** What the message box of a chat is for, where it isn't a new message. */
 const composing = new Map<string, { reply?: string; edit?: string; before?: string }>();
@@ -75,7 +85,7 @@ async function pushCheck(back: () => void, anew = false, said = ""): Promise<voi
 
 // Sign in
 
-function welcome(): void {
+export function welcome(): void {
   onChange = reading = undefined;
   menu("Samtal", [
     ["Beeper", () => beeperEmail()],
@@ -198,51 +208,27 @@ function matrixForm(): void {
   );
 }
 
-/**
- * What was in the list last time, while the account loads. A chat chosen here opens when it has: the returned
- * function says which.
- */
-function loading(): () => string | undefined {
-  const rows = remembered();
-  let chosen: string | undefined;
-  if (!rows.length) {
-    message("Samtal", "Loading your chats… The first time takes longest.");
-    return () => undefined;
-  }
-  const choose = () => {
-    chosen = (document.activeElement as HTMLElement).dataset.id;
-    if (chosen) document.getElementById("title")!.textContent = "Opening…";
-  };
-  show({
-    title: "Chats · updating",
-    ok: { label: "Open", run: choose },
-    render: (root) =>
-      root.append(
-        ...rows.map(({ id, title, about }) => {
-          const row = el("button", { className: "row", onclick: choose }, el("b", {}, title), el("span", {}, about || " "));
-          row.dataset.id = id;
-          return row;
-        }),
-      ),
-  });
-  return () => chosen ?? (document.activeElement as HTMLElement | null)?.dataset.id;
-}
-
-async function open(session: Session): Promise<void> {
-  const before = loading();
+export async function open(session: Session, first?: First): Promise<void> {
+  // The first sign-in has no first screen.
+  if (!first) message("Samtal", "Loading your chats… The first time takes longest.");
+  saved = first?.saved ?? (() => []);
+  queue = outbox(session.userId);
   // Loading keeps the processor busy: the screen is painted first.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
   try {
-    client = await start(session);
+    client = await start(session, { decrypt: first?.decrypt });
   } catch (error) {
+    first?.leave();
     show({
       title: "Couldn't start",
-      left: { label: "Sign out", run: () => (localStorage.clear(), location.reload()) },
+      left: { label: "Sign out", run: () => void wipe().then(() => (localStorage.clear(), location.reload())) },
       right: { label: "Retry", run: () => location.reload() },
       render: (root) => root.append(el("p", { className: "note error" }, reason(error))),
     });
     return;
   }
+  // The server has ended the session: what was saved of it goes.
+  client.on(HttpApiEvent.SessionLoggedOut, () => void wipe());
   // Many events arrive at once during a sync; one redraw covers them.
   let pending = false;
   let cost = 0;
@@ -281,18 +267,22 @@ async function open(session: Session): Promise<void> {
   void syncPush(client);
   // Coming back to the app reads what is on the screen.
   document.addEventListener("visibilitychange", () => !document.hidden && onChange?.());
-  // A notification can have started the app, with its chat in the address.
-  const wanted = /^#room=(.+)$/.exec(location.hash)?.[1];
-  if (wanted) history.replaceState(null, "", location.pathname);
-  // The row that was chosen, or had the focus, while loading.
-  const chosen = document.getElementById("title")!.textContent === "Opening…";
-  const at = before();
-  if (!(await isVerified(client))) verify();
-  else {
-    chats(at);
-    if (wanted) openRoom(decodeURIComponent(wanted));
-    else if (chosen && at) openRoom(at);
-  }
+  queue.onChange(() => (reading ? onChange?.() : changed()));
+  flush = sendQueued(client, queue);
+  keepSnapshot(client);
+  const verified = await isVerified(client);
+  // Where the person is on the first screen, or a notification's chat where there was none.
+  const was = first?.leave() ?? { room: undefined, focus: undefined, selection: undefined };
+  const hash = /^#room=(.+)$/.exec(location.hash)?.[1];
+  if (hash) history.replaceState(null, "", location.pathname);
+  const room = was.room ?? (hash && decodeURIComponent(hash));
+  // Someone in the middle of a chat is not taken out of it; Options has it too.
+  if (!verified && !was.room) return verify();
+  chats(was.focus);
+  if (!room) return;
+  openRoom(room);
+  const input = document.querySelector<HTMLInputElement>(".composer input");
+  if (input && was.selection) input.setSelectionRange(...was.selection);
 }
 
 function openRoom(roomId: string, draft?: string): void {
@@ -387,12 +377,12 @@ const unread = (room: Room) => room.getUnreadNotificationCount(NotificationCount
 function chats(focus?: string, limit = ROWS, archived = false): void {
   const screen: Screen = {
     title: archived ? "Archived" : "Chats",
-    back: archived ? () => chats() : undefined,
+    // On KaiOS, Back would close the app, and the next launch would load the account all over again.
+    back: archived ? () => chats() : kaios() ? () => hint(STAYS) : undefined,
     left: { label: "Options", run: () => options() },
     ok: { label: "Open", run: () => (document.activeElement as HTMLElement).click() },
     render: (root) => {
       const rooms = conversations(client, archived);
-      const kept: Row[] = [];
       for (const { room, pinned, unsure } of rooms.slice(0, limit)) {
         const last = lastMessage(room);
         // Only what is drawn is decrypted or asked for.
@@ -401,7 +391,10 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
         const count = unread(room);
         const name = nameOf(client, room);
         const marks = [pinned && "📌", !encrypted(room) && "🔓"].filter(Boolean).join("");
-        const about = [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
+        const waiting = queue.items(room.roomId);
+        const about = waiting.length
+          ? `✎ ${waiting.length} ${waiting.some((one) => one.failed) ? "not sent" : "waiting to send"}`
+          : [bridgeOf(room)?.name, last ? textOf(last, isBridged(room, last)) : ""].filter(Boolean).join(" · ");
         const row = el(
           "button",
           { className: count ? "row unread" : "row", onclick: () => chat(room, limit, archived) },
@@ -410,14 +403,7 @@ function chats(focus?: string, limit = ROWS, archived = false): void {
         );
         row.dataset.id = room.roomId;
         root.append(row);
-        const secret = encrypted(room) || last?.isEncrypted();
-        kept.push({
-          id: room.roomId,
-          title: `${marks ? `${marks} ` : ""}${name}`,
-          about: secret ? (bridgeOf(room)?.name ?? "") : about,
-        });
       }
-      if (!archived) remember(kept.slice(0, ROWS));
       if (rooms.length > limit) {
         const more = () => chats(undefined, limit + ROWS, archived);
         root.append(el("button", { className: "row", onclick: more }, el("b", {}, "More chats…")));
@@ -447,12 +433,18 @@ function options(focus = 0): void {
       [notificationsLabel(), () => void toggleNotifications().then(() => (void syncPush(client), options(1)))],
       ["Verify this phone", verify],
       ["Test calls on this phone", () => location.assign("./calltest/index.html")],
-      ["Sign out", () => menu("Sign out?", [["Keep me signed in", () => chats()], ["Sign out", signOut]], () => chats())],
+      ["Sign out", () => menu(signOutQuestion(), [["Keep me signed in", () => chats()], ["Sign out", signOut]], () => chats())],
       ["Push check", () => void pushCheck(options)],
+      ...(kaios() ? [["Close Samtal", () => window.close()] as [string, () => void]] : []),
     ],
     () => chats(),
   );
   document.querySelectorAll<HTMLElement>("#screen .row")[focus]?.focus();
+}
+
+function signOutQuestion(): string {
+  const unsent = queue.items().length;
+  return unsent ? `Sign out? ${unsent} unsent ${unsent === 1 ? "message is" : "messages are"} lost` : "Sign out?";
 }
 
 async function signOut(): Promise<void> {
@@ -485,8 +477,9 @@ function quotedIn(room: Room, eventId: string): MatrixEvent | undefined {
 
 function chat(room: Room, limit: number, archived: boolean, at: { focus?: string; draft?: string; said?: string } = {}): void {
   stop();
-  const input = el("input", { type: "text", placeholder: "Message", value: at.draft ?? "" });
+  const input = el("input", { type: "text", placeholder: "Message", value: at.draft ?? drafts.get(room.roomId) ?? "" });
   input.setAttribute("aria-label", "Message");
+  input.oninput = () => composing.get(room.roomId)?.edit || drafts.set(room.roomId, input.value);
   const list = el("div", { className: "chat" });
   const status = el("p", { className: "note error" }, at.said ?? "");
   const about = el("p", { className: "note about" });
@@ -518,12 +511,18 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     composing.delete(room.roomId);
     input.value = mode?.edit ? (mode.before ?? "") : "";
     status.textContent = "";
+    if (!mode?.edit) {
+      drafts.delete(room.roomId);
+      // A new message goes through the outbox, which keeps it until the server has it.
+      const replyTo = target && { id: target.getId()!, sender: target.getSender()! };
+      void queue.add({ roomId: room.roomId, text, encrypted: encrypted(room), ...(replyTo && { replyTo }) }).then(flush);
+      list.scrollTop = list.scrollHeight;
+      return draw();
+    }
     // An edit that changes nothing isn't sent.
-    if (mode?.edit && (!target || plainText(room, target) === text)) return draw();
-    const content = mode?.edit ? editContent(text, target!) : textContent(text, target);
-    client.sendMessage(room.roomId, content as any).catch((error) => {
-      if (!mode?.edit) input.value ||= text;
-      status.textContent = `Not ${mode?.edit ? "edited" : "sent"}: ${reason(error)}`;
+    if (!target || plainText(room, target) === text) return draw();
+    client.sendMessage(room.roomId, editContent(text, target) as any).catch((error) => {
+      status.textContent = `Not edited: ${reason(error)}`;
     });
     draw();
   };
@@ -561,8 +560,13 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     const more = room.getLiveTimeline().getPaginationToken(Direction.Backward);
     const top = el("button", { className: "row older", onclick: older }, "↑ Older messages");
     top.dataset.id = "older";
+    // What was on the first screen stays while the chat has less than that loaded.
+    const kept = events.length < 8 ? saved(room.roomId) : [];
+    const joins = kept.findIndex((one) => one.id === events[0]?.getId());
+    const sent = new Set(events.flatMap((event) => [event.getTxnId(), event.getUnsigned().transaction_id]));
     list.replaceChildren(
       ...(more ? [top] : []),
+      ...kept.slice(0, Math.max(joins, 0)).map(savedBubble),
       ...events.map((event) => {
         const mine = event.getSender() === client.getUserId();
         const writer = writerOf(room, event);
@@ -597,6 +601,7 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
         }
         return node;
       }),
+      ...queue.items(room.roomId).filter((one) => !sent.has(one.txnId)).map((one) => queuedBubble(queue, one)),
     );
     // What is being read stays where it is when something new arrives.
     if (focused) {
@@ -617,7 +622,8 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
   /** The message that has the focus, by its event. */
   const chosen = () => {
     const node = document.activeElement as HTMLElement | null;
-    return node?.classList.contains("msg") ? node.dataset.id : undefined;
+    // Only a message the SDK has: not one still to be sent, or one shown from what was saved.
+    return node?.classList.contains("msg") && room.findEventById(node.dataset.id!) ? node.dataset.id : undefined;
   };
   const reopen = (focus?: string, said?: string) => chat(room, limit, archived, { focus, draft: input.value, said });
   const actions = (eventId: string) => {
@@ -661,11 +667,15 @@ function chat(room: Room, limit: number, archived: boolean, at: { focus?: string
     title: nameOf(client, room),
     back,
     get left() {
+      const one = focusedQueued(queue);
+      if (one) return queuedKeys(queue, one, flush).left;
       const id = chosen();
       if (id) return { label: "Actions", run: () => actions(id) };
       return composing.has(room.roomId) ? { label: "Cancel", run: leaveMode } : { label: "Older", run: older };
     },
     get ok() {
+      const one = focusedQueued(queue);
+      if (one) return queuedKeys(queue, one, flush).ok;
       return document.activeElement === input
         ? { label: composing.get(room.roomId)?.edit ? "Save" : "Send", run: send }
         : opener();
@@ -742,7 +752,3 @@ async function photo(media: Media, back: () => void): Promise<void> {
     failed(reason(error));
   }
 }
-
-const session = savedSession();
-if (session) void open(session);
-else welcome();

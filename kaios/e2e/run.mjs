@@ -392,6 +392,150 @@ async function tapNotification() {
   step("a tapped notification brings the app forward on its chat, or opens it there");
 }
 
+/** Every string kept by the app outside the SDK's own stores, as someone reading its files would find it. */
+const inTheClear = (page) =>
+  page.evaluate(async () => {
+    const found = [JSON.stringify(localStorage)];
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) found.push(await (await cache.match(request)).text());
+    }
+    const done = (request) => new Promise((resolve, reject) => ((request.onsuccess = () => resolve(request.result)), (request.onerror = reject)));
+    const db = await done(indexedDB.open("samtal.instant"));
+    const key = await done(db.transaction("keys").objectStore("keys").get("key"));
+    if (!key || key.extractable) found.push("THE KEY CAN BE READ OUT");
+    const names = db.transaction("sealed").objectStore("sealed");
+    for (const one of await done(names.getAll())) found.push(new TextDecoder().decode(one.data));
+    db.close();
+    return found.join("\n");
+  });
+
+/** Restarts: what can be read and written before the account has loaded, and what becomes of what was written. */
+async function restarts({ page, alice, bob, chat, group, archived, gone, listed, press, phone, see, title, message, shot, hide, reply }) {
+  /** The messages of a chat with this text, as the other person has them. */
+  const copies = (roomId, body) =>
+    (bob.client.getRoom(roomId)?.getLiveTimeline().getEvents() ?? []).filter((e) => e.getContent().body === body);
+  // Putting the app away saves at once.
+  await hide(true);
+  await pause(2500);
+  await hide(false);
+
+  // The app's own code is held back: what is on the screen is the first bundle's.
+  let held;
+  let release = () => {};
+  const hold = () => (held = new Promise((resolve) => (release = resolve)));
+  await page.route("**/assets/main-*.js", async (route) => {
+    await held;
+    // A reload has given up on the ones it left behind.
+    await route.continue().catch(() => {});
+  });
+  hold();
+  await page.reload();
+  await title("Chats · updating");
+  await see("coffee").catch(() => {});
+  await listed(["Bob Berg", "Hiking group"], [...archived, ...gone]);
+  const kept = await inTheClear(page);
+  for (const secret of [reply, "coffee", "Hiking group", "walk 25", "THE KEY CAN BE READ OUT"]) {
+    if (kept.includes(secret)) throw new Error(`Found in the clear: ${secret}`);
+  }
+  step("the saved chats are on the first screen, and nothing of them is kept readable");
+  await shot("updating");
+  await page.locator(".row", { hasText: "Hiking group" }).focus();
+  await press("Enter");
+  await title("Hiking group");
+  await message("walk 25").waitFor();
+  const draft = page.getByLabel("Message");
+  await page.keyboard.type("Written before loading");
+  await press("Enter");
+  await message("Written before loading").locator("small", { hasText: "waiting to send" }).waitFor();
+  await page.keyboard.type("Never mind this");
+  await press("Enter");
+  await message("Never mind this").focus();
+  await page.locator("#sk-ok", { hasText: "Cancel send" }).waitFor();
+  await press("Enter");
+  await message("Never mind this").waitFor({ state: "detached" });
+  await shot("queued");
+  step("a saved chat is read and written in before the app has loaded, and a waiting message is cancelled");
+
+  await page.reload();
+  await title("Chats · updating");
+  await see("✎ 1 waiting to send");
+  await page.locator(".row", { hasText: "Hiking group" }).focus();
+  await press("Enter");
+  await message("Written before loading").waitFor();
+  await page.keyboard.type("half typed");
+  release();
+  await got(bob.client, group, (e) => e.getContent().body === "Written before loading" && e.isEncrypted(), "the queued message");
+  await message("Written before loading").locator("small", { hasText: "waiting" }).waitFor({ state: "detached" });
+  if ((await draft.inputValue()) !== "half typed") throw new Error(`Loading left ${await draft.inputValue()} typed`);
+  await title("Hiking group");
+  await pause(3000);
+  const times = copies(group, "Written before loading").length;
+  if (times !== 1 || copies(group, "Never mind this").length) throw new Error(`Sent ${times} times, or what was cancelled`);
+  step("it outlives a restart, is sent once and encrypted when the account has loaded, and what was typed stays");
+
+  // The server takes a message, and the app is gone before it hears so.
+  await draft.fill("");
+  let taken;
+  const arrived = new Promise((resolve) => (taken = resolve));
+  await page.route("**/rooms/*/send/**", async (route) => {
+    await route.fetch();
+    taken();
+  });
+  await draft.fill("Only once");
+  await press("Enter");
+  await arrived;
+  await page.reload();
+  await page.unroute("**/rooms/*/send/**");
+  await title(/^Chats$/);
+  await got(bob.client, group, (e) => e.getContent().body === "Only once", "the interrupted message");
+  await pause(5000);
+  if (copies(group, "Only once").length !== 1) throw new Error(`An interrupted send arrived ${copies(group, "Only once").length} times`);
+  await page.getByText("Hiking group").click();
+  await message("Only once").waitFor();
+  if ((await message("Only once").count()) !== 1) throw new Error("The message shows twice");
+  step("a send that a restart interrupted arrives once");
+  await phone("GoBack");
+
+  // What arrives while the app is closed is on the first screen, before the app has loaded.
+  await page.goto(new URL("icon-56.png", page.url()).href);
+  const rooms = bob.client.getRooms().filter((r) => !r.hasEncryptionStateEvent() && r.findEventById);
+  const bridged = rooms.find((r) => r.getLiveTimeline().getEvents().some((e) => e.getContent().body === "Hello from WhatsApp"));
+  await bob.client.sendTextMessage(bridged.roomId, "Sent while you were away");
+  await bob.client.sendTextMessage(chat, "Secret while you were away");
+  hold();
+  await page.goto(new URL("index.html", page.url()).href);
+  await title("Chats · updating");
+  await see("WhatsApp · Sent while you were away");
+  await page.getByText("New message, opening…").first().waitFor();
+  await page.locator(".row", { hasText: "WhatsApp" }).focus();
+  await press("Enter");
+  await message("Sent while you were away").waitFor();
+  await page.keyboard.type("Answered in the clear");
+  await press("Enter");
+  release();
+  await got(bob.client, bridged.roomId, (e) => e.getContent().body === "Answered in the clear" && !e.isEncrypted(), "the unencrypted queued message");
+  await message("Answered in the clear").locator("small", { hasText: "waiting" }).waitFor({ state: "detached" });
+  await phone("GoBack");
+  await see("Secret while you were away");
+  step("what arrived meanwhile is asked for at once: readable where it isn't encrypted, and then the rest");
+
+  // KaiOS would close the app on Back.
+  await title(/^Chats$/);
+  await page.evaluate(() => Object.defineProperty(navigator, "b2g", { value: {}, configurable: true }));
+  await phone("SoftLeft");
+  await page.getByText("Close Samtal").waitFor();
+  await phone("GoBack");
+  await page.locator(".row", { hasText: "Hiking group" }).waitFor();
+  await phone("GoBack");
+  await title("End goes home");
+  await title(/^Chats$/);
+  await page.evaluate(() => delete navigator.b2g);
+  await phone("SoftLeft");
+  await phone("GoBack");
+  step("on KaiOS, Back on the chat list stays in the app");
+}
+
 /** A file as another client sends it into an encrypted room; `spoiled` names a hash that isn't its own. */
 async function attach(sender, roomId, content, plain, spoiled = false) {
   const key = randomBytes(32);
@@ -499,6 +643,7 @@ async function main() {
     page.setDefaultTimeout(60_000);
     say(`Firefox ${browser.version()}`);
     await page.goto(`http://127.0.0.1:${APP_PORT}/`);
+    await see("Matrix account");
     await press("ArrowDown");
     await press("Enter");
     await page.getByLabel("Server", { exact: true }).fill(HOMESERVER);
@@ -566,28 +711,9 @@ async function main() {
     step("the reply arrived encrypted, and the other client read it");
     await phone("GoBack");
 
-    // The server is kept waiting, to see what there is meanwhile.
-    let release;
-    const held = new Promise((resolve) => (release = resolve));
-    await page.route("**/_matrix/client/versions", async (route) => {
-      await held;
-      await route.continue();
-    });
-    await page.reload();
-    await title("Chats · updating");
-    await listed(["Bob Berg", "Hiking group"], [...archived, ...gone]);
-    if (await page.getByText(reply).count()) throw new Error("The text of an encrypted message was stored in the clear");
-    await shot("updating");
-    await page.locator(".row", { hasText: "Hiking group" }).focus();
-    await press("Enter");
-    await title("Opening…");
-    release();
-    await message("walk 25").waitFor();
-    await page.unroute("**/_matrix/client/versions");
-    await phone("GoBack");
-    await see(reply);
-    step("after a restart the last list shows at once, and a chat chosen from it opens when the account has loaded");
-    await page.getByText("WhatsApp · Got it").click();
+    await phone("GoBack").catch(() => {});
+    await restarts({ page, alice, bob, chat, group, archived, gone, listed, press, phone, see, title, message, shot, hide, reply });
+    await page.getByText(/^WhatsApp · /).click();
     await see("Delivered");
     await see("Not encrypted");
     await shot("bridged");
@@ -734,7 +860,7 @@ async function main() {
     await phone("GoBack");
 
     const { content_uri } = await bob.client.uploadContent(picture, { type: "image/png" });
-    await page.getByText("WhatsApp · Got it").click();
+    await page.getByText(/^WhatsApp · /).click();
     const rooms = bob.client.getRooms().filter((r) => !r.hasEncryptionStateEvent());
     await bob.client.sendMessage(rooms[0].roomId, { ...photo, url: content_uri });
     await bubbles.first().waitFor();

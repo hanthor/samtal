@@ -5,9 +5,12 @@ small needs one list, one header and three soft keys (`src/ui.ts`).
 
 | Files | Do |
 | --- | --- |
-| `src/main.ts` | Screens |
+| `src/boot.ts`, `src/peek.ts` | The first screen, and what has arrived since it was saved. Loads without the SDK |
+| `src/main.ts` | The app's screens |
+| `src/vault.ts`, `src/snapshot.ts`, `src/saver.ts` | The encrypted store, and the saved chats in it |
+| `src/outbox.ts`, `src/queue.ts`, `src/sending.ts` | Messages written and not yet sent |
 | `src/matrix.ts` | Sign-in, sync, encryption keys, startup |
-| `src/chats.ts`, `src/inbox.ts`, `src/recency.ts`, `src/snapshot.ts` | What a room shows, which list it is in, its place, the saved list |
+| `src/chats.ts`, `src/inbox.ts`, `src/recency.ts` | What a room shows, which list it is in, its place |
 | `src/rules/` | Behaviour shared with Samtal for Android, checked against `../spec` |
 | `src/verify.ts` | Emoji verification |
 | `src/actions.ts`, `src/message-ui.ts`, `src/rules/features.ts` | Message actions, their screens, what a network allows |
@@ -52,8 +55,21 @@ packaged app.
 On an account with about 2400 rooms, startup on the phone took 55 s before the work below. Sync itself was under 1 s of
 that; most of the time was per-room processing. So the app avoids doing things for every room at launch:
 
-- **The last list shows at once.** Up to 40 rows are kept in `localStorage` (`src/snapshot.ts`) and drawn while the
-  account loads. The text of an encrypted message is not kept. A chat chosen from this list opens when loading ends.
+- **The first screen is its own small bundle** (`src/boot.ts`, about 25 KB with its styles). It draws the saved chats,
+  opens them and takes typing, then loads `matrix-js-sdk` and the encryption. When the account has loaded, the app takes
+  over where the person is, with what they typed and its cursor.
+- **What has arrived is asked for at once** (`src/peek.ts`): one `/sync` from the saved token, with a small filter.
+  Unencrypted messages show at once; encrypted ones as "New message, opening…" until the encryption has loaded, which is
+  long before the rooms have. It only reads. The token is one the SDK has finished with, so nothing the SDK still needs
+  is taken from the server. Chats below the 200 saved ones aren't shown this way.
+- **Three requests are no longer waited for** once the account has been loaded before: `/versions` and the filter are
+  remembered, and the push rules come with the saved account data. Capabilities and the call transports are asked for
+  after loading. All are refreshed then. The SDK has no options for this, so `defer` in `src/matrix.ts` wraps
+  `getOrCreateFilter`, `getPushRules`, `http.authedRequest` and two private services: check it when upgrading the SDK.
+  The SDK asks for a TURN server only for legacy calls, which are off.
+- **Keys get a turn.** The SDK handles every room in one run of microtasks, so a key press waited for all of them.
+  `src/matrix.ts` wraps `SyncApi.injectRoomEvents` to yield every 100 ms. Reading the saved store and loading the SDK's
+  code still block, in shorter stretches.
 - **Three events a chat** on the first sync (`initialSyncLimit`), with members lazily loaded, and no presence or typing.
   An opened chat loads more.
 - **Nothing is decrypted while loading.** Screens decrypt what they draw.
@@ -67,11 +83,28 @@ that; most of the time was per-room processing. So the app avoids doing things f
 - **The SDK's log is cut to warnings and errors.**
 - **Redraws are throttled** by what the last one cost, between 0.2 and 2 s.
 
-The price of the saved list is that a chat's name, and the text of unencrypted messages, are stored in the clear.
+### Measured
 
-Measurements, against a local server with 2800 chats on a desktop: the first sign-in's list went from 8.2 s to 4.3 s, a
-later launch from 5.1 s to 3.0 s with names on screen after 0.2 s, and drawing the list from 52 ms to 22 ms. On the
-phone, the first launch after this work took roughly 70 s with no saved list; a second launch has not been timed.
+`e2e/perf.mjs`: a local Synapse with 2400 chats, Firefox 123 given 0.15 of a desktop processor, 1 s added to every
+request, a restart of a signed-in app, the median of three. The same hour for both builds, on a shared computer (times
+moved by about a quarter with its load).
+
+| After a cold start | Before | After |
+| --- | --- | --- |
+| Chat names on screen | 3.1 s | 1.5 s |
+| A recent message readable in its chat | 44 s | 1.7 s |
+| The message box takes typing | 38 s | 1.7 s |
+| A message that arrived while closed is readable | 46 s | 13 s |
+| The account has loaded | 38 s | 39 s |
+| What was typed at once has arrived at the server | 53 s | 53 s |
+
+Loading and sending are no faster. In both, one stretch of about 5 s blocks the keys while the saved rooms are read and
+made; after the change it falls while someone may already be typing, and their keys wait for it. With 0.5 of a processor
+(measured before the last two tuning changes): readable and typeable 9 s and 7.5 s before, 1.2 s after; loaded 7.5 s
+and 7.2 s.
+
+On the phone, before this work, IndexedDB and encryption took about 9 s to open, the requests before the first sync
+about 6 s, and the rooms about 35 s. The times after it have not been taken on a phone.
 
 Sliding sync is not used: Beeper's leaves out every bridged chat (SYN-1).
 
@@ -92,8 +125,73 @@ for those addresses come from two places:
   derived from the key backup's private key, so the server can't read it. The format is in
   [`../../spec/requirements.md`](../../spec/requirements.md).
 
-The phone's own contacts win. The maps are held in memory, but names that are on screen reach the saved chat list
-(`localStorage`) and the push worker's list of chat names (Cache Storage), both in the clear.
+The phone's own contacts win. The maps are held in memory, but names that are on screen reach the saved chats and the
+push worker's list of chat names, both encrypted ([below](#what-is-kept-on-the-phone)), and the phone's notifications.
+
+## What is kept on the phone
+
+| What | Where | Encrypted at rest |
+| --- | --- | --- |
+| Titles of 200 chats and their last line; 20 messages of each of the 20 most recent, decrypted, cut at 2000 characters | IndexedDB `samtal.instant` | By the app |
+| Messages waiting to be sent | IndexedDB `samtal.instant` | By the app |
+| Chat names for push | Cache Storage | By the app |
+| Access token, and when each chat last had a message (with room IDs) | `localStorage`, Cache Storage | No |
+| Rooms, state, and events as the server sent them (encrypted messages stay encrypted) | IndexedDB, the SDK's | No |
+| Encryption keys | IndexedDB, the SDK's | No (no pickle key is set) |
+
+**What the app's encryption is worth.** The key is AES-GCM, made by WebCrypto as non-extractable and stored in the same
+IndexedDB. No script can read the key's bytes, and names and messages don't lie in the files as readable text. It does
+not protect against much else:
+
+- Any script that runs on this origin can use the key and read everything.
+- Whoever can copy the phone's storage (root, or a forensic image) has the key with the data. Gecko's files hold the
+  key's bytes; non-extractable is a rule of the API, not of the disk.
+- The phone asks for nothing before showing the saved messages. Whoever holds it unlocked can read them at once, also
+  with no network, and after the account has signed this device out elsewhere until the app next hears from the server.
+
+The saved chats are written when the app is put away, when a message is deleted, and otherwise from 20 s after loading,
+so that a launch's sending comes first. If KaiOS kills the app sooner, the next launch shows the earlier ones.
+
+Signing out deletes the store and its key, and so does the server ending the session once the app learns of it. A
+message deleted while the app runs leaves the saved chats within a moment; one deleted while it is closed, at the next
+launch. Disappearing-message timers are not applied to what is saved. Before this, the saved list held names, contact
+names among them, in the clear in `localStorage`; it is removed at the first launch.
+
+## Sending
+
+A new message or reply is written to the outbox before it is sent (`src/outbox.ts`). Edits, reactions, deletions and
+forwarding are not queued; they need the account loaded.
+
+- It is sent only after a live `/sync`, never on the strength of the saved state.
+- A chat that is or was encrypted gets it encrypted or not at all. For one written before loading, into a chat that
+  seems unencrypted, the server is asked first whether it is.
+- Each has one transaction ID for life, so a send that a restart interrupted is tried again with the same ID and the
+  server answers with the event it already has. Servers forget IDs; after 30 minutes the app doesn't retry by itself but
+  says the message may already have been sent.
+- Order is kept within a chat. Offline, it waits; refused, it stays with the reason until sent again or deleted.
+- "Cancel send" is offered until it is on its way. After a failed attempt it reads "Stop trying": the server may have it.
+
+## Staying open
+
+A launch costs far more than staying open. Under KaiOS (`navigator.b2g`), Back on the chat list is taken by the app
+and says "End goes home", and Options → Close Samtal closes it. KaiOS offers a page no way to hide itself, so Back
+can't do that. **Only a phone can show** whether Back really stays, whether End leaves the app running or closes it on
+the Flip 4, how soon KaiOS kills a hidden app for memory, whether it keeps syncing, and what that does to the battery.
+
+## Moving the SDK to a worker
+
+Not done. It would keep the keys and the screen responsive through loading, but not make loading shorter. It takes:
+
+- A dedicated worker owning the client, sync, crypto (the WebAssembly and both IndexedDB stores work there) and the
+  outbox, with a message protocol for every screen: list rows, timelines, actions, media, verification, contacts.
+- `main.ts`, `message-ui.ts`, `call*.ts`, `notify.ts` and `push.ts` rewritten against plain data, not SDK objects. This
+  is most of the app.
+- Replacements for what a worker lacks: `localStorage` (the SDK's store, the session), `document.visibilitychange`,
+  `Notification` click handling, `navigator.b2g` contacts, and WebRTC, so calls stay on the page and need the SDK's
+  to-device and room-state traffic carried across.
+- A check on the phone that KaiOS 4 allows WebAssembly in a worker under its CSP.
+
+A SharedWorker or the service worker won't do: the first isn't known to help here, and KaiOS ends the second after 30 s.
 
 ## Inbox rules
 

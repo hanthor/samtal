@@ -13,15 +13,23 @@ import {
 } from "matrix-js-sdk";
 import { decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sdk/lib/crypto-api";
 import { type Logger, logger as sdkLogger } from "matrix-js-sdk/lib/logger";
+import { SyncApi } from "matrix-js-sdk/lib/sync";
 
+import { breathe } from "./breathe.ts";
+import type { Raw } from "./peek.ts";
 import { serverNameFromMxid } from "./rules/servers.ts";
+import { SESSION, type Session } from "./session.ts";
+import { wipe } from "./vault.ts";
 
-export interface Session {
-  baseUrl: string;
-  userId: string;
-  deviceId: string;
-  accessToken: string;
-}
+export { savedSession, type Session } from "./session.ts";
+
+// Loading works through thousands of rooms one after another without ever letting go: a key press waited for all of
+// them. The SDK has no hook for it, so the step that every room goes through is wrapped.
+const inject = SyncApi.prototype.injectRoomEvents;
+SyncApi.prototype.injectRoomEvents = async function (this: SyncApi, ...args: any[]) {
+  await breathe();
+  return (inject as (...all: any[]) => Promise<void>).apply(this, args);
+} as typeof inject;
 
 /** The SDK narrates every step through the console, which costs the phone seconds at each launch. */
 const quiet: Logger = {
@@ -34,15 +42,11 @@ const quiet: Logger = {
 };
 (sdkLogger as unknown as { setLevel(level: "warn"): void }).setLevel("warn");
 
-const SESSION = "samtal.session";
+const VERSIONS = "samtal.versions";
+const FILTER = "samtal.filter";
 const STORE = "samtal";
 const FIRST_PAGE = 3;
 let secretKey: Uint8Array<ArrayBuffer> | undefined;
-
-export function savedSession(): Session | undefined {
-  const json = localStorage.getItem(SESSION);
-  return json ? (JSON.parse(json) as Session) : undefined;
-}
 
 /** Turns a server name or address into the address of its client API. */
 export async function resolveServer(input: string): Promise<string> {
@@ -80,6 +84,71 @@ function whileLoading(client: MatrixClient, listeners: (readonly [any, any])[]):
   };
 }
 
+/**
+ * The requests that the SDK makes one after another before it syncs, answered from last time where the account has
+ * been loaded before, and asked again once it has: call the answer then.
+ */
+function defer(client: MatrixClient, saved: boolean): () => void {
+  const later: (() => unknown)[] = [];
+  const api = client as any;
+
+  // The filter's ID: the server keeps filters, and the SDK would ask for this one at every launch.
+  const filtered = client.getOrCreateFilter.bind(client);
+  client.getOrCreateFilter = async (name, filter) => {
+    const definition = JSON.stringify(filter.getDefinition());
+    const kept = JSON.parse(localStorage.getItem(FILTER) ?? "null");
+    if (kept?.definition === definition) return kept.id as string;
+    const id = await filtered(name, filter);
+    localStorage.setItem(FILTER, JSON.stringify({ definition, id }));
+    return id;
+  };
+  client.on(ClientEvent.Sync, (_state, _before, data) => {
+    const code = (data?.error as { errcode?: string } | undefined)?.errcode;
+    if (code === "M_UNKNOWN" || code === "M_NOT_FOUND") localStorage.removeItem(FILTER);
+  });
+
+  // What the server speaks changes when it is upgraded, not between two launches.
+  const request = client.http.authedRequest.bind(client.http) as (...all: any[]) => Promise<any>;
+  let answered = false;
+  client.http.authedRequest = (async (...args: any[]) => {
+    if (args[1] !== "/_matrix/client/versions") return request(...args);
+    const kept = !answered && localStorage.getItem(VERSIONS);
+    answered = true;
+    if (kept) {
+      later.push(async () => localStorage.setItem(VERSIONS, JSON.stringify(await request(...args))));
+      return JSON.parse(kept);
+    }
+    const response = await request(...args);
+    localStorage.setItem(VERSIONS, JSON.stringify(response));
+    return response;
+  }) as typeof client.http.authedRequest;
+
+  if (saved) {
+    // The push rules are in the saved account data, which sets them as it loads; the SDK would wait for the
+    // server's before that, and then write its own answer over them.
+    let rules = client.pushRules;
+    Object.defineProperty(client, "pushRules", { get: () => rules, set: (value) => value && (rules = value), configurable: true });
+    const ask = client.getPushRules.bind(client);
+    client.getPushRules = () => {
+      client.getPushRules = ask;
+      later.push(ask);
+      return Promise.resolve(rules!);
+    };
+    // Nothing is shown that needs what the server can do, or where its calls go through.
+    for (const name of ["serverCapabilitiesService", "cachedRtcTransports"]) {
+      const service = api[name];
+      const start = service.start.bind(service);
+      service.start = () => later.push(start);
+    }
+  }
+  return () => setTimeout(() => later.splice(0).forEach((run) => void Promise.resolve(run()).catch(() => {})), 3000);
+}
+
+export interface Early {
+  /** The encryption is ready, the account not yet: messages can be opened. */
+  decrypt?: (open: (raw: Raw) => Promise<{ type: string; content: Record<string, any> } | undefined>) => void;
+}
+
 /** SRV-2: whether the server takes a password, the one way this app has beside Beeper's code. */
 export async function takesPassword(baseUrl: string): Promise<boolean> {
   const { flows } = await createClient({ baseUrl }).loginFlows();
@@ -101,7 +170,7 @@ export async function login(baseUrl: string, request: LoginRequest): Promise<Ses
   return session;
 }
 
-export async function start(session: Session): Promise<MatrixClient> {
+export async function start(session: Session, early: Early = {}): Promise<MatrixClient> {
   // Kept across launches, so that only the first sync downloads every chat.
   const store = new IndexedDBStore({ indexedDB, localStorage, dbName: STORE });
   const client = createClient({
@@ -132,7 +201,15 @@ export async function start(session: Session): Promise<MatrixClient> {
   const saved = !!(await store.getSavedSyncToken());
   const events = [RoomStateEvent.Events, RoomMemberEvent.Membership] as const;
   const earlier = events.map((name) => new Set<unknown>(client.listeners(name)));
+  const caughtUp = defer(client, saved);
   await client.initRustCrypto({ cryptoDatabasePrefix: STORE });
+  // Before loading turns decryption off: what the first screen is waiting to read.
+  const decrypt = client.decryptEventIfNeeded.bind(client);
+  early.decrypt?.(async (raw) => {
+    const event = client.getEventMapper({ decrypt: false })(raw);
+    await decrypt(event);
+    return event.isDecryptionFailure() ? undefined : { type: event.getType(), content: event.getContent() };
+  });
   const resume = whileLoading(
     client,
     // What the encryption listens with: the listeners that it has just added.
@@ -154,6 +231,7 @@ export async function start(session: Session): Promise<MatrixClient> {
   // Sliding sync is no way out: Beeper's leaves out every bridged chat (SYN-1).
   await client.startClient({ initialSyncLimit: FIRST_PAGE, lazyLoadMembers: true, filter });
   await ready;
+  caughtUp();
   return client;
 }
 
@@ -193,5 +271,6 @@ export async function logout(client: MatrixClient): Promise<void> {
   // A server that can't be reached must not keep the account on the phone.
   await client.logout(true).catch(() => client.stopClient());
   await client.clearStores({ cryptoDatabasePrefix: STORE }).catch(() => {});
+  await wipe();
   localStorage.clear();
 }
