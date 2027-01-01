@@ -41,6 +41,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - run: npm test
       # The shared requirements' cases, once spec/ is on the branch.
       - name: Shared vectors
         run: if [ -f ../spec/run.mjs ]; then npm run spec; fi

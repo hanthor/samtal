@@ -8,9 +8,10 @@ async function start() {
     const app = document.createElement('link');
     Object.assign(app, { rel: 'preload', as: 'script', href: 'samtal.js' });
     document.head.append(app);
-    const [core, files, calls, alerts, voice] = await Promise.all(['samtal_core', 'files', 'calls', 'alerts', 'voice'].map(name => import(`./${name}.js`)));
+    const [core, files, calls, alerts, voice, intl] = await Promise.all(['samtal_core', 'files', 'calls', 'alerts', 'voice', 'intl'].map(name => import(`./${name}.js`)));
     await core.default();
     globalThis.samtalCore = core;
+    globalThis.samtalIntl = intl;
     globalThis.samtalFiles = files;
     globalThis.samtalCalls = calls;
     globalThis.samtalAlerts = alerts;
