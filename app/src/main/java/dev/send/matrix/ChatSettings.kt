@@ -48,8 +48,16 @@ data class ChatSettings(
 internal const val MUTE_FOREVER = Long.MAX_VALUE
 
 /** Reads the `dev.send.chats` account data; entries that hold nothing (or something that has expired) are left out. The timed mute keeps the names it had as "snooze". */
-internal fun parseChatSettings(json: String?, nowMillis: Long = System.currentTimeMillis()): Map<String, ChatSettings> {
-    val rooms = json?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject("rooms") ?: return emptyMap()
+internal fun parseChatSettings(json: String?, nowMillis: Long = System.currentTimeMillis()): Map<String, ChatSettings> =
+    parseChatSettings(json?.let { runCatching { JSONObject(it) }.getOrNull() }, nowMillis)
+
+/**
+ * As above, from account data already parsed: the server's copy arrives as a [JSONObject], and turning it back
+ * into text only to parse it again serialised and re-parsed the whole of it (every conversation's settings)
+ * on every read.
+ */
+internal fun parseChatSettings(data: JSONObject?, nowMillis: Long = System.currentTimeMillis()): Map<String, ChatSettings> {
+    val rooms = data?.optJSONObject("rooms") ?: return emptyMap()
     return rooms.keys().asSequence().mapNotNull { id ->
         val entry = rooms.optJSONObject(id) ?: return@mapNotNull null
         val settings = ChatSettings(

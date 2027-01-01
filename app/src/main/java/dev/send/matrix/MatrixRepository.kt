@@ -3155,7 +3155,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     private suspend fun readChatSettings(): Map<String, ChatSettings> =
         serverAccountDataJson(CHAT_SETTINGS_EVENT_TYPE).fold(
-            onSuccess = { parseChatSettings(it?.toString()) },
+            onSuccess = { parseChatSettings(it) },
             onFailure = { _chatSettings.value ?: parseChatSettings(requireClient().accountData(CHAT_SETTINGS_EVENT_TYPE)) },
         )
 
@@ -3947,6 +3947,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 key = key,
             )
         }
+        val (reactions, reactionSenders) = reactionsOf(event)
         if (kind is MsgLikeKind.UnableToDecrypt) {
             // Kept in the timeline as a placeholder; the SDK swaps in the decrypted event once the key arrives.
             return MatrixMessage(
@@ -3955,8 +3956,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 text = "",
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
-                reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+                reactions = reactions,
+                reactionSenders = reactionSenders,
                 status = status,
                 decryptionFailure = decryptionFailureOf(kind.msg),
                 senderName = senderName,
@@ -3973,8 +3974,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 text = "",
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
-                reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+                reactions = reactions,
+                reactionSenders = reactionSenders,
                 attachment = MatrixAttachment(
                     kind = AttachmentKind.Sticker,
                     filename = kind.body.ifBlank { str(R.string.sticker) },
@@ -4003,8 +4004,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 text = str(R.string.live_location),
                 own = event.isOwn,
                 timestampMillis = event.timestamp.toLong(),
-                reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+                reactions = reactions,
+                reactionSenders = reactionSenders,
                 location = live.locations.maxByOrNull { it.ts }?.let { parseGeoUri(it.geoUri) },
                 live = LiveLocationMessage(endsMillis = (live.ts + live.timeoutMs).toLong(), stopped = !live.isLive),
                 status = status,
@@ -4041,8 +4042,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             typed = text.takeIf { formatted != null },
             own = event.isOwn,
             timestampMillis = event.timestamp.toLong(),
-            reactions = event.reactions.map { it.key },
-                reactionSenders = reactionSendersOf(event),
+            reactions = reactions,
+            reactionSenders = reactionSenders,
             attachment = attachment,
             mentions = mentionedNames(html),
             mentionsMe = ownUserId != null && mentionsPerson(html, message.body, ownUserId),
@@ -4085,9 +4086,6 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             else -> ReplyQuote(quotedId, sender = null, own = false, text = null)
         }
     }
-
-    private fun reactionSendersOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): Map<String, List<String>> =
-        event.reactions.associate { reaction -> reaction.key to reaction.senders.map { it.senderId } }
 
     private fun decryptionFailureOf(message: EncryptedMessage): DecryptionFailure =
         when ((message as? EncryptedMessage.MegolmV1AesSha2)?.cause) {

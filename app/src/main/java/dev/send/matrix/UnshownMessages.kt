@@ -77,9 +77,26 @@ internal fun albumLine(count: Int): String = when (count) {
     else -> plural(R.plurals.album_with_items_that_samtal_cant_show, count)
 }
 
+/**
+ * A message's reactions and who left each, gathered in one pass: listing the keys and then walking the
+ * reactions again for their senders traversed them twice for every message converted. Most messages have
+ * none, and those allocate neither list nor map.
+ */
+internal fun reactionsOf(event: EventTimelineItem): Pair<List<String>, Map<String, List<String>>> {
+    if (event.reactions.isEmpty()) return emptyList<String>() to emptyMap()
+    val keys = ArrayList<String>(event.reactions.size)
+    val senders = LinkedHashMap<String, List<String>>(event.reactions.size)
+    for (reaction in event.reactions) {
+        keys += reaction.key
+        senders[reaction.key] = reaction.senders.map { it.senderId }
+    }
+    return keys to senders
+}
+
 /** The parts of a message that don't depend on what it says. */
 internal fun messageFrame(item: TimelineItem, event: EventTimelineItem, ownUserId: String?): MatrixMessage {
     val profile = event.senderProfile as? ProfileDetails.Ready
+    val (reactions, reactionSenders) = reactionsOf(event)
     return MatrixMessage(
         id = when (val identifier = event.eventOrTransactionId) {
             is EventOrTransactionId.EventId -> identifier.eventId
@@ -89,8 +106,8 @@ internal fun messageFrame(item: TimelineItem, event: EventTimelineItem, ownUserI
         text = "",
         own = event.isOwn,
         timestampMillis = event.timestamp.toLong(),
-        reactions = event.reactions.map { it.key },
-        reactionSenders = event.reactions.associate { reaction -> reaction.key to reaction.senders.map { it.senderId } },
+        reactions = reactions,
+        reactionSenders = reactionSenders,
         status = when (event.localSendState) {
             is EventSendState.NotSentYet -> DeliveryStatus.Sending
             is EventSendState.SendingFailed -> DeliveryStatus.Failed

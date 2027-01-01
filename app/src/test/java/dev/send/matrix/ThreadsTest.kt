@@ -142,6 +142,22 @@ class ThreadsTest {
         assertFalse(reads.anyUnread("!b") { 0 })
         assertEquals(1, saves)
         assertSame(waiting, reads.waiting.value)
+        // Notes and reads that say nothing new keep and publish nothing: the newest message of a
+        // conversation is noted again on every conversion of the list.
+        reads.note("!a", "\$9", 5_000, own = false)
+        saves = 0
+        val noted = reads.waiting.value
+        reads.note("!a", "\$9", 5_000, own = false)
+        reads.note("!a", "\$9", 4_000, own = false)
+        reads.note("!a", "\$absent", 6_000, own = true)
+        reads.markRead("!a", "\$absent", 6_000)
+        assertEquals(0, saves)
+        assertSame(noted, reads.waiting.value)
+        val read = reads.read.value
+        reads.markRead("!a", "\$absent", 6_000)
+        reads.markRead("!a", "\$absent", 5_000)
+        assertSame(read, reads.read.value)
+        assertTrue(reads.anyUnread("!a") { 0 })
     }
 
     @Test

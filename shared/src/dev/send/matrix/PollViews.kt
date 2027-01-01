@@ -140,12 +140,18 @@ internal fun pollTally(poll: Poll, ownUserId: String?): PollTally {
     // stops nothing else winning.
     val counts = poll.votes.mapValues { it.value.size }
     val voters = HashSet<String>()
+    // What this account chose, gathered on the same pass: asking [Poll.chosenBy] afterwards rescanned
+    // every answer's voters for the one name this pass already walks past.
+    val chosen = LinkedHashSet<String>()
     var most = 0
     for (option in poll.options) {
-        voters.addAll(poll.votes[option.id].orEmpty())
+        for (voter in poll.votes[option.id].orEmpty()) {
+            voters += voter
+            if (voter == ownUserId) chosen += option.id
+        }
         most = maxOf(most, counts[option.id] ?: 0)
     }
-    return PollTally(voters.size, poll.chosenBy(ownUserId), counts, most)
+    return PollTally(voters.size, chosen, counts, most)
 }
 
 /** A poll being written. */
