@@ -1,6 +1,7 @@
 package dev.send.matrix
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -36,6 +37,9 @@ data class SwipeActions(val start: SwipeAction = SwipeAction.Archive, val end: S
  */
 class SendSettings private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // The per-room sender picks live in their own file: there can be one per room, and in the
+    // settings file every setting written dragged the whole map along with it.
+    private val sendAsPrefs = context.applicationContext.getSharedPreferences(SEND_AS_PREFS, Context.MODE_PRIVATE)
 
     private val _theme = MutableStateFlow(
         prefs.getString(KEY_THEME, null)?.let { saved -> ThemeChoice.entries.firstOrNull { it.name == saved } } ?: ThemeChoice.System,
@@ -47,6 +51,7 @@ class SendSettings private constructor(context: Context) {
     val wallpaperColors: StateFlow<Boolean> = _wallpaperColors.asStateFlow()
 
     fun setWallpaperColors(enabled: Boolean) {
+        if (enabled == _wallpaperColors.value) return
         prefs.edit().putBoolean(KEY_WALLPAPER_COLORS, enabled).apply()
         _wallpaperColors.value = enabled
     }
@@ -56,13 +61,15 @@ class SendSettings private constructor(context: Context) {
     val networkMarks: StateFlow<Boolean> = _networkMarks.asStateFlow()
 
     fun setNetworkMarks(enabled: Boolean) {
+        if (enabled == _networkMarks.value) return
         prefs.edit().putBoolean(KEY_NETWORK_MARKS, enabled).apply()
         _networkMarks.value = enabled
     }
 
-    private val _sendAs = MutableStateFlow(
-        runCatching { org.json.JSONObject(prefs.getString(KEY_SEND_AS, null) ?: "{}").let { saved -> saved.keys().asSequence().associateWith(saved::getString) } }.getOrDefault(emptyMap()),
-    )
+    private val loadedSenders = loadSenders(prefs, sendAsPrefs)
+    /** The old copy is still in the settings file (its move could not be finished); see [loadSenders]. */
+    private var sendersInSettings = loadedSenders.second
+    private val _sendAs = MutableStateFlow(loadedSenders.first)
     /** The account picked last to write from, by room, for rooms that several accounts are in. */
     val sendAs: StateFlow<Map<String, String>> = _sendAs.asStateFlow()
 
@@ -72,7 +79,21 @@ class SendSettings private constructor(context: Context) {
     fun forgetSender(accountId: String) = keepSenders(_sendAs.value.filterValues { it != accountId })
 
     private fun keepSenders(senders: Map<String, String>) {
-        prefs.edit().run { if (senders.isEmpty()) remove(KEY_SEND_AS) else putString(KEY_SEND_AS, org.json.JSONObject(senders).toString()) }.apply()
+        // The whole map is one blob; picking the same sender again writes nothing. A move
+        // still to finish is retried even then.
+        if (senders == _sendAs.value && !sendersInSettings) return
+        // Written even when empty: "{}" in the new file is what says the move happened, so
+        // an old copy left behind can never bring signed-out senders back.
+        val json = org.json.JSONObject(senders).toString()
+        if (sendersInSettings) {
+            // On disk in its new home before the old copy goes, as in [loadSenders].
+            if (sendAsPrefs.edit().putString(KEY_SEND_AS, json).commit()) {
+                prefs.edit().remove(KEY_SEND_AS).apply()
+                sendersInSettings = false
+            }
+        } else {
+            sendAsPrefs.edit().putString(KEY_SEND_AS, json).apply()
+        }
         _sendAs.value = senders
     }
 
@@ -110,6 +131,7 @@ class SendSettings private constructor(context: Context) {
     val smartReplies: StateFlow<Boolean> = _smartReplies.asStateFlow()
 
     fun setSmartReplies(enabled: Boolean) {
+        if (enabled == _smartReplies.value) return
         prefs.edit().putBoolean(KEY_SMART_REPLIES, enabled).apply()
         _smartReplies.value = enabled
     }
@@ -119,6 +141,7 @@ class SendSettings private constructor(context: Context) {
     val smartReplySends: StateFlow<Boolean> = _smartReplySends.asStateFlow()
 
     fun setSmartReplySends(enabled: Boolean) {
+        if (enabled == _smartReplySends.value) return
         prefs.edit().putBoolean(KEY_SMART_REPLY_SENDS, enabled).apply()
         _smartReplySends.value = enabled
     }
@@ -128,6 +151,7 @@ class SendSettings private constructor(context: Context) {
     val downloadOnMobile: StateFlow<Boolean> = _downloadOnMobile.asStateFlow()
 
     fun setDownloadOnMobile(enabled: Boolean) {
+        if (enabled == _downloadOnMobile.value) return
         prefs.edit().putBoolean(KEY_DOWNLOAD_MOBILE, enabled).apply()
         _downloadOnMobile.value = enabled
     }
@@ -137,6 +161,7 @@ class SendSettings private constructor(context: Context) {
     val downloadRoaming: StateFlow<Boolean> = _downloadRoaming.asStateFlow()
 
     fun setDownloadRoaming(enabled: Boolean) {
+        if (enabled == _downloadRoaming.value) return
         prefs.edit().putBoolean(KEY_DOWNLOAD_ROAMING, enabled).apply()
         _downloadRoaming.value = enabled
     }
@@ -146,6 +171,7 @@ class SendSettings private constructor(context: Context) {
     val previewsWifiOnly: StateFlow<Boolean> = _previewsWifiOnly.asStateFlow()
 
     fun setPreviewsWifiOnly(enabled: Boolean) {
+        if (enabled == _previewsWifiOnly.value) return
         prefs.edit().putBoolean(KEY_PREVIEWS_WIFI_ONLY, enabled).apply()
         _previewsWifiOnly.value = enabled
     }
@@ -155,6 +181,7 @@ class SendSettings private constructor(context: Context) {
     val transcripts: StateFlow<Boolean> = _transcripts.asStateFlow()
 
     fun setTranscripts(enabled: Boolean) {
+        if (enabled == _transcripts.value) return
         prefs.edit().putBoolean(KEY_TRANSCRIPTS, enabled).apply()
         _transcripts.value = enabled
     }
@@ -164,6 +191,7 @@ class SendSettings private constructor(context: Context) {
     val streetMaps: StateFlow<Boolean> = _streetMaps.asStateFlow()
 
     fun setStreetMaps(enabled: Boolean) {
+        if (enabled == _streetMaps.value) return
         prefs.edit().putBoolean(KEY_STREET_MAPS, enabled).apply()
         _streetMaps.value = enabled
     }
@@ -173,6 +201,7 @@ class SendSettings private constructor(context: Context) {
     val detailedLogs: StateFlow<Boolean> = _detailedLogs.asStateFlow()
 
     fun setDetailedLogs(enabled: Boolean) {
+        if (enabled == _detailedLogs.value) return
         prefs.edit().putBoolean(KEY_DETAILED_LOGS, enabled).apply()
         _detailedLogs.value = enabled
     }
@@ -182,6 +211,7 @@ class SendSettings private constructor(context: Context) {
     val readReceipts: StateFlow<Boolean> = _readReceipts.asStateFlow()
 
     fun setReadReceipts(enabled: Boolean) {
+        if (enabled == _readReceipts.value) return
         prefs.edit().putBoolean(KEY_READ_RECEIPTS, enabled).apply()
         _readReceipts.value = enabled
     }
@@ -191,6 +221,7 @@ class SendSettings private constructor(context: Context) {
     val typingIndicators: StateFlow<Boolean> = _typingIndicators.asStateFlow()
 
     fun setTypingIndicators(enabled: Boolean) {
+        if (enabled == _typingIndicators.value) return
         prefs.edit().putBoolean(KEY_TYPING, enabled).apply()
         _typingIndicators.value = enabled
     }
@@ -200,6 +231,7 @@ class SendSettings private constructor(context: Context) {
     val contactRows: StateFlow<Boolean> = _contactRows.asStateFlow()
 
     fun setContactRows(enabled: Boolean) {
+        if (enabled == _contactRows.value) return
         prefs.edit().putBoolean(KEY_CONTACT_ROWS, enabled).apply()
         _contactRows.value = enabled
     }
@@ -209,6 +241,7 @@ class SendSettings private constructor(context: Context) {
     val contactRowsLost: StateFlow<Boolean> = _contactRowsLost.asStateFlow()
 
     fun setContactRowsLost(lost: Boolean) {
+        if (lost == _contactRowsLost.value) return
         prefs.edit().putBoolean(KEY_CONTACT_ROWS_LOST, lost).apply()
         _contactRowsLost.value = lost
     }
@@ -218,6 +251,7 @@ class SendSettings private constructor(context: Context) {
     val photoQuality: StateFlow<PhotoQuality> = _photoQuality.asStateFlow()
 
     fun setPhotoQuality(quality: PhotoQuality) {
+        if (quality == _photoQuality.value) return
         prefs.edit().putString(KEY_PHOTO_QUALITY, quality.name).apply()
         _photoQuality.value = quality
     }
@@ -227,49 +261,58 @@ class SendSettings private constructor(context: Context) {
     val undoSendSeconds: StateFlow<Int> = _undoSendSeconds.asStateFlow()
 
     fun setUndoSendSeconds(seconds: Int) {
+        if (seconds == _undoSendSeconds.value) return
         prefs.edit().putInt(KEY_UNDO_SEND, seconds).apply()
         _undoSendSeconds.value = seconds
     }
 
     fun setPinchToZoom(enabled: Boolean) {
+        if (enabled == _pinchToZoom.value) return
         prefs.edit().putBoolean(KEY_PINCH_TO_ZOOM, enabled).apply()
         _pinchToZoom.value = enabled
     }
 
     fun setTextZoom(zoom: Float) {
+        if (zoom == _textZoom.value) return
         prefs.edit().putFloat(KEY_TEXT_ZOOM, zoom).apply()
         _textZoom.value = zoom
     }
 
     fun setExpressiveAnimations(enabled: Boolean) {
+        if (enabled == _expressiveAnimations.value) return
         prefs.edit().putBoolean(KEY_EXPRESSIVE, enabled).apply()
         _expressiveAnimations.value = enabled
     }
 
     fun setSwipeActions(actions: SwipeActions) {
+        if (actions == _swipeActions.value) return
         prefs.edit().putString(KEY_SWIPE_START, actions.start.name).putString(KEY_SWIPE_END, actions.end.name).apply()
         _swipeActions.value = actions
     }
 
     fun setTheme(choice: ThemeChoice) {
+        if (choice == _theme.value) return
         prefs.edit().putString(KEY_THEME, choice.name).apply()
         _theme.value = choice
     }
 
     fun setSounds(enabled: Boolean) {
+        if (enabled == _sounds.value) return
         prefs.edit().putBoolean(KEY_SOUNDS, enabled).apply()
         _sounds.value = enabled
     }
 
     fun setLinkPreviews(enabled: Boolean) {
+        if (enabled == _linkPreviews.value) return
         prefs.edit().putBoolean(KEY_LINK_PREVIEWS, enabled).apply()
         _linkPreviews.value = enabled
     }
 
     companion object {
         private const val PREFS = "send_settings"
+        private const val SEND_AS_PREFS = "send_as"
         private const val KEY_THEME = "theme"
-        private const val KEY_SEND_AS = "send_as"
+        internal const val KEY_SEND_AS = "send_as"
         private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_NETWORK_MARKS = "network_marks"
         private const val KEY_SOUNDS = "conversation_sounds"
@@ -300,6 +343,34 @@ class SendSettings private constructor(context: Context) {
             instance ?: SendSettings(context).also { instance = it }
         }
     }
+}
+
+/** The sender picks in [json], or null when it cannot be read. */
+internal fun parseSenders(json: String?): Map<String, String>? = runCatching {
+    org.json.JSONObject(json ?: return@runCatching emptyMap()).let { saved -> saved.keys().asSequence().associateWith(saved::getString) }
+}.getOrNull()
+
+/**
+ * The sender picks, from their own file ([sendAsPrefs]) — moving them out of the settings
+ * file ([settingsPrefs]), where they used to live, the first time. The new copy is committed
+ * before the old one is dropped, so a process ending mid-move leaves both and the new one
+ * wins next time; nothing is lost either way. A copy that cannot be read falls back to the
+ * other, and an unreadable old copy is left where it is rather than thrown away. The second
+ * value says that old copy is still there and the move is to be finished on the next change.
+ */
+internal fun loadSenders(settingsPrefs: SharedPreferences, sendAsPrefs: SharedPreferences): Pair<Map<String, String>, Boolean> {
+    if (sendAsPrefs.contains(SendSettings.KEY_SEND_AS)) {
+        parseSenders(sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null))?.let { senders ->
+            if (settingsPrefs.contains(SendSettings.KEY_SEND_AS)) settingsPrefs.edit().remove(SendSettings.KEY_SEND_AS).apply()
+            return senders to false
+        }
+        // Unreadable in its new home: fall through to the old copy, if there is one.
+    }
+    val legacy = settingsPrefs.getString(SendSettings.KEY_SEND_AS, null) ?: return emptyMap<String, String>() to false
+    val senders = parseSenders(legacy) ?: return emptyMap<String, String>() to true
+    if (!sendAsPrefs.edit().putString(SendSettings.KEY_SEND_AS, org.json.JSONObject(senders).toString()).commit()) return senders to true
+    settingsPrefs.edit().remove(SendSettings.KEY_SEND_AS).apply()
+    return senders to false
 }
 
 /**

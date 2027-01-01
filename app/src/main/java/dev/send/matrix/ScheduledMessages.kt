@@ -278,7 +278,9 @@ class ScheduledMessages internal constructor(
                 val started = start(id) ?: return
                 sender.enqueue(started, part)
             }
-            change { list -> list.map { if (it.id == id) it.copy(queuedParts = it.queuedParts + 1, startedAtMillis = 0L) else it } }
+            // Noted, but not waited on: if this write is lost with the process, the started note
+            // above is still there, recovery asks the queue first, and the part is not sent again.
+            change(durable = false) { list -> list.map { if (it.id == id) it.copy(queuedParts = it.queuedParts + 1, startedAtMillis = 0L) else it } }
         }
         attachmentsDir(id).deleteRecursively()
         confirmation(id)
@@ -306,7 +308,8 @@ class ScheduledMessages internal constructor(
                 Log.w(TAG, "Not known yet whether scheduled message $id was sent", error)
                 false
             }
-            if (sent) change { list -> list.filterNot { it.id == id } }
+            // Likewise: a lost removal only asks again whether it was sent; it is never handed over again.
+            if (sent) change(durable = false) { list -> list.filterNot { it.id == id } }
             sent
         }.also { confirmations[id] = it }
     }
@@ -325,11 +328,19 @@ class ScheduledMessages internal constructor(
         WorkManager.getInstance(context).enqueueUniqueWork(workName(message.id), ExistingWorkPolicy.REPLACE, request)
     }
 
-    /** Read-modify-write of the list under one lock (schedules arrive from an IO thread, the rest from the UI). */
-    private fun change(transform: (List<ScheduledMessage>) -> List<ScheduledMessage>) = synchronized(this) { save(transform(all)) }
+    /**
+     * Read-modify-write of the list under one lock (schedules arrive from an IO thread, the rest from the UI).
+     * [durable] changes are on disk when this returns; the rest are only noted, for steps recovery can
+     * safely redo (see [handOver] and [confirmation]).
+     */
+    private fun change(durable: Boolean = true, transform: (List<ScheduledMessage>) -> List<ScheduledMessage>) =
+        synchronized(this) { save(transform(all), durable) }
 
-    private fun save(messages: List<ScheduledMessage>) {
+    private fun save(messages: List<ScheduledMessage>, durable: Boolean) {
         val sorted = messages.sortedBy { it.sendAtMillis }
+        // Nothing changed (cancelling one already gone, clearing an empty list): the whole
+        // list is one blob, so writing it again is the expensive part.
+        if (sorted == all) return
         all = sorted
         _messages.value = sorted.filterNot { it.queued }
         val array = JSONArray()
@@ -356,8 +367,14 @@ class ScheduledMessages internal constructor(
                     ),
             )
         }
-        // Written before going on, not at some point: this is what survives the process.
-        if (!prefs.edit().putString(KEY_MESSAGES, array.toString()).commit()) Log.w(TAG, "Scheduled messages could not be saved")
+        val editor = prefs.edit().putString(KEY_MESSAGES, array.toString())
+        // Written before going on, not at some point: this is what survives the process. The
+        // noted-only steps above may ride along with the next durable write instead.
+        if (durable) {
+            if (!editor.commit()) Log.w(TAG, "Scheduled messages could not be saved")
+        } else {
+            editor.apply()
+        }
     }
 
     private fun load(): List<ScheduledMessage> = runCatching {
