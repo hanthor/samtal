@@ -135,6 +135,21 @@ their shortcut exists (after a message notification, or after sending there).
 without it, such as a plain `./gradlew assembleDebug`, connects after Answer; `dev/rtc-core/build.sh <abi>` makes one
 with it.
 
+## Baseline profile
+
+`app/src/main/baselineProfiles/baseline-prof.txt` (and `startup-prof.txt`, which drives DEX layout) is the
+list of classes and methods ART compiles ahead of time, so a cold start does not interpret or JIT the startup
+path on every install and update. AGP merges it with the libraries' profiles and R8 rewrites it for the
+release build; ProfileInstaller installs it on sideloaded builds, where no store does.
+
+It is recorded, not written by hand: the `:baselineprofile` module drives the app's test-only `benchmark`
+build type (release without R8, profileable, allowed the local Synapse) through cold start to the
+conversation list, a scroll, and opening a conversation, signed in as Alice. To regenerate it after the
+startup path changes materially, run the **Baseline profile** workflow
+(`.github/workflows/baseline-profile.yml`) from the Actions tab, download its `baseline-profile` artifact,
+and commit the two files over `app/src/main/baselineProfiles/`. The same workflow runs on pull requests that
+touch the generator, and Android CI checks that the compiled profile is in the release APK.
+
 ## UI design and screenshots
 
 - Use `app/src/main/java/dev/send/matrix/UiPreviews.kt` for static Compose previews.

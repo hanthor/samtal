@@ -7,4 +7,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Send"
-include(":app")
+include(":app", ":baselineprofile")

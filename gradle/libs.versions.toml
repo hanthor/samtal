@@ -20,11 +20,13 @@ unifiedpush-embedded-fcm = "3.1.0"
 androidx-test-rules = "1.6.1"
 emoji2 = "1.7.0"
 profileinstaller = "1.4.1"
+benchmark = "1.5.0"
 robolectric = "4.18.1"
 maplibre = "13.8.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 
 [libraries]
@@ -68,3 +70,4 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 org-json = { module = "org.json:json", version = "20240303" }
 androidx-emoji2-emojipicker = { module = "androidx.emoji2:emoji2-emojipicker", version.ref = "emoji2" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
