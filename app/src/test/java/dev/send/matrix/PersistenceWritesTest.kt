@@ -209,29 +209,32 @@ class PersistenceWritesTest {
     }
 
     @Test
-    fun pickingTheSameSenderAgainKeepsItInItsOwnFile() {
-        val settings = SendSettings.get(context)
+    fun senderPicksAreReadFromTheirOwnFileAndUnchangedOnesWriteNothing() {
+        // A fresh instance, as at app start: the old copy in the settings file moves over.
         val room = "!room-${java.util.UUID.randomUUID()}:example.org"
         val account = "account-${java.util.UUID.randomUUID()}"
-        val sendAsPrefs = context.getSharedPreferences("send_as", Context.MODE_PRIVATE)
-        val settingsPrefs = context.getSharedPreferences("send_settings", Context.MODE_PRIVATE)
-        try {
-            settings.setSendAs(room, account)
-            val stored = sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null)
-            assertEquals(account, parseSenders(stored)?.get(room))
-            assertEquals("not in the settings file", null, settingsPrefs.getString(SendSettings.KEY_SEND_AS, null))
+        val settingsPrefs = prefs("send_settings")
+        val sendAsPrefs = prefs("send_as")
+        settingsPrefs.edit().putString(SendSettings.KEY_SEND_AS, """{"$room":"$account"}""").commit()
 
-            // Picking the same sender again, forgetting an account that is not there, and
-            // re-setting a setting to its current value all leave what is stored untouched.
-            settings.setSendAs(room, account)
-            settings.forgetSender("no-such-account")
-            settings.setSounds(settings.sounds.value)
-            settings.setTheme(settings.theme.value)
-            assertEquals(stored, sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null))
-            assertEquals(account, settings.sendAs.value[room])
-        } finally {
-            settings.forgetSender(account)
-        }
+        val settings = SendSettings(context)
+        assertEquals(account, settings.sendAs.value[room])
+        assertEquals("not in the settings file", null, settingsPrefs.getString(SendSettings.KEY_SEND_AS, null))
+        val stored = sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null)
+        assertEquals(account, parseSenders(stored)?.get(room))
+
+        // Picking the same sender again, forgetting an account that is not there, and
+        // re-setting a setting to its current value write nothing.
+        settings.setSendAs(room, account)
+        settings.forgetSender("no-such-account")
+        settings.setSounds(settings.sounds.value)
+        settings.setTheme(settings.theme.value)
+        assertEquals(stored, sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null))
+        assertFalse(settingsPrefs.contains("conversation_sounds"))
+        assertFalse(settingsPrefs.contains("theme"))
+
+        settings.forgetSender(account)
         assertFalse(settings.sendAs.value.containsKey(room))
+        assertEquals("{}", sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null))
     }
 }

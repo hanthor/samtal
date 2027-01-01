@@ -35,7 +35,7 @@ data class SwipeActions(val start: SwipeAction = SwipeAction.Archive, val end: S
  * This device's app preferences (Settings): theme, in-conversation sounds, automatic link previews and swipe
  * actions. Kept in SharedPreferences; the flows let every screen follow a change at once.
  */
-class SendSettings private constructor(context: Context) {
+class SendSettings internal constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     // The per-room sender picks live in their own file: there can be one per room, and in the
     // settings file every setting written dragged the whole map along with it.
