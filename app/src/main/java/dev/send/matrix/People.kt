@@ -148,6 +148,42 @@ internal fun peopleIn(accountId: String, ownId: String?, rooms: List<MatrixRoom>
 
 internal fun localPart(userId: String) = userId.removePrefix("@").substringBefore(':')
 
+/**
+ * Of the [limit] liveliest [groups], those whose members the phone doesn't already have all of — the only
+ * ones worth asking the homeserver about. [members] is who the phone has, by room; a group is complete
+ * when that is everyone the conversation list counts as joined or invited. Asking anyway was up to thirty
+ * member requests on every New chat opening for answers already here, and a whole-list rebuild behind them.
+ * A group whose size isn't known yet is still asked about, and no group beyond the liveliest [limit] is
+ * promoted into the asking set, so this only ever asks less than before.
+ */
+internal fun groupsToAsk(groups: List<MatrixRoom>, members: Map<String, List<MetPerson>>, limit: Int = GROUPS_ASKED_FOR): List<MatrixRoom> =
+    groups.sortedByDescending { it.lastTimestampMillis ?: 0 }.take(limit)
+        .filter { group -> group.people <= 0 || (members[group.id]?.size ?: 0) < group.people + group.invited }
+
+/**
+ * Who the new-chat picker offers for [typed]: people already known, then people only the directory found.
+ * Already picked ([members]), the person whose ID is typed in full, and people shown from the phone's
+ * contacts are left out, as are bridged people when a group is being made. The needle is trimmed once and
+ * membership is by set, where the screen used to walk the picked list for every known person.
+ */
+internal fun pickerPeople(
+    known: List<KnownPerson>,
+    directory: List<KnownPerson>,
+    knownIds: Set<String>,
+    members: Set<String>,
+    typed: String,
+    contactIds: Set<String>,
+    groupMode: Boolean,
+): Pair<List<KnownPerson>, List<KnownPerson>> {
+    val needle = typed.trim()
+    val left = known.filter {
+        it.userId !in members && it.userId != needle && it.userId !in contactIds && !(groupMode && it.bridged) &&
+            (needle.isEmpty() || it.name.contains(needle, ignoreCase = true) || it.userId.contains(needle, ignoreCase = true))
+    }
+    val more = directory.filter { it.userId !in knownIds && it.userId !in members && it.userId != needle && it.userId !in contactIds }
+    return left to more
+}
+
 /** One entry for each person of several accounts: whom one talks to first, the latest on top, then whom one meets most. */
 internal fun mergePeople(accounts: List<List<KnownPerson>>): List<KnownPerson> = accounts.flatten().groupBy { it.userId }.map { (_, same) ->
     if (same.size == 1) return@map same.single()
@@ -226,9 +262,10 @@ private fun peopleFlow(context: Context, repository: MatrixRepository): Flow<Lis
                 }
             }
             if (met) show()
-            // The phone only has those it saw something of; the homeserver is asked for the rest of the smaller, livelier groups.
+            // The phone only has those it saw something of; the homeserver is asked for the rest of the
+            // smaller, livelier groups — but not for a group whose people are all here already.
             var learned = false
-            for ((roomId, people) in scan(groups.sortedByDescending { it.lastTimestampMillis ?: 0 }.take(GROUPS_ASKED_FOR), ask = true)) {
+            for ((roomId, people) in scan(groupsToAsk(groups, members), ask = true)) {
                 if (people.isNotEmpty() && people != members[roomId]) {
                     members[roomId] = people
                     learned = true

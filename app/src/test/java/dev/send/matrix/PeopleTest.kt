@@ -109,6 +109,47 @@ class PeopleTest {
     }
 
     @Test
+    fun theHomeserverIsNotAskedForGroupsAlreadyHereInFull() {
+        fun sized(id: String, at: Long, people: Int, invited: Int = 0) =
+            MatrixRoom(id, id, encrypted = true, direct = false, lastTimestampMillis = at, people = people, invited = invited)
+        fun met(count: Int) = (1..count).map { MetPerson("@p$it:x", null, null) }
+        val groups = listOf(
+            sized("!complete:x", at = 5, people = 3, invited = 1),
+            sized("!short:x", at = 4, people = 3),
+            sized("!unknown:x", at = 3, people = 0),
+            sized("!absent:x", at = 2, people = 2),
+            sized("!extra:x", at = 1, people = 2),
+        )
+        val members = mapOf("!complete:x" to met(4), "!short:x" to met(2), "!unknown:x" to met(2), "!extra:x" to met(3))
+        assertEquals(
+            "only the short, the unknown-sized and the absent are asked about",
+            listOf("!short:x", "!unknown:x", "!absent:x"),
+            groupsToAsk(groups, members).map { it.id },
+        )
+        assertEquals(
+            "nobody beyond the liveliest groups is promoted into the asking set",
+            emptyList<String>(),
+            groupsToAsk(groups, members + ("!short:x" to met(3)) + ("!unknown:x" to met(0)), limit = 2).map { it.id },
+        )
+    }
+
+    @Test
+    fun thePickerOffersKnownThenDirectoryPeople() {
+        val maya = KnownPerson("@maya:x", "Maya Chen")
+        val noor = KnownPerson("@noor:x", "Noor")
+        val bridged = KnownPerson("@signal_1:beeper.local", "Maya Signal", bridged = true)
+        val known = listOf(maya, noor, bridged)
+        val directory = listOf(maya, KnownPerson("@mayank:x", "Mayank"), KnownPerson("@zoe:x", "Zoe"))
+        val (left, more) = pickerPeople(known, directory, known.mapTo(HashSet()) { it.userId }, members = setOf("@noor:x"), typed = " maya ", contactIds = emptySet(), groupMode = false)
+        assertEquals(listOf("@maya:x", "@signal_1:beeper.local"), left.map { it.userId })
+        assertEquals(listOf("@mayank:x", "@zoe:x"), more.map { it.userId })
+        val (groupLeft, _) = pickerPeople(known, directory, known.mapTo(HashSet()) { it.userId }, members = emptySet(), typed = "maya", contactIds = setOf("@maya:x"), groupMode = true)
+        assertEquals("bridged people and phone contacts are left out of a group", emptyList<String>(), groupLeft.map { it.userId })
+        val (all, _) = pickerPeople(known, emptyList(), emptySet(), members = emptySet(), typed = "", contactIds = emptySet(), groupMode = false)
+        assertEquals("nothing typed offers everyone known", known, all)
+    }
+
+    @Test
     fun aGroupIsFromAnAccountThatKnowsEveryone() {
         val maya = KnownPerson("@maya:x", "Maya", knownTo = setOf("a", "b"))
         val noor = KnownPerson("@noor:x", "Noor", knownTo = setOf("b"))

@@ -105,6 +105,8 @@ internal fun <T> peopleRows(listed: List<T>): Pair<List<T>, Int> =
  */
 internal class ConversationDetailsActions(
     val load: suspend () -> RoomDetails,
+    /** How a bridge knows someone, asked for when their card is opened rather than with the whole page. */
+    val loadIdentifiers: suspend (userId: String) -> List<String> = { emptyList() },
     val setNotifications: suspend (NotificationLevel) -> Unit,
     val invite: suspend (userId: String) -> Unit,
     val rename: suspend (String) -> Unit,
@@ -548,6 +550,7 @@ internal fun ConversationDetailsScreen(
                 dialog = DetailsDialog.Block
             },
             onDismiss = { person = null },
+            loadIdentifiers = actions.loadIdentifiers,
         )
     }
 }
@@ -650,28 +653,42 @@ private fun PersonRow(person: RoomPerson, onClick: (() -> Unit)?) {
 
 /** Someone picked from the people card: Messages' large picture growing in over the dimmed page, with a row of actions under it. */
 @Composable
-internal fun PersonPopup(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, onDismiss: () -> Unit) {
+internal fun PersonPopup(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, onDismiss: () -> Unit, loadIdentifiers: suspend (userId: String) -> List<String> = { emptyList() }) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val grow = remember { Animatable(0.8f) }
         LaunchedEffect(Unit) { grow.animateTo(1f, SendMotion.spatialDefault()) }
-        PersonCard(person, onMessage, onBlock, Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value })
+        PersonCard(person, onMessage, onBlock, Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }, loadIdentifiers)
     }
 }
 
 @Composable
-internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PersonCard(person: RoomPerson, onMessage: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier, loadIdentifiers: suspend (userId: String) -> List<String> = { emptyList() }) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val contact = PhoneContacts.shown(person.userId)
     val findContacts = rememberContactsAccess(person.userId)
     var noContactsApp by remember { mutableStateOf(false) }
+    // The card is up at once with what is already known; how their bridge knows them is asked for now,
+    // for this person alone, and fills in when it arrives instead of holding the page (or the card) back.
+    var fetchedIdentifiers by remember(person.userId) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(person.userId) {
+        if (person.bridgeIdentifiers.isNotEmpty()) return@LaunchedEffect
+        fetchedIdentifiers = try {
+            loadIdentifiers(person.userId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Send", "Bridge identifiers could not be loaded", failure)
+            emptyList()
+        }
+    }
     Column(modifier.width(240.dp).testTag(PERSON_SHEET_TAG), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surface) {
             Column {
                 Avatar(name = person.name, size = 240.dp, url = person.avatarUrl, shape = RoundedCornerShape(28.dp))
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(contact?.name ?: person.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    val address = person.bridgeIdentifiers.firstOrNull() ?: contactAddress(person.userId) ?: person.userId.takeUnless { it.endsWith(":beeper.local") }
+                    val address = person.bridgeIdentifiers.firstOrNull() ?: fetchedIdentifiers.firstOrNull() ?: contactAddress(person.userId) ?: person.userId.takeUnless { it.endsWith(":beeper.local") }
                     Text(
                         listOfNotNull(address, roleLabel(person)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
