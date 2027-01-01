@@ -175,7 +175,7 @@ class PixelExperienceTest {
 
     @Test
     fun textSelectedElsewhereIsSharedAsText() {
-        val share = checkNotNull(ShareTarget.stage(context, Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, " Platform 4 ")))
+        val share = checkNotNull(kotlinx.coroutines.runBlocking { ShareTarget.stage(context, Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, " Platform 4 ")) })
         assertEquals("Platform 4" to emptyList<SharedFile>(), share.text to share.files)
         ShareTarget.discard(context, share.id)
     }

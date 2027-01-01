@@ -287,7 +287,7 @@ class LockedEverywhereTest {
             await("$SECRET unread")
             assertTrue("New chat", screen().none { "$SECRET plain" in it || "$SECRET.plain" in it })
         }
-        val share = ShareTarget.stage(app, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at this"))!!
+        val share = kotlinx.coroutines.runBlocking { ShareTarget.stage(app, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at this")) }!!
         withSend(ShareTarget.openIntent(app, share.id)) { activity ->
             assertNotNull(activity.pendingShare.value)
             await("Share")

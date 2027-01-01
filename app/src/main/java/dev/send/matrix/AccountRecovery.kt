@@ -33,11 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -384,7 +386,7 @@ private fun ResetWithPassword(state: SecurityState) {
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
-        modifier = Modifier.fillMaxWidth().testTag(RESET_PASSWORD_TAG),
+        modifier = Modifier.fillMaxWidth().testTag(RESET_PASSWORD_TAG).semantics { contentType = ContentType.Password },
     )
     if (state.failure.isNotBlank()) Failure(state.failure)
     WorkButton(str(R.string.reset_identity), state.working, enabled = canSubmit, destructive = true, onClick = ::submit)

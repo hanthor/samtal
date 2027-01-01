@@ -130,7 +130,7 @@ class AppLockTest {
     @Test
     fun everyWayInShowsOnlyTheLockScreen() {
         lockAfter(LockAfter.AtOnce)
-        val share = ShareTarget.stage(context, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared secret"))!!
+        val share = kotlinx.coroutines.runBlocking { ShareTarget.stage(context, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared secret")) }!!
         val ways = mapOf(
             "launcher" to Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN),
             "notification or shortcut" to MessageNotifier.conversationIntent(context, maya),

@@ -258,6 +258,9 @@ class RecoveryTest {
 
         compose.onNodeWithText("Your old backup is deleted", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Reset identity").assertIsNotEnabled()
+        // Password managers know the field, as they do the sign-in one.
+        val hints = compose.onNodeWithTag(RESET_PASSWORD_TAG).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentType]
+        assertEquals(androidx.compose.ui.autofill.ContentType.Password, hints)
         compose.onNodeWithTag(RESET_PASSWORD_TAG).performTextInput("wrong")
         compose.onNodeWithText("Reset identity").performClick()
         compose.onNodeWithText("That password isn't right.").assertIsDisplayed()

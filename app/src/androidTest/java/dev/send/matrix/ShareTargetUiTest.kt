@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -93,7 +94,7 @@ class ShareTargetUiTest {
     }
 
     private fun stage(intent: Intent): SharePayload {
-        val staged = checkNotNull(ShareTarget.stage(context, intent))
+        val staged = checkNotNull(runBlocking { ShareTarget.stage(context, intent) })
         // MainActivity only ever sees the share through its ID: reload it from the staged copy.
         val loaded = checkNotNull(ShareTarget.load(context, staged.id))
         assertEquals(staged, loaded)
@@ -177,7 +178,9 @@ class ShareTargetUiTest {
         composeRule.onNodeWithText("Alice").performClick()
         composeRule.onNodeWithText("Send to Alice?").assertIsDisplayed()
         composeRule.onNodeWithText(name).assertIsDisplayed()
-        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithContentDescription("Preview of $name").fetchSemanticsNodes().isNotEmpty() }
+        // One TalkBack stop for the file, naming it once: the thumbnail beside the name is not described again.
+        composeRule.onAllNodesWithText(name).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("Preview of $name").assertCountEquals(0)
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
         assertTrue(sent.isEmpty())
@@ -218,10 +221,11 @@ class ShareTargetUiTest {
         composeRule.onNodeWithText(document).assertExists()
         composeRule.onNodeWithText("2 items couldn't be read and won't be sent.").assertExists()
         composeRule.onNodeWithTag("share-text", useUnmergedTree = true).assertTextEquals("Holiday pictures and the menu")
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithContentDescription("Preview of $first").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithContentDescription("Preview of $second").fetchSemanticsNodes().isNotEmpty()
-        }
+        // Each file is one TalkBack stop naming it once, thumbnails undescribed beside their names.
+        composeRule.onAllNodesWithText(first).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("Preview of $first").assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription("Preview of $second").assertCountEquals(0)
+        composeRule.waitForIdle()
         composeRule.auditShot("share-confirm")
         composeRule.onNodeWithText("Send").performClick()
         composeRule.waitForIdle()
@@ -263,8 +267,8 @@ class ShareTargetUiTest {
 
     @Test
     fun otherIntentsAndEmptySharesAreIgnored() {
-        assertNull(ShareTarget.stage(context, Intent(Intent.ACTION_VIEW).putExtra(Intent.EXTRA_TEXT, "not a share")))
-        assertNull(ShareTarget.stage(context, Intent(Intent.ACTION_SEND).setType("text/plain")))
+        assertNull(runBlocking { ShareTarget.stage(context, Intent(Intent.ACTION_VIEW).putExtra(Intent.EXTRA_TEXT, "not a share")) })
+        assertNull(runBlocking { ShareTarget.stage(context, Intent(Intent.ACTION_SEND).setType("text/plain")) })
         assertNull(ShareTarget.load(context, "../../files"))
         val share = stage(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Kept until sent"))
         ShareTarget.discard(context, share.id)
