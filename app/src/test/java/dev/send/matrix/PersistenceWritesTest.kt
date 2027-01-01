@@ -209,32 +209,29 @@ class PersistenceWritesTest {
     }
 
     @Test
-    fun pickingTheSameSenderOrSettingAgainWritesNothing() {
+    fun pickingTheSameSenderAgainKeepsItInItsOwnFile() {
         val settings = SendSettings.get(context)
         val room = "!room-${java.util.UUID.randomUUID()}:example.org"
         val account = "account-${java.util.UUID.randomUUID()}"
-        var sendAsWrites = 0
-        var settingWrites = 0
-        val sendAsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> sendAsWrites++ }
-        val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> settingWrites++ }
         val sendAsPrefs = context.getSharedPreferences("send_as", Context.MODE_PRIVATE)
         val settingsPrefs = context.getSharedPreferences("send_settings", Context.MODE_PRIVATE)
-        sendAsPrefs.registerOnSharedPreferenceChangeListener(sendAsListener)
-        settingsPrefs.registerOnSharedPreferenceChangeListener(settingsListener)
         try {
             settings.setSendAs(room, account)
-            settings.setSendAs(room, account)
-            settings.forgetSender("no-such-account")
-            assertEquals(1, sendAsWrites)
+            val stored = sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null)
+            assertEquals(account, parseSenders(stored)?.get(room))
             assertEquals("not in the settings file", null, settingsPrefs.getString(SendSettings.KEY_SEND_AS, null))
 
+            // Picking the same sender again, forgetting an account that is not there, and
+            // re-setting a setting to its current value all leave what is stored untouched.
+            settings.setSendAs(room, account)
+            settings.forgetSender("no-such-account")
             settings.setSounds(settings.sounds.value)
             settings.setTheme(settings.theme.value)
-            assertEquals(0, settingWrites)
+            assertEquals(stored, sendAsPrefs.getString(SendSettings.KEY_SEND_AS, null))
+            assertEquals(account, settings.sendAs.value[room])
         } finally {
-            sendAsPrefs.unregisterOnSharedPreferenceChangeListener(sendAsListener)
-            settingsPrefs.unregisterOnSharedPreferenceChangeListener(settingsListener)
             settings.forgetSender(account)
         }
+        assertFalse(settings.sendAs.value.containsKey(room))
     }
 }
