@@ -55,13 +55,20 @@ internal fun mentionMatches(people: List<RoomPerson>, typed: String): List<RoomP
     val matches = ArrayList<RoomPerson>(MAX_MENTION_CHOICES)
     for (person in people) {
         if (person.isMe || person.invited) continue
-        if (wordStartsWith(person.name, typed) || person.userId.drop(1).startsWith(typed, ignoreCase = true)) {
+        if (wordStartsWith(person.name, typed) || userIdStartsWith(person.userId, typed)) {
             matches += person
             if (matches.size == MAX_MENTION_CHOICES) break
         }
     }
     return matches
 }
+
+/**
+ * Whether [userId] without its @ starts with [typed], as `userId.drop(1).startsWith(typed, ignoreCase = true)`
+ * without the copy: that copied every member's ID, per keystroke, until four matches were found.
+ */
+internal fun userIdStartsWith(userId: String, typed: String): Boolean =
+    typed.isEmpty() || userId.length > typed.length && userId.regionMatches(1, typed, 0, typed.length, ignoreCase = true)
 
 /**
  * Whether a word of [name] starts with [typed], as `name.split(' ').any { it.startsWith(typed, ignoreCase = true) }`

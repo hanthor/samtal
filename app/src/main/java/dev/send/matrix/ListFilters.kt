@@ -117,6 +117,40 @@ internal data class FilterSelection(val ids: Map<FilterKind, String> = emptyMap(
     }
 }
 
+/** Whether [room], in any account that has it, matches: in place, without listing its copies first. */
+internal fun FilterSelection.matchesAnyCopy(room: MatrixRoom, groups: ListGroups, starredRoomIds: Set<String> = emptySet()): Boolean =
+    isEmpty || matches(room, groups, starredRoomIds) || room.alsoIn.any { matches(it, groups, starredRoomIds) }
+
+/**
+ * The [inbox] narrowed by what was typed and the filters on. Split from deriving the inbox itself, which
+ * only cares whether anything was typed: keyed together, every keystroke re-derived the whole inbox
+ * (thousands of conversations) to change only this narrowing.
+ */
+internal fun visibleConversations(
+    inbox: List<MatrixRoom>, query: String, filter: FilterSelection, groups: ListGroups, starredRoomIds: Set<String> = emptySet(),
+): List<MatrixRoom> {
+    if (query.isBlank() && filter.isEmpty) return inbox
+    val trimmed = query.trim()
+    return inbox.filter { room ->
+        (trimmed.isEmpty() || room.name.contains(trimmed, ignoreCase = true)) && filter.matchesAnyCopy(room, groups, starredRoomIds)
+    }
+}
+
+/**
+ * The conversations a message search may show hits from, by ID: archived ones too, blocked and trashed
+ * ones not. Nothing is built while [wanted] is false — with the search closed this was a map of every
+ * conversation rebuilt on every publish of the list, for hits nobody was looking at.
+ */
+internal fun searchableConversations(
+    rooms: List<MatrixRoom>, blockedUserIds: Set<String>, trashedRoomIds: Set<String>,
+    filter: FilterSelection, groups: ListGroups, starredRoomIds: Set<String> = emptySet(), wanted: Boolean,
+): Map<String, MatrixRoom> =
+    if (!wanted) emptyMap()
+    else rooms.filter { room ->
+        room.id !in trashedRoomIds && (room.dmUserId == null || room.dmUserId !in blockedUserIds) &&
+            filter.matchesAnyCopy(room, groups, starredRoomIds)
+    }.associateBy { it.id }
+
 @Composable
 internal fun rememberFilterSelection(): MutableState<FilterSelection> =
     rememberSaveable(saver = FilterSelection.Saver) { mutableStateOf(FilterSelection()) }

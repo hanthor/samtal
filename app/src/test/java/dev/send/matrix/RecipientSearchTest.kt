@@ -56,6 +56,31 @@ class RecipientSearchTest {
     }
 
     @Test
+    fun anIndexKeptAcrossKeystrokesAnswersAsAFreshOneAndIsNotUsedUp() {
+        val contacts = listOf(PhoneContact("@uncle:x", "Camford", null))
+        val directory = listOf(KnownPerson("@camus:x", "Camus"), KnownPerson("@spam:x", "Cam"))
+        val hidden = setOf("@spam:x")
+        val index = RecipientIndex(rooms, known, hidden)
+        // The same index for every keystroke, and again from the start: a search must not add who it
+        // offered to the index, or the next query would lose them.
+        for (typed in listOf("c", "ca", "cam", "c", "cam", "@new:y")) {
+            assertEquals(
+                typed,
+                findRecipients(typed, rooms, known, contacts, directory, hidden),
+                findRecipients(typed, rooms, known, contacts, directory, hidden, index),
+            )
+        }
+        assertEquals(setOf("@mc:x", "@spam:x"), index.withConversation)
+    }
+
+    @Test
+    fun withoutPeopleOnlyTheConversationsAreFound() {
+        val contacts = listOf(PhoneContact("@mc:x", "Mum", null))
+        val found = findRecipients("mum", rooms, known, contacts, directory = listOf(KnownPerson("@z:x", "Mum")), withPeople = false)
+        assertEquals(FoundRecipients(listOf(maya)), found)
+    }
+
+    @Test
     fun aFullMatrixIdAlwaysWorks() {
         assertEquals("@new:y", findRecipients("@new:y", rooms, known).typedId?.userId)
         assertNull("found already", findRecipients("@cam:x", rooms, known).typedId)
