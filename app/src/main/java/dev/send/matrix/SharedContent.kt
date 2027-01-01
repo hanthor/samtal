@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rustcomponents.sdk.DateDividerMode
@@ -53,11 +55,34 @@ internal class SharedItem private constructor(val message: MatrixMessage, val li
     }
 }
 
-/** What was found so far, newest first. Voice messages and stickers are part of the talk and stay out. */
-internal class SharedContentState(items: List<SharedItem>, /** The start of the conversation was reached. */ val complete: Boolean) {
-    val photos: List<MatrixMessage> = items.map { it.message }.filter { it.attachment?.kind == AttachmentKind.Image || it.attachment?.kind == AttachmentKind.Video }
-    val files: List<MatrixMessage> = items.map { it.message }.filter { it.attachment?.kind == AttachmentKind.File || it.attachment?.kind == AttachmentKind.Audio }
-    val links: List<SharedLink> = items.flatMap { it.links }
+/**
+ * What was found so far, newest first. Voice messages and stickers are part of the talk and stay
+ * out. [items] is newest first unless [oldestFirst], with null for what shares nothing; the three
+ * tabs are split out in one pass over it — this is rebuilt on every timeline change while paging,
+ * and map/filter per tab walked the whole list five times (plus a reversed, filtered copy) each time.
+ */
+internal class SharedContentState(items: List<SharedItem?>, /** The start of the conversation was reached. */ val complete: Boolean, oldestFirst: Boolean = false) {
+    val photos: List<MatrixMessage>
+    val files: List<MatrixMessage>
+    val links: List<SharedLink>
+
+    init {
+        val photos = mutableListOf<MatrixMessage>()
+        val files = mutableListOf<MatrixMessage>()
+        val links = mutableListOf<SharedLink>()
+        for (index in if (oldestFirst) items.indices.reversed() else items.indices) {
+            val item = items[index] ?: continue
+            when (item.message.attachment?.kind) {
+                AttachmentKind.Image, AttachmentKind.Video -> photos += item.message
+                AttachmentKind.File, AttachmentKind.Audio -> files += item.message
+                else -> Unit
+            }
+            links += item.links
+        }
+        this.photos = photos
+        this.files = files
+        this.links = links
+    }
 
     fun count(kind: SharedKind): Int = when (kind) {
         SharedKind.Photos -> photos.size
@@ -67,7 +92,8 @@ internal class SharedContentState(items: List<SharedItem>, /** The start of the 
 
     companion object {
         /** From [messages] as a conversation has them, oldest first. */
-        fun of(messages: List<MatrixMessage>, complete: Boolean) = SharedContentState(messages.mapNotNull(SharedItem::of).asReversed(), complete)
+        fun of(messages: List<MatrixMessage>, complete: Boolean) =
+            SharedContentState(messages.map(SharedItem::of), complete, oldestFirst = true)
     }
 }
 
@@ -96,11 +122,19 @@ internal class SharedPaging(private val page: suspend () -> Boolean) {
         publish(_state.value.complete && !restarted)
     }
 
+    /** Called with [items] held, as [update] and the end of [more] do. */
     private fun publish(complete: Boolean) {
-        _state.value = SharedContentState(items.asReversed().filterNotNull(), complete)
+        _state.value = SharedContentState(items, complete, oldestFirst = true)
     }
 
-    suspend fun more(kind: SharedKind) {
+    // One look back at a time: the grid, a tab switch and the card can all ask at once, and
+    // without this each ran its own paginateBackwards loop over the same pages. A caller that
+    // waits re-reads the counts when its turn comes, so it pages only for what is still missing.
+    private val paging = Mutex()
+
+    suspend fun more(kind: SharedKind): Unit = paging.withLock { moreLocked(kind) }
+
+    private suspend fun moreLocked(kind: SharedKind) {
         val before = state.value.count(kind)
         var pages = 0
         var start = state.value.complete
