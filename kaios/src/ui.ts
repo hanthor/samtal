@@ -15,6 +15,8 @@ export interface Screen {
   end?: Key;
   /** Goes one level up. Screens without it leave Back to the system, which closes the app. */
   back?: () => void;
+  /** Called when another screen takes this one's place. */
+  leave?: () => void;
   /** Keys the screen takes for itself, ahead of the usual ones, when nothing is being typed; true when it did. */
   key?: (key: string) => boolean;
   render: (root: HTMLElement) => void;
@@ -52,7 +54,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function show(screen: Screen): void {
+  const before = current;
   current = screen;
+  if (before !== screen) before?.leave?.();
   $("title").textContent = screen.title;
   const root = $("screen");
   root.replaceChildren();

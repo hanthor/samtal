@@ -1,0 +1,135 @@
+// Photos and voice messages, sent with the keys alone and read back by someone else. Called from run.mjs.
+
+import { decryptFile } from "../src/rules/files.ts";
+
+/** A JPEG as a camera writes one: stored on its side, with EXIF data that says so and says where. */
+async function cameraPhoto(page) {
+  const plain = Buffer.from(
+    await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 2400, height: 1200 });
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#36c";
+      context.fillRect(0, 0, 2400, 1200);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }),
+  );
+  // One tag: orientation 6, a quarter turn; then words standing in for the place it was taken.
+  const tiff = Buffer.from("4d4d002a00000008000101120003000000010006000000000000", "hex");
+  const exif = Buffer.concat([Buffer.from("Exif\0\0"), tiff, Buffer.from("SECRET-PLACE 52.1,4.3")]);
+  const head = Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 255]);
+  return Buffer.concat([plain.subarray(0, 2), head, exif, plain.subarray(2)]);
+}
+
+/** The picture's size as its JPEG header has it. */
+function jpegSize(bytes) {
+  for (let at = 2; at < bytes.length; ) {
+    const marker = bytes[at + 1];
+    const length = (bytes[at + 2] << 8) | bytes[at + 3];
+    if (marker >= 0xc0 && marker <= 0xc3) return [(bytes[at + 7] << 8) | bytes[at + 8], (bytes[at + 5] << 8) | bytes[at + 6]];
+    at += 2 + length;
+  }
+}
+
+async function download(client, mxc) {
+  const url = client.mxcUrlToHttp(mxc, undefined, undefined, undefined, false, true, true);
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${client.getAccessToken()}` } });
+  if (!response.ok) throw new Error(`Download: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+const UPLOAD = "**/_matrix/media/*/upload**";
+
+export async function media({ page, alice, bob, press, phone, see, title, message, shot, got, room, step, pause, encrypted }) {
+  const roomId = await room(bob, alice, { name: "Media room", initial_state: [encrypted] });
+  await bob.client.sendTextMessage(roomId, "send me a picture");
+  await page.getByText("send me a picture").click();
+  await title("Media room");
+  const box = page.getByLabel("Message");
+  const picture = await cameraPhoto(page);
+  const images = () => (bob.client.getRoom(roomId)?.getLiveTimeline().getEvents() ?? []).filter((e) => e.getContent().msgtype === "m.image");
+
+  const choose = async () => {
+    await box.focus();
+    await phone("SoftLeft");
+    await title("Add");
+    const chooser = page.waitForEvent("filechooser");
+    await press("1");
+    await (await chooser).setFiles({ name: "IMG_1.jpg", mimeType: "image/jpeg", buffer: picture });
+    await title("Send photo");
+    await page.locator("#sk-ok", { hasText: "Send" }).waitFor();
+  };
+
+  // Cancelled while it is on its way up: nothing is sent.
+  await page.route(UPLOAD, () => {});
+  await choose();
+  await shot("photo-confirm");
+  await phone("MicrophoneToggle");
+  const waiting = page.locator("#screen .msg.queued");
+  await waiting.locator("small", { hasText: /sending \d+%/ }).waitFor();
+  await waiting.focus();
+  await page.locator("#sk-left", { hasText: "Cancel send" }).waitFor();
+  await shot("photo-sending");
+  await phone("SoftLeft");
+  await waiting.waitFor({ state: "detached" });
+  await page.unroute(UPLOAD);
+  step("a photo shows that it is on its way, and can be cancelled");
+
+  // The app is closed before it could be uploaded: it goes at the next launch, once.
+  await page.route(UPLOAD, (route) => route.abort());
+  await choose();
+  await phone("MicrophoneToggle");
+  await waiting.waitFor();
+  await pause(1000);
+  if (images().length) throw new Error("A cancelled photo arrived");
+  await page.reload();
+  await title(/^Chats/);
+  await page.unroute(UPLOAD);
+  const sent = await got(bob.client, roomId, (e) => e.getContent().msgtype === "m.image", "the photo").catch(async (error) => {
+    await page.locator(".row", { hasText: "Media room" }).click();
+    throw new Error(`${error.message}; the app says: ${await page.locator("#screen .chat").innerText()}`);
+  });
+  await pause(3000);
+  if (images().length !== 1) throw new Error(`The photo arrived ${images().length} times`);
+  const content = sent.getContent();
+  if (!sent.isEncrypted() || !content.file || content.url) throw new Error("The photo isn't encrypted");
+  const bytes = await decryptFile(await download(bob.client, content.file.url), content.file);
+  const text = Buffer.from(bytes).toString("latin1");
+  if (text.includes("Exif") || text.includes("SECRET-PLACE")) throw new Error("The EXIF data went along");
+  // Downscaled, and turned the way the camera meant.
+  const size = jpegSize(bytes);
+  if (size?.join() !== "800,1600" || content.info.w !== 800 || content.info.h !== 1600 || content.info.size !== bytes.length) {
+    throw new Error(`Sent as ${size} (${JSON.stringify(content.info)})`);
+  }
+  step("a photo survives a restart and arrives once: encrypted, smaller, upright and without EXIF data");
+
+  await title(/^Chats/);
+  await page.locator(".row", { hasText: "Media room" }).click();
+  await title("Media room");
+
+  // A bridged chat's limits: the size of a photo, and no photos at all.
+  const features = (file) => bob.client.sendStateEvent(roomId, "com.beeper.room_features", { reply: 2, file }, "test");
+  await features({ "m.image": { mime_types: { "image/jpeg": 2 }, max_width: 400, max_height: 400, max_size: 100_000 } });
+  await pause(2000);
+  await choose();
+  await phone("MicrophoneToggle");
+  const small = await got(bob.client, roomId, (e) => e.getContent().msgtype === "m.image" && e.getId() !== sent.getId(), "the small photo");
+  if (small.getContent().info.h !== 400 || small.getContent().info.w !== 200) throw new Error(`Sent as ${JSON.stringify(small.getContent().info)}`);
+  await features({ "m.file": { mime_types: { "*/*": 2 } } });
+  await pause(2000);
+  await box.focus();
+  await phone("SoftLeft");
+  await press("1");
+  await see("doesn't take photos");
+  await phone("SoftLeft");
+  await title("Add");
+  await phone("SoftLeft");
+  await title("Media room");
+  step("a bridge's limits on photos hold");
+  await features({});
+  await pause(1000);
+
+  await box.focus();
+  await press("Backspace");
+  await title(/^Chats$/);
+}

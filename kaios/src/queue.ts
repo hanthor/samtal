@@ -3,9 +3,11 @@
 import { Outbox, type Queued } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
 import { el } from "./ui.ts";
-import { get, put } from "./vault.ts";
+import { get, getBytes, names, put, putBytes, remove } from "./vault.ts";
 
 let box: Outbox | undefined;
+
+const BLOB = "blob:";
 
 export function outbox(userId: string): Outbox {
   return (box ??= new Outbox({
@@ -14,6 +16,12 @@ export function outbox(userId: string): Outbox {
       return kept?.userId === userId ? kept.all : undefined;
     },
     save: (all) => put("outbox", { userId, all }),
+    blobs: {
+      put: (id, bytes) => putBytes(BLOB + id, bytes),
+      get: (id) => getBytes(BLOB + id),
+      delete: (id) => remove(BLOB + id),
+      ids: async () => (await names()).filter((name) => name.startsWith(BLOB)).map((name) => name.slice(BLOB.length)),
+    },
   }));
 }
 
@@ -31,8 +39,12 @@ export function savedBubble(one: Message): HTMLElement {
   return node;
 }
 
-export const queuedState = (queue: Outbox, one: Queued) =>
-  one.failed ? `not sent: ${one.failed}` : queue.isSending(one.txnId) ? "sending" : "waiting to send";
+export function queuedState(queue: Outbox, one: Queued): string {
+  if (one.failed) return `not sent: ${one.failed}`;
+  const percent = queue.progress(one.txnId);
+  if (percent !== undefined) return `sending ${percent}%`;
+  return queue.isSending(one.txnId) ? "sending" : "waiting to send";
+}
 
 export function queuedBubble(queue: Outbox, one: Queued): HTMLElement {
   const node = el("div", { className: "msg mine queued", tabIndex: -1 }, one.text);

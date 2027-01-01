@@ -36,6 +36,31 @@ async function checkHash(data: Bytes, hash: string): Promise<void> {
   if (!same(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), base64(hash))) throw broken("it isn't what was sent");
 }
 
+const encode = (bytes: Uint8Array) => {
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text).replace(/=+$/, "");
+};
+
+/** An attachment as the specification encrypts it: AES-CTR with a key of its own, and the hash of what is uploaded. */
+export async function encryptFile(plain: Bytes): Promise<{ data: Bytes; file: EncryptedFile }> {
+  const key = await crypto.subtle.generateKey({ name: "AES-CTR", length: 256 }, true, ["encrypt", "decrypt"]);
+  // The counter's half of the IV starts at zero.
+  const iv = new Uint8Array(16);
+  iv.set(crypto.getRandomValues(new Uint8Array(8)));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CTR", counter: iv, length: 64 }, key, plain));
+  const { k } = await crypto.subtle.exportKey("jwk", key);
+  return {
+    data,
+    file: {
+      v: "v2",
+      key: { kty: "oct", key_ops: ["encrypt", "decrypt"], alg: "A256CTR", k, ext: true } as EncryptedFile["key"],
+      iv: encode(iv),
+      hashes: { sha256: encode(new Uint8Array(await crypto.subtle.digest("SHA-256", data))) },
+    },
+  };
+}
+
 export async function decryptFile(data: Bytes, file: EncryptedFile): Promise<Bytes> {
   if (file.v === FLOE) return decryptFloe(data, file);
   if (file.v !== "v2") throw broken("it is encrypted in a way this app doesn't know");

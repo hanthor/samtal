@@ -10,6 +10,7 @@ import {
   RoomEvent,
 } from "matrix-js-sdk";
 
+import { attachMenu } from "./attach.ts";
 import { actionsOf, editContent, featuresOf, plainText, reactionsOf, textContent, toggleReaction } from "./actions.ts";
 import { callMenu, inCall, placeCall, watchCalls } from "./call-ui.ts";
 import { callable } from "./call-rules.ts";
@@ -729,6 +730,11 @@ function chat(
       },
     });
   };
+  const attach = () => {
+    onChange = reading = undefined;
+    stop();
+    attachMenu({ client, room, queue, flush, back: () => reopen() }, () => void older());
+  };
   /** What OK does with the message that has the focus. */
   const opener = (): Screen["ok"] => {
     const id = chosen();
@@ -747,7 +753,7 @@ function chat(
       if (one) return queuedKeys(queue, one, flush).left;
       const id = chosen();
       if (id) return { label: "Actions", run: () => actions(id) };
-      return composing.has(room.roomId) ? { label: "Cancel", run: leaveMode } : { label: "Older", run: older };
+      return composing.has(room.roomId) ? { label: "Cancel", run: leaveMode } : { label: "Add", run: attach };
     },
     get ok() {
       const one = focusedQueued(queue);

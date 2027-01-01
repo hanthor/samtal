@@ -54,36 +54,67 @@ function key(): Promise<CryptoKey> {
   }));
 }
 
-export async function seal(name: string, value: unknown): Promise<Sealed> {
+async function sealBytes(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<Sealed> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const additionalData = new TextEncoder().encode(name);
-  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, await key(), new TextEncoder().encode(JSON.stringify(value)));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, await key(), bytes);
   return { iv, data };
 }
 
-export async function put(name: string, value: unknown): Promise<void> {
-  if (wiped) return;
-  const sealed = await seal(name, value);
+export const seal = (name: string, value: unknown): Promise<Sealed> => sealBytes(name, new TextEncoder().encode(JSON.stringify(value)));
+
+async function keep(name: string, sealed: Sealed): Promise<void> {
   if (wiped) return;
   const transaction = (await database()).transaction("sealed", "readwrite");
   transaction.objectStore("sealed").put(sealed, name);
-  await new Promise<void>((resolve, reject) => {
+  await finished(transaction);
+}
+
+const finished = (transaction: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });
+
+export async function put(name: string, value: unknown): Promise<void> {
+  if (wiped) return;
+  await keep(name, await seal(name, value));
+}
+
+/** A file as it is, for one that is waiting to be sent. */
+export async function putBytes(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+  if (wiped) throw new Error("Signed out");
+  await keep(name, await sealBytes(name, bytes));
+}
+
+async function open(name: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const sealed = await done<Sealed | undefined>((await store("sealed")).get(name));
+  if (!sealed) return;
+  const additionalData = new TextEncoder().encode(name);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.iv, additionalData }, await key(), sealed.data));
 }
 
 /** Undefined where nothing is kept, or what is kept can't be opened. */
 export async function get<T>(name: string): Promise<T | undefined> {
   try {
-    const sealed = await done<Sealed | undefined>((await store("sealed")).get(name));
-    if (!sealed) return;
-    const additionalData = new TextEncoder().encode(name);
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.iv, additionalData }, await key(), sealed.data);
-    return JSON.parse(new TextDecoder().decode(plain)) as T;
+    const plain = await open(name);
+    return plain && (JSON.parse(new TextDecoder().decode(plain)) as T);
   } catch {
     return;
   }
+}
+
+export const getBytes = (name: string) => open(name).catch(() => undefined);
+
+export async function remove(name: string): Promise<void> {
+  if (wiped) return;
+  const transaction = (await database()).transaction("sealed", "readwrite");
+  transaction.objectStore("sealed").delete(name);
+  await finished(transaction);
+}
+
+export async function names(): Promise<string[]> {
+  return (await done((await store("sealed")).getAllKeys())).map(String);
 }
 
 /** Takes away the key and everything sealed with it. */

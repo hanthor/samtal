@@ -16,6 +16,7 @@ small needs one list, one header and three soft keys (`src/ui.ts`).
 | `src/actions.ts`, `src/message-ui.ts`, `src/rules/features.ts` | Message actions, their screens, what a network allows |
 | `src/contacts.ts`, `src/rules/contacts.ts` | Names for iMessage contacts |
 | `src/media.ts`, `src/player.ts` | Photos, stickers, recordings |
+| `src/attach.ts`, `src/photo.ts`, `src/outgoing.ts` | Adding photos to a chat |
 | `src/notify.ts`, `src/push.ts`, `public/push-sw.js`, `public/sw.js` | Notifications, push, the service worker |
 | `src/call*.ts`, `public/call-worklet.js` | Calls |
 
@@ -170,7 +171,7 @@ push worker's list of chat names, both encrypted ([below](#what-is-kept-on-the-p
 | What | Where | Encrypted at rest |
 | --- | --- | --- |
 | Titles of 200 chats and their last line; 20 messages of each of the 20 most recent, decrypted, cut at 2000 characters | IndexedDB `samtal.instant` | By the app |
-| Messages waiting to be sent | IndexedDB `samtal.instant` | By the app |
+| Messages waiting to be sent, and the photos among them | IndexedDB `samtal.instant` | By the app |
 | Chat names for push | Cache Storage | By the app |
 | Access token, and when each chat last had a message (with room IDs) | `localStorage`, Cache Storage | No |
 | Rooms, state, and events as the server sent them (encrypted messages stay encrypted) | IndexedDB, the SDK's | No |
@@ -207,6 +208,19 @@ forwarding are not queued; they need the account loaded.
   says the message may already have been sent.
 - Order is kept within a chat. Offline, it waits; refused, it stays with the reason until sent again or deleted.
 - "Cancel send" is offered until it is on its way. After a failed attempt it reads "Stop trying": the server may have it.
+- A chat that the app hasn't got yet right after a launch is asked about, not taken to be one that was left.
+
+### Photos
+
+The phone's own picker (a file input) gives the file. It is drawn again at 1600 pixels a side at most and saved as JPEG,
+which keeps the picture the right way up and leaves out the EXIF data (`src/photo.ts`). A bridge's `com.beeper.room_features`
+limits on type, size and dimensions hold.
+
+The bytes are kept sealed beside the outbox until the server has the message. The file is uploaded first, encrypted
+where the chat is, and the address is written down before the message is sent, so a retry names the same file. Uploads
+go one at a time and hold up only their own chat. One can be cancelled until the message itself is on its way. A file
+uploaded in the clear for a chat that has since turned encryption on is uploaded again, encrypted. A restart during an
+upload uploads again, which can leave an unused file on the server.
 
 ## Staying open
 

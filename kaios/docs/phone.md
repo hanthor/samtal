@@ -52,4 +52,5 @@ The same command installs over an existing copy, to update it.
 | Message actions (react, reply, edit, copy, forward, delete) | **Untested** on a phone and against Beeper |
 | Contact names, from the phone's contacts or shared by Android | **Untested** on a phone and against Beeper |
 | Photos, voice messages (which audio formats play) | **Untested** |
+| Sending a photo: the camera and gallery picker, its time and memory on a large picture | **Untested** |
 | Notifications while the app is hidden: whether KaiOS keeps it syncing, how they look, whether a tap brings it forward | **Untested** |

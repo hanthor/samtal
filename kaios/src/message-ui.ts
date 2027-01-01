@@ -46,7 +46,7 @@ const numbered = (key: string) => {
   return !!row;
 };
 
-function list(title: string, back: () => void, rows: [string, () => void][], above: HTMLElement[] = []): void {
+export function list(title: string, back: () => void, rows: [string, () => void][], above: HTMLElement[] = []): void {
   show({
     title,
     back,

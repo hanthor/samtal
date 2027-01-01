@@ -2,6 +2,25 @@
 // ID for its whole life, so that a server that has seen it doesn't take it twice. This says what happens to them;
 // sending.ts does it with the SDK, and the first screen only adds and cancels. No SDK here.
 
+import type { EncryptedFile } from "./rules/files.ts";
+
+export interface Attachment {
+  kind: "image" | "voice";
+  mimetype: string;
+  size: number;
+  width?: number;
+  height?: number;
+  /** In milliseconds, with the loudness along it from 0 to 1024 (MSC3246). */
+  duration?: number;
+  waveform?: number[];
+}
+
+/** An address in the clear, or the encrypted file's, with what opens it. */
+export interface Upload {
+  url?: string;
+  file?: EncryptedFile;
+}
+
 export interface Queued {
   txnId: string;
   roomId: string;
@@ -9,6 +28,10 @@ export interface Queued {
   at: number;
   /** Whether the chat was encrypted when this was written, where that was known. */
   encrypted?: boolean;
+  /** A photo or recording; its bytes are kept sealed beside the outbox, under the transaction ID. */
+  media?: Attachment;
+  /** Where the file is on the server, once it is there: a send that is tried again names the same one. */
+  uploaded?: Upload;
   replyTo?: { id: string; sender: string };
   /** Written before the account had loaded. */
   early?: boolean;
@@ -20,6 +43,7 @@ export interface Queued {
 
 /** How long a server is trusted to remember a transaction ID. Synapse keeps them for longer than this. */
 export const REMEMBERED_MILLIS = 30 * 60 * 1000;
+export const GONE = "The file is no longer on this phone.";
 export const UNSURE = "May already have been sent. Check the chat before sending it again.";
 
 export interface Sender {
@@ -30,11 +54,22 @@ export interface Sender {
   send: (one: Queued) => Promise<void>;
   /** Whether trying again by itself can help. */
   transient: (error: unknown) => boolean;
+  /** Puts a photo or recording on the server, encrypted where the chat is. */
+  upload?: (one: Queued, bytes: Uint8Array<ArrayBuffer>, abort: AbortController, progress: (fraction: number) => void) => Promise<Upload>;
+  /** Whether what was uploaded can no longer be used: it is in the clear, and the chat is encrypted now. */
+  stale?: (one: Queued) => boolean;
 }
 
 export interface Keeping {
   load: () => Promise<Queued[] | undefined>;
   save: (all: Queued[]) => Promise<void>;
+  /** Where the files are kept. */
+  blobs?: {
+    put: (txnId: string, bytes: Uint8Array<ArrayBuffer>) => Promise<void>;
+    get: (txnId: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+    delete: (txnId: string) => Promise<void>;
+    ids: () => Promise<string[]>;
+  };
 }
 
 export const newTxnId = () => `samtal-${Date.now().toString(36)}-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
@@ -44,6 +79,8 @@ export class Outbox {
   private sending = new Set<string>();
   private writing: Promise<unknown> = Promise.resolve();
   private flushing = false;
+  /** The one file that is on its way up. */
+  private uploading?: { txnId: string; abort: AbortController; percent: number };
   private again = false;
   private listeners = new Set<() => void>();
   readonly loaded: Promise<void>;
@@ -57,7 +94,21 @@ export class Outbox {
       // What was added meanwhile comes after.
       this.all = [...(Array.isArray(kept) ? kept : []), ...this.all];
       this.changed();
+      // A file whose message never got written down, or was taken off just before the app ended.
+      if (Array.isArray(kept)) void this.sweep();
     });
+  }
+
+  private async sweep(): Promise<void> {
+    const ids = (await this.keeping.blobs?.ids().catch(() => [])) ?? [];
+    for (const id of ids) {
+      if (!this.all.some((one) => one.txnId === id)) await this.keeping.blobs!.delete(id).catch(() => {});
+    }
+  }
+
+  /** How far a file has got, in per cent; undefined when it isn't on its way. */
+  progress(txnId: string): number | undefined {
+    return this.uploading?.txnId === txnId ? this.uploading.percent : undefined;
   }
 
   items(roomId?: string): Queued[] {
@@ -83,23 +134,64 @@ export class Outbox {
     return this.writing;
   }
 
-  add(one: Omit<Queued, "txnId" | "at">): Promise<unknown> {
-    this.all.push({ ...one, txnId: newTxnId(), at: this.now() });
-    this.changed();
-    return this.save();
+  /** With a file, it fails when the file can't be kept, and then nothing is queued. */
+  add(one: Omit<Queued, "txnId" | "at">, bytes?: Uint8Array<ArrayBuffer>): Promise<unknown> {
+    const queued = { ...one, txnId: newTxnId(), at: this.now() };
+    const push = () => {
+      this.all.push(queued);
+      this.changed();
+      return this.save();
+    };
+    if (!bytes) return push();
+    // The file first, so that no message is ever written down without it.
+    return this.loaded.then(() => this.keeping.blobs!.put(queued.txnId, bytes)).then(push);
   }
 
   /** Not while it is on its way. */
   cancel(txnId: string): boolean {
     if (this.sending.has(txnId)) return false;
+    if (this.uploading?.txnId === txnId) this.uploading.abort.abort();
     this.remove(txnId);
     return true;
   }
 
   private remove(txnId: string): void {
+    const media = this.all.some((one) => one.txnId === txnId && one.media);
     this.all = this.all.filter((one) => one.txnId !== txnId);
     this.changed();
-    void this.save();
+    void this.save().then(() => (media ? this.keeping.blobs?.delete(txnId).catch(() => {}) : undefined));
+  }
+
+  /** Beside the queue, so that a slow file holds up its own chat only. */
+  private async upload(one: Queued, sender: Sender): Promise<void> {
+    const mine = (this.uploading = { txnId: one.txnId, abort: new AbortController(), percent: 0 });
+    let settled = false;
+    try {
+      const answer = await sender.check(one);
+      if (!this.all.includes(one) || answer === "wait") return;
+      if (answer !== "ok") return this.fail(one, answer);
+      const bytes = await this.keeping.blobs?.get(one.txnId);
+      if (!bytes) return this.fail(one, GONE);
+      this.changed();
+      const uploaded = await sender.upload!(one, bytes, mine.abort, (fraction) => {
+        // In steps, as each one redraws the chat.
+        const percent = Math.min(100, Math.floor(fraction * 10) * 10);
+        if (percent === mine.percent) return;
+        mine.percent = percent;
+        this.changed();
+      });
+      if (!this.all.includes(one)) return;
+      one.uploaded = uploaded;
+      await this.save();
+      settled = true;
+    } catch (error) {
+      if (this.all.includes(one) && !sender.transient(error)) this.fail(one, error instanceof Error ? error.message : String(error));
+    } finally {
+      this.uploading = undefined;
+      this.changed();
+      // What was waiting behind it, or for the upload's turn. After a failure that may pass, the next try is later.
+      if (settled || !this.all.includes(one) || one.failed) void this.flush(sender);
+    }
   }
 
   /** The person's own choice, after a failure: the same ID, in case the server remembers it. */
@@ -133,6 +225,12 @@ export class Outbox {
           if (one.failed) continue;
           if (one.dispatched && this.now() - one.dispatched > REMEMBERED_MILLIS) {
             this.fail(one, UNSURE);
+            continue;
+          }
+          if (one.uploaded && sender.stale?.(one)) delete one.uploaded;
+          if (one.media && !one.uploaded) {
+            held.add(one.roomId);
+            if (!this.uploading) void this.upload(one, sender);
             continue;
           }
           // From here on it can't be cancelled: the check may be followed by the send at once.

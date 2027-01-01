@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 import { preview } from "vite";
 
 import { decryptFile } from "../src/rules/files.ts";
+import { media } from "./media.mjs";
 
 const HOMESERVER = process.env.HOMESERVER ?? "http://127.0.0.1:8008";
 // Where the built app is served; moved when something else has the port.
@@ -135,6 +136,13 @@ const takenBack = (client, roomId, id, what) =>
   got(client, roomId, (e) => (e.getId() === id && e.isRedacted()) || (e.getType() === "m.room.redaction" && e.getContent().redacts === id), what);
 
 const labels = async (page) => (await page.locator("#screen .row b").allInnerTexts()).map((row) => row.replace(/^\d+\s+/, ""));
+
+/** "Older messages" is the last row of what the left key adds, while nothing else has the focus. */
+async function olderByKeys(page, phone, press) {
+  await phone("SoftLeft");
+  await page.locator("#screen .row", { hasText: "Older messages" }).waitFor();
+  await press(String((await page.locator("#screen .row").count())));
+}
 
 /** MSG-1 and MSG-4: react, reply, edit, copy, forward and delete, with the keys alone. */
 async function messageActions({ page, alice, bob, older, press, see, title, message, shot }) {
@@ -865,7 +873,7 @@ async function main() {
 
     await page.getByText("Hiking group").click();
     await message("walk 25").waitFor();
-    await phone("SoftLeft");
+    await olderByKeys(page, phone, press);
     await message(/^walk 1Bob/).waitFor({ state: "attached" });
     if (await page.getByText("Can't read").count()) throw new Error("Older messages can't be decrypted");
     step("older messages load, and the key backup decrypts them");
@@ -1017,6 +1025,7 @@ async function main() {
 
     await phone("GoBack");
     await messageActions({ page, alice, bob, older, press, see, title, message, shot });
+    await media({ page, alice, bob, press, phone, see, title, message, shot, got, room, step, pause, encrypted });
     await contactNames({ page, alice, press, see, title, message, shot });
     await windowed({ page, alice, bob, press, phone, see, title, message, shot });
 
@@ -1056,7 +1065,7 @@ async function main() {
     await see("muted news");
     await page.getByText("Hiking group").click();
     await message("walk 25").waitFor();
-    await phone("SoftLeft");
+    await olderByKeys(page, phone, press);
     await message(/^walk 1Bob/).waitFor({ state: "attached" });
     if (await page.getByText("Can't read").count()) throw new Error("Older messages can't be decrypted");
     step("verified by comparing emojis, and older messages are decrypted");

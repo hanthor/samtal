@@ -23,6 +23,8 @@ export interface RoomFeatures {
   reactionKey(key: string): string | null;
   attachmentKind(mimeType: string): string;
   checkFile(kind: string, mimeType: string, size: number): "ok" | "unsupported" | "tooLarge";
+  /** The most a file of this kind may be: bytes, pixels and seconds. */
+  fileLimits(kind: string): { size: number | null; width: number | null; height: number | null; seconds: number | null };
 }
 
 /** Null when the content is empty or absent: nothing is held back then. A level above 0 is support. */
@@ -54,6 +56,15 @@ export function parseRoomFeatures(value: unknown): RoomFeatures | null {
       if (baseType(mimeType) === "image/gif" && "fi.mau.gif" in files) return "fi.mau.gif";
       if (mimeType.startsWith("image/")) return "m.image";
       return mimeType.startsWith("video/") ? "m.video" : "m.file";
+    },
+    fileLimits: (kind) => {
+      const one = object(files[kind]);
+      return {
+        size: positive(one.max_size),
+        width: positive(one.max_width),
+        height: positive(one.max_height),
+        seconds: positive(one.max_duration),
+      };
     },
     checkFile: (kind, mimeType, size) => {
       if (!(kind in files)) return "unsupported";
