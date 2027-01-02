@@ -243,6 +243,31 @@ class UndoSendTest {
     }
 
     @Test
+    fun confirmingGivesUpAfterItsLastTryInsteadOfRetryingForEver() = runBlocking {
+        // Confirming holds the phone awake up to 30 s a try and used to retry without limit — at the
+        // backoff's cap, some 12 wakelock-minutes a day indefinitely for one stuck message. It now gives
+        // up after MAX_CONFIRM_ATTEMPTS tries; the queue still holds the message, so it is neither lost
+        // nor handed over again, and it goes out once a connection is back and Send runs.
+        val store = start()
+        queue.online = false
+        val held = store.hold(ROOM, draft(), HOLD)
+        now += HOLD
+        store.sendDue()
+        assertTrue(checkNotNull(store.find(held.id)).queued)
+        assertEquals(ListenableWorker.Result.retry(), runJob(held.id, attempt = ScheduledMessages.MAX_CONFIRM_ATTEMPTS - 2))
+        assertEquals(ListenableWorker.Result.failure(), runJob(held.id, attempt = ScheduledMessages.MAX_CONFIRM_ATTEMPTS - 1))
+        assertTrue("still the queue's, not lost", checkNotNull(store.find(held.id)).queued)
+        assertEquals(listOf(":On my way"), queue.sent)
+        // Coming back to the foreground asks about it again, and forgets it once it has gone out.
+        queue.online = true
+        store.onForeground(true)
+        store.onForeground(false)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (store.find(held.id) != null && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertNull(store.find(held.id))
+    }
+
+    @Test
     fun aMessageThatCannotBeHandedOverSaysSoAfterItsLastTry() = runBlocking {
         val store = start()
         val held = store.hold(ROOM, draft("", listOf(file("a.pdf", "application/pdf"))), HOLD)

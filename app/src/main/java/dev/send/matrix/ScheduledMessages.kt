@@ -227,6 +227,9 @@ class ScheduledMessages internal constructor(
      * only if the list changes. A wall-clock jump is WorkManager's to notice, as before for a closed app.
      */
     fun onForeground(active: Boolean) {
+        // A message the SDK's queue holds but whose job gave up confirming (see [MAX_CONFIRM_ATTEMPTS]) is
+        // asked about again while Send is open anyway, so it is forgotten once it has gone out.
+        if (active) all.filter { it.queued }.forEach { confirmation(it.id) }
         foregroundTicker?.cancel()
         foregroundTicker = if (active) scope.launch {
             while (true) {
@@ -410,6 +413,21 @@ class ScheduledMessages internal constructor(
         internal const val KEY_ID = "scheduled_message_id"
         private const val WORK_TAG = "scheduled-send"
         internal const val MAX_ATTEMPTS = 3
+
+        /**
+         * How many times a message's job comes back to confirm the homeserver has it before giving up and
+         * saying so. Confirming holds the phone awake for up to 30 s (plus two minutes a file) a try, and it
+         * used to retry for ever: at the backoff's five-hour cap that is some 12 wakelock-minutes a day,
+         * indefinitely, for one stuck message. Twelve tries on the 30 s-doubling backoff span about 13 hours
+         * of a homeserver that cannot be reached, which rides out an outage; the message stays in the SDK's
+         * send queue either way and still goes out when Send next runs and syncs, and [onForeground] asks
+         * about it again then. Only tries with a connection count: without one the job waits, as before.
+         */
+        internal const val MAX_CONFIRM_ATTEMPTS = 12
+
+        /** Whether confirm try number [runAttemptCount] (from 0) failing is retried, or is the last. */
+        internal fun confirmRetried(runAttemptCount: Int): Boolean = runAttemptCount + 1 < MAX_CONFIRM_ATTEMPTS
+
         /** How long the open app waits before trying again to hand over a due message that failed. */
         internal const val FOREGROUND_TICK_MS = 5_000L
 
@@ -448,9 +466,19 @@ class ScheduledSendWorker(context: Context, params: WorkerParameters) : Coroutin
         return when {
             now.failed -> Result.failure()
             !now.queued -> Result.retry()
-            // However often it takes: the SDK has it, and needs Send to run to get it out.
             store.confirmSent(id) -> Result.success()
-            else -> Result.retry()
+            // The SDK has it, and needs Send to run to get it out — but not at any cost in wakelocks:
+            // after [ScheduledMessages.MAX_CONFIRM_ATTEMPTS] tries the job gives up and says so, and the
+            // queue still holds the message for the next time Send runs.
+            ScheduledMessages.confirmRetried(runAttemptCount) -> Result.retry()
+            else -> {
+                MessageNotifier.showActionFailed(
+                    applicationContext,
+                    now.roomId,
+                    if (now.held) str(R.string.message_not_sent) else str(R.string.scheduled_message_not_sent),
+                )
+                Result.failure()
+            }
         }
     }
 }

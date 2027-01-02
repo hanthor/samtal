@@ -84,6 +84,25 @@ class LiveLocationTest {
     }
 
     @Test
+    fun aStaleFixIsNotSaidAgainAndTheLoopSleepsUntilDue() {
+        // Fixes are asked for every 15 s; one older than a heartbeat means the provider has stalled, and
+        // re-saying that place every 3 minutes for the rest of the share would pass it off as current.
+        assertFalse(fixIsStale(now, now + 60_000))
+        assertFalse(fixIsStale(now, now + 180_000))
+        assertTrue(fixIsStale(now, now + 180_001))
+        // The loop used to wake every 15 s for the whole share (240 times an hour). It now sleeps until
+        // the next round is due, at most a minute (60 times an hour), and a heartbeat still goes on time.
+        assertEquals(60_000L, liveWakeDelayMs(now, now + 180_000, retrying = false))
+        assertEquals(45_000L, liveWakeDelayMs(now, now + 45_000, retrying = false))
+        assertEquals(60_000L, liveWakeDelayMs(now, null, retrying = false))
+        // The first place's second saying is due in 5 s and is not held to the old round.
+        assertEquals(5_000L, liveWakeDelayMs(now, now + 5_000, retrying = false))
+        // A failed sending keeps the old 15 s retry round, and nothing spins.
+        assertEquals(FIX_INTERVAL_MS, liveWakeDelayMs(now, now - 1_000, retrying = true))
+        assertEquals(1_000L, liveWakeDelayMs(now, now - 1_000, retrying = false))
+    }
+
+    @Test
     fun sharesSurviveARestartUntilTheyEnd() {
         val running = OwnLiveShare("!a:x", "Maya \"M\"", now + 1)
         val saved = ownSharesJson(listOf(running, OwnLiveShare("!b:x", "Sam", now)))
