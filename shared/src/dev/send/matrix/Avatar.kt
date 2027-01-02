@@ -92,7 +92,16 @@ internal class ByteBoundedCache<V>(private val maxBytes: Long, private val maxCo
             bytes -= sizeOf(checkNotNull(entries.remove(eldest)))
         }
     }
+
+    /** Drops everything kept (sign-out, memory pressure); the next show loads it again. */
+    fun clear() {
+        entries.clear()
+        bytes = 0
+    }
 }
+
+/** Drops every decoded avatar kept between screens (sign-out, memory pressure). */
+internal fun forgetAvatarBitmaps() = AvatarBitmaps.clear()
 
 @Composable
 internal fun Avatar(name: String, size: Dp, url: String? = null, shape: Shape = CircleShape) {

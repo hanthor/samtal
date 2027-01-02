@@ -448,6 +448,9 @@ private fun SharedFileRow(file: SharedFile) {
  */
 private object StagedThumbnails : LruCache<String, Bitmap>(16)
 
+/** Drops every staged thumbnail kept between tray shows; see [forgetDecodedPictures]. */
+internal fun forgetStagedThumbnails() = StagedThumbnails.evictAll()
+
 private fun stagedThumbnailKey(file: SharedFile): String =
     "${file.file.absolutePath}|${file.mimeType}|${file.file.length()}|${file.file.lastModified()}"
 

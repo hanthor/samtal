@@ -764,7 +764,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** A recovery setup's room keys are still uploading in the background; see [enableRecovery]. */
     val backupUploading: StateFlow<Boolean> = _backupUploading.asStateFlow()
     /** Server answers for a DM identity the crypto store doesn't hold; see [roomDetails]. */
-    private val dmIdentityCache = ExpiringCache<String, IdentityState>(DM_IDENTITY_CACHE_MS)
+    private val dmIdentityCache = ExpiringCache<String, IdentityState>(DM_IDENTITY_CACHE_MS, DM_IDENTITIES_CACHED)
     /** The last few rooms' details, briefly; see [roomDetails]. */
     private val roomDetailsCache = RoomDetailsCache(ROOM_DETAILS_CACHE_MS, ROOM_DETAILS_CACHED_ROOMS)
     private val roomDetailsFetches = SharedFetches<String, RoomDetails>()
@@ -772,7 +772,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val bridgeIdentifierCache = ExpiringCache<String, List<String>>(BRIDGE_IDENTIFIER_CACHE_MS, BRIDGE_IDENTIFIERS_CACHED)
     private val bridgeIdentifierFetches = SharedFetches<String, List<String>?>()
     /** Who a verification request reaches, briefly; see [verificationHelpers]. */
-    private val verificationHelpersCache = ExpiringCache<String, VerificationHelpers>(VERIFICATION_HELPERS_CACHE_MS)
+    private val verificationHelpersCache = ExpiringCache<String, VerificationHelpers>(VERIFICATION_HELPERS_CACHE_MS, VERIFICATION_HELPERS_CACHED)
     private val _verificationState = MutableStateFlow(VerificationState.UNKNOWN)
     val verificationState: StateFlow<VerificationState> = _verificationState.asStateFlow()
     private val _hasDevicesToVerifyAgainst = MutableStateFlow(false)
@@ -1353,6 +1353,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
             StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
             StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
+            // What each store holds on disk, so growth is a number here before any vacuum
+            // (the SDK's optimizeStores is never run blind: it rewrites the databases).
+            StatusLine("Stores on this device", runCatching { storeSizesValue(sdk.getStoreSizes()) }.getOrElse { "couldn't ask" }),
             StatusLine("Loaded into the list", "${listed.size}"),
             StatusLine("Time to fill the list", listFilledMs?.let { "the first after ${listFirstMs ?: it} ms, all after $it ms" } ?: "not filled yet"),
             StatusLine("Shown in the list", "${inbox.size}"),
@@ -2319,6 +2322,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         discoveryCache.clear()
         appContext.filesDir.resolve(STORE_DIR).deleteStore()
         mediaFiles.clear()
+        // The decrypted previews decoded from those files go too: in RAM they outlived sign-out,
+        // readable by whoever signed in next on this process.
+        forgetDecodedPictures()
         // The signed-out account's packs must not be shown to the next one.
         imagePackCache.clear()
         // Messages scheduled by the signed-out account must not go out from the next one.
@@ -2420,7 +2426,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private var emptyRows = emptyList<String>()
     /** With the classic sync, all conversations without a time: following one has the SDK work out its latest message. */
     private var silentRooms = emptyList<String>()
-    private val backfilled = HashSet<String>()
+    /** Rooms already backfilled once, eldest first out past [BACKFILLED_KEPT] so a huge account's list cannot grow it forever. */
+    private val backfilled = LinkedHashSet<String>()
     private var backfill: Job? = null
 
     /**
@@ -2445,7 +2452,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             for (id in roomsToBackfill(roomIds, _joinedRooms.value, synchronized(backfilled) { backfilled.toSet() })) {
                 try {
                     client?.getRoom(id)?.use { room -> room.timeline().use { it.paginateBackwards(PREVIEW_EVENTS) } }
-                    synchronized(backfilled) { backfilled += id }
+                    synchronized(backfilled) {
+                        backfilled += id
+                        while (backfilled.size > BACKFILLED_KEPT) backfilled.remove(backfilled.first())
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -5455,7 +5465,18 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             .threadsEnabled(enabled = true, threadSubscriptions = false)
             // Searching messages: their decrypted words are indexed on this device, encrypted like the other stores.
             .withSearchIndexStore(root.resolve(STORE_SEARCH_DIR).apply { mkdirs() }.absolutePath, searchIndexPassword(key))
-        return reaching(homeserver) { builder.build() }
+        val sdk = reaching(homeserver) { builder.build() }
+        // Bound the SDK's media cache at its own defaults ([sdkMediaRetentionPolicy]): unset, it
+        // caches everything forever beside the app's bounded decrypted-media cache. A failure
+        // here must not fail signing in, but it is said in the log rather than passed over.
+        try {
+            sdk.setMediaRetentionPolicy(sdkMediaRetentionPolicy())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w(TAG, "The SDK media cache could not be bounded", failure)
+        }
+        return sdk
     }
 
     /** Runs [action], which asks [homeserver] something; a server that can't be reached is explained. */
@@ -6395,6 +6416,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         internal const val STORE_KEY_ALIAS = "send.matrix.store-key"
         private const val DM_IDENTITY_CACHE_MS = 10 * 60_000L
         private const val VERIFICATION_HELPERS_CACHE_MS = 60_000L
+        // Expiry alone never evicts an answer nobody asks for again, so both caches are also
+        // bounded by count, stalest first out, as bridge identifiers already were.
+        private const val DM_IDENTITIES_CACHED = 512
+        private const val VERIFICATION_HELPERS_CACHED = 128
         /** How long a room's details are kept for a reopen or a retyped @; see [roomDetails]. */
         private const val ROOM_DETAILS_CACHE_MS = 60_000L
         /** Rooms whose details are kept at once; a big room's people list is the memory this bounds. */
@@ -6761,5 +6786,6 @@ internal fun roomsToBackfill(shown: List<String>, rooms: List<MatrixRoom>, tried
 }
 
 private const val PREVIEW_BATCH = 10
+private const val BACKFILLED_KEPT = 2_048
 private const val PREVIEW_WAIT_MS = 1_500L
 private val PREVIEW_EVENTS: UShort = 20u.toUShort()

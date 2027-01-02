@@ -176,6 +176,9 @@ internal fun bridgeEncryptionSummary(network: BridgedNetwork): String =
  */
 private val NetworkPictures = ByteBoundedCache<ImageBitmap>(2L * 1024 * 1024, 64) { it.width.toLong() * it.height * 4 }
 
+/** Drops every decoded network mark kept between screens; see [forgetDecodedPictures]. */
+internal fun forgetNetworkPictures() = NetworkPictures.clear()
+
 /** The picture a network's bridge gives, once it is there; null without one. */
 @Composable
 private fun networkPicture(network: BridgedNetwork, size: Dp): ImageBitmap? {
