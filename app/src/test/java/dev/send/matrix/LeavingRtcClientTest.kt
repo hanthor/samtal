@@ -69,7 +69,7 @@ class LeavingRtcClientTest {
     fun aCallWhoseMediaWasUpIsDisconnectedAFewTimesAndNoMore() = runBlocking {
         val media = join().connectMedia(camera).getOrThrow()
         server.connected = true
-        server.status.value = MatrixRtcCallStatus.Connected
+        server.status.value = MatrixRtcCallStatus.Connected(sinceMs = 0, degraded = false)
         delay(100)
         media.disconnect()
         // The disconnect itself plus the short plan, then silence: no two-minute tail.
