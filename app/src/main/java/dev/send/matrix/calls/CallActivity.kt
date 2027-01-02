@@ -1,6 +1,7 @@
 package dev.send.matrix.calls
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -138,6 +139,9 @@ class CallActivity : ComponentActivity(), AccountWindow {
         session?.screenVisible?.value = visible
     }
 
+    // The room flow's initial value is read once so the first frame already names the call; every
+    // change after that arrives through the flow.
+    @SuppressLint("StateFlowValueCalledInComposition")
     @androidx.compose.runtime.Composable
     private fun Call() {
         val session = session

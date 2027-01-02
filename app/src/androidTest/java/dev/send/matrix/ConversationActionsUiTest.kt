@@ -607,10 +607,10 @@ class ConversationActionsUiTest {
         }
         lock()
         composeRule.mainClock.advanceTimeBy(1_000)
-        // Messages' recorder: composer stays, the panel and its Restart / Stop / Attach row sit below it.
+        // Messages' recorder: composer stays, the panel and its Restart / Stop / Pause row sit below it.
         composeRule.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
         composeRule.onNodeWithText("Restart").assertIsDisplayed()
-        composeRule.onNodeWithText("Attach").assertIsDisplayed()
+        composeRule.onNodeWithText("Pause").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Audio recording waveform").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Hide voice recorder").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Send voice message").assertCountEquals(0)
