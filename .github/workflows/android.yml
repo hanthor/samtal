@@ -3,13 +3,37 @@ name: Android CI
 on:
   # Branch pushes other than main are covered by their pull_request run, so a
   # PR commit starts one Android CI run, not two (#112).
+  # A change that touches only the paths below cannot change the Android app,
+  # its tests or the release build (shared/src is Android code and is not
+  # listed), so it starts no Android run at all: the web, KaiOS, push-gateway
+  # and tests workflows still cover their own areas, and a docs-only merge to
+  # main cuts no release candidate for an unchanged app. Anything else,
+  # including every workflow file, runs the full suite as before.
   push:
     branches: [main]
+    paths-ignore: &paths-ignore
+      - '**.md'
+      - 'docs/**'
+      - 'fastlane/**'
+      - 'kaios/**'
+      - 'web/**'
+      - 'push-gateway/**'
+      - 'spec/**'
+      - 'LICENSE'
+      - 'renovate.json'
   pull_request:
+    paths-ignore: *paths-ignore
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  # A newer push to a pull request makes the older run's verdict useless, so
+  # stop paying for it. Main is never cancelled: Autorelease releases the
+  # newest main commit Android CI passed, and a cancelled run passes nothing.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -110,7 +134,7 @@ jobs:
             app/build/reports/androidTests/connected/debug/**
             app/build/outputs/androidTest-results/connected/debug/**
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
       - name: Upload installable debug APK
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -118,7 +142,11 @@ jobs:
           name: Send-debug-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 30
+          # A debug APK is for trying this run, not an archive; the release
+          # APKs below already keep 7 days. Fast deflate: the APK's stored
+          # native libraries still shrink, without level-6 time on ~170 MB.
+          retention-days: 7
+          compression-level: 1
       - name: Upload UI comparison screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -130,7 +158,9 @@ jobs:
             /tmp/send-ui-screenshots/all/send-failed-*
             /tmp/send-ui-screenshots/all/send-motion-jank.txt
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
+          # PNGs are already compressed; storing them skips re-deflating.
+          compression-level: 0
       - name: Show backend logs
         if: failure()
         run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
@@ -194,6 +224,8 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
+          # Release APKs already carry compressed native libraries.
+          compression-level: 0
       - name: Enable Android emulator KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

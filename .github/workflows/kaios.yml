@@ -39,14 +39,31 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: kaios/package-lock.json
       - run: npm ci
       - run: npm run build
       - run: npm test
       # The shared requirements' cases, once spec/ is on the branch.
       - name: Shared vectors
         run: if [ -f ../spec/run.mjs ]; then npm run spec; fi
+      # Firefox 123 itself, keyed by the lockfile that pins playwright-core:
+      # a hit skips the browser download and unpack in both matrix legs. The
+      # apt dependencies are not cached, so --with-deps still runs below.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: playwright
+        with:
+          path: ~/.cache/ms-playwright
+          key: kaios-playwright-${{ runner.os }}-${{ hashFiles('kaios/package-lock.json') }}
       - name: Install Firefox 123
         run: npx --no-install playwright-core install --with-deps firefox
+      # Kept at once, also when something after it fails; one leg saves, so
+      # the two matrix legs do not race to reserve the same cache.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.playwright.outputs.cache-hit != 'true' && matrix.server == 'synapse'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright.outputs.cache-primary-key }}
       - name: Start a throwaway homeserver
         env:
           SERVER: ${{ matrix.server }}

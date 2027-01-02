@@ -1,20 +1,26 @@
 name: Google Messages comparison
 
+# A research comparison, not a gate: nothing waits on it and it fails no
+# merge, so it no longer runs on every main merge that touches the app
+# (measured ~36 runner-minutes each). Nightly on main's head, plus by hand
+# when a comparison is wanted for a specific change.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - app/src/main/**
-      - dev/compare/**
-      - .github/workflows/messages-comparison.yml
+  schedule:
+    - cron: '43 3 * * *'
 
 permissions:
   contents: read
 
+concurrency:
+  group: messages-comparison
+  # Only the newest comparison is worth finishing.
+  cancel-in-progress: true
+
 jobs:
   compare:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -69,4 +75,4 @@ jobs:
           name: Messages-Comparison
           path: /tmp/compare/
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14

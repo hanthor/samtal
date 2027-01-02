@@ -192,7 +192,9 @@ jobs:
             cp "$out/app-$abi-release.apk" "dist/$base-$abi.apk"
           done
           cp app/build/outputs/bundle/release/app-release.aab "dist/$base.aab"
-          cp app/build/outputs/mapping/release/mapping.txt "dist/$base-mapping.txt"
+          # The R8 mapping is ~117 MB of text; gzipped it is a fraction of
+          # that, and nobody downloads it except to retrace a crash.
+          gzip -9 -n -c app/build/outputs/mapping/release/mapping.txt > "dist/$base-mapping.txt.gz"
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           ls -l dist
           cert="$(grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/apksigner.txt" | sed -E 's/.*digest: //')"
@@ -239,8 +241,8 @@ jobs:
             echo "- \`$base-armeabi-v7a.apk\`: older 32-bit ARM devices."
             echo "- \`$base-x86_64.apk\`: emulators and x86 Chromebooks."
             echo "- \`$base-universal.apk\`: all three in one, if unsure (larger download)."
-            echo "- \`$base.aab\`: the app bundle for app stores; \`$base-mapping.txt\` turns R8-obfuscated crash stack"
-            echo "  traces back into readable ones (\`retrace\`)."
+            echo "- \`$base.aab\`: the app bundle for app stores; \`$base-mapping.txt.gz\` turns R8-obfuscated crash stack"
+            echo "  traces back into readable ones (\`gunzip\` it, then \`retrace\`)."
             echo
             echo 'All APKs have the same version code; install one, not several.'
             echo
@@ -265,7 +267,11 @@ jobs:
             dist/
             notes/
           if-no-files-found: error
-          retention-days: 30
+          # The publish job below consumes this in the same run; keeping it
+          # longer is only for inspecting a failed publish.
+          retention-days: 14
+          # APKs, the AAB and the gzipped mapping are already compressed.
+          compression-level: 0
 
   minified-instrumentation:
     name: Minified tests

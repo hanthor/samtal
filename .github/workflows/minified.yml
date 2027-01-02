@@ -99,7 +99,7 @@ jobs:
             app/build/outputs/androidTest-results/connected/**
             app/build/outputs/mapping/minified/mapping.txt
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -107,7 +107,9 @@ jobs:
           name: Send-Minified-UI-Screenshots
           path: /tmp/send-ui-screenshots/all/send-*
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
+          # Screenshots are PNGs, already compressed.
+          compression-level: 0
       - name: Show backend logs
         if: failure()
         run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
