@@ -65,3 +65,27 @@ internal class CoalescedRefresh {
         }
     }
 }
+
+/**
+ * Work that only needs doing once a key while its answer is being kept: the first caller to
+ * [claim] a key does it, and everyone after — including while it is still running — leaves it
+ * alone, for as long as the claim is held. A claim whose work fails is [release]d, so the next
+ * caller tries again rather than the failure standing; a claim that lands is released when its
+ * holder is done with it, or by [clear] when the kept answers go.
+ */
+internal class FetchedOnce<K> {
+    private val claimed = HashSet<K>()
+
+    /** True when the caller is the one to do the work for [key]; false when it is done or under way. */
+    fun claim(key: K): Boolean = synchronized(claimed) { claimed.add(key) }
+
+    /** The work for [key] did not land: the next caller may claim it again. */
+    fun release(key: K) {
+        synchronized(claimed) { claimed.remove(key) }
+    }
+
+    /** Nothing is claimed any more, as when the answers the claims guarded are dropped. */
+    fun clear() {
+        synchronized(claimed) { claimed.clear() }
+    }
+}

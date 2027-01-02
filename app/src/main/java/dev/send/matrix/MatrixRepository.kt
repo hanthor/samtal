@@ -272,6 +272,23 @@ enum class DecryptionFailure {
 /** A homeserver URL preview (OpenGraph) of a link in a message; [image] is the downloaded og:image, if any. */
 data class LinkPreview(val url: String, val title: String?, val description: String?, val siteName: String?, val image: File?)
 
+/**
+ * Who read a message, from the receipts the SDK placed on it: everyone but this account and the
+ * sender, whose own receipt is implicit and isn't a "read", by when they read it (0 where the
+ * receipt carries no time). One pass over [receipts] into the map that is kept: filtering the map
+ * and then mapping its values walked it twice and built a throwaway map between, for every message
+ * converted, and most messages carry no receipts at all — those keep the shared empty map and
+ * allocate nothing. [timestamp] reads a receipt's time; inline, so asking costs no lambda either.
+ */
+internal inline fun <V> readByOf(receipts: Map<String, V>, ownUserId: String?, sender: String, timestamp: (V) -> Long?): Map<String, Long> {
+    if (receipts.isEmpty()) return emptyMap()
+    val readBy = HashMap<String, Long>(receipts.size)
+    for ((userId, receipt) in receipts) {
+        if (userId != ownUserId && userId != sender) readBy[userId] = timestamp(receipt) ?: 0L
+    }
+    return if (readBy.isEmpty()) emptyMap() else readBy
+}
+
 data class MatrixMessage(
     val id: String,
     val sender: String,
@@ -476,6 +493,18 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal val accountContext: Context = AccountContext(context, accountId)
     private val appContext = accountContext
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    /**
+     * Where room conversions run: [CONVERSION_AT_ONCE] wide, off [repositoryScope]. That scope stays
+     * one thread wide — the ordering of everything else on it depends on that — but a conversion
+     * blocks in the SDK's FFI calls, so on the repository thread the eight-at-a-time chunks of
+     * [convertInSteps] serialised and held up every diff, refresh and member fetch queued behind
+     * them. Only conversions move here; the lists they fill, the locks around them and the order
+     * they are shown in stay on the repository thread, and this cap is shared by every batch of
+     * this account at once, so the room list and a refresh together still convert no wider than
+     * one batch was always meant to. Whether they truly overlap is what [ConversionProbe] logs.
+     */
+    private val conversionDispatcher = Dispatchers.IO.limitedParallelism(CONVERSION_AT_ONCE)
     private val _callSession = MutableStateFlow<NativeMatrixCallSession?>(null)
     /** The call session once a call needed it; watching this never builds one, so list-only use pays nothing for calls. */
     internal val existingCallSession: StateFlow<NativeMatrixCallSession?> = _callSession.asStateFlow()
@@ -1230,6 +1259,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         client = null
         roomMarks.close()
         bridgeNotes.clear()
+        bridgeNotesFetched.clear()
         synchronized(locallyCreatedRooms) { locallyCreatedRooms.clear() }
         synchronized(roomEntries) {
             roomListGeneration++
@@ -1730,17 +1760,37 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
+    /** Muted-room refreshes coalesced to one running plus one trailing ([CoalescedRefresh]). */
+    private val mutedRefresh = CoalescedRefresh()
+
+    /**
+     * Re-reads which conversations are muted. Every push-rule change and every marks change asks for
+     * this, and each read is a list of the rooms with rules of their own plus an FFI call a room to
+     * ask its mode — modelled at 200 such rooms, a burst of twenty changes queued twenty full reads
+     * (4,020 calls) on the repository thread, nineteen of them already stale when they ran.
+     * Coalesced, the burst is at most two reads (402 calls) and the trailing one still sees the
+     * last change. What is shown doesn't wait any longer: the first read starts at once, as before.
+     */
     private fun refreshMutedRooms() {
+        if (!mutedRefresh.request()) return
         repositoryScope.launch {
-            try {
-                val settings = requireNotificationSettings()
-                val muted = settings.getRoomsWithUserDefinedRules(true).filterTo(mutableSetOf()) { roomId ->
-                    runCatching { settings.getUserDefinedRoomNotificationMode(roomId) }.getOrNull() == RoomNotificationMode.MUTE
+            do {
+                try {
+                    val settings = requireNotificationSettings()
+                    val muted = settings.getRoomsWithUserDefinedRules(true).filterTo(mutableSetOf()) { roomId ->
+                        runCatching { settings.getUserDefinedRoomNotificationMode(roomId) }.getOrNull() == RoomNotificationMode.MUTE
+                    }
+                    if (notificationSettings === settings) _mutedRoomIds.value = muted + roomMarks.current().mutedRooms(now())
+                } catch (cancelled: CancellationException) {
+                    // Leave the coalescer idle, or no later refresh would ever run.
+                    do {
+                        val owed = mutedRefresh.finish()
+                    } while (owed)
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Muted conversations could not be read", error)
                 }
-                if (notificationSettings === settings) _mutedRoomIds.value = muted + roomMarks.current().mutedRooms(now())
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Muted conversations could not be read", error)
-            }
+            } while (mutedRefresh.finish())
         }
     }
 
@@ -2553,7 +2603,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 if (listFirstMs == null) listFirstMs = android.os.SystemClock.elapsedRealtime() - began
                             }
                             val probe = ConversionProbe()
-                            current.applyUpdates(updates, ::showSoFar) { probed(probe) { listedRoom(it) } }
+                            current.applyUpdates(updates, ::showSoFar, conversionDispatcher) { probed(probe) { listedRoom(it) } }
                             probe.summary("room list")?.let { android.util.Log.i(TAG, it) }
                             synchronized(roomEntries) {
                                 if (generation != roomListGeneration) return@withLock
@@ -2643,7 +2693,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     repositoryScope.launch {
                         lock.withLock {
                             val probe = ConversionProbe()
-                            entries.applyUpdates(updates) { probed(probe) { toMessageRequest(it) } }
+                            entries.applyUpdates(updates, dispatcher = conversionDispatcher) { probed(probe) { toMessageRequest(it) } }
                             probe.summary("requests")?.let { android.util.Log.i(TAG, it) }
                             synchronized(roomEntries) {
                                 if (generation == roomListGeneration) publishRequests(entries.toList())
@@ -3144,7 +3194,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                             null
                         }
                     }
-                }) { rooms, _ -> for (room in rooms) if (room != null) updated[room.id] = room }
+                }, dispatcher = conversionDispatcher) { rooms, _ -> for (room in rooms) if (room != null) updated[room.id] = room }
                 probe.summary("refresh")?.let { android.util.Log.i(TAG, it) }
                 synchronized(roomEntries) {
                     var changed = false
@@ -4222,10 +4272,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         val senderName = BridgedContacts.name(event.sender, (event.senderProfile as? ProfileDetails.Ready)?.displayName?.takeIf { it.isNotBlank() })
         val senderAvatarUrl = BridgedContacts.picture(event.sender, (event.senderProfile as? ProfileDetails.Ready)?.avatarUrl)
-        // Receipts the SDK placed on this event; the sender's own (implicit) one isn't a "read".
-        val readBy = event.readReceipts
-            .filterKeys { it != ownUserId && it != event.sender }
-            .mapValues { (_, receipt) -> receipt.timestamp?.toLong() ?: 0L }
+        val readBy = readByOf(event.readReceipts, ownUserId, event.sender) { it.timestamp?.toLong() }
         if (kind is MsgLikeKind.Redacted) {
             return MatrixMessage(
                 id = id,
@@ -5803,6 +5850,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     /** What the bridges said about messages, by room; kept while the account is open, as encrypted notes can't be asked for again. */
     private val bridgeNotes = java.util.concurrent.ConcurrentHashMap<String, MutableStateFlow<BridgeNotes>>()
 
+    /**
+     * Which rooms' notes are being fetched, or have been fetched by a collector still open, by
+     * room and bridge bot ([FetchedOnce]): overlapping collectors of one conversation — a window
+     * reopening it while another still holds it, an effect restarting over its predecessor — each
+     * fetched the last hundred events and parsed them, only to re-merge notes already kept above.
+     * One of them fetches now; the rest are sent the kept notes at once and subscribe live, as
+     * every collector still does. The claim is released when the fetching collector leaves, not
+     * kept for the session: a note that arrives while the conversation is closed is heard by no
+     * subscription, and the fetch on the next entry is the only thing that catches it, so that
+     * fetch must still happen. A fetch that fails releases its claim at once, so the next
+     * collector tries again.
+     */
+    private val bridgeNotesFetched = FetchedOnce<Pair<String, String>>()
+
     private fun notesOf(roomId: String) = bridgeNotes.getOrPut(roomId) { MutableStateFlow(BridgeNotes()) }
 
     /** Follows what the bridge with [botId] says about its messages in [roomId]: what it said lately, then what comes in. */
@@ -5810,6 +5871,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val notes = notesOf(roomId)
         launch { notes.collect { send(it) } }
         val handles = ArrayList<TaskHandle>()
+        val fetchKey = roomId to botId
+        val fetching = bridgeNotesFetched.claim(fetchKey)
+        var fetched = false
         try {
             openRoom(roomId).use { room ->
                 for (type in listOf(TRANSCRIPTION, VIEW_LIMITED)) handles += room.subscribeToMessageLikeEvents(
@@ -5821,18 +5885,33 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         }
                     },
                 )
-                // Encrypted ones aren't among these: the homeserver doesn't know what they are.
-                val filter = org.json.JSONObject().put("types", org.json.JSONArray(listOf(TRANSCRIPTION, VIEW_LIMITED)))
-                val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
-                if (code in 200..299) org.json.JSONObject(text).optJSONArray("chunk")?.let { events -> notes.update { it + parseBridgeNotes(events, botId) } }
+                if (fetching) {
+                    // Encrypted ones aren't among these: the homeserver doesn't know what they are.
+                    val filter = org.json.JSONObject().put("types", org.json.JSONArray(listOf(TRANSCRIPTION, VIEW_LIMITED)))
+                    val (code, text) = clientApi("GET", "/_matrix/client/v3/rooms/${encodePath(roomId)}/messages?dir=b&limit=100&filter=${encodePath(filter.toString())}", null)
+                    if (code in 200..299) {
+                        org.json.JSONObject(text).optJSONArray("chunk")?.let { events -> notes.update { it + parseBridgeNotes(events, botId) } }
+                        fetched = true
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
             handles.forEach { it.cancel(); it.close() }
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.i(TAG, "The bridge's notes are unavailable: ${error.message}")
+        } finally {
+            // A failed or interrupted fetch is asked for again by the next collector, as it was
+            // when every collector fetched. One that landed holds its claim until this collector
+            // leaves (below), so overlapping collectors don't fetch the same history again.
+            if (fetching && !fetched) bridgeNotesFetched.release(fetchKey)
         }
-        awaitClose { handles.forEach { it.cancel(); it.close() } }
+        awaitClose {
+            handles.forEach { it.cancel(); it.close() }
+            // The next entry fetches again: notes that arrived while nobody was subscribed are
+            // only in the history that fetch reads. See [bridgeNotesFetched].
+            if (fetching && fetched) bridgeNotesFetched.release(fetchKey)
+        }
     }.flowOn(Dispatchers.IO)
 
     private val bridgeRequests = BeeperBridgeRequests(::clientApi) { askBeeperForBridges(requireClient().session().accessToken) }

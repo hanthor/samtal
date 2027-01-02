@@ -65,8 +65,20 @@ internal class JoinedSpaces(private val scope: CoroutineScope) {
     val spaces: StateFlow<List<JoinedSpace>> = _spaces.asStateFlow()
     private val lock = Mutex()
     @Volatile private var followed: Client? = null
-    private var service: SpaceService? = null
+    @Volatile private var service: SpaceService? = null
     private var handle: TaskHandle? = null
+
+    /**
+     * Reads coalesced to one running plus one trailing ([CoalescedRefresh]), and the levels last
+     * read, for the equality gate in [read]. Every change in the SDK's list asked for a read, and
+     * each read is a `spaceFilters()` FFI call plus rebuilding every space's set of rooms — a burst
+     * of twenty changes during a first sync queued twenty of those on the repository thread,
+     * nineteen already stale when they ran. Coalesced, a burst is at most two reads and the
+     * trailing one still sees the last change; the first starts at once, so the filters appear no
+     * later than they did.
+     */
+    private val reads = CoalescedRefresh()
+    @Volatile private var lastLevels: List<SpaceLevel>? = null
 
     /** Follows [client]'s spaces from now on; does nothing when it already does. */
     suspend fun follow(client: Client) = lock.withLock {
@@ -74,10 +86,21 @@ internal class JoinedSpaces(private val scope: CoroutineScope) {
         val spaceService = client.spaceService()
         followed = client
         service = spaceService
+        lastLevels = null
         // The changes say what moved in the SDK's list; reading that list again is simpler and it is short.
         handle = spaceService.subscribeToSpaceFilters(object : SpaceServiceSpaceFiltersListener {
             override fun onUpdate(filterUpdates: List<SpaceFilterUpdate>) {
-                scope.launch { read(client, spaceService) }
+                if (!reads.request()) return
+                scope.launch {
+                    do {
+                        // Whoever is followed now, not who was when this was queued: a sign-out and
+                        // a new sign-in meanwhile must not leave the new account's change owed to a
+                        // read of the old one's spaces, which would be dropped and never re-asked.
+                        val current = followed
+                        val currentService = service
+                        if (current != null && currentService != null) read(current, currentService)
+                    } while (reads.finish())
+                }
             }
         })
         read(client, spaceService)
@@ -86,7 +109,14 @@ internal class JoinedSpaces(private val scope: CoroutineScope) {
     private suspend fun read(client: Client, from: SpaceService) {
         try {
             val levels = from.spaceFilters().map { SpaceLevel(it.spaceRoom.roomId, it.spaceRoom.displayName, it.level.toInt(), it.descendants) }
-            if (followed === client) _spaces.value = joinedSpaces(levels)
+            if (followed !== client) return
+            // The same levels as last time build the same spaces: comparing the lists (room IDs,
+            // in order) is cheaper than rehashing every space's rooms into fresh sets only for
+            // the flow to find the result equal and show nothing new. A read that does differ
+            // still rebuilds and publishes exactly as before.
+            if (levels == lastLevels) return
+            lastLevels = levels
+            _spaces.value = joinedSpaces(levels)
         } catch (error: Exception) {
             android.util.Log.w("JoinedSpaces", "Spaces could not be read", error)
         }
@@ -95,6 +125,7 @@ internal class JoinedSpaces(private val scope: CoroutineScope) {
     /** The session is over. */
     fun close() {
         followed = null
+        lastLevels = null
         handle?.close()
         handle = null
         service?.close()
