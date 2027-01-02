@@ -144,6 +144,8 @@ internal fun SettingsScreen(
     contactRows: Boolean = false,
     /** Null leaves the row out. */
     onContactRows: ((Boolean) -> Unit)? = null,
+    /** Shares contacts' names with the account's other devices; null, for any but a Beeper account, leaves the row out. */
+    contactNames: ContactNamesSharing? = null,
     /** Opens Android's page for Send's conversation bubbles; null leaves the row out. */
     onBubbles: (() -> Unit)? = null,
     securitySummary: String,
@@ -179,7 +181,7 @@ internal fun SettingsScreen(
     val close = { page = null }
     when (page) {
         SettingsSubpage.Messaging -> return MessagingSettingsPage(
-            accountId, connection, photoQuality, onPhotoQuality, undoSendSeconds, onUndoSend, contactRows, onContactRows, onBack = close,
+            accountId, connection, photoQuality, onPhotoQuality, undoSendSeconds, onUndoSend, contactRows, onContactRows, contactNames, onBack = close,
         )
         SettingsSubpage.Protection -> return ProtectionSettingsPage(onBlocked, onBack = close)
         SettingsSubpage.Visibility -> return VisibilitySettingsPage(onProfile, readReceipts, onReadReceipts, typingIndicators, onTypingIndicators, onBack = close)

@@ -2217,6 +2217,7 @@ private fun SendApp(
                     accountId = account?.userId,
                     status = repository::status,
                     bridges = if (repository.isBeeperAccount) repository::bridgeStatuses else null,
+                    contactNames = if (repository.isBeeperAccount) repository.contactNames else null,
                     onProfile = { showProfile = true },
                     connection = repository.roomListServiceState,
                     // Like the account sheet's per-account places: switch window (unified stays on), Settings reopens there.

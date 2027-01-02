@@ -14,21 +14,12 @@ import {
   saysDirect,
   SEND_STATUS_TYPE,
 } from "./rules/bridges.ts";
-import { conversationState, INBOX_DONE_EVENT_TYPE, LABELS_EVENT_TYPE, type Marks } from "./rules/marks.ts";
+import { contactName } from "./contacts.ts";
+import { clock } from "./media.ts";
+import { withoutReplyFallback } from "./rules/features.ts";
 import { isBeeper } from "./rules/servers.ts";
 
-export const beeperAccount = (client: MatrixClient) => isBeeper(client.getHomeserverUrl());
-
-/**
- * What every room in a redraw shares, worked out once for the redraw: whether this is a Beeper account (a URL parse)
- * and the label settings (an account-data read). Per room, an account with thousands of chats paid both thousands of
- * times for the same answer.
- */
-export function accountOf(client: MatrixClient) {
-  // The SDK types only the specification's account data.
-  const account = client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents);
-  return { beeper: beeperAccount(client), labelSettings: account?.getContent() as Marks["labelSettings"] };
-}
+const beeperAccount = (client: MatrixClient) => isBeeper(client.getHomeserverUrl());
 
 export function bridgeOf(room: Room): Bridge | null {
   for (const type of BRIDGE_EVENT_TYPES) {
@@ -40,10 +31,13 @@ export function bridgeOf(room: Room): Bridge | null {
   return null;
 }
 
+/** The account of the room's bridge bot. */
+export const botOf = (room: Room) => bridgeOf(room)?.botId ?? null;
+
 export const encrypted = (room: Room) => room.hasEncryptionStateEvent();
 
 /** BRG-2: a chat with one person on a bridge goes by their name, and the bot is nobody in it. */
-export function nameOf(client: MatrixClient, room: Room, bridge: Bridge | null, beeper: boolean): string {
+export function nameOf(client: MatrixClient, room: Room, bridge = bridgeOf(room)): string {
   if (!bridge?.botId) return room.name;
   const others = room
     .getMembers()
@@ -51,22 +45,13 @@ export function nameOf(client: MatrixClient, room: Room, bridge: Bridge | null, 
   const named = !!room.currentState.getStateEvents(EventType.RoomName, "")?.getContent().name;
   const direct =
     others.length === 1 &&
-    (bridge.roomType === "dm" || bridge.roomType === null || saysDirect(bridge, others[0].userId, beeper));
-  if (direct) return others[0].name;
-  return !named && others.length ? others.map((m) => m.name).join(", ") : room.name;
-}
-
-export function stateOf(room: Room, account: ReturnType<typeof accountOf>, lastTimestampMillis: number) {
-  return conversationState({
-    tags: Object.keys(room.tags),
-    labelSettings: account.labelSettings,
-    done: account.beeper ? room.getAccountData(INBOX_DONE_EVENT_TYPE)?.getContent() : undefined,
-    lastTimestampMillis,
-  });
+    (bridge.roomType === "dm" || bridge.roomType === null || saysDirect(bridge, others[0].userId, beeperAccount(client)));
+  if (direct) return contactName(others[0].userId) ?? others[0].name;
+  return !named && others.length ? others.map((m) => contactName(m.userId) ?? m.name).join(", ") : room.name;
 }
 
 /** BRG-6: what the room's bridge bot reported about the account's own messages. */
-export function deliveries(room: Room, botId: string | null): Record<string, Delivery> {
+export function deliveries(room: Room, botId = botOf(room)): Record<string, Delivery> {
   if (!botId) return {};
   const reports = room
     .getLiveTimeline()
@@ -87,24 +72,42 @@ export function textOf(event: MatrixEvent, bridged: boolean, extras?: Extras): s
   if (extras.viewLimit) return "View-once media. Open it in the app it came from.";
   if (extras.unfetchedType) return "Media not fetched yet";
   const { msgtype, body } = content;
-  if (msgtype === "m.image") return "📷 Photo";
+  if (event.getType().startsWith("m.call.") || event.getType().includes("rtc.notification")) return "Call";
+  if (event.getType() === "m.sticker") return "🖼 Sticker";
+  if (msgtype === "m.image") {
+    // As the specification has it: the text is a caption only beside a file name that differs.
+    let caption = content.filename && content.filename !== body ? String(body ?? "") : "";
+    const relayed = extras.profile?.name ? `${extras.profile.name}: ` : undefined;
+    if (relayed && caption.startsWith(relayed)) caption = caption.slice(relayed.length);
+    return caption ? `📷 Photo: ${caption}` : "📷 Photo";
+  }
   if (msgtype === "m.video") return "🎬 Video";
-  if (msgtype === "m.audio") return "🎤 Audio";
+  if (msgtype === "m.audio") {
+    const millis = Number(content.info?.duration ?? content["org.matrix.msc1767.audio"]?.duration ?? 0);
+    const kind = content["org.matrix.msc3245.voice"] ? "Voice message" : "Audio";
+    return millis > 0 ? `🎤 ${kind} ${clock(millis / 1000)}` : `🎤 ${kind}`;
+  }
   if (msgtype === "m.file") return "📎 File";
-  return typeof body === "string" ? body : "";
+  if (typeof body !== "string") return "";
+  return event.replyEventId ? withoutReplyFallback(body) : body;
 }
 
 export function isBridged(event: MatrixEvent, botId: string | null): boolean {
   return fromBridge(event.getSender()!, botId);
 }
 
-/** BRG-7: a relayed message shows the writer's own name. The room's bridge bot is the caller's, parsed once per draw. */
-export function writerOf(room: Room, event: MatrixEvent, botId: string | null): { name: string; text: string } {
+/** BRG-7: a relayed message shows the writer's own name. Whoever draws many passes the room's bridge bot, parsed once. */
+export function writerOf(room: Room, event: MatrixEvent, botId = botOf(room)): { name: string; text: string } {
   const bridged = isBridged(event, botId);
   const extras = messageExtras(event.getContent(), bridged);
   const profile = extras.profile;
-  const name = profile?.name ?? room.getMember(event.getSender()!)?.name ?? event.getSender()!;
+  const name = profile?.name ?? personName(room, event.getSender()!);
   let text = textOf(event, bridged, extras);
   if (profile?.inText && profile.name && text.startsWith(`${profile.name}: `)) text = text.slice(profile.name.length + 2);
   return { name, text };
+}
+
+/** A member by the name the phone's contacts have for them, else the room's. */
+export function personName(room: Room, userId: string): string {
+  return contactName(userId) ?? room.getMember(userId)?.name ?? userId;
 }

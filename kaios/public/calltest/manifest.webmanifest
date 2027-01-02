@@ -1,0 +1,46 @@
+{
+  "name": "Call test",
+  "short_name": "Call test",
+  "description": "Checks what calls need on this phone. Sends nothing.",
+  "lang": "en-US",
+  "start_url": "/calltest/index.html",
+  "display": "standalone",
+  "theme_color": "#415f91",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon-56.png",
+      "sizes": "56x56",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-112.png",
+      "sizes": "112x112",
+      "type": "image/png"
+    }
+  ],
+  "b2g_features": {
+    "version": "0.1.0",
+    "developer": {
+      "name": "hanthor",
+      "url": "https://github.com/hanthor/samtal"
+    },
+    "type": "privileged",
+    "origin": "samtal-calltest",
+    "core": true,
+    "permissions": {
+      "audio-capture": {
+        "description": "To test the microphone."
+      },
+      "audio-channel-telephony": {
+        "description": "To test the earpiece."
+      },
+      "audio-channel-ringer": {
+        "description": "To test the ringer."
+      },
+      "video-capture": {
+        "description": "To test the camera."
+      }
+    }
+  }
+}

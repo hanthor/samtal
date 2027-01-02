@@ -13,6 +13,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "livekit-client": "^2.26.3",
     "matrix-js-sdk": "45.4.0"
   },
   "devDependencies": {

@@ -40,6 +40,10 @@ Each case is `{name, fn, in, out}`. A field that `out` lists and that has no val
 | `likeliestBridge` | bridge `names`, `botId` → the name to ask first |
 | `parseBridge` | `m.bridge` state `content`, event `sender` → `{id, name, botId, roomType, channel, title, fromBot, login, avatarUrl}` or `null` |
 | `saysDirect` | `botId`, `fromBot`, `userId`, `beeper` account → whether the bridge's word makes this a chat of two |
+| `messageActions` | room feature `features` content or `null`, facts about a `message` → which of `reply`, `copy`, `edit`, `delete`, `forward`, `react` are offered |
+| `contactAddress` | `userId` → the phone number or email address an iMessage user's ID is made of, else `null` |
+| `contactNamesKey` | `backupKey` (unpadded base64) → the key of the contact names event |
+| `openContactNames` | `backupKey`, `userId`, the event's `content` → names by address, or `null` |
 | `bridgeIdentifiers` | member `profile` → the person's number, email or username there |
 | `parseBridgeStatus` | `bridge` name, `whoami` `body` text → `{label, logins: [{name, state}]}` or `null` |
 | `parseSendStatuses` | room `events`, `botId` → event ID to `Delivered`, `Unconfirmed` or `Failed` |

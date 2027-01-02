@@ -1,18 +1,72 @@
 {
   "name": "Samtal",
   "short_name": "Samtal",
-  "description": "Matrix and Beeper chats with end-to-end encryption.",
+  "description": "Matrix and Beeper chats and calls with end-to-end encryption.",
   "lang": "en-US",
-  "start_url": "./index.html",
+  "start_url": "/index.html",
   "display": "standalone",
   "theme_color": "#415f91",
   "background_color": "#ffffff",
   "icons": [
-    { "src": "./icon-56.png", "sizes": "56x56", "type": "image/png" },
-    { "src": "./icon-112.png", "sizes": "112x112", "type": "image/png" }
+    {
+      "src": "/icon-56.png",
+      "sizes": "56x56",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-112.png",
+      "sizes": "112x112",
+      "type": "image/png"
+    }
   ],
   "b2g_features": {
     "version": "0.1.0",
-    "developer": { "name": "hanthor", "url": "https://github.com/hanthor/samtal" }
+    "developer": {
+      "name": "hanthor",
+      "url": "https://github.com/hanthor/samtal"
+    },
+    "type": "privileged",
+    "origin": "samtal",
+    "permissions": {
+      "contacts": {
+        "access": "readonly",
+        "description": "To show the names your contacts have for people on iMessage."
+      },
+      "desktop-notification": {
+        "description": "To tell you about new messages."
+      },
+      "audio-capture": {
+        "description": "To talk in calls and to record voice messages."
+      },
+      "audio-channel-telephony": {
+        "description": "To play calls in the earpiece."
+      },
+      "audio-channel-ringer": {
+        "description": "To ring for incoming calls."
+      },
+      "video-capture": {
+        "description": "To show yourself in video calls."
+      },
+      "push": {
+        "description": "To tell you about new messages and calls while the app is closed."
+      },
+      "alarms": {
+        "description": "To show an incoming call over other apps."
+      }
+    },
+    "activities": {
+      "share": {
+        "filters": { "type": ["image/*", "url"] },
+        "disposition": "window",
+        "href": "/index.html",
+        "returnValue": false
+      }
+    },
+    "messages": ["alarm"],
+    "serviceworker": {
+      "script_url": "/sw.js",
+      "update_via_cache": "none"
+    },
+    "core": true
   }
 }

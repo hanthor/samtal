@@ -1,0 +1,10 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; font: 14px/1.3 system-ui, sans-serif; background: #fff; color: #111; }
+header { background: #415f91; color: #fff; padding: 4px 8px; font-weight: 600; }
+main { flex: 1; overflow-y: auto; padding: 4px 6px; }
+footer { display: flex; justify-content: space-between; padding: 4px 6px; font-weight: 600; border-top: 1px solid #ccc; min-height: 26px; }
+p { margin-bottom: 4px; overflow-wrap: anywhere; }
+.yes::before { content: "✅ "; }
+.no::before { content: "❌ "; }
+.ask { font-weight: 700; background: #d6e3ff; padding: 4px; }

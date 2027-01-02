@@ -79,6 +79,12 @@ internal object BridgedContacts {
         return _byAddress.value?.get(address)
     }
 
+    /** Everyone read from the contacts, reading them first if need be; null if Send may not. Not for the main thread. */
+    fun all(context: Context): Map<String, AddressContact>? {
+        wanted = true
+        return _byAddress.value ?: read(context)
+    }
+
     /** As [of], but waits for them to be read. Not for the main thread. */
     fun find(context: Context, userId: String): AddressContact? {
         val address = contactAddress(userId) ?: return null
