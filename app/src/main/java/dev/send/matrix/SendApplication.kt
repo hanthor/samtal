@@ -72,6 +72,12 @@ class SendApplication : Application(), Configuration.Provider {
             // A channel that can't be made now is made again by whatever posts to it; it must not kill the process.
             runCatching { dev.send.matrix.notifications.MessageNotifier.ensureChannel(this) }
             runCatching { dev.send.matrix.notifications.IncomingCalls.ensureChannel(this) }
+            // Staging a dead process left behind (a share mid-copy, an abandoned tray): swept
+            // here, off the main thread, while anything staged by this process is still fresh.
+            runCatching {
+                val freed = sweepOrphanStaging(cacheDir, System.currentTimeMillis())
+                if (freed > 0) android.util.Log.i("SendApplication", "Swept $freed bytes of orphan staging")
+            }
         }.apply { name = "notification-channels"; isDaemon = true; start() }
         ConversationWidget.follow(this)
         val ended = SystemClock.elapsedRealtime()
@@ -91,5 +97,20 @@ class SendApplication : Application(), Configuration.Provider {
                 detailed = detailed,
             ),
         )
+    }
+
+    /**
+     * Android asking for memory back: only at the critical levels are the decoded pictures shed
+     * ([shedDecodedPicturesAt]) — earlier levels keep the instant scroll-back they exist for,
+     * and at critical a re-decode from disk beats the process being killed and cold-restarted.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (shedDecodedPicturesAt(level)) forgetDecodedPictures()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        forgetDecodedPictures()
     }
 }

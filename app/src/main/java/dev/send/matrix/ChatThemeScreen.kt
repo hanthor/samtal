@@ -174,6 +174,35 @@ internal class WallpaperPhotos(private val context: android.content.Context) {
         PHOTO_WALLPAPER + id
     }
 
+    /** The kept decode of [name], if there is one, so a reopened conversation shows it at once. */
+    fun cached(name: String?): ImageBitmap? = key(name)?.let { WallpaperBitmaps.get(it) }
+
+    private fun key(name: String?): String? {
+        val file = file(name) ?: return null
+        val metrics = context.resources.displayMetrics
+        return "${file.absolutePath}|${file.lastModified()}|${metrics.widthPixels}x${metrics.heightPixels}"
+    }
+
+    /**
+     * The photo [name] decoded for the backdrop, kept in [WallpaperBitmaps] so reopening a
+     * conversation does not decode it again, and at no more pixels than the display has
+     * ([wallpaperDecodeSize]). Null when it isn't a photo here, or won't decode.
+     */
+    fun decoded(name: String?): ImageBitmap? {
+        val file = file(name) ?: return null
+        val metrics = context.resources.displayMetrics
+        val key = key(name) ?: return null
+        WallpaperBitmaps.get(key)?.let { return it }
+        val bitmap = runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                val (width, height) = wallpaperDecodeSize(info.size.width, info.size.height, metrics.widthPixels, metrics.heightPixels)
+                if (width != info.size.width || height != info.size.height) decoder.setTargetSize(width, height)
+            }.asImageBitmap()
+        }.getOrNull() ?: return null
+        WallpaperBitmaps.put(key, bitmap)
+        return bitmap
+    }
+
     /** Deletes the photos that no conversation uses any more. */
     suspend fun keepOnly(names: Collection<String>) = withContext(Dispatchers.IO) {
         val wanted = names.map { it.removePrefix(PHOTO_WALLPAPER) + ".jpg" }.toSet()
@@ -188,12 +217,8 @@ private const val MAX_WALLPAPER_PX = 2400
 @Composable
 internal fun WallpaperBackdrop(name: String?, photos: WallpaperPhotos?, modifier: Modifier = Modifier, softened: Boolean = true) {
     val drawn = ChatWallpaper.of(name)
-    val photo by produceState<ImageBitmap?>(null, name) {
-        value = photos?.let {
-            withContext(Dispatchers.IO) {
-                it.file(name)?.let { file -> runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).asImageBitmap() }.getOrNull() }
-            }
-        }
+    val photo by produceState<ImageBitmap?>(photos?.cached(name), name) {
+        value = photos?.let { withContext(Dispatchers.IO) { it.decoded(name) } }
     }
     val shown = photo
     if (drawn == null && shown == null) return
