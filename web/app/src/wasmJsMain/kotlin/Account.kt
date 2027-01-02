@@ -24,6 +24,8 @@ private fun dropQuery(): Unit = js("history.replaceState(null, '', location.path
 private fun deleteStores(start: String): Unit = js(
     "indexedDB.databases && indexedDB.databases().then(all => all.filter(db => db.name && db.name.includes(start)).forEach(db => indexedDB.deleteDatabase(db.name)))",
 )
+/** For the 10WH web: timings below; `Date.now` is too coarse for one hand-over. */
+private fun perfNow(): Double = js("performance.now()")
 
 private const val HIDE_READ = "samtal.read.hide"
 private const val HIDE_TYPING = "samtal.typing.hide"
@@ -60,6 +62,26 @@ internal class Account {
     /** Invitations not answered yet; null until the first list is there. */
     var requests by mutableStateOf<List<MessageRequest>?>(null)
         private set
+    /** The core's list as last handed over and applied, which a delta is applied to. */
+    private var heldRooms: List<CoreRoom>? = null
+    /** The hand-over last applied; the next delta must be the one after it. */
+    private var heldSeq: Long? = null
+    /** Asks for the whole list again after a missed hand-over, a few times at most without one. */
+    private var resyncsWithoutFull = 0
+    private var roomsHandler: ((String) -> Unit)? = null
+    /** The rows as last shown, by conversation, so an unchanged room keeps its very instance. */
+    private var shownById: Map<String, MatrixRoom> = emptyMap()
+    private var requestsById: Map<String, MessageRequest> = emptyMap()
+    // What hand-overs cost here, said every twenty of them (10WH web:) beside the core's own line.
+    private var handCount = 0
+    private var handFulls = 0
+    private var handDeltas = 0
+    private var handBytes = 0
+    private var handCarried = 0
+    private var handReused = 0
+    private var handDecodeMs = 0.0
+    private var handApplyMs = 0.0
+    private var handMapMs = 0.0
     /** Those that were told of. */
     private val announced = mutableSetOf<String>()
     /** Somebody wants to see them. */
@@ -139,25 +161,158 @@ internal class Account {
     private fun begin(session: CoreSession) {
         save(session)
         session.onTokens { signedOut -> if (signedOut) ended() else save(session) }
-        session.onRooms { json ->
-            val (invited, all) = lenient.decodeFromString<List<CoreRoom>>(json).partition { it.invited }
-            val first = requests == null
-            requests = invited.map { it.toRequest() }
-            // Who invites and to what can come a moment after the invitation itself.
-            for (request in requests.orEmpty()) if (request.inviterId != null && announced.add(request.roomId) && !first) {
-                Alerts.tell(request.inviterName, requestText(request), request.roomId) { wantsRequests = true }
-            }
-            muted = all.filter { it.muted }.mapTo(mutableSetOf()) { it.id }
-            Alerts.unread(all.count { (it.unread > 0 || it.markedUnread) && !it.muted && !it.archived })
-            rooms = all.map { it.toRoom() }
-            onCall = all.filter { it.call }.associate { it.id to it.onCall }
-            needsRecoveryKey = session.recoveryState() == "incomplete"
-        }
+        heldRooms = null
+        heldSeq = null
+        resyncsWithoutFull = 0
+        shownById = emptyMap()
+        requestsById = emptyMap()
+        val handler: (String) -> Unit = { json -> onRoomsHand(session, json) }
+        roomsHandler = handler
+        session.onRooms(handler, 2)
         this.session = session
         session.showRead(showRead)
         sending.launch { loadProfile() }
         calls.listen(session)
         sending.launch { attempt { it.onNews(::tell).await<JsAny?>() } }
+    }
+
+    /**
+     * One conversation-list hand-over from the core (protocol 2, web/core's `RoomsHand`): the whole
+     * list, or a delta applied to the list held here by dropping the removed and the changed ids
+     * and putting the changed rooms back at their places, lowest place first — the same rule the
+     * core checks its delta against before sending it (`rooms_delta.rs`). A hand-over out of
+     * sequence, or one whose applying does not land on the length it says, is not guessed at: the
+     * whole list is asked for again and the list on screen stays as it is meanwhile, so nothing
+     * flickers or goes back to a skeleton to save work. A plain array is an older core's whole
+     * list, taken as it always was.
+     */
+    private fun onRoomsHand(session: CoreSession, json: String) {
+        val started = perfNow()
+        handBytes += json.length
+        handCount++
+        if (json.startsWith("[")) {
+            val all = lenient.decodeFromString<List<CoreRoom>>(json)
+            handDecodeMs += perfNow() - started
+            handFulls++
+            handCarried += all.size
+            publishRooms(all, session.recoveryState(), changedIds = null)
+            reportHands()
+            return
+        }
+        val hand = lenient.decodeFromString<CoreRoomsHand>(json)
+        val decoded = perfNow()
+        handDecodeMs += decoded - started
+        if (hand.v != 2) {
+            note("10WH web", "rooms hand-over of protocol ${hand.v} not understood; the list stays as shown")
+            return
+        }
+        val full = hand.full
+        if (full != null) {
+            handFulls++
+            handCarried += full.size
+            heldSeq = hand.seq
+            resyncsWithoutFull = 0
+            publishRooms(full, hand.recovery, changedIds = null)
+            reportHands()
+            return
+        }
+        val held = heldRooms
+        val changed = hand.changed.orEmpty()
+        if (held == null || hand.seq != (heldSeq ?: -1) + 1) {
+            resyncRooms(session, "seq ${hand.seq} after $heldSeq")
+            return
+        }
+        val gone = hand.removed.toSet() + changed.mapTo(mutableSetOf()) { it.room.id }
+        val applied = held.filterTo(mutableListOf()) { it.id !in gone }
+        for (atRoom in changed.sortedBy { it.at }) applied.add(atRoom.at.coerceIn(0, applied.size), atRoom.room)
+        handApplyMs += perfNow() - decoded
+        if (applied.size != hand.count || applied.mapTo(mutableSetOf()) { it.id }.size != applied.size) {
+            resyncRooms(session, "delta made ${applied.size} rooms of ${hand.count}")
+            return
+        }
+        handDeltas++
+        handCarried += changed.size
+        heldSeq = hand.seq
+        publishRooms(applied, hand.recovery, changedIds = changed.mapTo(mutableSetOf()) { it.room.id })
+        reportHands()
+    }
+
+    /** Asks the core for the whole list again; the old subscription ends there. */
+    private fun resyncRooms(session: CoreSession, why: String) {
+        if (resyncsWithoutFull >= 3) {
+            note("10WH web", "rooms resync gave up ($why); the list stays as shown")
+            return
+        }
+        resyncsWithoutFull++
+        heldRooms = null
+        heldSeq = null
+        note("10WH web", "rooms resync $resyncsWithoutFull ($why)")
+        roomsHandler?.let { session.onRooms(it, 2) }
+    }
+
+    /**
+     * Shows [all] as the list. A room that did not change keeps the very [MatrixRoom] instance it
+     * had, and a changed one whose row comes out the same keeps it too, so the list's rows are not
+     * remade for a hand-over that touched one conversation of thousands.
+     */
+    private fun publishRooms(all: List<CoreRoom>, recovery: String, changedIds: Set<String>?) {
+        val started = perfNow()
+        heldRooms = all
+        val (invited, shown) = all.partition { it.invited }
+        val first = requests == null
+        val newRequests = invited.map { room ->
+            val made = room.toRequest()
+            requestsById[made.roomId]?.takeIf { it == made } ?: made
+        }
+        // Who invites and to what can come a moment after the invitation itself.
+        for (request in newRequests) if (request.inviterId != null && announced.add(request.roomId) && !first) {
+            Alerts.tell(request.inviterName, requestText(request), request.roomId) { wantsRequests = true }
+        }
+        if (!sameInstances(requests, newRequests)) requests = newRequests
+        requestsById = newRequests.associateBy { it.roomId }
+        val newMuted = shown.filter { it.muted }.mapTo(mutableSetOf()) { it.id }
+        if (newMuted != muted) muted = newMuted
+        Alerts.unread(shown.count { (it.unread > 0 || it.markedUnread) && !it.muted && !it.archived })
+        val newRooms = shown.map { room ->
+            val before = shownById[room.id]
+            if (before != null && changedIds != null && room.id !in changedIds) {
+                handReused++
+                before
+            } else {
+                val made = room.toRoom()
+                if (before != null && before == made) {
+                    handReused++
+                    before
+                } else made
+            }
+        }
+        if (!sameInstances(rooms, newRooms)) rooms = newRooms
+        shownById = newRooms.associateBy { it.id }
+        val newOnCall = shown.filter { it.call }.associate { it.id to it.onCall }
+        if (newOnCall != onCall) onCall = newOnCall
+        needsRecoveryKey = recovery == "incomplete"
+        handMapMs += perfNow() - started
+    }
+
+    private fun <T> sameInstances(before: List<T>?, now: List<T>): Boolean =
+        before != null && before.size == now.size && before.indices.all { before[it] === now[it] }
+
+    private fun reportHands() {
+        if (handCount < 20) return
+        note(
+            "10WH web",
+            "rooms hands=$handCount full=$handFulls delta=$handDeltas rooms=${heldRooms?.size ?: 0} carried=$handCarried reused=$handReused " +
+                "bytes=$handBytes decodeMs=${handDecodeMs.toInt()} applyMs=${handApplyMs.toInt()} mapMs=${handMapMs.toInt()}",
+        )
+        handCount = 0
+        handFulls = 0
+        handDeltas = 0
+        handBytes = 0
+        handCarried = 0
+        handReused = 0
+        handDecodeMs = 0.0
+        handApplyMs = 0.0
+        handMapMs = 0.0
     }
 
     /** Shows a message outside the page, unless the page is being looked at. */
@@ -182,6 +337,11 @@ internal class Account {
         session = null
         rooms = null
         requests = null
+        heldRooms = null
+        heldSeq = null
+        roomsHandler = null
+        shownById = emptyMap()
+        requestsById = emptyMap()
         profile = null
         blocked = emptyList()
         muted = emptySet()
