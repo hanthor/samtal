@@ -67,10 +67,34 @@ class SyncRestartsTest {
         slow.onNetwork()
         assertEquals("only once", 1, restarts)
         slow.onState(SyncServiceState.ERROR)
-        assertEquals("the waits start over", 1_000L, waits.last())
+        assertEquals("the waits do not start over", 8_000L, waits.last())
         slow.end()
         slow.onNetwork()
         assertEquals(1, restarts)
+    }
+
+    @Test
+    fun aFlappingNetworkDoesNotRestartTheBackoff() = runBlocking {
+        val slow = SyncRestarts(scope, now = { time }, wait = { waits += it; awaitCancellation() }) { restarts++ }
+        slow.onState(SyncServiceState.ERROR)
+        time += 500L
+        slow.onNetwork()
+        assertEquals("the pending restart goes now", 1, restarts)
+        // It fails again, and the network flaps back two seconds later: too soon to bring the restart
+        // forward again, and the wait is the backoff's next step rather than a second over. A tunnel
+        // flapping every couple of seconds used to restart sync at that rate for as long as it flapped.
+        slow.onState(SyncServiceState.ERROR)
+        assertEquals(2_000L, waits.last())
+        time += 2_000L
+        slow.onNetwork()
+        assertEquals(1, restarts)
+        // Once the flap guard has passed, a network returning brings the pending restart forward again.
+        time += 10_000L
+        slow.onNetwork()
+        assertEquals(2, restarts)
+        slow.end()
+        slow.onState(SyncServiceState.ERROR)
+        assertEquals(2, restarts)
     }
 
     /** Each account's repository has its own: signing one out, or its homeserver failing, is nothing to the others. */

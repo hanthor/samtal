@@ -69,6 +69,28 @@ internal fun parseWidget(json: String?): List<WidgetConversation> = runCatching 
 private const val MAX_WIDGET_ROWS = 12
 
 /**
+ * One account's widget rows, kept while what they were worked out from is the very same object. The
+ * all-accounts widget used to work out (and seal and keep) every account's rows whenever any one account
+ * changed: with five accounts of thousands of conversations, one account's new message re-sorted and
+ * re-sealed the other four accounts' lists too, on every debounced publish. Inputs are the accounts' own
+ * state flows' values, which are replaced rather than changed in place, so identity says "nothing moved".
+ * The lock rules are not an input: following starts anew when they change, with a cache of its own.
+ */
+internal class WidgetAccountCache {
+    private class Entry(val inputs: List<Any?>, val rows: List<WidgetConversation>)
+
+    private val byAccount = mutableMapOf<String, Entry>()
+
+    fun rows(accountId: String, vararg inputs: Any?, compute: () -> List<WidgetConversation>): List<WidgetConversation> {
+        val kept = byAccount[accountId]
+        if (kept != null && kept.inputs.size == inputs.size && kept.inputs.zip(inputs).all { (before, now) -> before === now }) {
+            return kept.rows
+        }
+        return compute().also { byAccount[accountId] = Entry(inputs.toList(), it) }
+    }
+}
+
+/**
  * Messages' home screen widget: the newest conversations, and a button to start one. It follows the conversation
  * list whenever Send runs, also in the background; for the time between, the last rows are kept encrypted with the
  * session ([MatrixRepository.saveSealed]) and go with it on sign-out.
@@ -126,10 +148,16 @@ class ConversationWidget : AppWidgetProvider() {
             // out, redraws nothing. The one-account path gets this from distinctUntilChanged; here the merged
             // rows are the thing to compare, before the RemoteViews and the update IPC are paid for.
             var drawn: List<WidgetConversation>? = null
+            // Only the account that changed is worked out (and sealed) anew; see [WidgetAccountCache].
+            val cache = WidgetAccountCache()
+            fun rowsOf(repository: MatrixRepository): List<WidgetConversation> = cache.rows(
+                repository.accountId,
+                repository.joinedRooms.value, repository.ignoredUsers.value, repository.trashed.value, repository.chatSettings.value,
+            ) { currentRows(repository) }
             combine(repositories.map { repository -> combine(repository.joinedRooms, repository.ignoredUsers, repository.trashed, repository.chatSettings) { _, _, _, _ -> } }) { }
                 .debounce(1_000).collect {
                     try {
-                        val rows = mergeWidgetRows(repositories.associate { it.accountId to currentRows(it) }, SendSettings.get(context).sendAs.value)
+                        val rows = mergeWidgetRows(repositories.associate { it.accountId to rowsOf(it) }, SendSettings.get(context).sendAs.value)
                         if (rows == drawn) return@collect
                         val manager = AppWidgetManager.getInstance(context) ?: return@collect
                         if (manager.getAppWidgetIds(ComponentName(context, ConversationWidget::class.java)).isEmpty()) return@collect

@@ -80,10 +80,16 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
     override suspend fun awaitSent(message: ScheduledMessage): Boolean = inRoom(message) { room, timeline ->
         following(timeline) { events ->
             withTimeoutOrNull(SEND_TIMEOUT_MS + message.attachments.size * ATTACHMENT_TIMEOUT_MS) {
+                var retries = 0
                 while (true) {
-                    // An error such as a lost connection switches the queue off.
+                    // An error such as a lost connection switches the queue off. Switching it back on at
+                    // once keeps a due message going out promptly, but doing so every few seconds for the
+                    // whole wait bypassed the send queues' own retry backoff ([SendQueueRetries], 5 s
+                    // doubling to 5 minutes) and kept a dead connection being retried at that rate. The
+                    // checks below now wait [sendRetryDelay] between them, the same schedule; noticing
+                    // that everything settled is not delayed, as the events themselves end the wait.
                     if (!room.isSendQueueEnabled()) room.enableSendQueue(true)
-                    val settled = withTimeoutOrNull(QUEUE_RETRY_MS) { events.first { all -> all.none(::waiting) } } ?: continue
+                    val settled = withTimeoutOrNull(sendRetryDelay(retries++)) { events.first { all -> all.none(::waiting) } } ?: continue
                     // The conversation shows it as not sent, but nobody may be looking at it.
                     if (settled.any { it.localSendState is EventSendState.SendingFailed && it.localCreatedAt != null && startedSince(it, message.sendAtMillis) }) {
                         MessageNotifier.showActionFailed(context, message.roomId, str(R.string.message_not_sent))
@@ -145,7 +151,6 @@ internal class MatrixScheduledSender(private val context: Context) : ScheduledSe
         const val RECENT_EVENTS = 30
         const val SETTLE_MS = 2_000L
         const val CLOCK_DIFFERENCE_MS = 10_000L
-        const val QUEUE_RETRY_MS = 5_000L
         const val SEND_TIMEOUT_MS = 30_000L
         const val ATTACHMENT_TIMEOUT_MS = 120_000L
     }

@@ -16,6 +16,13 @@ private const val SYNC_RESTART_RESET_MS = 10 * 60_000L
 internal fun syncRestartDelay(attempt: Int): Long = (1_000L shl attempt.coerceIn(0, 9)).coerceAtMost(5 * 60_000L)
 
 /**
+ * Shortest gap between two restarts brought forward by a network coming back, as for the send queues
+ * ([SendQueueRetries]). A network that flaps — a tunnel dropping and returning every couple of seconds — must
+ * not turn the backoff into a restart every flap; the timer still fires in between.
+ */
+private const val NETWORK_RESTART_GAP_MS = 10_000L
+
+/**
  * Starts the SDK's sync again after it ended by itself. The SDK stops its sync service for good on any error, not only
  * a lost connection: declining an invitation while a response about that room is being processed is enough
  * (`EventCache(RoomNotFound)`). Without this, nothing arrives until the app next comes to the foreground.
@@ -33,6 +40,7 @@ internal class SyncRestarts(
     private var pending: Job? = null
     private var attempts = 0
     private var lastFailureAt: Long? = null
+    private var lastNetworkRestartAt: Long? = null
     private var ended = false
 
     /** Whether [pending] is still waiting; once it isn't, its restart is under way and is left alone. */
@@ -49,11 +57,19 @@ internal class SyncRestarts(
         launchRestart(pause)
     }
 
-    /** The phone has a network again: a sync that waits for its next attempt gets it now. */
+    /**
+     * The phone has a network again: a sync that waits for its next attempt gets it now, unless one just did.
+     * The waits are not started over: if the restart it brought forward fails too, the next wait is the next
+     * step of the backoff, so a flapping network cannot keep sync restarting every few seconds. (It used to
+     * start them over, and every flap brought a restart forward, so a tunnel dropping and returning every
+     * couple of seconds restarted sync at that rate for as long as it flapped.)
+     */
     @Synchronized
     fun onNetwork() {
         if (ended || !waiting) return
-        attempts = 0
+        val at = now()
+        if (lastNetworkRestartAt?.let { at - it < NETWORK_RESTART_GAP_MS } == true) return
+        lastNetworkRestartAt = at
         launchRestart(0)
     }
 

@@ -237,12 +237,19 @@ internal const val CHAT_SETTINGS_FOLLOW_MS = 10_000L
 /** The longest an account that isn't on screen waits between those readings while nothing changes. */
 internal const val CHAT_SETTINGS_FOLLOW_MAX_MS = 120_000L
 
+/** What one reading of the chat settings came to. */
+internal enum class ChatSettingsRead { Changed, Unchanged, Failed }
+
 /**
- * Wait before the next chat-settings reading, given the [previousMs] wait. On screen it never grows: what another
- * device changed shows within [CHAT_SETTINGS_FOLLOW_MS], as before. Off screen it doubles while nothing changes,
- * up to [CHAT_SETTINGS_FOLLOW_MAX_MS], and a change (or a failed reading) starts it over.
+ * Wait before the next chat-settings reading, given the [previousMs] wait. On screen it never grows while readings
+ * work: what another device changed shows within [CHAT_SETTINGS_FOLLOW_MS], as before. Off screen it doubles while
+ * nothing changes, up to [CHAT_SETTINGS_FOLLOW_MAX_MS], and a change starts it over. A failed reading doubles it
+ * on screen too, to the same cap: it used to start the wait over, so a reading that kept failing was retried
+ * every [CHAT_SETTINGS_FOLLOW_MS] for ever (360 readings an hour per account), where backing off settles at 30 an
+ * hour. The first reading that works again starts it over on screen, so recovery shows at once.
  */
-internal fun chatSettingsFollowDelay(previousMs: Long, changed: Boolean, onScreen: Boolean): Long = when {
+internal fun chatSettingsFollowDelay(previousMs: Long, changed: Boolean, onScreen: Boolean, failed: Boolean = false): Long = when {
+    failed -> (previousMs * 2).coerceIn(CHAT_SETTINGS_FOLLOW_MS, CHAT_SETTINGS_FOLLOW_MAX_MS)
     onScreen || changed -> CHAT_SETTINGS_FOLLOW_MS
     else -> (previousMs * 2).coerceIn(CHAT_SETTINGS_FOLLOW_MS, CHAT_SETTINGS_FOLLOW_MAX_MS)
 }
@@ -3405,26 +3412,32 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     internal suspend fun followChatSettings(onScreen: Boolean = true) {
         var wait = CHAT_SETTINGS_FOLLOW_MS
         while (true) {
-            val changed = catchUpChatSettings()
-            wait = chatSettingsFollowDelay(wait, changed = changed, onScreen = onScreen)
+            val read = catchUpChatSettings()
+            wait = chatSettingsFollowDelay(
+                wait,
+                changed = read == ChatSettingsRead.Changed,
+                onScreen = onScreen,
+                failed = read == ChatSettingsRead.Failed,
+            )
             delay(wait)
         }
     }
 
-    /** Whether what is shown changed. */
-    private suspend fun catchUpChatSettings(): Boolean = withContext(Dispatchers.IO) {
+    /** What reading the stored settings came to. */
+    private suspend fun catchUpChatSettings(): ChatSettingsRead = withContext(Dispatchers.IO) {
         try {
             // Compared with what is shown, not with what was stored last: another device may undo what this one just did.
-            val stored = (client ?: return@withContext false).accountData(CHAT_SETTINGS_EVENT_TYPE)
-            if (_chatSettings.value == parseChatSettings(stored)) return@withContext false
+            val stored = (client ?: return@withContext ChatSettingsRead.Unchanged).accountData(CHAT_SETTINGS_EVENT_TYPE)
+            if (_chatSettings.value == parseChatSettings(stored)) return@withContext ChatSettingsRead.Unchanged
             refreshChatSettings()
-            true
+            ChatSettingsRead.Changed
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Chat settings could not be read", error)
-            // A failure starts the wait over, as in RoomMarks.follow: the next reading may be the one that works.
-            true
+            // Backed off in followChatSettings, as in RoomMarks.follow: a reading that keeps failing
+            // is not retried at the on-screen rate for ever.
+            ChatSettingsRead.Failed
         }
     }
 

@@ -249,11 +249,25 @@ internal enum class MarksPoll {
 
     /** Not asked at all: the classic sync is the main sync's to run first; see [RoomMarkStore]. */
     HeldBack,
+
+    /** Asking failed. Backed off like [Unchanged]: a dead homeserver is not asked every minute for ever. */
+    Failed,
 }
 
 /** How long [RoomMarkStore.follow] waits before asking again, after a wait of [previousMs]. */
 internal fun marksRefreshDelay(previousMs: Long, changed: Boolean): Long =
     if (changed) MARKS_REFRESH_MS else (previousMs * 2).coerceIn(MARKS_REFRESH_MS, MARKS_REFRESH_MAX_MS)
+
+/**
+ * One step of [RoomMarkStore.follow]: how long to wait after [poll], and the wait the next step starts from.
+ * A change or a held-back asking starts over; an unchanged or a failed one waits the current wait out and
+ * doubles it for next time, so failures settle at [MARKS_REFRESH_MAX_MS] instead of asking every minute.
+ */
+internal fun marksFollowStep(previousMs: Long, poll: MarksPoll): Pair<Long, Long> {
+    val startOver = poll == MarksPoll.Changed || poll == MarksPoll.HeldBack
+    val wait = if (startOver) MARKS_REFRESH_MS else previousMs
+    return wait to marksRefreshDelay(wait, changed = startOver)
+}
 
 /** The soonest the marks are asked for anew, and the longest a quiet account waits between askings. */
 private const val MARKS_REFRESH_MS = 60_000L
@@ -389,10 +403,13 @@ internal class RoomMarkStore(
     /**
      * Keeps asking, while Send is in front. An asking that changes nothing doubles the wait, up to
      * [MARKS_REFRESH_MAX_MS]: every asking is a sync the homeserver works out over every conversation, and a quiet
-     * account was paying for sixty of those an hour, per account, to be told nothing had changed. A change, a
-     * failure or a held-back asking starts the wait over, so what another device does still shows up within a
-     * minute of the last change, and the marks resume as soon as the main sync does. Conversations coming or going
-     * start [follow] anew, which asks at once.
+     * account was paying for sixty of those an hour, per account, to be told nothing had changed. A failure backs
+     * off the same way: it used to start the wait over, so a homeserver (or connection) that kept failing was
+     * asked about every minute for ever — some 59 askings an hour per account, each over every conversation —
+     * where backing off to [MARKS_REFRESH_MAX_MS] asks about 7.5 an hour. A change or a held-back asking starts
+     * the wait over, so what another device does still shows up within a minute of the last change, and the marks
+     * resume as soon as the main sync does. Conversations coming or going start [follow] anew, which asks at once,
+     * so coming back to the list never waits out a failure backoff.
      */
     suspend fun follow() {
         var wait = MARKS_REFRESH_MS
@@ -404,11 +421,11 @@ internal class RoomMarkStore(
                 throw cancelled
             } catch (failure: Exception) {
                 android.util.Log.w(TAG, "Labels and networks could not be read", failure)
-                MarksPoll.Changed
+                MarksPoll.Failed
             }
-            wait = if (poll == MarksPoll.Unchanged) wait else MARKS_REFRESH_MS
-            delay(wait)
-            wait = marksRefreshDelay(wait, changed = poll != MarksPoll.Unchanged)
+            val (pause, next) = marksFollowStep(wait, poll)
+            delay(pause)
+            wait = next
         }
     }
 

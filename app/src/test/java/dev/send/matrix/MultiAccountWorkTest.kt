@@ -71,6 +71,49 @@ class MultiAccountWorkTest {
     }
 
     @Test
+    fun chatSettingsFailuresBackOffOnScreenToo() {
+        // A failed reading used to start the wait over, on screen and off: 360 readings an hour per
+        // account for as long as it kept failing. It now doubles to the cap (30 an hour), and the first
+        // reading that works again is back at the on-screen rate, so recovery shows at once.
+        var wait = CHAT_SETTINGS_FOLLOW_MS
+        val waits = mutableListOf<Long>()
+        repeat(6) {
+            wait = chatSettingsFollowDelay(wait, changed = false, onScreen = true, failed = true)
+            waits += wait
+        }
+        assertEquals(listOf(20_000L, 40_000L, 80_000L, 120_000L, 120_000L, 120_000L), waits)
+        assertEquals(CHAT_SETTINGS_FOLLOW_MS, chatSettingsFollowDelay(wait, changed = false, onScreen = true))
+        assertEquals(CHAT_SETTINGS_FOLLOW_MS, chatSettingsFollowDelay(wait, changed = true, onScreen = false))
+    }
+
+    @Test
+    fun widgetRowsAreWorkedOutOnlyForTheAccountThatChanged() {
+        // The all-accounts widget re-worked-out (and re-sealed) every account's rows whenever any one
+        // changed. Unchanged inputs — the same objects the state flows hold — keep their rows.
+        val cache = WidgetAccountCache()
+        val roomsA = listOf("a")
+        val roomsB = listOf("b")
+        var computed = 0
+        fun rows(id: String, rooms: List<String>) = cache.rows(id, rooms, emptySet<String>()) {
+            computed++
+            listOf(WidgetConversation("!$id:x", id, "", null, 0))
+        }
+        // Note: emptySet() is one shared object, as the flows' initial values are.
+        assertEquals("a", rows("a", roomsA).single().name)
+        assertEquals("b", rows("b", roomsB).single().name)
+        assertEquals(2, computed)
+        // A changes; B's rows come from the cache, and A's are worked out anew.
+        assertEquals("b", rows("b", roomsB).single().name)
+        assertEquals(2, computed)
+        rows("a", listOf("a", "new"))
+        assertEquals(3, computed)
+        // An equal but new list is a change as far as identity can tell, so it is worked out anew:
+        // the flows replace their values rather than changing them in place.
+        rows("b", listOf("b"))
+        assertEquals(4, computed)
+    }
+
+    @Test
     fun keepUpCoalescesABurstIntoOneOwedRun() {
         val gate = KeepUpGate()
         assertTrue(gate.tryStart("work"))

@@ -229,20 +229,36 @@ class ScheduledMessages internal constructor(
     fun onForeground(active: Boolean) {
         foregroundTicker?.cancel()
         foregroundTicker = if (active) scope.launch {
+            // How many handings-over in a row have failed while due; see [foregroundRetryDelayMs].
+            var failures = 0
             while (true) {
                 val messages = _messages.value
                 when (val wait = foregroundWaitMs(messages, now())) {
                     // Nothing that can come due: sleep until something is scheduled, updated or taken back.
-                    null -> _messages.first { it != messages }
+                    null -> {
+                        failures = 0
+                        _messages.first { it != messages }
+                    }
                     0L -> {
                         sendDue()
-                        // Still due: handing over failed, so try again after a tick rather than spin on it.
+                        // Still due: handing over failed, so try again after a wait rather than spin on it.
+                        // The wait grows (5 s doubling to 5 minutes): a due message that could not be handed
+                        // over was retried every 5 s for as long as the app stayed open — 720 tries an hour
+                        // per account, each opening the room and its timeline — where backing off settles at
+                        // 12 an hour. Anything changing in the list (Send now, an update, a new schedule)
+                        // wakes it at once and starts the wait over, as does coming back to the foreground.
                         val after = _messages.value
                         if (foregroundWaitMs(after, now()) == 0L) {
-                            withTimeoutOrNull(FOREGROUND_TICK_MS) { _messages.first { it != after } }
+                            val woken = withTimeoutOrNull(foregroundRetryDelayMs(failures++)) { _messages.first { it != after } }
+                            if (woken != null) failures = 0
+                        } else {
+                            failures = 0
                         }
                     }
-                    else -> withTimeoutOrNull(wait) { _messages.first { it != messages } }
+                    else -> {
+                        failures = 0
+                        withTimeoutOrNull(wait) { _messages.first { it != messages } }
+                    }
                 }
             }
         } else null
@@ -410,8 +426,14 @@ class ScheduledMessages internal constructor(
         internal const val KEY_ID = "scheduled_message_id"
         private const val WORK_TAG = "scheduled-send"
         internal const val MAX_ATTEMPTS = 3
-        /** How long the open app waits before trying again to hand over a due message that failed. */
+        /** How long the open app waits before first trying again to hand over a due message that failed. */
         internal const val FOREGROUND_TICK_MS = 5_000L
+
+        /**
+         * Wait before retry number [failures] (from 0) of handing over a due message: [FOREGROUND_TICK_MS],
+         * doubling up to 5 minutes, as the send queues' own retries do ([sendRetryDelay]).
+         */
+        internal fun foregroundRetryDelayMs(failures: Int): Long = sendRetryDelay(failures)
 
         /**
          * How long the foreground ticker may sleep at [nowMillis]: null when nothing in [messages] can come
