@@ -318,6 +318,28 @@ for download size:
   `VercodeOperation` plus a matching override here), which the version contract
   does not provide today.
 
+Measured composition of the signed rc.26 arm64 APK (42.0 MB; compressed sizes
+inside the APK, so they add up to the download): `libmatrix_sdk_ffi.so`
+21.5 MB, `libmatrix_rtc_ffi.so` 8.9 MB, dex 4.9 MB, `libmaplibre.so` 4.6 MB,
+`res/` 1.1 MB (of which library call sounds are 0.7 MB and the three Google
+Sans Flex weights 0.13 MB), `resources.arsc` 0.8 MB stored uncompressed for
+mmap, assets 0.08 MB, everything else under 0.15 MB. The universal APK is
+111.6 MB, so a per-ABI F-Droid build would cut that channel's download by
+about 62% for arm64; that stays a channel/product call (distinct versionCode
+per ABI, above), not something to force. Likewise MapLibre is the only
+optional native library (street maps of shared places, `StreetMap.kt`); taking
+it out would save the measured 4.6 MB (11%) but lose the feature, so that is a
+product call too. The fonts are already a Latin-only subset (541 codepoints;
+Cyrillic and other scripts fall back to system fonts), so subsetting further
+would drop Latin Extended glyphs that names and messages use and degrade
+rendering for at most 0.09 MB — not worth it, and size cuts must not trade
+away perceived speed (instant previews, animations, rendering feel). Narrowing
+the R8 keep rules in `app/proguard-rules.pro` might save a few hundred KB of
+dex but risks reflection breakage the tests may not reach; it stays deferred
+until there is a measured need. What was safe to drop — protobuf `.proto`
+schemas and `DebugProbesKt.bin`, 43 KB compressed — is excluded in
+`app/build.gradle.kts` and guarded in CI.
+
 **Signing.** Gradle signs the release build only when `SEND_KEYSTORE_FILE`
 (path), `SEND_KEYSTORE_PASSWORD`, `SEND_KEY_ALIAS` and `SEND_KEY_PASSWORD` are
 set in the environment; otherwise it stays unsigned. No key is ever committed.

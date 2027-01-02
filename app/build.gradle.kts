@@ -71,6 +71,16 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf("en", "de", "ru", "zh-rCN", "fr", "sv")
     }
+    packaging {
+        resources {
+            // Dead weight measured in the rc.26 arm64 APK (DEVELOPMENT.md, "APKs, AAB and stores"):
+            // the protobuf .proto schemas a library jar carries for reference (42 KB compressed;
+            // the generated code embeds its descriptors and nothing reads the schemas at run
+            // time) and the coroutines debug-probe table (under 1 KB). android.yml's
+            // release-verify job fails if either comes back.
+            excludes += setOf("google/protobuf/*.proto", "DebugProbesKt.bin")
+        }
+    }
     // Screens the web app draws too (shared/README.md).
     sourceSets["main"].kotlin.directories.add("../shared/src")
     lint {
