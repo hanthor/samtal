@@ -1783,7 +1783,9 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     if (notificationSettings === settings) _mutedRoomIds.value = muted + roomMarks.current().mutedRooms(now())
                 } catch (cancelled: CancellationException) {
                     // Leave the coalescer idle, or no later refresh would ever run.
-                    while (mutedRefresh.finish()) Unit
+                    do {
+                        val owed = mutedRefresh.finish()
+                    } while (owed)
                     throw cancelled
                 } catch (error: Exception) {
                     android.util.Log.w(TAG, "Muted conversations could not be read", error)
