@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -1632,14 +1633,7 @@ private fun SendApp(
         }
         AdaptiveScreenHost(screen, paneWidth, list = conversationList) { target ->
         when (target) {
-            0 -> Column(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(str(R.string.connecting_to_matrix), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            }
+            0 -> ConnectingPane(error)
             1 -> qrSignIn?.let { step -> QrSignInPage(step, onCancel = { activeJob?.cancel(); activeJob = null }) } ?: SignInScreen(
                 homeserver = homeserver,
                 onHomeserver = { homeserver = it },
@@ -2834,6 +2828,23 @@ private fun HomeSearchBar(query: String, onQuery: (String) -> Unit, filters: Lis
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/** The opening screen while connecting: morphing shapes over the connecting text. */
+@Composable
+internal fun ConnectingPane(error: String) {
+    Column(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Perceived speed: the morphing shapes make the wait feel alive.
+        // No minimum display time — this leaves the moment loading ends.
+        LoadingShapes(Modifier.semantics { contentDescription = str(R.string.bridge_connecting) })
+        Spacer(Modifier.height(16.dp))
+        Text(str(R.string.connecting_to_matrix), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /** What a bubble shows until its conversation is open (or when it couldn't open). */
 @Composable
 private fun BubbleOpeningPane(error: String, onClose: () -> Unit) {
