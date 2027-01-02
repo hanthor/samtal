@@ -579,7 +579,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * this is [ConversationListLoad.Ready]. Guarded by the [roomEntries] monitor, like the list itself.
      */
     private val _listLoad = MutableStateFlow(ConversationListLoad.Loading)
-    val listLoad: StateFlow<ConversationListLoad> = _listLoad.asStateFlow()
+    internal val listLoad: StateFlow<ConversationListLoad> = _listLoad.asStateFlow()
     /** The room list has handed over something this session, even if it was nothing. */
     @Volatile private var listPublished = false
     /** The list stopped growing while more was expected; see [conversationListLoad]. */
