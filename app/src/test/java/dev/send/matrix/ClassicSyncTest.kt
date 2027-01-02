@@ -37,6 +37,8 @@ class ClassicSyncTest {
         sync.start()
         assertEquals(listOf(0L, 30_000L, 30_000L), asked)
         assertEquals(2, arrived)
+        // The shadow count prices a grace-period stop: every asking is counted, answered or not.
+        assertEquals(3, sync.askings)
     }
 
     @Test

@@ -90,6 +90,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -919,8 +920,17 @@ private fun SendApp(
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
     var unreadOnOpen by remember { mutableStateOf(0) }
     val opener = remember { ConversationOpener() }
-    /** Tap → shown → first messages, logged: the wait an optimistic shell would have to beat. */
+    /** Tap → shown → first messages, logged: the shell at the tap, the first messages behind it. */
     val openTimings = remember { OpenTimings { android.os.SystemClock.elapsedRealtime() } }
+    /**
+     * The conversation a tap is opening, shown from its row in the tap's own frame while the gate,
+     * drafts, openRoom and the timeline run behind it ([OpeningShell]); null once it is on screen,
+     * failed, or was backed out of. The token of the last shell backed out of, whose open must not
+     * show its conversation after all.
+     */
+    var openingShell by remember { mutableStateOf<OpeningShell?>(null) }
+    var dismissedShellToken by remember { mutableLongStateOf(0L) }
+    var nextShellToken by remember { mutableLongStateOf(0L) }
     LaunchedEffect(messages, activeRoomId) {
         openTimings.firstMessages(activeRoomId, messages.size)?.let { android.util.Log.i("Send", it) }
     }
@@ -928,7 +938,7 @@ private fun SendApp(
      * Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. What is
      * returned is that conversation, whichever one shows by then.
      */
-    suspend fun openConversation(roomId: String, title: String?, direct: Boolean?): Triple<Room, Timeline, Boolean> = opener.open(
+    suspend fun openConversation(roomId: String, title: String?, direct: Boolean?, shellToken: Long? = null): Triple<Room, Timeline, Boolean> = opener.open(
         load = {
             activity.gate.requireOpen(accountKey(repository.accountId, roomId))
             repository.loadDrafts()
@@ -940,6 +950,10 @@ private fun SendApp(
             repository.observeTyping(selectedRoom)
         },
         show = { (selectedRoom, selectedTimeline, isDirect) ->
+            // Backed out of while its shell showed: the conversation does not appear after all.
+            // (Its timeline is followed already; nothing reads it, and the next open re-follows.)
+            if (shellWasDismissed(shellToken, dismissedShellToken)) return@open
+            openingShell = shellAfterShown(openingShell, roomId)
             room = selectedRoom
             timeline = selectedTimeline
             historyStartReached = false
@@ -1005,13 +1019,26 @@ private fun SendApp(
             showConversationBesideList()
             return@open
         }
+        // The shell, in this frame: the conversation as its row knows it, while the gate, drafts,
+        // openRoom and the timeline run behind it. A locked conversation the gate has not opened
+        // gets none — nothing of it shows before the unlock, as before.
+        val shell = openingShellFor(
+            selected,
+            mayShow = lock.mayShow(accountKey(repository.accountId, selected.id)),
+            draft = drafts[selected.id].orEmpty(),
+            token = ++nextShellToken,
+        )
+        openingShell = shell
+        if (shell != null) openTimings.shown(selected.id)?.let { android.util.Log.i("Send", it) }
         scope.launch {
             error = ""
             try {
-                openConversation(selected.id, selected.name, selected.direct)
+                openConversation(selected.id, selected.name, selected.direct, shellToken = shell?.token)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                // Only this tap's shell goes; a newer tap's is not this failure's to clear.
+                if (shell != null) openingShell = shellAfterFailure(openingShell, shell.token)
                 error = failure.message ?: str(R.string.conversation_could_not_be_opened)
             }
         }
@@ -1026,6 +1053,7 @@ private fun SendApp(
             return
         }
         openThread = null; threadJump = null
+        openingShell = null
         room = null; timeline = null; activeRoomId = ""; roomTitle = ""; activeRoomIsDirect = false; error = ""
     }
     // New chat asked for outside the app: it opens over the conversation list.
@@ -1443,10 +1471,14 @@ private fun SendApp(
     Surface(Modifier.fillMaxSize().then(overlayModifier), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
         // Messages' fragment-style open/close transitions between top-level screens; the conversation's avatar and
         // name travel between its list row and its header.
+        // A shell is the conversation screen already: the transition starts at the tap, and the
+        // real conversation replaces the shell in place when it lands, with no second transition.
+        val shell = openingShell?.takeIf { it.roomId != activeRoomId }
         val screen = when {
             loading -> 0
             !signedIn -> 1
             room != null && timeline != null -> 3
+            shell != null -> 3
             else -> 2
         }
         // Closing clears the active room at once; the leaving conversation keeps its room's name, avatar and shared
@@ -1718,7 +1750,18 @@ private fun SendApp(
             // Keyed by room: beside the list another conversation can open in place of this one. The draft is the
             // shown room's, not the active one's: closing clears the active room first, and the leaving
             // conversation keeps its text (and can still keep its draft) through the close transition.
-            else -> androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
+            // The shell until the conversation lands, then the conversation in its place.
+            else -> if (shell != null) androidx.compose.runtime.key(shell.roomId) {
+                ConversationOpeningShell(
+                    shell,
+                    sharedKey = if (unified == null) shell.roomId else accountKey(repository.accountId, shell.roomId),
+                    onBack = {
+                        // Backed out of: this tap's open must not show the conversation after all.
+                        dismissedShellToken = shell.token
+                        openingShell = null
+                    },
+                )
+            } else androidx.compose.runtime.key(shownRoomId) { ChatThemed(ChatTheme.of(chatSettings[shownRoomId]?.theme)) { ConversationScreen(
                     onAtNewest = { atNewest = it },
                 features = repository.roomMarks.marks.collectAsState().value.features(shownRoomId.orEmpty()),
                 // The list entry follows renames (here or by others); the title from opening covers new rooms.

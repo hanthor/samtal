@@ -1,7 +1,9 @@
 package dev.send.matrix
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DetailsRefreshTest {
@@ -52,5 +54,20 @@ class DetailsRefreshTest {
         assertEquals(people.take(2) to 0, peopleRows(people.take(2)))
         assertEquals(emptyList<Int>() to 0, peopleRows(emptyList<Int>()))
         assertEquals(100 to 0, peopleRows(people.take(100)).let { it.first.size to it.second })
+    }
+
+    @Test
+    fun theStoreListIsCompleteOnlyWhenItProvablyMatchesTheRoom() {
+        // Exact counts, sync running: the homeserver need not be asked again.
+        assertTrue(membersComplete(localJoined = 10_000, localInvited = 3, expectedJoined = 10_000u, expectedInvited = 3u, syncRunning = true))
+        assertTrue(membersComplete(localJoined = 2, localInvited = 0, expectedJoined = 2u, expectedInvited = 0u, syncRunning = true))
+        // Short, over, or invited mismatch: ask as before.
+        assertFalse(membersComplete(localJoined = 9_999, localInvited = 3, expectedJoined = 10_000u, expectedInvited = 3u, syncRunning = true))
+        assertFalse(membersComplete(localJoined = 10_001, localInvited = 3, expectedJoined = 10_000u, expectedInvited = 3u, syncRunning = true))
+        assertFalse(membersComplete(localJoined = 10_000, localInvited = 2, expectedJoined = 10_000u, expectedInvited = 3u, syncRunning = true))
+        // Counts not known yet (none joined is never a joined room), or sync not running to
+        // keep the store current: ask as before.
+        assertFalse(membersComplete(localJoined = 0, localInvited = 0, expectedJoined = 0u, expectedInvited = 0u, syncRunning = true))
+        assertFalse(membersComplete(localJoined = 10_000, localInvited = 3, expectedJoined = 10_000u, expectedInvited = 3u, syncRunning = false))
     }
 }
