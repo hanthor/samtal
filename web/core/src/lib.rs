@@ -10,6 +10,7 @@ mod devices;
 mod polls;
 mod profile;
 mod rooms;
+mod rooms_delta;
 mod search;
 
 use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, rc::Rc, sync::{Arc, Weak}, time::Duration};
@@ -92,7 +93,8 @@ enum Kind {
     Other,
 }
 
-#[derive(Serialize)]
+/// Compared with the room as last described, so a hand-over carries only rooms that actually changed.
+#[derive(Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Room {
     id: String,
@@ -121,6 +123,32 @@ struct Room {
     inviter: Option<String>,
     inviter_name: Option<String>,
     people: u32,
+}
+
+/// One conversation-list hand-over, protocol 2: the whole list in `full`, or the rooms that changed
+/// or arrived in `changed` (each at its place in the new list) and the ids that left in `removed`.
+/// `seq` counts hand-overs from one subscription, so the page can tell a missed one from a delta it
+/// can apply and ask again for the whole list; `count` is how long the new list is, which the page
+/// checks its applying against. `recovery` rides along because the page used to re-read it on every
+/// hand-over, and a change in it alone still has to reach the page. See [`rooms_delta`].
+#[derive(Serialize)]
+struct RoomsHand<'a> {
+    v: u32,
+    seq: u64,
+    recovery: &'static str,
+    count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    full: Option<Vec<&'a Room>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changed: Option<Vec<RoomAt<'a>>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    removed: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct RoomAt<'a> {
+    at: usize,
+    room: &'a Room,
 }
 
 /// A photo, video, recording or file; [`Session::media`] fetches it.
@@ -502,6 +530,9 @@ pub struct Session {
     /// Others aren't told what was read.
     quiet: Cell<bool>,
     search: RefCell<Option<Rc<search::Search>>>,
+    /// Which room-list subscription is the live one; asking again (the page lost its place in the
+    /// deltas) ends the one before and starts over with the whole list.
+    rooms_generation: Rc<Cell<u64>>,
 }
 
 #[wasm_bindgen(start)]
@@ -578,7 +609,7 @@ impl Session {
         let sync = SyncService::builder(client.clone()).with_offline_mode().build().await.map_err(fail)?;
         let classic = classic::needed(&client).then(|| classic::ClassicSync::start(&client));
         if classic.is_none() { sync.start().await; }
-        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default(), quiet: Cell::new(false), search: RefCell::default() })
+        Ok(Session { client, sync: Arc::new(sync), classic, open: Rc::default(), wanted: Rc::default(), quiet: Cell::new(false), search: RefCell::default(), rooms_generation: Rc::default() })
     }
 
     #[wasm_bindgen(js_name = userId)]
@@ -605,12 +636,22 @@ impl Session {
     }
 
     /// The conversation list, newest first, now and after every change.
+    ///
+    /// `protocol` 2 is handed [`RoomsHand`] envelopes — the whole list first, then only the rooms
+    /// that changed — where the list of a big account is over a megabyte of JSON and one changed
+    /// room used to re-send all of it, several times a second through a sync. A page that asks
+    /// without a protocol (an older page against this core) is handed the whole list as a plain
+    /// array, as before. Asking again ends the subscription before and starts over with the whole
+    /// list, which is how the page recovers when it has lost its place in the deltas. Nothing here
+    /// waits longer than it did: the gathering below is the same 100 ms it always was, so a change
+    /// shows no later than before — only less is carried.
     #[wasm_bindgen(js_name = onRooms)]
-    pub fn on_rooms(&self, changed: Function) {
+    pub fn on_rooms(&self, changed: Function, protocol: Option<u32>) {
         let service = self.sync.room_list_service();
-        // The page also re-reads the recovery state whenever the list is handed over, so that is part of
-        // what must not have changed for an emission to be skipped below.
         let client = self.client.clone();
+        let generation = self.rooms_generation.get() + 1;
+        self.rooms_generation.set(generation);
+        let live = self.rooms_generation.clone();
         spawn_local(async move {
             let Ok(list) = service.all_rooms().await else { return };
             let (entries, controller) = list.entries_with_dynamic_adapters(usize::MAX);
@@ -619,10 +660,19 @@ impl Session {
             let mut rooms: Vector<RoomListItem> = Vector::new();
             // An account can have many hundreds of them, so only those that changed are described anew.
             let mut described: HashMap<OwnedRoomId, Room> = HashMap::new();
-            // The list last handed to the page, so an emission that changed nothing it shows is not sent again:
-            // the page would only decode, map and sort the same thousands of rooms anew.
-            let mut handed = (String::new(), None);
+            // The ids last handed to the page, in order, and the recovery state handed with them.
+            // Against these, an emission that changed nothing the page shows is skipped without
+            // serializing anything: serializing thousands of rooms to compare strings was itself
+            // the cost of finding out nothing had changed.
+            let mut handed: Option<(Vec<String>, &'static str)> = None;
+            let mut seq = 0_u64;
+            // What the hand-overs cost, said in the console every twenty of them (10WH web:) so the
+            // modelled parse cost can be replaced with a measured one from a real account.
+            let (mut hands, mut fulls, mut deltas, mut skipped, mut carried, mut bytes, mut serialize_ms) = (0_u64, 0_u64, 0_u64, 0_u64, 0_u64, 0_usize, 0.0_f64);
             while let Some(diffs) = entries.next().await {
+                if live.get() != generation {
+                    return;
+                }
                 let mut stale = HashSet::new();
                 let mut take = |diffs: Vec<VectorDiff<RoomListItem>>| {
                     for diff in diffs {
@@ -642,7 +692,14 @@ impl Session {
                 while let Some(Some(diffs)) = entries.next().now_or_never() {
                     take(diffs);
                 }
+                if live.get() != generation {
+                    return;
+                }
                 let shown: Vec<_> = rooms.iter().filter(|room| !room.is_space()).collect();
+                // Rooms whose contents differ from what was last handed over, by id. A room described
+                // anew that comes out the same — the SDK announces more than the page shows — is not
+                // one of them, and neither is one whose muting alone was re-read and held.
+                let mut dirty: HashSet<String> = HashSet::new();
                 // Describing waits on the store; doing them one by one makes the first list of a big account
                 // wait for thousands of round trips in a row. A chunk at a time keeps the store from being
                 // asked for everything at once.
@@ -652,12 +709,19 @@ impl Session {
                         fresh.push(room);
                     } else if let Some(known) = described.get_mut(room.room_id()) {
                         // The account's rules are no part of the conversation: changing them doesn't announce it.
-                        known.muted = is_muted(room);
+                        let muted = is_muted(room);
+                        if known.muted != muted {
+                            known.muted = muted;
+                            dirty.insert(room.room_id().to_string());
+                        }
                     }
                 }
                 for chunk in fresh.chunks(32) {
                     let done = futures_util::future::join_all(chunk.iter().map(|room| describe(room))).await;
                     for (room, room_described) in chunk.iter().zip(done) {
+                        if described.get(room.room_id()) != Some(&room_described) {
+                            dirty.insert(room.room_id().to_string());
+                        }
                         described.insert(room.room_id().to_owned(), room_described);
                     }
                 }
@@ -665,17 +729,75 @@ impl Session {
                 described.retain(|id, _| ids.contains(&**id));
                 // The SDK lists them before it has put in what the server says of them.
                 let list: Vec<_> = shown.iter().filter(|room| is_known(room)).filter_map(|room| described.get(room.room_id())).collect();
-                if let Ok(json) = serde_json::to_string(&list) {
-                    let recovery = match client.encryption().recovery().state() {
-                        matrix_sdk::encryption::recovery::RecoveryState::Unknown => "unknown",
-                        matrix_sdk::encryption::recovery::RecoveryState::Enabled => "enabled",
-                        matrix_sdk::encryption::recovery::RecoveryState::Disabled => "disabled",
-                        matrix_sdk::encryption::recovery::RecoveryState::Incomplete => "incomplete",
+                let new_ids: Vec<&str> = list.iter().map(|room| room.id.as_str()).collect();
+                let recovery = match client.encryption().recovery().state() {
+                    matrix_sdk::encryption::recovery::RecoveryState::Unknown => "unknown",
+                    matrix_sdk::encryption::recovery::RecoveryState::Enabled => "enabled",
+                    matrix_sdk::encryption::recovery::RecoveryState::Disabled => "disabled",
+                    matrix_sdk::encryption::recovery::RecoveryState::Incomplete => "incomplete",
+                };
+                // Nothing the page shows changed — same rooms, same order, none of them dirty, same
+                // recovery state — so nothing is serialized and nothing is handed over.
+                if let Some((old_ids, old_recovery)) = &handed
+                    && old_ids.len() == new_ids.len()
+                    && old_ids.iter().zip(&new_ids).all(|(old, new)| old == new)
+                    && *old_recovery == recovery
+                    && !new_ids.iter().any(|id| dirty.contains(*id))
+                {
+                    skipped += 1;
+                } else {
+                    seq += 1;
+                    let delta = match (&handed, protocol) {
+                        (Some((old_ids, _)), Some(2)) => rooms_delta::delta(old_ids, &new_ids, &dirty),
+                        _ => None,
                     };
-                    if (json.as_str(), Some(recovery)) != (handed.0.as_str(), handed.1) {
+                    let started = js_sys::Date::now();
+                    let json = match (protocol, &delta) {
+                        (Some(2), Some(delta)) => {
+                            deltas += 1;
+                            carried += delta.changed.len() as u64;
+                            serde_json::to_string(&RoomsHand {
+                                v: 2,
+                                seq,
+                                recovery,
+                                count: list.len(),
+                                full: None,
+                                // A changed room's place is its place in this list.
+                                changed: Some(delta.changed.iter().map(|(at, _)| RoomAt { at: *at, room: list[*at] }).collect()),
+                                removed: delta.removed.clone(),
+                            })
+                        }
+                        (Some(2), None) => {
+                            fulls += 1;
+                            carried += list.len() as u64;
+                            serde_json::to_string(&RoomsHand { v: 2, seq, recovery, count: list.len(), full: Some(list.clone()), changed: None, removed: Vec::new() })
+                        }
+                        _ => {
+                            fulls += 1;
+                            carried += list.len() as u64;
+                            serde_json::to_string(&list)
+                        }
+                    };
+                    serialize_ms += js_sys::Date::now() - started;
+                    if let Ok(json) = json {
+                        bytes += json.len();
+                        hands += 1;
                         hand_json(&changed, &json);
-                        handed = (json, Some(recovery));
+                        handed = Some(match (handed.take(), &delta) {
+                            (Some((mut old_ids, _)), Some(delta)) => {
+                                rooms_delta::apply_in_place(&mut old_ids, delta);
+                                (old_ids, recovery)
+                            }
+                            _ => (new_ids.iter().map(|id| (*id).to_owned()).collect(), recovery),
+                        });
                     }
+                }
+                if hands + skipped >= 20 {
+                    rooms::log(&format!(
+                        "10WH web: core rooms hands={hands} full={fulls} delta={deltas} skipped={skipped} rooms={} carried={carried} bytes={bytes} serializeMs={serialize_ms:.1}",
+                        handed.as_ref().map_or(0, |(ids, _)| ids.len()),
+                    ));
+                    (hands, fulls, deltas, skipped, carried, bytes, serialize_ms) = (0, 0, 0, 0, 0, 0, 0.0);
                 }
             }
         });

@@ -6,6 +6,23 @@
     <meta name="referrer" content="no-referrer">
     <link rel="icon" href="icon.svg">
     <link rel="license" href="notices.txt">
+    <!-- Everything the first draw needs, named here so the browser fetches it alongside this page
+         instead of discovering it a round trip at a time: start.js imports typing.js and then the
+         core and its helpers, the core fetches its wasm, start.js fetches the fonts, and only then
+         does samtal.js run. The call engine and LiveKit are not here: they are for calls, and
+         preloading them would take bandwidth from the list. -->
+    <link rel="modulepreload" href="typing.js">
+    <link rel="modulepreload" href="samtal_core.js">
+    <link rel="modulepreload" href="files.js">
+    <link rel="modulepreload" href="calls.js">
+    <link rel="modulepreload" href="alerts.js">
+    <link rel="modulepreload" href="voice.js">
+    <link rel="modulepreload" href="intl.js">
+    <link rel="preload" href="samtal_core_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+    <link rel="preload" href="samtal.js" as="script">
+    <link rel="preload" href="font/google_sans_flex_regular.ttf" as="font" type="font/ttf" crossorigin>
+    <link rel="preload" href="font/google_sans_flex_medium.ttf" as="font" type="font/ttf" crossorigin>
+    <link rel="preload" href="font/google_sans_flex_bold.ttf" as="font" type="font/ttf" crossorigin>
     <title>Samtal</title>
     <style>
         html, body { margin: 0; height: 100%; overflow: hidden; }

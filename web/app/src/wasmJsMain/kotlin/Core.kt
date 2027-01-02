@@ -19,7 +19,7 @@ internal external interface CoreSession : JsAny {
     fun userId(): String
     fun saved(store: String): String?
     fun onTokens(changed: (signedOut: Boolean) -> Unit)
-    fun onRooms(changed: (String) -> Unit)
+    fun onRooms(changed: (String) -> Unit, protocol: Int)
     fun openRoom(id: String, changed: (String) -> Unit, typing: (String) -> Unit): Promise<JsAny?>
     fun closeRoom()
     fun older(room: String): Promise<JsBoolean>
@@ -71,8 +71,24 @@ internal external interface CoreSession : JsAny {
 @Serializable
 internal class SignInWays(val password: Boolean, val sso: Boolean, val homeserver: String)
 
+/**
+ * One conversation-list hand-over, protocol 2 (web/core's `RoomsHand`): [full] the whole list, or
+ * [changed] the rooms that changed or arrived, each at its place in the new list, and [removed] the
+ * ids that left. [seq] counts hand-overs of one subscription; a gap means one was missed and the
+ * list held here can no longer be trusted, so the whole list is asked for again. [count] is how
+ * long the new list is, checked against what applying the delta made.
+ */
 @Serializable
-internal class CoreRoom(
+internal class CoreRoomsHand(
+    val v: Int, val seq: Long, val recovery: String, val count: Int,
+    val full: List<CoreRoom>? = null, val changed: List<CoreRoomAt>? = null, val removed: List<String> = emptyList(),
+)
+
+@Serializable
+internal class CoreRoomAt(val at: Int, val room: CoreRoom)
+
+@Serializable
+internal data class CoreRoom(
     val id: String, val name: String, val encrypted: Boolean, val direct: Boolean, val invited: Boolean, val kind: String?, val text: String?, val own: Boolean,
     val sender: String?, val failed: Boolean, val timestamp: Double?, val unread: Int, val markedUnread: Boolean, val pinned: Boolean, val archived: Boolean,
     val call: Boolean, val onCall: Int, val avatar: String?, val muted: Boolean, val person: String?, val inviter: String?, val inviterName: String?, val people: Int,

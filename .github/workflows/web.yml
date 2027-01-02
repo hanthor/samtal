@@ -58,6 +58,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Test the browser formats
         run: node --test web/intl.test.mjs
+      # The room-list delta rule needs neither the SDK nor the browser, so it is tested on its own.
+      - name: Test the room-list delta rule
+        run: |
+          rustc --edition 2024 --test web/core/src/rooms_delta.rs -o "$RUNNER_TEMP/rooms-delta-test"
+          "$RUNNER_TEMP/rooms-delta-test"
       - name: Build the web app
         run: ./gradlew -p web :app:wasmJsBrowserDistribution
       # In the Chrome that the runner comes with.
