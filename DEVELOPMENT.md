@@ -280,8 +280,9 @@ instrumentation suite against the disposable Synapse on the `minified` build typ
 separate test APK links against; debug-signed, with the debug cleartext config;
 the emulator gets its x86_64 split APK). Only when both pass does it create the
 GitHub Release (a prerelease for `-rc.N`) with the APKs, the AAB, the R8
-`mapping.txt` (keep it: it is the only way to read crash stack traces from that
-build) and `SHA256SUMS.txt`. To redo a tag, delete the GitHub Release and the tag
+`mapping.txt.gz` (keep it: gzipped, it is the only way to read crash stack
+traces from that build; `gunzip` it for `retrace`) and `SHA256SUMS.txt`. To
+redo a tag, delete the GitHub Release and the tag
 (`git push --delete origin v0.1.0-rc.1`), then push it again.
 
 That suite lives in `.github/workflows/minified.yml`, and `Android CI` runs it on every pull request too, so a build
