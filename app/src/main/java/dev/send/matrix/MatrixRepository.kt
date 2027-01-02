@@ -1508,15 +1508,19 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * Send came to the foreground with this account on screen. The other accounts are kept up on every
      * resume ([AccountSync.keepUp]); the shown one was not, so a sync that died in the background and
      * was waiting out its restart backoff — up to five minutes — left the list being looked at stale
-     * for the rest of the wait. A waiting restart is brought forward now; where none waits, the sync
-     * is begun again directly — restarting one that ended outright, and ignored by one already
-     * running — so the worst case goes from minutes stale to syncing again at once, over the cached
-     * list that is already shown. Deliberately not [startSync] whole: that also re-reads the muted
-     * rooms and re-follows the spaces, which every resume has no business doing again.
+     * for the rest of the wait. A waiting restart is brought forward now; where none waits but the
+     * sync ended outright (its restart already failed), it is begun again directly. A sync that is
+     * running is left entirely alone — no re-start, no send queues switched back on — so an ordinary
+     * resume costs nothing and changes nothing. Deliberately not [startSync] whole either: that also
+     * re-reads the muted rooms and re-follows the spaces, which every resume has no business doing.
      */
     suspend fun nudgeSyncOnForeground() {
         if (!syncStarted) return
         if (syncRestarts?.onForeground() == true) return
+        val state = _roomListServiceState.value
+        if (state != org.matrix.rustcomponents.sdk.RoomListServiceState.ERROR &&
+            state != org.matrix.rustcomponents.sdk.RoomListServiceState.TERMINATED
+        ) return
         try {
             withContext(Dispatchers.IO) {
                 syncLock.withLock {
