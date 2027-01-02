@@ -108,8 +108,6 @@ jobs:
           path: /tmp/send-ui-screenshots/all/send-*
           if-no-files-found: warn
           retention-days: 14
-          # Screenshots are PNGs, already compressed.
-          compression-level: 0
       - name: Show backend logs
         if: failure()
         run: docker compose -f dev/matrix/compose.yaml logs --tail 400 synapse federation livekit lk-jwt-service; cat "$RUNNER_TEMP"/caller/*.log
