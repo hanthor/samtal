@@ -717,6 +717,9 @@
     <string name="search_messages">Search messages</string>
     <string name="clear">Clear</string>
     <string name="opening_conversation">Opening conversation…</string>
+    <string name="loading_conversations">Loading conversations…</string>
+    <string name="loading_more_conversations">Loading more conversations…</string>
+    <string name="preparing_to_share">Preparing to share…</string>
     <string name="new_group_chat">New group chat</string>
     <string name="creating">Creating…</string>
     <string name="to_2">To:</string>

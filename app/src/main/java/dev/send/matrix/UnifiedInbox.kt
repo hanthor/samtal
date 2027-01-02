@@ -54,6 +54,8 @@ internal data class AccountInbox(
     val dismissedNudges: Map<String, Long> = emptyMap(),
     /** Conversations with a message that waits to be sent. */
     val scheduled: Set<String> = emptySet(),
+    /** How much of this account's list is here yet; see [ConversationListLoad]. */
+    val listLoad: ConversationListLoad = ConversationListLoad.Ready,
 )
 
 /**
@@ -80,6 +82,8 @@ internal data class UnifiedInbox(
     val scheduled: Set<String>,
     /** The locked conversations, for the list of those only; nothing above names or counts them, except [requests] into them. */
     val locked: List<MatrixRoom> = emptyList(),
+    /** The least ready account's load state: what the merged list may claim. */
+    val listLoad: ConversationListLoad = ConversationListLoad.Ready,
 )
 
 /**
@@ -181,6 +185,7 @@ internal fun mergeInboxes(accounts: List<AccountInbox>, lockedRooms: Set<String>
         groups = ListGroups(mergeSpaces(spaces), listLabels(sorted, labelSettings), listNetworks(sorted)),
         dismissedNudges = keyed { it.dismissedNudges },
         scheduled = ids { it.scheduled }.apply { if (lockedRooms.isNotEmpty()) removeAll(lockedRooms) }, locked = locked,
+        listLoad = worstListLoad(accounts.map { it.listLoad }),
     )
 }
 
@@ -202,7 +207,9 @@ private fun MatrixRepository.inbox(): Flow<AccountInbox> = combine(
 }.distinctUntilChanged()
 
 private fun MatrixRepository.conversations(): Flow<AccountInbox> = combine(
-    combine(joinedRooms, ignoredUsers, trashed, drafts) { rooms, blocked, trashed, drafts -> AccountInbox(accountId, rooms, blocked, trashed, drafts = drafts) },
+    combine(joinedRooms, ignoredUsers, trashed, drafts, listLoad) { rooms, blocked, trashed, drafts, load ->
+        AccountInbox(accountId, rooms, blocked, trashed, drafts = drafts, listLoad = load)
+    },
     mutedRoomIds, starredEvents, chatSettings, messageRequests,
 ) { inbox, muted, starred, settings, requests ->
     inbox.copy(muted = muted, starred = starred.filterValues { it.isNotEmpty() }.keys, settings = settings.orEmpty(), requests = requests)

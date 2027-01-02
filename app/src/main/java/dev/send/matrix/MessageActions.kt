@@ -265,6 +265,8 @@ internal fun ForwardScreen(
     /** People the search doesn't offer. */
     hiddenPeople: Set<String> = emptySet(),
     onPickPerson: (KnownPerson) -> Unit = {},
+    /** The conversation list is still arriving: skeleton rows, never "no conversations yet". */
+    loading: Boolean = false,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val typed = query.trim()
@@ -316,12 +318,14 @@ internal fun ForwardScreen(
         ContentSheet(padding) {
             LazyColumn(Modifier.imePadding(), state = list, contentPadding = sheetContentPadding(padding)) {
                 if (header != null) item(key = "header") { header() }
-                if (found.isEmpty) {
+                if (found.isEmpty && loading && typed.isEmpty()) {
+                    item(key = "loading") { ConversationSkeletonRows() }
+                } else if (found.isEmpty) {
                     item(key = "empty") {
                         Text(
                             when {
                                 typed.isEmpty() -> emptyText
-                                directory.searching -> str(R.string.searching)
+                                directory.searching || loading -> str(R.string.searching)
                                 people != null -> str(R.string.nobody_found_by_that_name_a_full)
                                 else -> str(R.string.no_conversations_match, typed)
                             },
@@ -341,6 +345,9 @@ internal fun ForwardScreen(
                 }
                 peopleSection(str(R.string.people_you_know), found.people, enabled = true, from = { null }, onPick = onPickPerson, modifier = inset)
                 peopleSection(str(R.string.from_the_directory), found.directory, enabled = true, from = { null }, onPick = onPickPerson, modifier = inset)
+                if (loading && found.rooms.isNotEmpty()) {
+                    item(key = "loading-more") { ConversationListLoadingFooter() }
+                }
             }
         }
     }

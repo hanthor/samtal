@@ -572,6 +572,21 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private var conversionContextKnown = false
     private val _joinedRooms = MutableStateFlow<List<MatrixRoom>>(emptyList())
     val joinedRooms: StateFlow<List<MatrixRoom>> = _joinedRooms.asStateFlow()
+
+    /**
+     * How much of the conversation list is here yet ([conversationListLoad]): the list shows skeleton
+     * rows, then rows with a loading footer, and only says it is empty or a search found nothing once
+     * this is [ConversationListLoad.Ready]. Guarded by the [roomEntries] monitor, like the list itself.
+     */
+    private val _listLoad = MutableStateFlow(ConversationListLoad.Loading)
+    internal val listLoad: StateFlow<ConversationListLoad> = _listLoad.asStateFlow()
+    /** The room list has handed over something this session, even if it was nothing. */
+    @Volatile private var listPublished = false
+    /** The list stopped growing while more was expected; see [conversationListLoad]. */
+    @Volatile private var listSettled = false
+    private var listSettleJob: Job? = null
+    private var listSettleForLoaded = -1
+    @Volatile private var listBeganMs = 0L
     private val locallyCreatedRooms = mutableMapOf<String, MatrixRoom>()
     /**
      * Index-for-index mirror of the SDK room list. Diff batches apply one at a time (under [roomEntriesLock]);
@@ -601,6 +616,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         },
     )
     init {
+        // Spaces count towards the homeserver's room count; the list may only be complete once they are known.
+        repositoryScope.launch {
+            joinedSpaces.spaces.drop(1).collect { refreshListLoad() }
+        }
         // The phone's contacts were read, or changed: bridged people may go by other names now.
         repositoryScope.launch {
             BridgedContacts.byAddress.drop(1).collect {
@@ -1228,6 +1247,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         _messages.value = emptyList()
         _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.INITIAL
+        listSettleJob?.cancel()
+        listSettleJob = null
+        listPublished = false
+        listSettled = false
+        _listLoad.value = ConversationListLoad.Loading
     }
 
     private fun closeRoomListResources() {
@@ -1345,11 +1369,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         },
         arrived = {
             _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING
+            refreshListLoad()
             if (newestSearch == null) newestSearch = repositoryScope.launch(Dispatchers.IO) { findNewestMessages() }
         },
         failed = { error ->
             android.util.Log.w(TAG, "The classic sync stopped", error)
             _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.ERROR
+            refreshListLoad()
             syncRestarts?.onState(org.matrix.rustcomponents.sdk.SyncServiceState.ERROR)
         },
     )
@@ -2474,7 +2500,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         roomListStateHandle = service.state(
             object : org.matrix.rustcomponents.sdk.RoomListServiceStateListener {
                 override fun onUpdate(state: org.matrix.rustcomponents.sdk.RoomListServiceState) {
-                    if (classicSync == null) _roomListServiceState.value = state
+                    if (classicSync == null) {
+                        _roomListServiceState.value = state
+                        refreshListLoad()
+                    }
                 }
             },
         )
@@ -2484,6 +2513,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val began = android.os.SystemClock.elapsedRealtime()
         listFirstMs = null
         listFilledMs = null
+        // A list already here (sync restarting) is not loading again; only a first list is.
+        synchronized(roomEntries) {
+            listBeganMs = began
+            if (roomEntries.isEmpty()) {
+                listPublished = false
+                listSettled = false
+            }
+        }
+        refreshListLoad()
         roomListLimit = ROOM_LIST_PAGE
         val result = list.entriesWithDynamicAdapters(
             // Further pages come once the server has said how many conversations there are, which the classic sync never does.
@@ -2510,6 +2548,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 if (generation != roomListGeneration || current.size <= roomEntries.size) return
                                 roomEntries.clear()
                                 roomEntries.addAll(current)
+                                listPublished = true
                                 publishRooms(current)
                                 if (listFirstMs == null) listFirstMs = android.os.SystemClock.elapsedRealtime() - began
                             }
@@ -2520,6 +2559,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                                 if (generation != roomListGeneration) return@withLock
                                 roomEntries.clear()
                                 roomEntries.addAll(current)
+                                listPublished = true
                                 publishRooms(current)
                                 if (listFilledMs == null && current.isNotEmpty()) listFilledMs = android.os.SystemClock.elapsedRealtime() - began
                             }
@@ -2585,6 +2625,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         repositoryScope.launch {
             if (synchronized(roomEntries) { generation != roomListGeneration }) return@launch
             roomsOnServer = count
+            refreshListLoad()
             askForMoreRooms(synchronized(roomEntries) { roomEntries.size })
         }
     }
@@ -3152,6 +3193,68 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
         }.let(::withReplaced).let { if (classicSync != null) newestFirst(it) else it }
+        refreshListLoad()
+    }
+
+    /**
+     * Re-reads [listLoad] from what is known now. Called wherever one of its inputs moves: a publish
+     * of the list, the homeserver's count, the sync state, the spaces. While more is expected and the
+     * list has stopped growing for [LIST_SETTLE_MS], it settles to ready rather than claiming forever
+     * that more is coming (a space the list never counts would do that). Transitions are logged with
+     * how long the list took to get there, the perceived-speed counterpart of listFirstMs/listFilledMs.
+     */
+    private fun refreshListLoad() {
+        val loaded: Int
+        val next: ConversationListLoad
+        synchronized(roomEntries) {
+            loaded = roomEntries.size
+            val state = _roomListServiceState.value
+            next = conversationListLoad(
+                published = listPublished,
+                loaded = loaded,
+                roomsOnServer = roomsOnServer,
+                spaces = joinedSpaces.spaces.value.size,
+                pageSize = ROOM_LIST_PAGE,
+                running = state == org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING,
+                failed = state == org.matrix.rustcomponents.sdk.RoomListServiceState.ERROR ||
+                    state == org.matrix.rustcomponents.sdk.RoomListServiceState.TERMINATED,
+                settled = listSettled,
+            )
+            if (next != _listLoad.value) {
+                _listLoad.value = next
+                val afterMs = if (listBeganMs == 0L) -1 else android.os.SystemClock.elapsedRealtime() - listBeganMs
+                android.util.Log.i(TAG, "10WH perceived: list state=$next loaded=$loaded server=${roomsOnServer ?: -1} afterMs=$afterMs")
+            }
+            // Partial settles once growth stops; Loading while sync runs settles much later, so a
+            // room list that never hands anything over cannot leave skeleton rows up for good.
+            val settleMs = when {
+                next == ConversationListLoad.Partial -> LIST_SETTLE_MS
+                next == ConversationListLoad.Loading &&
+                    state == org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING -> LIST_LOADING_SETTLE_MS
+                else -> {
+                    listSettleJob?.cancel()
+                    listSettleJob = null
+                    listSettleForLoaded = -1
+                    return
+                }
+            }
+            if (listSettleJob?.isActive == true && listSettleForLoaded == loaded) return
+            listSettleJob?.cancel()
+            listSettleForLoaded = loaded
+            val generation = roomListGeneration
+            listSettleJob = repositoryScope.launch {
+                delay(settleMs)
+                synchronized(roomEntries) {
+                    if (generation == roomListGeneration && roomEntries.size == loaded) {
+                        listPublished = true
+                        listSettled = true
+                    } else {
+                        return@launch
+                    }
+                }
+                refreshListLoad()
+            }
+        }
     }
 
     /** Shows [change] on [roomIds] at once, runs [action] on each room, and takes the change back if one fails. */
@@ -5994,6 +6097,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
          * the list is shown, so a small page bought nothing and cost a showing of the whole list per page.
          */
         private const val ROOM_LIST_PAGE = 200
+        /** How long the list may stop growing, while more is expected, before it stops saying so. */
+        private const val LIST_SETTLE_MS = 2_500L
+        /** Sync running this long with nothing handed over: the list is empty, or its diff was lost. */
+        private const val LIST_LOADING_SETTLE_MS = 10_000L
         /** For tests: [ClassicSync] with servers that don't need it. */
         @Volatile internal var classicSyncEverywhere = false
         /** A read receipt held while more messages arrive: sent after this long without another… */
