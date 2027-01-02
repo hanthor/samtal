@@ -19,7 +19,7 @@ class ClassicSyncTest {
     private val failures = mutableListOf<Exception>()
     private val sync = ClassicSync(
         CoroutineScope(Job() + Dispatchers.Unconfined), now = { time },
-        request = { wait -> asked += wait; time += 5_000; answers.removeFirst().await() },
+        request = { wait -> asked += wait; time += 5_000; answers.removeFirst().await(); true },
         arrived = { arrived++ }, failed = { failures += it },
     )
 
@@ -37,6 +37,32 @@ class ClassicSyncTest {
         sync.start()
         assertEquals(listOf(0L, 30_000L, 30_000L), asked)
         assertEquals(2, arrived)
+    }
+
+    @Test
+    fun answersNamingNoConversationAreAskedAfterWider() {
+        // Presence or account data only, continually: spaced five seconds (720 askings an hour at
+        // most), not one (3,600). An answer naming conversations keeps the one-second spacing, so a
+        // burst of real messages is followed as closely as before.
+        val pauses = mutableListOf<Long>()
+        val named = ArrayDeque(listOf(false, false, true, false))
+        val pending = CompletableDeferred<Unit>()
+        var asks = 0
+        val quiet = ClassicSync(
+            CoroutineScope(Job() + Dispatchers.Unconfined), now = { time },
+            request = {
+                asks++
+                if (named.isEmpty()) pending.await()
+                named.removeFirst()
+            },
+            arrived = {}, failed = { failures += it },
+            pause = { pauses += it },
+        )
+        quiet.start()
+        // The first asking does not wait and is not spaced after; then quiet, named, quiet.
+        assertEquals(listOf(5_000L, 1_000L, 5_000L), pauses)
+        assertEquals(5, asks)
+        assertTrue(failures.isEmpty())
     }
 
     @Test
