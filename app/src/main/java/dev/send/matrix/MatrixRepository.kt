@@ -1287,6 +1287,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             timelineMirror.clear()
             conversionContextKnown = false
         }
+        latestJson.clear()
         _messages.value = emptyList()
         _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.INITIAL
         listSettleJob?.cancel()
@@ -4157,11 +4158,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     suspend fun observeTimeline(timeline: Timeline) = withContext(Dispatchers.IO) {
         timelineHandle?.close()
-        // Under the mirror's monitor, which conversion holds while it reads [callMemberChanges]: a late diff from
+        // Under the mirror's monitor, which conversion holds while it reads the call rows: a late diff from
         // the timeline being left must not convert into the map while it is cleared.
         synchronized(timelineMirror) {
             timelineMirror.clear()
-            callMemberChanges.clear()
             replyDetailsRequested.clear()
         }
         observedTimeline = timeline
@@ -4232,31 +4232,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         _messages.value = messages
     }
 
-    /** What bridges added to each message, read once per item: a changed message is another item, and converting the list again reuses these. */
-    private val messageExtras = java.util.Collections.synchronizedMap(java.util.WeakHashMap<org.matrix.rustcomponents.sdk.TimelineItem, MessageExtras>())
+    /**
+     * The parts of an event only its JSON holds, by event ID and bounded ([LatestJsonCache]): reopening
+     * a conversation or a timeline reset brings new item objects for the same events, and these are
+     * reused instead of every event's JSON being read and parsed again.
+     */
+    private val latestJson = LatestJsonCache()
 
-    private fun extrasOf(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem): MessageExtras =
-        messageExtras.getOrPut(item) {
-            try {
-                event.lazyProvider.latestJson()?.let(::parseMessageExtras) ?: MessageExtras.NONE
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "A message's extras are unreadable", error)
-                MessageExtras.NONE
+    private fun extrasOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem, fingerprint: EditFingerprint): MessageExtras =
+        try {
+            latestJson.extras((event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId, fingerprint) {
+                event.lazyProvider.latestJson()
             }
+        } catch (error: Exception) {
+            // Not kept: the next conversion tries again, rather than a transient failure standing.
+            android.util.Log.w(TAG, "A message's extras are unreadable", error)
+            MessageExtras.NONE
         }
-
-    /** Read once, as [messageExtras] are. */
-    private val beeperMedia = java.util.Collections.synchronizedMap(java.util.WeakHashMap<org.matrix.rustcomponents.sdk.TimelineItem, java.util.Optional<BeeperMedia>>())
-
-    private fun beeperMediaOf(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem): BeeperMedia? =
-        beeperMedia.getOrPut(item) {
-            java.util.Optional.ofNullable(try {
-                event.lazyProvider.latestJson()?.let(::parseBeeperMedia)
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "A message the SDK can't read is unreadable here too", error)
-                null
-            })
-        }.orElse(null)
 
     /**
      * Follows who else is typing in [room] (`subscribeToTypingNotifications`) into [typingUsers] until another
@@ -4377,18 +4369,14 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
     }
 
-    /** Call-member changes by event ID, each event's JSON read once: converting the list again reuses these. */
-    private val callMemberChanges = HashMap<String, CallMemberChange?>()
-
+    /** A call-membership change, its JSON read once per event and kept with the rest ([latestJson]). */
     private fun callMemberChangeOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): CallMemberChange? {
         val eventId = (event.eventOrTransactionId as? EventOrTransactionId.EventId)?.eventId ?: return null
-        return callMemberChanges.getOrPut(eventId) {
-            try {
-                event.lazyProvider.latestJson()?.let(::callMemberChange)
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Call membership $eventId unreadable", error)
-                null
-            }
+        return try {
+            latestJson.callChange(eventId) { event.lazyProvider.latestJson() }
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Call membership $eventId unreadable", error)
+            null
         }
     }
 
@@ -4424,13 +4412,30 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     }
 
     private fun toMessage(item: org.matrix.rustcomponents.sdk.TimelineItem, event: org.matrix.rustcomponents.sdk.EventTimelineItem, ownUserId: String?, from: Timeline? = observedTimeline): MatrixMessage? {
-        if (event.content is TimelineItemContent.FailedToParseMessageLike) beeperMediaOf(item, event)?.let { media ->
-            val formatted = formattedMessage(media.caption, media.captionHtml, event.isOwn)
-            val shown = messageFrame(item, event, ownUserId).copy(
-                text = formatted?.text ?: media.caption, spans = formatted?.spans.orEmpty(), links = formatted?.links.orEmpty(), typed = media.caption.takeIf { formatted != null },
-                attachment = media.attachment, edited = media.edited,
-            )
-            return withExtras(shown, extrasOf(item, event).believed(event.isOwn || fromBridge(event.sender, trustedBot(from))))
+        if (event.content is TimelineItemContent.FailedToParseMessageLike) {
+            // One JSON read for the media and the extras together; neither is kept, as such an event
+            // shows nothing an edit would change to fingerprint it by ([LatestJsonCache]).
+            val bridge = fromBridge(event.sender, trustedBot(from))
+            val json = try {
+                event.lazyProvider.latestJson()
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "A message the SDK can't read is unreadable here too", error)
+                null
+            }
+            val media = json?.let(::parseBeeperMedia)
+            if (media != null) {
+                val formatted = formattedMessage(media.caption, media.captionHtml, event.isOwn)
+                val shown = messageFrame(item, event, ownUserId).copy(
+                    text = formatted?.text ?: media.caption, spans = formatted?.spans.orEmpty(), links = formatted?.links.orEmpty(), typed = media.caption.takeIf { formatted != null },
+                    attachment = media.attachment, edited = media.edited,
+                )
+                val extras = if (extrasWorthReading(event.isOwn, bridge, shown.text, shown.links)) {
+                    parseMessageExtras(checkNotNull(json)).believed(event.isOwn || bridge)
+                } else {
+                    MessageExtras.NONE
+                }
+                return withExtras(shown, extras)
+            }
         }
         unshownLine(event.content)?.let { line -> return messageFrame(item, event, ownUserId).copy(unshown = line) }
         val content = event.content as? TimelineItemContent.MsgLike ?: return null
@@ -4552,7 +4557,13 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             else -> null
         }
         val formatted = message.msgType.written()?.let { (_, html) -> formattedMessage(text, html, event.isOwn) }
-        val extras = extrasOf(item, event).let { if (it == MessageExtras.NONE) it else it.believed(event.isOwn || fromBridge(event.sender, trustedBot(from))) }
+        val bridge = fromBridge(event.sender, trustedBot(from))
+        val extras = if (extrasWorthReading(event.isOwn, bridge, formatted?.text ?: text, formatted?.links.orEmpty())) {
+            extrasOf(event, EditFingerprint(message.isEdited, message.body, html, attachment?.sourceJson))
+                .let { if (it == MessageExtras.NONE) it else it.believed(event.isOwn || bridge) }
+        } else {
+            MessageExtras.NONE
+        }
         val shown = MatrixMessage(
             id = id,
             sender = event.sender,
@@ -5331,11 +5342,11 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
 
     /** Loads a page of older messages; true once the start is reached. */
     suspend fun paginateOlder(timeline: Timeline): Boolean = withContext(Dispatchers.IO) {
-        if (observedTimeline !== timeline) return@withContext timeline.paginateBackwards(30u.toUShort())
+        if (observedTimeline !== timeline) return@withContext timeline.paginateBackwards(OLDER_PAGE.toUShort())
         // A page can hold nothing but replies in threads, which don't show here; then the next one is wanted, too.
         val before = _messages.value.size
         repeat(OLDER_PAGES) {
-            if (timeline.paginateBackwards(30u.toUShort())) return@withContext true
+            if (timeline.paginateBackwards(OLDER_PAGE.toUShort())) return@withContext true
             if (withTimeoutOrNull(OLDER_SETTLE_MS) { _messages.first { it.size != before } } != null || observedTimeline !== timeline) return@withContext false
         }
         false
@@ -5558,7 +5569,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                 val events = seen.values.sortedBy { it.timestamp }
                 val next = events.firstOrNull { it.content is TimelineItemContent.RtcNotification && it.timestamp > ring.timestamp }?.timestamp?.toLong()
                 val changes = events.filter { ((it.content as? TimelineItemContent.State)?.content as? OtherState.Custom)?.eventType in CALL_MEMBER_EVENT_TYPES }
-                    .mapNotNull { event -> event.lazyProvider.latestJson()?.let(::callMemberChange) }
+                    .mapNotNull(::callMemberChangeOf)
                 return callOutcome(ring.timestamp.toLong(), next, ring.sender, own, changes).first
             }
             // Until sync has settled: the answer comes after the ring, perhaps in a later part.
@@ -6335,6 +6346,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         private const val THUMBNAIL_PX = 800
         private const val REQUESTS_SHOWN = 100u
         private const val OLDER_PAGES = 5
+        /** Older messages asked for at once: a page and a half of scrolling, so the spinner shows half as often. */
+        private const val OLDER_PAGE = 50
         private const val RING_HISTORY_MS = 8_000L
         private const val OLDER_SETTLE_MS = 300L
         /** More than a conversation with one person has in it. */
