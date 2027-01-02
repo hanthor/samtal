@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class RoomOrderTest {
@@ -14,6 +15,19 @@ class RoomOrderTest {
     fun aConversationWhoseNoticeWasDroppedMovesToItsTime() {
         val listed = listOf(room("a", 30), room("b", 20), room("new", 40), room("undated", null), room("c", 10), room("mine", 5, sending = true))
         assertEquals(listOf("mine", "new", "a", "b", "c", "undated"), newestFirst(listed).map { it.id })
+    }
+
+    @Test
+    fun aListAlreadyNewestFirstIsNotSortedAgain() {
+        // Publishing usually moves nothing: the ordered list comes back as itself, one walk instead
+        // of the sort's copy and comparisons over every conversation. Equal times and undated
+        // conversations keep the order they had, as the stable sort left them.
+        val listed = listOf(room("mine", 5, sending = true), room("a", 30), room("b", 30), room("c", 10), room("undated", null), room("also-undated", null))
+        assertSame(listed, newestFirst(listed))
+        assertSame(emptyList<MatrixRoom>(), newestFirst(emptyList()))
+        // One conversation out of place, by time or by sending, and it is sorted as before.
+        val moved = listOf(room("a", 30), room("new", 40), room("mine", 5, sending = true))
+        assertEquals(listOf("mine", "new", "a"), newestFirst(moved).map { it.id })
     }
 
     @Test

@@ -233,6 +233,9 @@ open class MainActivity : ComponentActivity(), AccountWindow {
         LaunchedEffect(ids, shown, resumes.intValue) { AccountSync.keepUp(this@MainActivity, ids - shown) }
         if (!bubble) FollowOtherAccounts(this, ids - shown)
         val repository = remember(shown) { MatrixRepository.forAccount(this, shown) }
+        // The shown account too: one whose sync died in the background restarts at once on coming to
+        // the front, not when its restart backoff runs out. See MatrixRepository.nudgeSyncOnForeground.
+        LaunchedEffect(repository, resumes.intValue) { repository.nudgeSyncOnForeground() }
         val choice = rememberAccountChoice(this, shown)
         val inbox = if (choice?.unified == true) remember(ids) { unifiedInbox(applicationContext, ids) }.collectAsState(null).value else null
         val scroll = androidx.compose.foundation.lazy.rememberLazyListState()

@@ -7,9 +7,27 @@ internal class NewestMessage(val text: FormattedText, val timeMillis: Long, val 
  * [rooms] in the order of the times they show, what is still being sent first and what has no time last: the classic
  * sync tells nothing of when a conversation was active, so the SDK's place for one without a time is by its name.
  */
-internal fun newestFirst(rooms: List<MatrixRoom>): List<MatrixRoom> = rooms.sortedWith(
-    compareByDescending<MatrixRoom> { it.lastMessageSending || it.lastMessageFailed }.thenByDescending { it.lastTimestampMillis ?: Long.MIN_VALUE },
-)
+internal fun newestFirst(rooms: List<MatrixRoom>): List<MatrixRoom> {
+    // Publishing a large account's list sorts it anew every time, though between one publish and the
+    // next usually nothing moved: one walk asking whether each conversation already stands where the
+    // sort would leave it (the sort is stable, so an ordered list comes back as itself) saves the
+    // sort's copy and comparisons over all 2,777 for the common no-move publish.
+    fun sending(room: MatrixRoom) = room.lastMessageSending || room.lastMessageFailed
+    fun time(room: MatrixRoom) = room.lastTimestampMillis ?: Long.MIN_VALUE
+    for (place in 1 until rooms.size) {
+        val before = rooms[place - 1]
+        val room = rooms[place]
+        if (sending(before) != sending(room)) {
+            if (!sending(before)) return rooms.sortedWith(NEWEST_FIRST)
+        } else if (time(before) < time(room)) {
+            return rooms.sortedWith(NEWEST_FIRST)
+        }
+    }
+    return rooms
+}
+
+private val NEWEST_FIRST = compareByDescending<MatrixRoom> { it.lastMessageSending || it.lastMessageFailed }
+    .thenByDescending { it.lastTimestampMillis ?: Long.MIN_VALUE }
 
 /** When a changed conversation's newest message is read from the store (a whole timeline): now, when its row is shown, or not at all. */
 internal enum class NewestCheck { NOW, WHEN_SHOWN, NONE }

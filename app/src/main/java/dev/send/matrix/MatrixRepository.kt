@@ -670,6 +670,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
     private val pendingRoomFlags = HashMap<String, PendingRoomFlags>()
     /** Conversations being left and forgotten, hidden until the SDK list drops them (guarded by [roomEntries]). */
     private val pendingRemovals = HashSet<String>()
+    /** The last publish, where nothing was pending over it; see [PublishedRoomsCache]. Guarded by [roomEntries]. */
+    private val publishedRooms = PublishedRoomsCache()
     @Volatile private var ignoredUsersHandle: TaskHandle? = null
     @Volatile private var sendQueueHandle: TaskHandle? = null
     /** Retries of the send queues after an error, and when a network returns; see [SendQueueRetries]. */
@@ -1275,6 +1277,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             roomEntries.clear()
             pendingRoomFlags.clear()
             pendingRemovals.clear()
+            publishedRooms.clear()
             _joinedRooms.value = emptyList()
             requestEntries = emptyList()
             answeredRequests.clear()
@@ -1405,8 +1408,12 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val joined = sdk.syncOnceV2(org.matrix.rustcomponents.sdk.SyncSettingsV2(timeoutMs = timeout.toULong(), fullState = false)).rooms.joined
             if (joined.size >= LATEST_EVENTS_AT_ONCE) latestEventsLost = true
             refreshSynced(joined)
+            // Whether the answer named a conversation, for the spacing of the next asking.
+            joined.isNotEmpty()
         },
         arrived = {
+            // The classic sync has no RUNNING state of its own to report; its answers are its health.
+            syncRestarts?.noteHealthy()
             _roomListServiceState.value = org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING
             refreshListLoad()
             if (newestSearch == null) newestSearch = repositoryScope.launch(Dispatchers.IO) { findNewestMessages() }
@@ -1495,6 +1502,26 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         }
         refreshMutedRooms()
         startListState()
+    }
+
+    /**
+     * Send came to the foreground with this account on screen. The other accounts are kept up on every
+     * resume ([AccountSync.keepUp]); the shown one was not, so a sync that died in the background and
+     * was waiting out its restart backoff — up to five minutes — left the list being looked at stale
+     * for the rest of the wait. A waiting restart is brought forward now; where none waits, [startSync]
+     * restarts one that ended outright (and is ignored by a sync already running), so the worst case
+     * goes from minutes stale to syncing again at once, over the cached list that is already shown.
+     */
+    suspend fun nudgeSyncOnForeground() {
+        if (!syncStarted) return
+        if (syncRestarts?.onForeground() == true) return
+        try {
+            startSync()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Sync could not be nudged on coming to the foreground", error)
+        }
     }
 
     /**
@@ -3036,6 +3063,10 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // conversation of the account each time. See [RoomIndex] and [SyncedPublishCoalescer].
             val index = synchronized(roomEntries) { RoomIndex(roomEntries) }
             val paints = SyncedPublishCoalescer()
+            // What the drain did, logged at its end: whether the double conversion is the settle's
+            // doing is measured here before the settle is touched. See [DrainProbe].
+            val probe = DrainProbe()
+            val drainBeganMs = android.os.SystemClock.elapsedRealtime()
             try {
                 while (true) {
                     val onScreen = synchronized(followedRooms) { shownRooms.toSet() }
@@ -3096,13 +3127,22 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                     // back the snippet already shown is no change, and paints nothing.
                     val settled = if (toRead.isEmpty()) refreshed else listed(next)
                     val changed = settled.any { (id, now) -> now != shown[id] }
-                    if (paints.onChunk(changed, drained = syncedGate.isEmpty())) {
+                    val painted = paints.onChunk(changed, drained = syncedGate.isEmpty())
+                    probe.onChunk(chunk, timelinesRead = toRead.size, painted = painted)
+                    if (painted) {
                         synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
                     }
                 }
             } finally {
                 // However the drain ends, a change it already made is not left unpainted.
-                if (paints.finish()) synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
+                if (paints.finish()) {
+                    probe.onPaint()
+                    synchronized(roomEntries) { publishRooms(roomEntries.toList()) }
+                }
+                probe.summary(
+                    wallMs = android.os.SystemClock.elapsedRealtime() - drainBeganMs,
+                    settleMs = SYNCED_SETTLE_MS,
+                )?.let { android.util.Log.i(TAG, it) }
             }
         }
     }
@@ -3239,11 +3279,23 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
      * once the room shows it, or after [PENDING_ROOM_FLAGS_MS] when sync never does (a newer change elsewhere won).
      */
     private fun publishRooms(rooms: List<MatrixRoom>) {
+        val marks = roomMarks.current()
+        val classic = classicSync != null
+        // Nothing pending over the list and the very conversations last published, under the same
+        // marks: the list shown is already this one, and putting it together again is several walks
+        // over every conversation (dedupe, marks, replaced scan, sort) for no change. See
+        // [PublishedRoomsCache]. The load state is still re-read, as its other inputs may have moved.
+        if (pendingRemovals.isEmpty() && pendingRoomFlags.isEmpty() &&
+            synchronized(locallyCreatedRooms) { locallyCreatedRooms.isEmpty() } &&
+            publishedRooms.isNoOp(rooms, marks, classic)
+        ) {
+            refreshListLoad()
+            return
+        }
         val merged = mergeLocallyCreatedRooms(rooms)
         if (pendingRemovals.isNotEmpty()) pendingRemovals.retainAll(merged.mapTo(HashSet(merged.size)) { it.id })
         val at = now()
         pendingRoomFlags.values.removeAll { at - it.sinceMillis > PENDING_ROOM_FLAGS_MS }
-        val marks = roomMarks.current()
         _joinedRooms.value = merged.mapNotNull { listed ->
             if (listed.id in pendingRemovals) return@mapNotNull null
             val room = marks.applyTo(listed)
@@ -3251,7 +3303,17 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val shown = pending.applyTo(room)
             if (shown == room) pendingRoomFlags.remove(room.id)
             shown
-        }.let(::withReplaced).let { if (classicSync != null) newestFirst(it) else it }
+        }.let(::withReplaced).let { if (classic) newestFirst(it) else it }
+        // Only a publish nothing was pending over may stand for the next one; a pending removal or
+        // flag, or a locally created conversation merged in, colours the output in ways the cache
+        // does not model, so those publishes are forgotten rather than remembered wrong.
+        if (pendingRemovals.isEmpty() && pendingRoomFlags.isEmpty() &&
+            synchronized(locallyCreatedRooms) { locallyCreatedRooms.isEmpty() }
+        ) {
+            publishedRooms.remember(rooms, marks, classic)
+        } else {
+            publishedRooms.clear()
+        }
         refreshListLoad()
     }
 

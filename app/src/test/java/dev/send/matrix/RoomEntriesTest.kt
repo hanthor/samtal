@@ -329,6 +329,59 @@ class RoomEntriesTest {
     }
 
     @Test
+    fun aDrainSaysWhyItConvertedWhatItConverted() {
+        // A burst of 200 changed conversations, as the double-conversion model has it: 120 converted
+        // by their diff before the answer settled, 50 after it but not covered for skipping, 20
+        // never converted (dropped diffs), 10 skipped. The probe's line is what says whether the
+        // settle is the lever before anyone shortens it.
+        val gate = SyncedRefreshGate()
+        val rooms = (1..200).map { "room$it" }
+        gate.queue(rooms, settledAtMs = 1_500)
+        for (room in rooms.take(120)) gate.converted(room, startedAtMs = 1_000)
+        for (room in rooms.drop(140)) gate.converted(room, startedAtMs = 2_000)
+        val probe = DrainProbe()
+        while (true) {
+            val chunk = gate.take(atOnce = 50, listed = { true }, maySkip = { it.removePrefix("room").toInt() > 190 })
+            if (chunk.roomIds.isEmpty()) break
+            probe.onChunk(chunk, timelinesRead = 0, painted = false)
+        }
+        assertEquals(
+            "10WH drain: queued=200 converted=190 skipped=10 neverConverted=20 beforeSettle=120 " +
+                "uncovered=50 timelines=0 paints=0 chunks=4 wallMs=42 settleMs=1500",
+            probe.summary(wallMs = 42, settleMs = 1_500),
+        )
+        // Small drains arrive all day and say nothing.
+        val small = DrainProbe()
+        small.onChunk(SyncedRefreshGate.Chunk(listOf("a", "b"), setOf("a")), timelinesRead = 0, painted = true)
+        assertNull(small.summary(wallMs = 3, settleMs = 1_500))
+    }
+
+    @Test
+    fun publishingTheSameConversationsAgainIsKnownWithoutPuttingThemTogether() {
+        // The baseline account: a diff that changed nothing used to pay dedupe, marks, the replaced
+        // scan and the sort over all 2,777 to show the same list. The very conversations last
+        // published, under the same marks and sync kind, are a no-op by identity alone.
+        val rooms = (1..2_777).map { room("room$it") }
+        val marks = RoomMarks()
+        val cache = PublishedRoomsCache()
+        assertFalse(cache.isNoOp(rooms, marks, classic = true))
+        cache.remember(rooms, marks, classic = true)
+        assertTrue(cache.isNoOp(rooms.toList(), marks, classic = true))
+        // One conversation replaced, the marks moved, or the sync kind changed: publish in full.
+        assertFalse(cache.isNoOp(rooms.toMutableList().also { it[41] = it[41].copy(unreadCount = 1) }, marks, classic = true))
+        assertFalse(cache.isNoOp(rooms, RoomMarks(), classic = true))
+        assertFalse(cache.isNoOp(rooms, marks, classic = false))
+        assertFalse(cache.isNoOp(rooms.drop(1), marks, classic = true))
+        // The caller's list may go on changing after it is remembered; the memory does not.
+        val changing = rooms.toMutableList()
+        cache.remember(changing, marks, classic = true)
+        changing[0] = changing[0].copy(unreadCount = 9)
+        assertTrue(cache.isNoOp(rooms, marks, classic = true))
+        cache.clear()
+        assertFalse(cache.isNoOp(rooms, marks, classic = true))
+    }
+
+    @Test
     fun arrivingDetailsGatherLongerWhileTheyKeepComingAndQuicklyAgainAfterQuiet() {
         val cadence = RefreshSoonCadence()
         // The first batch of a burst gathers as it always did, half a second.

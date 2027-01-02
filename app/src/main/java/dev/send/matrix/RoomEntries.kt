@@ -283,8 +283,20 @@ internal class SyncedRefreshGate {
         convertedAtMs.clear()
     }
 
-    /** One chunk of the drain: [roomIds] in order, of which [convert] still need reading again. */
-    internal class Chunk(val roomIds: List<String>, val convert: Set<String>) {
+    /**
+     * One chunk of the drain: [roomIds] in order, of which [convert] still need reading again. The
+     * counts say why each of [convert] is being read again, for [DrainProbe]: [neverConverted] had no
+     * list conversion at all (the dropped diffs the drain exists for), [beforeSettle] was converted
+     * before its answer settled (the double conversion), and [uncovered] was converted after the
+     * settle but the newest-message check could not cover skipping it.
+     */
+    internal class Chunk(
+        val roomIds: List<String>,
+        val convert: Set<String>,
+        val neverConverted: Int = 0,
+        val beforeSettle: Int = 0,
+        val uncovered: Int = 0,
+    ) {
         /** The rest: already converted since their answer settled, checked as unchanged instead. */
         val skipped: List<String> get() = roomIds.filterNot { it in convert }
     }
@@ -303,11 +315,107 @@ internal class SyncedRefreshGate {
             return Chunk(emptyList(), emptySet())
         }
         for (entry in some) pending.remove(entry.key)
-        val convert = some.filter { entry ->
+        var neverConverted = 0
+        var beforeSettle = 0
+        var uncovered = 0
+        val convert = HashSet<String>()
+        for (entry in some) {
             val convertedAt = convertedAtMs[entry.key]
-            convertedAt == null || convertedAt < entry.value || !maySkip(entry.key)
-        }.mapTo(HashSet()) { it.key }
-        return Chunk(some.map { it.key }, convert)
+            when {
+                convertedAt == null -> neverConverted++
+                convertedAt < entry.value -> beforeSettle++
+                !maySkip(entry.key) -> uncovered++
+                else -> continue
+            }
+            convert += entry.key
+        }
+        return Chunk(some.map { it.key }, convert, neverConverted, beforeSettle, uncovered)
+    }
+}
+
+/**
+ * What one drain of [SyncedRefreshGate] actually did, for the log: how much of an answer was converted
+ * a second time and why, before anyone touches the settle wait on a theory. A burst of 200 changed
+ * conversations modelled as 400 conversions (the diff's and the drain's) is only worth shortening the
+ * settle for if [beforeSettle] is where they go; if [uncovered] or [neverConverted] dominates, the
+ * settle is not the lever. Logging only: nothing here changes what is converted or shown, and no
+ * conversation is named.
+ */
+internal class DrainProbe {
+    private var queued = 0
+    private var converted = 0
+    private var skipped = 0
+    private var neverConverted = 0
+    private var beforeSettle = 0
+    private var uncovered = 0
+    private var timelines = 0
+    private var paints = 0
+    private var chunks = 0
+
+    fun onChunk(chunk: SyncedRefreshGate.Chunk, timelinesRead: Int, painted: Boolean) {
+        chunks++
+        queued += chunk.roomIds.size
+        converted += chunk.convert.size
+        skipped += chunk.roomIds.size - chunk.convert.size
+        neverConverted += chunk.neverConverted
+        beforeSettle += chunk.beforeSettle
+        uncovered += chunk.uncovered
+        timelines += timelinesRead
+        if (painted) paints++
+    }
+
+    fun onPaint() {
+        paints++
+    }
+
+    /**
+     * One line for the log, or null for a drain too small to say anything: small answers arrive all
+     * day, and a line each would bury the bursts this is for.
+     */
+    fun summary(wallMs: Long, settleMs: Long): String? {
+        if (queued < 50 && wallMs < 100) return null
+        return "10WH drain: queued=$queued converted=$converted skipped=$skipped " +
+            "neverConverted=$neverConverted beforeSettle=$beforeSettle uncovered=$uncovered " +
+            "timelines=$timelines paints=$paints chunks=$chunks wallMs=$wallMs settleMs=$settleMs"
+    }
+}
+
+/**
+ * Whether publishing the conversation list again would put together exactly what is already shown.
+ * Publishing is several walks over every conversation — dedupe into a map, the marks applied to each,
+ * the replaced-conversation scan, the newest-first sort, and the state flow's own equality walk over
+ * the result — and a diff that changed nothing (a typing notice, a receipt for a conversation already
+ * read) paid all of them over 2,777 conversations to show the same list. Where the input is the very
+ * conversations last published, in the same order, under the same marks and the same sync kind, the
+ * output is known without walking it again: one identity walk (each conversation the same object,
+ * which an unchanged list's are) stands in for the rest. Anything else — a conversation replaced, the
+ * marks moved, classic sync come or gone — publishes in full, as before. The caller only remembers a
+ * publish with nothing pending over it (no removals, flags or locally created conversations), so a
+ * remembered publish is one the pending state cannot have coloured.
+ */
+internal class PublishedRoomsCache {
+    private var input: List<MatrixRoom>? = null
+    private var marks: RoomMarks? = null
+    private var classic = false
+
+    /** Whether [rooms] under [marks] would publish exactly what the remembered publish showed. */
+    fun isNoOp(rooms: List<MatrixRoom>, marks: RoomMarks, classic: Boolean): Boolean {
+        val remembered = input ?: return false
+        if (marks !== this.marks || classic != this.classic || rooms.size != remembered.size) return false
+        for (place in rooms.indices) if (rooms[place] !== remembered[place]) return false
+        return true
+    }
+
+    /** Remembers a publish of [rooms] under [marks]; a copy, as the caller may go on changing its list. */
+    fun remember(rooms: List<MatrixRoom>, marks: RoomMarks, classic: Boolean) {
+        input = rooms.toList()
+        this.marks = marks
+        this.classic = classic
+    }
+
+    fun clear() {
+        input = null
+        marks = null
     }
 }
 

@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.matrix.rustcomponents.sdk.SyncServiceState
 
@@ -70,6 +72,52 @@ class SyncRestartsTest {
         assertEquals("the waits start over", 1_000L, waits.last())
         slow.end()
         slow.onNetwork()
+        assertEquals(1, restarts)
+    }
+
+    @Test
+    fun aHealthyRunStartsTheWaitsOver() {
+        // Failures grow the wait to 8 s, then the sync runs healthily for a minute and fails again:
+        // that failure is a new one, and waits 1 s, not the 16 s the old spacing would have given it.
+        repeat(3) { sync.onState(SyncServiceState.ERROR) }
+        assertEquals(listOf(1_000L, 2_000L, 4_000L), waits)
+        sync.onState(SyncServiceState.RUNNING)
+        time += SYNC_HEALTHY_RUN_MS
+        sync.onState(SyncServiceState.ERROR)
+        assertEquals(1_000L, waits.last())
+        // A flap does not: running for a few seconds and failing keeps growing the wait.
+        sync.onState(SyncServiceState.RUNNING)
+        time += 5_000
+        sync.onState(SyncServiceState.ERROR)
+        assertEquals(2_000L, waits.last())
+        // The classic sync reports health per answer instead of RUNNING, and a healthy spell of
+        // answers starts the waits over the same way.
+        sync.noteHealthy()
+        time += SYNC_HEALTHY_RUN_MS / 2
+        sync.noteHealthy()
+        time += SYNC_HEALTHY_RUN_MS / 2
+        sync.noteHealthy()
+        sync.onState(SyncServiceState.ERROR)
+        assertEquals(1_000L, waits.last())
+    }
+
+    @Test
+    fun comingToTheForegroundEndsTheWait() = runBlocking {
+        val slow = SyncRestarts(scope, now = { time }, wait = { waits += it; awaitCancellation() }) { restarts++ }
+        assertFalse("nothing waits yet", slow.onForeground())
+        // Died in the background, waiting out a grown backoff: foregrounding restarts it now, once,
+        // and the waits start over — the shown list is not left stale for up to five minutes.
+        repeat(9) { slow.onState(SyncServiceState.ERROR) }
+        assertEquals(256_000L, waits.last())
+        assertEquals(0, restarts)
+        assertTrue(slow.onForeground())
+        assertEquals(1, restarts)
+        assertFalse("only the waiting restart is brought forward", slow.onForeground())
+        assertEquals(1, restarts)
+        slow.onState(SyncServiceState.ERROR)
+        assertEquals("the waits start over", 1_000L, waits.last())
+        slow.end()
+        assertFalse(slow.onForeground())
         assertEquals(1, restarts)
     }
 

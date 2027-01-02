@@ -29,12 +29,17 @@ internal fun needsClassicSync(homeserver: String): Boolean {
 internal class ClassicSync(
     private val scope: CoroutineScope,
     private val now: () -> Long,
-    /** One request, which waits up to so many milliseconds for something new; the SDK remembers where it was. */
-    private val request: suspend (timeoutMs: Long) -> Unit,
+    /**
+     * One request, which waits up to so many milliseconds for something new; the SDK remembers where it
+     * was. True where the answer named a conversation; an answer naming none is presence or account
+     * data only, and the next asking is spaced wider for it (see [QUIET_INTERVAL_MS]).
+     */
+    private val request: suspend (timeoutMs: Long) -> Boolean,
     /** Every answer that arrived. */
     private val arrived: () -> Unit,
     /** It stopped on an error; [start] goes on. */
     private val failed: (Exception) -> Unit,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
     @Volatile private var job: Job? = null
 
@@ -54,7 +59,7 @@ internal class ClassicSync(
             var wait = 0L
             while (true) {
                 val began = now()
-                try {
+                val namedRooms = try {
                     request(wait)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -66,8 +71,16 @@ internal class ClassicSync(
                 }
                 lastArrivedAt = now()
                 arrived()
-                // A server that always has something new isn't asked without a pause.
-                if (wait > 0) (MIN_INTERVAL_MS - (now() - began)).takeIf { it > 0 }?.let { delay(it) }
+                // A server that always has something new isn't asked without a pause. Where the answer
+                // named no conversation — presence or account data only, which a busy account produces
+                // continually — the pause is wider: asking again a second later, up to 3,600 times an
+                // hour, bought nothing a conversation shows, where five seconds is at most 720. An
+                // answer that did name conversations keeps the one-second spacing, so a burst of real
+                // messages is followed as closely as before; only account data can land up to about
+                // five seconds later than it would have, and the marks and chat settings have their
+                // own askings besides.
+                val interval = if (namedRooms) MIN_INTERVAL_MS else QUIET_INTERVAL_MS
+                if (wait > 0) (interval - (now() - began)).takeIf { it > 0 }?.let { pause(it) }
                 wait = LONG_POLL_MS
             }
         }
@@ -87,6 +100,9 @@ internal class ClassicSync(
     private companion object {
         const val LONG_POLL_MS = 30_000L
         const val MIN_INTERVAL_MS = 1_000L
+
+        /** Spacing after an answer naming no conversation: 720 askings an hour at most, not 3,600. */
+        const val QUIET_INTERVAL_MS = 5_000L
     }
 }
 
