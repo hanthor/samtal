@@ -128,6 +128,33 @@ private const val AGAIN_MS = 5_000L
 private const val HEARTBEAT_MS = 3 * 60_000L
 private const val TAG = "SendLiveLocation"
 
+/** How often the provider is asked for a fix while sharing. */
+internal const val FIX_INTERVAL_MS = 15_000L
+
+/** The longest the sending loop sleeps between rounds, however far off the next one is due. */
+internal const val LIVE_WAKE_MAX_MS = 60_000L
+
+/**
+ * Whether the newest fix is too old to say again. Fixes are asked for every [FIX_INTERVAL_MS], so one older than a
+ * heartbeat means the provider has stalled or died (location off, no signal indoors): saying that place again every
+ * [HEARTBEAT_MS] for the rest of the share — up to some 480 sends over a day-long share — would tell the others it
+ * is current when nothing has been measured since. A place that was never said is still said once, however old.
+ */
+internal fun fixIsStale(fixAtMillis: Long, nowMillis: Long): Boolean = nowMillis - fixAtMillis > HEARTBEAT_MS
+
+/**
+ * How long the sending loop may sleep at [nowMillis], given when the next round is due ([nextDueMillis]: a
+ * heartbeat, the first place's second saying, or a share ending; null when nothing is due) and whether a sending
+ * just failed ([retrying], which keeps the old [FIX_INTERVAL_MS] retry round). A new fix or a share changing wakes
+ * it at once either way, so this only bounds the timer rounds: it used to wake every [FIX_INTERVAL_MS] for the
+ * whole share (240 times an hour) whether or not anything could be due, where sleeping until due, at most
+ * [LIVE_WAKE_MAX_MS], wakes at most 60 times an hour and still sends each heartbeat on its minute.
+ */
+internal fun liveWakeDelayMs(nowMillis: Long, nextDueMillis: Long?, retrying: Boolean): Long {
+    val floor = if (retrying) FIX_INTERVAL_MS else 1_000L
+    return (nextDueMillis?.let { it - nowMillis } ?: LIVE_WAKE_MAX_MS).coerceIn(floor, LIVE_WAKE_MAX_MS)
+}
+
 /**
  * The conversations this device shares its place in. Kept on disk, so that a share goes on when Send is opened again after
  * Android ended it. The places themselves go out from [LiveLocationService].
@@ -141,9 +168,13 @@ internal class LiveLocationSharing private constructor(private val context: Cont
     /** The newest place known, which the service starts from. */
     @Volatile var latest: SharedLocation? = null
 
+    /** When [latest] was measured; see [fixIsStale]. */
+    @Volatile var latestAtMillis: Long = 0L
+
     suspend fun start(roomId: String, title: String, from: SharedLocation, duration: Duration) {
         MatrixRepository.get(context).startLiveLocation(roomId, duration)
         latest = from
+        latestAtMillis = System.currentTimeMillis()
         val share = OwnLiveShare(roomId, title, System.currentTimeMillis() + duration.inWholeMilliseconds)
         update { shares -> shares.filterNot { it.roomId == roomId } + share }
         resume()
@@ -179,6 +210,7 @@ internal class LiveLocationSharing private constructor(private val context: Cont
         val ending = _shares.value
         update { emptyList() }
         latest = null
+        latestAtMillis = 0L
         withTimeoutOrNull(5_000) {
             for (share in ending) runCatching { MatrixRepository.get(context).stopLiveLocation(share.roomId) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -236,7 +268,11 @@ class LiveLocationService : Service() {
 
     private val listener = LocationListener { fix: Location ->
         val place = SharedLocation(fix.latitude, fix.longitude, fix.accuracy.toDouble().takeIf { fix.hasAccuracy() })
-        accounts.forEach { LiveLocationSharing.get(it).latest = place }
+        val at = System.currentTimeMillis()
+        accounts.forEach {
+            LiveLocationSharing.get(it).latest = place
+            LiveLocationSharing.get(it).latestAtMillis = at
+        }
         wake.trySend(Unit)
     }
 
@@ -293,38 +329,61 @@ class LiveLocationService : Service() {
         }
     }
 
-    private suspend fun sendPlaces() {
-        while (true) {
-            withTimeoutOrNull(FIX_INTERVAL_MS) { wake.receive() }
-            accounts.forEach { sendPlaces(it) }
+    /** One round's outcome: when the next is due, and whether a sending failed and is retried on the old round. */
+    private class Round(var nextDueMillis: Long? = null, var retrying: Boolean = false) {
+        fun due(atMillis: Long) {
+            nextDueMillis = minOf(nextDueMillis ?: atMillis, atMillis)
         }
     }
 
-    private suspend fun sendPlaces(account: AccountContext) {
+    private suspend fun sendPlaces() {
+        while (true) {
+            val round = Round()
+            accounts.forEach { sendPlaces(it, round) }
+            withTimeoutOrNull(liveWakeDelayMs(System.currentTimeMillis(), round.nextDueMillis, round.retrying)) { wake.receive() }
+        }
+    }
+
+    private suspend fun sendPlaces(account: AccountContext, round: Round) {
         val sharing = LiveLocationSharing.get(account)
         val repository = MatrixRepository.get(account)
         val id = account.accountId
         sharing.dropEnded(System.currentTimeMillis())
-        val place = sharing.latest ?: return
+        val place = sharing.latest
         for (share in sharing.shares.value) {
+            // Waking when the share ends drops it and stops the service, even if no fix ever comes.
+            round.due(share.endsMillis)
+            if (place == null) continue
             val now = System.currentTimeMillis()
             val last = sent[id to share]
-            if (!worthSending(last?.place, place, now - (last?.atMillis ?: 0), saidOnce = last?.first == true)) continue
-            try {
-                repository.sendLiveLocation(share.roomId, place)
-                sent[id to share] = Said(place, now, first = last == null)
-                if (id !in ownShareUpdates) {
-                    // Stopped from another device of this account: this one stops too. A share that hasn't sent
-                    // anything is newer than the end being told.
-                    ownShareUpdates[id] = repository.onOwnLiveLocationEnded { roomId ->
-                        scope.launch { if (sent.keys.any { it.first == id && it.second.roomId == roomId }) sharing.drop(roomId) }
+            // A place already said, from a fix nothing has replaced since: saying it again on the heartbeat
+            // would pass it off as current. It is said again once a new fix lands, however long that takes.
+            val staleRepeat = last != null && place == last.place && fixIsStale(sharing.latestAtMillis, now)
+            if (!staleRepeat && worthSending(last?.place, place, now - (last?.atMillis ?: 0), saidOnce = last?.first == true)) {
+                try {
+                    repository.sendLiveLocation(share.roomId, place)
+                    sent[id to share] = Said(place, now, first = last == null)
+                    if (id !in ownShareUpdates) {
+                        // Stopped from another device of this account: this one stops too. A share that hasn't sent
+                        // anything is newer than the end being told.
+                        ownShareUpdates[id] = repository.onOwnLiveLocationEnded { roomId ->
+                            scope.launch { if (sent.keys.any { it.first == id && it.second.roomId == roomId }) sharing.drop(roomId) }
+                        }
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    // Offline, or the homeserver's echo of the start isn't here yet: the next round sends the newest place.
+                    Log.w(TAG, "A place could not be sent", failure)
+                    round.retrying = true
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                // Offline, or the homeserver's echo of the start isn't here yet: the next round sends the newest place.
-                Log.w(TAG, "A place could not be sent", failure)
+            }
+            val said = sent[id to share] ?: continue
+            // Nothing is due while the fix is stale and already said: neither the second saying nor a
+            // heartbeat would send on it, and a due time in the past would wake the loop every second.
+            if (!(place == said.place && fixIsStale(sharing.latestAtMillis, System.currentTimeMillis()))) {
+                if (said.first) round.due(said.atMillis + AGAIN_MS)
+                round.due(said.atMillis + HEARTBEAT_MS)
             }
         }
     }
@@ -364,7 +423,6 @@ class LiveLocationService : Service() {
         const val CHANNEL = "live_location"
         const val NOTIFICATION_ID = 40
         const val ACTION_STOP = "dev.send.matrix.action.STOP_LIVE_LOCATION"
-        const val FIX_INTERVAL_MS = 15_000L
     }
 }
 

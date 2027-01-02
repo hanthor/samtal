@@ -641,7 +641,14 @@ class PushCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
     }
 
     private companion object {
-        const val ENDPOINT_WAIT_MS = 90_000L
+        /**
+         * How long the check stays awake for the distributor's answer. It used to wait 90 s: a distributor
+         * that never answered held a wakelock for all of it, eight checks a day — up to 12 wakelock-minutes
+         * a day for nothing. Ten seconds covers an answer that is coming; a later one still arrives through
+         * the push service and registers then, and until it does the background sync fallback covers the
+         * account, so the worst case is the next check a few hours on, at about 1.3 wakelock-minutes a day.
+         */
+        const val ENDPOINT_WAIT_MS = 10_000L
         const val ENDPOINT_POLL_MS = 500L
     }
 }
