@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,6 +66,30 @@ class LeavingRtcClientTest {
     }
 
     @Test
+    fun aCallWhoseMediaWasUpIsDisconnectedAFewTimesAndNoMore() = runBlocking {
+        val media = join().connectMedia(camera).getOrThrow()
+        server.connected = true
+        server.status.value = MatrixRtcCallStatus.Connected
+        delay(100)
+        media.disconnect()
+        // The disconnect itself plus the short plan, then silence: no two-minute tail.
+        delay(1_500)
+        assertEquals(4, server.disconnects)
+        assertFalse(server.connected)
+    }
+
+    @Test
+    fun aCallWhoseMediaNeverCameUpKeepsDisconnecting() = runBlocking {
+        val media = join().connectMedia(camera).getOrThrow()
+        media.disconnect()
+        server.connected = true
+        awaitLeft()
+        // Still in the quick phase of the long plan, well past the short one's three tries.
+        delay(1_000)
+        assertTrue(server.disconnects > 4)
+    }
+
+    @Test
     fun aRunningCallIsLeftAlone() = runBlocking {
         val media = join().connectMedia(camera).getOrThrow()
         server.connected = true
@@ -82,15 +107,17 @@ class LeavingRtcClientTest {
 
     private class Server {
         @Volatile var connected = false
+        @Volatile var disconnects = 0
+        val status = MutableStateFlow<MatrixRtcCallStatus>(MatrixRtcCallStatus.Connecting)
         var attaching: CompletableDeferred<Unit>? = null
         val asked = CompletableDeferred<Unit>()
 
         private val media = object : MatrixRtcMediaSession by unused() {
             override val events = emptyFlow<MatrixRtcCallEvent>()
-            override suspend fun disconnect(): Result<Unit> = Result.success(Unit).also { connected = false }
+            override suspend fun disconnect(): Result<Unit> = Result.success(Unit).also { connected = false; disconnects++ }
         }
         private val call = object : MatrixRtcCall by unused() {
-            override val status = MutableStateFlow<MatrixRtcCallStatus>(MatrixRtcCallStatus.Connecting)
+            override val status get() = this@Server.status
 
             override suspend fun connectMedia(
                 camera: MatrixRtcLocalCamera,

@@ -825,6 +825,7 @@
     <string name="couldnt_load_this_photo">Couldn\'t load this photo</string>
     <string name="couldnt_play_this_video">Couldn\'t play this video</string>
     <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
     <string name="play">Play</string>
     <string name="mediastore_refused">MediaStore refused %1$s</string>
     <string name="cant_write">Can\'t write %1$s</string>

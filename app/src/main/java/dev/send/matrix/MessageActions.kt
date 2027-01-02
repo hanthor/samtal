@@ -382,6 +382,9 @@ internal fun LockedRecordingPanel(
     onNoiseCancellation: (Boolean) -> Unit = {},
     /** Drops what is being or was recorded and closes the panel. */
     onDiscard: () -> Unit = onCancel,
+    /** The running recording is paused; the third pill resumes it instead of attaching. */
+    paused: Boolean = false,
+    onPauseResume: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val state = if (clip != null) RecorderState.Stopped else if (recording) RecorderState.Recording else RecorderState.Ready
@@ -411,7 +414,7 @@ internal fun LockedRecordingPanel(
                         }
                         RecorderState.Recording -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(12.dp).background(colors.error, CircleShape))
+                                Box(Modifier.size(12.dp).background(if (paused) colors.onSurfaceVariant else colors.error, CircleShape))
                                 Spacer(Modifier.width(10.dp))
                                 Text(recordingClock(elapsedMillis), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
                             }
@@ -456,7 +459,13 @@ internal fun LockedRecordingPanel(
                     else Icon(Icons.Filled.Stop, contentDescription = str(R.string.stop_recording), modifier = Modifier.size(28.dp))
                 }
             }
-            Button(onClick = { onAttach(effect) }, enabled = state == RecorderState.Stopped, modifier = pill, contentPadding = pillPadding) {
+            // While recording there is nothing to attach yet, so the third pill pauses and resumes
+            // the take instead of sitting disabled.
+            if (state == RecorderState.Recording) Button(onClick = onPauseResume, modifier = pill, contentPadding = pillPadding) {
+                Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                PillLabel(if (paused) str(R.string.resume) else str(R.string.pause))
+            } else Button(onClick = { onAttach(effect) }, enabled = state == RecorderState.Stopped, modifier = pill, contentPadding = pillPadding) {
                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
                 PillLabel(str(R.string.attach))

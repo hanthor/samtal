@@ -70,6 +70,23 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
     private var media: LeavingMedia? = null
     private var over = false
 
+    /**
+     * Whether a media connection may still be on its way up behind the call's back: true until the
+     * core says it is up, and true again if it goes back to connecting (a reconnect is a fresh
+     * connection that can come up after the hang-up, like the first). Ending after being up leaves
+     * it false: that connection is the one disconnecting closes.
+     */
+    private val ghostPossible = AtomicBoolean(true)
+    private val watching = scope.launch {
+        call.status.collect { status ->
+            when {
+                status.isMediaUp -> ghostPossible.set(false)
+                status is MatrixRtcCallStatus.Connecting || status is MatrixRtcCallStatus.Calling -> ghostPossible.set(true)
+                else -> Unit
+            }
+        }
+    }
+
     override suspend fun connectMedia(
         camera: MatrixRtcLocalCamera,
         isSfuFallbackEnabled: Boolean,
@@ -80,7 +97,7 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
         val connected = withContext(NonCancellable) {
             call.connectMedia(camera, isSfuFallbackEnabled, videoCodec, allowsLivekitGetToken).map { session ->
                 noteFirstSound(session)
-                LeavingMedia(session, scope).also { made -> if (synchronized(lock) { media = made; over }) made.release() }
+                LeavingMedia(session, scope, ghostPossible::get).also { made -> if (synchronized(lock) { media = made; over }) made.release() }
             }
         }
         currentCoroutineContext().ensureActive()
@@ -105,13 +122,20 @@ private class LeavingCall(private val call: MatrixRtcCall, private val scope: Co
         release()
     }
 
-    private fun release() = synchronized(lock) { over = true; media }?.release()
+    private fun release() {
+        synchronized(lock) { over = true; media }?.release()
+        watching.cancel()
+    }
 }
 
 private val MatrixRtcCallStatus.isMediaUp: Boolean
     get() = this is MatrixRtcCallStatus.Connected || (this as? MatrixRtcCallStatus.Calling)?.media is MatrixRtcMediaPhase.Connected
 
-private class LeavingMedia(private val session: MatrixRtcMediaSession, private val scope: CoroutineScope) : MatrixRtcMediaSession by session {
+private class LeavingMedia(
+    private val session: MatrixRtcMediaSession,
+    private val scope: CoroutineScope,
+    private val ghostPossible: () -> Boolean,
+) : MatrixRtcMediaSession by session {
     private val released = AtomicBoolean(false)
 
     override suspend fun disconnect(): Result<Unit> = session.disconnect().also { release() }
@@ -119,18 +143,23 @@ private class LeavingMedia(private val session: MatrixRtcMediaSession, private v
     /** Disconnects again and again until a connection still being made must have come up, or failed. */
     fun release() {
         if (!released.compareAndSet(false, true)) return
+        val plan = leavingDisconnectPlan(ghostPossible())
         scope.launch {
-            repeat(QUICK_TIMES) { session.disconnect(); delay(QUICK_INTERVAL) }
-            repeat(SLOW_TIMES) { session.disconnect(); delay(SLOW_INTERVAL) }
+            for (wait in plan) {
+                session.disconnect()
+                delay(wait)
+            }
         }
     }
-
-    private companion object {
-        /** Mostly it is up within two seconds. */
-        val QUICK_INTERVAL = 250.milliseconds
-        const val QUICK_TIMES = 20
-        /** On a bad network the core's four attempts can take a minute and a half. */
-        val SLOW_INTERVAL = 1.seconds
-        const val SLOW_TIMES = 115
-    }
 }
+
+/**
+ * The waits between the disconnects after a call ends, one disconnect per wait. A connection that
+ * was up is closed by disconnecting it, so three tries over half a second are plenty; the long
+ * tail (135 disconnects over two minutes, after every call) is only for a connection that may
+ * still be coming up, which nothing else would ever close.
+ */
+internal fun leavingDisconnectPlan(ghostPossible: Boolean): List<kotlin.time.Duration> =
+    if (!ghostPossible) List(3) { 250.milliseconds }
+    // Mostly it is up within two seconds; on a bad network the core's four attempts can take a minute and a half.
+    else List(20) { 250.milliseconds } + List(115) { 1.seconds }
