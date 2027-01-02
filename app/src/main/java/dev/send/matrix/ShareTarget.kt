@@ -12,11 +12,16 @@ import android.provider.OpenableColumns
 import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +50,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -233,6 +239,10 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val shared = intent
+        // Staging copies every shared file while the grant lasts; that wait used to be a translucent
+        // window over the sending app with nothing to say Samtal had it. The preparing screen is up
+        // before the first copy, and leaves the moment the share is handed over.
+        setContent { SendTheme { SharePreparingPane() } }
         lifecycleScope.launch {
             val payload = ShareTarget.stage(applicationContext, shared)
             if (payload != null) {
@@ -266,6 +276,22 @@ internal fun shareSummary(share: SharePayload): String {
 internal fun shareTargets(rooms: List<MatrixRoom>, ignoredUsers: Set<String>, exclude: String? = null): List<MatrixRoom> =
     rooms.filter { it.id != exclude && (it.dmUserId == null || it.dmUserId !in ignoredUsers) }
 
+/** While a share is staged, or its conversation is still arriving: the morphing shapes, as connecting. */
+@Composable
+internal fun SharePreparingPane() {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LoadingShapes(Modifier.semantics { contentDescription = str(R.string.preparing_to_share) })
+            Spacer(Modifier.height(16.dp))
+            Text(str(R.string.preparing_to_share), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /**
  * Incoming share: the Forward picker over the conversations, then "Send to <name>?" listing exactly what
  * goes out. A direct-share [SharePayload.shortcutRoomId] that is still among [rooms] skips the picker. Nothing is
@@ -283,10 +309,19 @@ internal fun ShareFlow(
     hiddenPeople: Set<String> = emptySet(),
     /** Sends to someone there is no conversation with yet. */
     onSendToPerson: (KnownPerson) -> Unit = {},
+    /** How much of the conversation list is here yet; the picker must not answer from part of it. */
+    listLoad: ConversationListLoad = ConversationListLoad.Ready,
 ) {
     val direct = share.shortcutRoomId?.let { id -> rooms.firstOrNull { it.id == id } }
     var picked by remember(share.id) { mutableStateOf<MatrixRoom?>(null) }
     var person by remember(share.id) { mutableStateOf<KnownPerson?>(null) }
+    // A direct share whose conversation hasn't arrived yet is preparing, not a picker that flips
+    // to a confirmation when it does. Once the list is ready and it still isn't there, it is gone
+    // and the picker is the honest answer.
+    if (direct == null && share.shortcutRoomId != null && listLoad != ConversationListLoad.Ready && picked == null && person == null) {
+        SharePreparingPane()
+        return
+    }
     if (direct == null) {
         Box(Modifier.testTag("share-picker")) {
             ForwardScreen(
@@ -301,6 +336,7 @@ internal fun ShareFlow(
                 people = people,
                 hiddenPeople = hiddenPeople,
                 onPickPerson = { person = it },
+                loading = listLoad != ConversationListLoad.Ready,
             )
         }
     }

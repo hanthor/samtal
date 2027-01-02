@@ -323,11 +323,17 @@ internal fun ThreadOverlay(
                 onSend = {},
                 onSendMentioning = { replyTo, mentions ->
                     val text = draft
-                    if (text.isNotBlank()) act(str(R.string.message_could_not_be_sent)) {
-                        repository.sendText(it.timeline, openRoom, text, replyTo?.id, mentions)
-                        if (draft == text) draft = ""
-                        // Also when the thread was left meanwhile.
-                        if (repository.drafts.value[draftKey] == text) keep("")
+                    if (text.isNotBlank()) {
+                        // Taken now, not once it is sent, as the captioned-photo path already did.
+                        draft = ""
+                        keep("")
+                        act(str(R.string.message_could_not_be_sent), failed = {
+                            val restored = draftAfterFailedSend(draft, text)
+                            draft = restored
+                            keep(restored)
+                        }) {
+                            repository.sendText(it.timeline, openRoom, text, replyTo?.id, mentions)
+                        }
                     }
                 },
                 onSendCaptioned = { staged, replyTo, mentions ->

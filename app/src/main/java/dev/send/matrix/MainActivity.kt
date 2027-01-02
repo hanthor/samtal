@@ -613,6 +613,7 @@ private fun SendApp(
     var notice by rememberSaveable { mutableStateOf("") }
     var pendingUploads by remember { mutableIntStateOf(0) }
     val rooms by repository.joinedRooms.collectAsState()
+    val ownListLoad by repository.listLoad.collectAsState()
     val scheduledStore = remember(activity) { ScheduledMessages.get(activity) }
     val scheduledMessages by scheduledStore.messages.collectAsState()
     // Only once a call needed it: building the Element Call stack is not part of showing the list.
@@ -915,6 +916,11 @@ private fun SendApp(
     /** Unread messages in the open conversation when it was opened; its "Unread" line marks the first of them. */
     var unreadOnOpen by remember { mutableStateOf(0) }
     val opener = remember { ConversationOpener() }
+    /** Tap → shown → first messages, logged: the wait an optimistic shell would have to beat. */
+    val openTimings = remember { OpenTimings { android.os.SystemClock.elapsedRealtime() } }
+    LaunchedEffect(messages, activeRoomId) {
+        openTimings.firstMessages(activeRoomId, messages.size)?.let { android.util.Log.i("Send", it) }
+    }
     /**
      * Opens [roomId] (encrypted rooms only); title and kind come from the list when known, else from the SDK. What is
      * returned is that conversation, whichever one shows by then.
@@ -941,6 +947,7 @@ private fun SendApp(
             drafts = drafts + (roomId to draftOnOpen)
             draftMovedAway -= roomId
             unreadOnOpen = rooms.firstOrNull { it.id == roomId }?.unreadCount ?: 0
+            openTimings.shown(roomId)?.let { android.util.Log.i("Send", it) }
             activeRoomId = roomId
             roomTitle = title ?: selectedRoom.displayName().orEmpty().ifBlank { roomId }
             activeRoomIsDirect = isDirect
@@ -988,6 +995,7 @@ private fun SendApp(
         }
     }
     val openFromList: (MatrixRoom) -> Unit = open@{ selected ->
+        openTimings.tap(selected.id)
         if (jumpTarget?.first != selected.id) jumpTarget = null
         // Beside the list the open conversation's row (in the list or Archived) just shows it as it is.
         if (selected.id == activeRoomId && timeline != null) {
@@ -1629,6 +1637,7 @@ private fun SendApp(
                 },
                 verifyAccount = otherUnverifiedUser.takeIf { !callsNeedVerification(verificationState) },
                 openRoomId = activeRoomId.takeIf { twoPane && it.isNotBlank() }?.let { if (unified == null) it else accountKey(repository.accountId, it) },
+                listLoad = unified?.listLoad ?: ownListLoad,
             ) }
         }
         AdaptiveScreenHost(screen, paneWidth, list = conversationList) { target ->
@@ -1744,18 +1753,25 @@ private fun SendApp(
                     val roomId = activeRoomId
                     val sentText = drafts[roomId].orEmpty()
                     if (currentRoom != null && currentTimeline != null && sentText.isNotBlank()) {
+                        // Taken now, not once it is sent, as the captioned-photo path already did: the
+                        // composer empties at the tap and the next message may be begun while this queues.
+                        drafts = drafts + (roomId to "")
+                        repository.setDraft(roomId, "")
                         scope.launch {
                             error = ""
                             try {
                                 repository.sendText(currentTimeline, currentRoom, sentText, replyTo?.id, mentions)
-                                if (drafts[roomId] == sentText) drafts = drafts + (roomId to "")
-                                // Also when the conversation was left meanwhile.
-                                if (repository.drafts.value[roomId] == sentText) repository.setDraft(roomId, "")
                                 // Recently messaged conversations are offered in the system share sheet.
                                 rooms.firstOrNull { it.id == roomId }?.let { offerToShare(repository, it.id, it.name, it.dmUserId, it.avatarUrl) }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
-                            } catch (failure: Exception) { error = failure.message ?: str(R.string.message_could_not_be_sent) }
+                            } catch (failure: Exception) {
+                                error = failure.message ?: str(R.string.message_could_not_be_sent)
+                                // What was written isn't lost: it comes back ahead of anything begun since.
+                                val restored = draftAfterFailedSend(drafts[roomId].orEmpty(), sentText)
+                                drafts = drafts + (roomId to restored)
+                                repository.setDraft(roomId, restored)
+                            }
                         }
                     }
                 },
@@ -2092,6 +2108,7 @@ private fun SendApp(
                         }
                     },
                     onBack = { forwarding = null },
+                    loading = ownListLoad != ConversationListLoad.Ready,
                 )
             }
             // Shared from another app: once signed in, pick an encrypted conversation (or the direct-share one) and
@@ -2138,6 +2155,7 @@ private fun SendApp(
                         activity.pendingShare.value = null
                         ShareTarget.discard(activity, share.id)
                     },
+                    listLoad = ownListLoad,
                 )
             }
             // Account menu → Settings (and its Devices page) and the account card's Profile open full-width. On one
@@ -2489,6 +2507,8 @@ internal fun HomeScreen(
     onOpenMessage: (MatrixRoom, MessageHit) -> Unit = { room, _ -> onOpen(room) },
     /** Whom New chat offers; without it a Matrix ID has to be typed. */
     people: PeopleSource? = null,
+    /** How much of the list is here yet: skeleton rows and a loading footer instead of a false empty. */
+    listLoad: ConversationListLoad = ConversationListLoad.Ready,
 ) {
     var showingNewChat by rememberSaveable { mutableStateOf(false) }
     var showingNewCall by rememberSaveable { mutableStateOf(false) }
@@ -2610,9 +2630,13 @@ internal fun HomeScreen(
             messageSearch = null
         }
     }
+    // The last text actually handed to the index. Between typing and issuing sit the debounce and
+    // the index opening; that gap says "Searching…", never "No results" (the debounce itself stays).
+    var issuedMessageQuery by remember { mutableStateOf("") }
     LaunchedEffect(messageSearch, messageQuery) {
         val search = messageSearch ?: return@LaunchedEffect
         kotlinx.coroutines.delay(200)
+        issuedMessageQuery = messageQuery
         try {
             search.query(messageQuery)
         } catch (cancelled: CancellationException) {
@@ -2622,6 +2646,12 @@ internal fun HomeScreen(
         }
     }
     val foundMessages = if (messageQuery.isEmpty()) MessageSearchState() else messageSearch?.state?.collectAsState()?.value ?: MessageSearchState()
+    val stillSearching = searchStillSearching(
+        messageQuery = if (openMessageSearch == null) "" else messageQuery,
+        issuedQuery = issuedMessageQuery,
+        messageLoading = foundMessages.loading,
+        listLoad = listLoad,
+    )
     // Archived conversations are found too, as in Messages; blocked and trashed ones aren't. Only once
     // messages are actually being searched for: built unconditionally, this was a map of every
     // conversation rebuilt on every publish of the list even with the search closed. Keyed on whether
@@ -2700,8 +2730,19 @@ internal fun HomeScreen(
             if (error.isNotBlank()) item { Text(error, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (notice.isNotBlank()) item { Text(notice, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (visibleRooms.isEmpty()) {
-                if (rooms.isEmpty() && query.isBlank() && filter.isEmpty) item(key = "empty", contentType = "empty") { EmptyInbox(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.7f)) }
-                else if (!messagesFound && !foundMessages.loading) item {
+                // Still arriving is not empty, and still searching is not no results: skeleton rows
+                // for the first, "Searching…" for the second, the true empty only once ready.
+                if (rooms.isEmpty() && query.isBlank() && listLoad != ConversationListLoad.Ready) {
+                    item(key = "loading", contentType = "loading") { ConversationSkeletonRows() }
+                } else if (rooms.isEmpty() && query.isBlank() && filter.isEmpty) item(key = "empty", contentType = "empty") { EmptyInbox(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.7f)) }
+                else if (!messagesFound && stillSearching) item(key = "searching", contentType = "searching") {
+                    Text(
+                        str(if (query.isBlank()) R.string.loading_more_conversations else R.string.searching),
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                    )
+                } else if (!messagesFound && !foundMessages.loading) item {
                     Text(
                         when {
                             inboxRooms.isNotEmpty() && query.isBlank() -> str(R.string.no_conversations_here)
@@ -2719,6 +2760,21 @@ internal fun HomeScreen(
             } else {
                 if (messagesFound) item(key = "rooms-title", contentType = "rooms-title") { SearchSectionTitle(str(R.string.conversations)) }
                 managedConversationRows(listRooms, mutedRoomIds, listState, listActions, archivedView = false, onOpen = onOpen, openRoomId = openRoomId, swipeActions = swipeActions, mutedForNowIds = mutedForNowIds)
+            }
+            // Rows that are here, with more on the way, say so underneath rather than looking complete.
+            if (visibleRooms.isNotEmpty() && listLoad != ConversationListLoad.Ready) {
+                item(key = "loading-more", contentType = "loading-more") { ConversationListLoadingFooter() }
+            }
+            // Conversations matched, messages not yet searched: that half is still searching.
+            if (visibleRooms.isNotEmpty() && messageQuery.isNotEmpty() && stillSearching && !foundMessages.loading && !messagesFound) {
+                item(key = "searching-messages", contentType = "searching") {
+                    Text(
+                        str(R.string.searching),
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                    )
+                }
             }
             if (messageQuery.isNotEmpty()) messageHitRows(
                 foundMessages, searchableRooms, messageQuery,

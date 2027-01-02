@@ -165,8 +165,13 @@ internal const val TIMELINE_TAG = "conversation-timeline"
 private const val OLDER_PREFETCH_ROWS = 8
 /** A page that changed nothing visible may be followed by another request after this long at the top. */
 private const val OLDER_RETRY_MILLIS = 4_000L
-/** How long an open conversation may stay empty before older messages are asked for. */
-private const val FIRST_MESSAGES_MILLIS = 500L
+/**
+ * How long an open conversation may stay empty before the loading shapes show and older messages are
+ * asked for. This is feedback delay, not animation: the shapes morph for as long as they show. At
+ * 500 ms a slow open was a blank conversation for half a second; 150 ms still covers the opens that
+ * are there at once, so the shapes don't flash on those. Modelled, not measured on a device.
+ */
+private const val FIRST_MESSAGES_MILLIS = 150L
 /** A pause in typing this long keeps the draft; leaving or editing keeps it at once. As the draft's own save waits. */
 private const val DRAFT_KEEP_MILLIS = 500L
 
