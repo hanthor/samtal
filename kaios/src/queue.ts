@@ -2,7 +2,7 @@
 
 import { Drafts, type Kept } from "./drafts.ts";
 import { Outbox, type Queued } from "./outbox.ts";
-import { clockTime } from "./rules/time.ts";
+import { clockTime, dateShort, weekdayShort } from "./rules/time.ts";
 import type { Message } from "./snapshot.ts";
 import { el } from "./ui.ts";
 import { get, getBytes, names, put, putBytes, remove } from "./vault.ts";
@@ -94,6 +94,6 @@ export function when(ts: number | undefined, now = Date.now()): string {
   if (!ts) return "";
   const then = new Date(ts);
   if (then.toDateString() === new Date(now).toDateString()) return clockTime(ts);
-  if (now - ts < 6 * 24 * 60 * 60 * 1000 && ts <= now) return then.toLocaleDateString([], { weekday: "short" });
-  return then.toLocaleDateString([], { month: "short", day: "numeric" });
+  if (now - ts < 6 * 24 * 60 * 60 * 1000 && ts <= now) return weekdayShort(ts);
+  return dateShort(ts);
 }

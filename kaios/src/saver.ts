@@ -14,11 +14,17 @@ const SETTLE_MILLIS = 20_000;
 /** Chats that are given a screenful after a launch, which brings only a few messages of each. */
 const FILLED = 8;
 
-function messageOf(client: MatrixClient, room: Room, event: MatrixEvent): Message {
+function messageOf(
+  client: MatrixClient,
+  room: Room,
+  event: MatrixEvent,
+  botId: string | null,
+  names: Map<string, string>,
+): Message {
   const mine = event.getSender() === client.getUserId();
-  const writer = writerOf(room, event);
+  const writer = writerOf(room, event, botId, names);
   const original = event.replyEventId && !event.isRedacted() ? room.findEventById(event.replyEventId) : undefined;
-  const said = original ? writerOf(room, original) : undefined;
+  const said = original ? writerOf(room, original, botId, names) : undefined;
   return {
     id: event.getId()!,
     ts: event.getTs(),
@@ -60,7 +66,9 @@ async function build(client: MatrixClient): Promise<void> {
         await breathe();
       }
       const gone = new Set(timeline.filter((event) => event.getType() === "m.room.redaction").map((event) => String(event.getContent().redacts ?? event.event.redacts)));
-      const now = events.map((event) => messageOf(client, room, event));
+      const names = new Map<string, string>();
+      const botId = botOf(room);
+      const now = events.map((event) => messageOf(client, room, event, botId, names));
       chat.messages = merge(old.get(room.roomId)?.messages, now, gone);
       last = events.at(-1) ?? last;
     } else if (last?.shouldAttemptDecryption()) last = undefined;

@@ -103,8 +103,26 @@ export function labels(): void {
   $("sk-right").textContent = current.right?.label ?? "";
 }
 
+const FOCUSABLE = "input, .row, .msg, .cell";
+
 function focusables(): HTMLElement[] {
-  return [...$("screen").querySelectorAll<HTMLElement>("input, .row, .msg, .cell")];
+  return [...$("screen").querySelectorAll<HTMLElement>(FOCUSABLE)];
+}
+
+/**
+ * The focusable one step from this one, walked to rather than listed: a long chat has hundreds
+ * of messages, and listing them all to find the next one made every D-pad press pay for the
+ * whole timeline (modelled 1-8ms a press on a phone, the purest input latency there is). The
+ * walk visits only what lies between the two, in the same document order the list had.
+ */
+function neighbour(active: HTMLElement, step: number): HTMLElement | null | undefined {
+  const root = $("screen");
+  if (!root.contains(active) || !active.matches(FOCUSABLE)) return undefined;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node) => ((node as Element).matches(FOCUSABLE) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+  });
+  walker.currentNode = active;
+  return (step > 0 ? walker.nextNode() : walker.previousNode()) as HTMLElement | null;
 }
 
 function move(step: number): void {
@@ -120,8 +138,11 @@ function move(step: number): void {
       return;
     }
   }
-  const items = focusables();
-  const next = items[Math.max(0, Math.min(items.length - 1, items.indexOf(active) + step))];
+  const walked = neighbour(active, step);
+  // Nothing walked to is the end of the list, where the press stays; only a focus outside the
+  // list (nowhere the screens put it) still needs the list itself.
+  const items = walked === undefined ? focusables() : undefined;
+  const next = items ? items[Math.max(0, Math.min(items.length - 1, items.indexOf(active) + step))] : walked;
   if (!next || next === active) return;
   next.focus({ preventScroll: true });
   // A long one is entered at the near end.

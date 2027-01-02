@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clockTime } from "../src/rules/time.ts";
+import { clockTime, dateShort, weekdayShort } from "../src/rules/time.ts";
 
 // Midnights, a leap day, both DST turns, a year boundary: the phone's zone and language decide
 // the answers, and both sides are asked in them, so this holds wherever it runs.
@@ -18,6 +18,8 @@ test("clockTime matches a fresh toLocaleTimeString", () => {
         new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
         String(at),
       );
+      assert.equal(weekdayShort(at), new Date(at).toLocaleDateString([], { weekday: "short" }), String(at));
+      assert.equal(dateShort(at), new Date(at).toLocaleDateString([], { month: "short", day: "numeric" }), String(at));
     }
   }
 });

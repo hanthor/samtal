@@ -164,7 +164,26 @@ async function loading(session: Session): Promise<void> {
     },
     saved: (roomId) => snapshot?.chats.find((one) => one.id === roomId)?.messages ?? [],
     decrypt: async (open) => {
-      // The newest first: they are what is being waited for.
+      // The newest first: they are what is being waited for. Each one redraws the whole screen,
+      // and 60 of them back to back kept the keys waiting behind redraws nobody could read that
+      // fast (modelled: 60 redraws become 3-10 at 2-15ms a decryption). The first shows at
+      // once, then at most one redraw every 100ms, and one at the end with all of them: what is
+      // read still fills in as fast as it can be read.
+      let drawnAt = -Infinity;
+      let waiting: ReturnType<typeof setTimeout> | undefined;
+      const soon = () => {
+        const wait = drawnAt + 100 - performance.now();
+        if (wait <= 0) {
+          drawnAt = performance.now();
+          draw();
+        } else if (!waiting) {
+          waiting = setTimeout(() => {
+            waiting = undefined;
+            drawnAt = performance.now();
+            draw();
+          }, wait);
+        }
+      };
       for (const raw of (await sealed).reverse().slice(0, 60)) {
         const clear = await open(raw).catch(() => undefined);
         const chat = snapshot?.chats.find((one) => one.id === raw.room_id);
@@ -172,9 +191,11 @@ async function loading(session: Session): Promise<void> {
         if (!clear || !chat || !message) continue;
         delete message.waiting;
         take(chat, { ...message, text: readable(clear.type, clear.content) });
-        draw();
+        soon();
       }
+      clearTimeout(waiting);
       if (snapshot) snapshot.chats = place(snapshot.chats, new Map());
+      draw();
     },
   };
 

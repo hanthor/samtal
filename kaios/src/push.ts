@@ -64,35 +64,58 @@ function payload(push: PushSubscription): { endpoint: string; keys: Record<strin
   return { endpoint: endpoint!, keys: keys! };
 }
 
-/** What the worker needs while the app is closed: who to ask, and what the chats are called. */
-async function keep(client: MatrixClient, pusher: object, vapid: string): Promise<void> {
+/**
+ * What the worker needs while the app is closed: who to ask, and what the chats are called.
+ * Every chat there is, made or cold, so on a big account this walks thousands: the label
+ * settings and the clock are read once for the walk, not once a chat, and it gives the keys a
+ * turn every stretch of chats rather than awaiting between each pair. One walk at a time: a
+ * sync asking again while one runs is answered by one more walk after it, not by walks piling
+ * up over each other, each sealing and writing the same names.
+ */
+let keeping: Promise<void> | undefined;
+let keepAgain: [MatrixClient, object, string] | undefined;
+
+function keep(client: MatrixClient, pusher: object, vapid: string): Promise<void> {
+  if (keeping) {
+    keepAgain = [client, pusher, vapid];
+    return keeping;
+  }
+  keeping = writeKept(client, pusher, vapid).finally(() => {
+    keeping = undefined;
+    const again = keepAgain;
+    keepAgain = undefined;
+    if (again) void keep(...again);
+  });
+  return keeping;
+}
+
+async function writeKept(client: MatrixClient, pusher: object, vapid: string): Promise<void> {
   const session = savedSession();
   if (!session) return;
+  // The SDK types only the specification's account data.
+  const labelSettings = client
+    .getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents)
+    ?.getContent() as Record<string, any> | undefined;
+  const now = Date.now();
   const entries: [string, object][] = [];
+  let walked = 0;
   for (const room of client.getRooms()) {
-    await breathe();
+    if (++walked % 64 === 0) await breathe();
     if (room.getMyMembership() !== "join") continue;
     const quiet = !allowNotification({
       tags: Object.keys(room.tags),
-      // The SDK types only the specification's account data.
-      labelSettings: client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents)?.getContent(),
+      labelSettings,
       mute: room.getAccountData(MUTE_EVENT_TYPE)?.getContent(),
       mention: false,
-      now: Date.now(),
+      now,
     });
     // Small enough to ask for its whole state: two people, and a bridge's bot.
     const direct = room.getJoinedMemberCount() <= 3;
     entries.push([room.roomId, { name: nameOf(client, room), ...(direct && { direct }), ...(quiet && { quiet }) }]);
   }
   for (const { roomId, name, direct, tags, mute } of coldRooms(client)) {
-    await breathe();
-    const quiet = !allowNotification({
-      tags,
-      labelSettings: client.getAccountData(LABELS_EVENT_TYPE as keyof import("matrix-js-sdk").AccountDataEvents)?.getContent(),
-      mute,
-      mention: false,
-      now: Date.now(),
-    });
+    if (++walked % 64 === 0) await breathe();
+    const quiet = !allowNotification({ tags, labelSettings, mute, mention: false, now });
     entries.push([roomId, { name, ...(direct && { direct }), ...(quiet && { quiet }) }]);
   }
   // Names can be the phone's contacts': they are sealed (vault.ts), and the worker opens them.

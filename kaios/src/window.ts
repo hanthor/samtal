@@ -7,7 +7,7 @@ import { type AccountDataEvents, ClientEvent, EventType, type IndexedDBStore, ty
 import { SyncApi } from "matrix-js-sdk/lib/sync";
 
 import { nameOf } from "./chats.ts";
-import { contactName } from "./contacts.ts";
+import { contactName, contactVersion } from "./contacts.ts";
 import { beeperAccount, conversations, type Entry, placer } from "./inbox.ts";
 import { knownAt, TYPES } from "./recency.ts";
 import { BRIDGE_EVENT_TYPES, type Bridge, parseBridge, saysDirect } from "./rules/bridges.ts";
@@ -44,14 +44,17 @@ interface Facts {
   said: number;
   space: boolean;
   successor?: string;
+  /** The name as last worked out, and the contacts it was worked out with (savedName). */
+  named?: { contacts: number; me: string; name: string; direct: boolean; plain: string };
 }
 
 /** The chats that haven't been made. */
 const cold = new Map<string, Facts>();
+/** Bumped whenever a chat is made, left, or the saved ones are read again: what places() remembers is then stale. */
+let coldVersion = 0;
 /** Those being made now: what they bring is old news. */
 const restoring = new Set<string>();
 export const isRestoring = (roomId: string | undefined): boolean => !!roomId && restoring.has(roomId);
-export const coldCount = (): number => cold.size;
 
 function facts(roomId: string, raw: Saved): Facts {
   const timeline = raw.timeline?.events ?? [];
@@ -97,28 +100,73 @@ interface Place {
   at: number;
 }
 
+/** A place whose answer can change without the cold chats or the account data changing. */
+interface Checked extends Place {
+  successor?: string;
+  snooze?: Record<string, any>;
+  said: number;
+}
+
+/**
+ * The last scan of the cold chats. Only about 120 chats are made into rooms; the other thousands
+ * were scanned again at every redraw, search and snapshot save (measured in Node at 2,657 cold:
+ * 0.80ms a scan, 0.009ms remembered; a phone's processor is far slower). What a scan reads is
+ * the cold chats themselves and three pieces of account data, each replaced whole when it
+ * changes, so those are the key. The few places that also depend on the clock (a snooze running
+ * out) or on a successor being joined are checked afresh each time instead of remembered.
+ */
+let scanned:
+  | {
+      cold: number;
+      beeper: boolean;
+      labels: Record<string, any> | undefined;
+      trash: Record<string, any>;
+      chats: Record<string, any>;
+      settled: Place[];
+      checked: Checked[];
+    }
+  | undefined;
+const NONE: Record<string, any> = {};
+
 /**
  * Where the inbox's rules put rooms that haven't been made (inbox.ts places those that have, which has the last
  * word: blocked people and replaced rooms are only told apart there).
  */
 function places(beeper: boolean, global: (type: string) => Record<string, any> | undefined, joined: (id: string) => boolean): Place[] {
   const labelSettings = global(LABELS_EVENT_TYPE);
-  const trash = global("dev.send.trash")?.rooms ?? {};
-  const chatSettings = global("dev.send.chats")?.rooms ?? {};
-  const now = Date.now();
-  const found: Place[] = [];
-  for (const [id, one] of cold) {
-    if (one.space || trash[id]?.trashed_at > 0 || (one.successor && joined(one.successor))) continue;
-    if (snoozed(chatSettings[id], one.said, now)) continue;
-    const state = conversationState({
-      tags: one.tags,
-      labelSettings,
-      done: beeper ? one.done : undefined,
-      lastTimestampMillis: one.said,
-    });
-    if (!state.hidden) found.push({ id, archived: state.archived, pinned: state.pinned, at: one.at });
+  const trash = global("dev.send.trash")?.rooms ?? NONE;
+  const chatSettings = global("dev.send.chats")?.rooms ?? NONE;
+  if (
+    !scanned ||
+    scanned.cold !== coldVersion ||
+    scanned.beeper !== beeper ||
+    scanned.labels !== labelSettings ||
+    scanned.trash !== trash ||
+    scanned.chats !== chatSettings
+  ) {
+    const settled: Place[] = [];
+    const checked: Checked[] = [];
+    for (const [id, one] of cold) {
+      if (one.space || trash[id]?.trashed_at > 0) continue;
+      const state = conversationState({
+        tags: one.tags,
+        labelSettings,
+        done: beeper ? one.done : undefined,
+        lastTimestampMillis: one.said,
+      });
+      if (state.hidden) continue;
+      const place = { id, archived: state.archived, pinned: state.pinned, at: one.at };
+      const snooze = chatSettings[id];
+      if (one.successor || snooze) checked.push({ ...place, successor: one.successor, snooze, said: one.said });
+      else settled.push(place);
+    }
+    scanned = { cold: coldVersion, beeper, labels: labelSettings, trash, chats: chatSettings, settled, checked };
   }
-  return found;
+  const now = Date.now();
+  return [
+    ...scanned.settled,
+    ...scanned.checked.filter((one) => !(one.successor && joined(one.successor)) && !snoozed(one.snooze, one.said, now)),
+  ];
 }
 
 const order = (a: { pinned: boolean; at: number }, b: { pinned: boolean; at: number }) =>
@@ -164,6 +212,7 @@ async function make(ids: string[]): Promise<void> {
       const next = syncing.client.store.getSyncToken();
       await processResponse.call(syncing, { fromCache: true, nextSyncToken: next }, { next_batch: next, rooms: { join } });
       for (const id in join) cold.delete(id);
+      coldVersion++;
     } finally {
       syncing.catchingUp = catchingUp;
       for (const id in join) restoring.delete(id);
@@ -178,6 +227,7 @@ async function make(ids: string[]): Promise<void> {
       // What is new for a room that hasn't been made goes on top of what was saved of it.
       await make(Object.keys(data.rooms?.join ?? {}));
       for (const id of Object.keys(data.rooms?.leave ?? {})) cold.delete(id);
+      coldVersion++;
     }
     await processResponse.call(this, about, data);
   });
@@ -198,6 +248,7 @@ export function windowStore(client: MatrixClient, store: IndexedDBStore): void {
     recent().catch((error) => {
       console.warn("Loading every chat:", error);
       cold.clear();
+      coldVersion++;
       return everything();
     });
   const recent = async () => {
@@ -206,6 +257,7 @@ export function windowStore(client: MatrixClient, store: IndexedDBStore): void {
     if (!saved) return saved;
     const join: Record<string, Saved> = saved.roomsData.join ?? {};
     cold.clear();
+    coldVersion++;
     for (const [id, raw] of Object.entries(join)) cold.set(id, facts(id, raw));
     const global = new Map<string, Record<string, any>>(saved.accountData.map((event: Event) => [event.type, event.content]));
     const sorted = places(beeperAccount(client), (type) => global.get(type), (id) => cold.has(id)).sort(order);
@@ -219,6 +271,7 @@ export function windowStore(client: MatrixClient, store: IndexedDBStore): void {
       made[id] = structuredClone(join[id]);
       cold.delete(id);
     }
+    coldVersion++;
     return {
       nextBatch: saved.nextBatch,
       accountData: structuredClone(saved.accountData),
@@ -287,9 +340,19 @@ function bridge(one: Facts): Bridge | null {
   return null;
 }
 
-/** As chats.ts names a room, from the saved data. */
-function savedName(client: MatrixClient, roomId: string, one: Facts): { name: string; direct: boolean } {
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * As chats.ts names a room, from the saved data. Remembered on the chat: a search asks every cold
+ * chat its name at each letter typed, and working one out walks its saved state and parses its
+ * bridge (measured in Node at 2,777 names: normalizing them for a search 7.5ms, remembered
+ * 0.5ms). The saved state does not change while a chat is cold; the phone's contacts can, and
+ * their version is part of what is remembered.
+ */
+function savedName(client: MatrixClient, roomId: string, one: Facts): { name: string; direct: boolean; plain: string } {
   const me = client.getUserId()!;
+  const contacts = contactVersion();
+  if (one.named?.contacts === contacts && one.named.me === me) return one.named;
   const across = bridge(one);
   const member = (userId: string): string =>
     contactName(userId) ?? one.state.get(`${EventType.RoomMember}\u0000${userId}`)?.content?.displayname ?? userId;
@@ -305,9 +368,14 @@ function savedName(client: MatrixClient, roomId: string, one: Facts): { name: st
   const direct =
     others.length === 1 &&
     (across ? across.roomType === "dm" || across.roomType === null || saysDirect(across, others[0], beeperAccount(client)) : !named);
-  if (direct) return { name: across ? member(others[0]) : (named ?? member(others[0])), direct };
   const people = heroes.length ? heroes : others;
-  return { name: named ?? (people.length ? people.map(member).join(", ") : roomId), direct: false };
+  const name = direct
+    ? across
+      ? member(others[0])
+      : (named ?? member(others[0]))
+    : (named ?? (people.length ? people.map(member).join(", ") : roomId));
+  one.named = { contacts, me, name, direct, plain: plain(name) };
+  return one.named;
 }
 
 export interface Found {
@@ -317,27 +385,40 @@ export interface Found {
   at: number;
 }
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Made chats' names as a search compares them, remembered by the name itself. */
+const plainNames = new Map<string, string>();
+const plainName = (name: string): string => {
+  let found = plainNames.get(name);
+  if (found === undefined) {
+    if (plainNames.size > 500) plainNames.clear();
+    plainNames.set(name, (found = plain(name)));
+  }
+  return found;
+};
 
 /** Every chat of the inbox and the archive whose name has this in it, whether it has been made or not. */
 export function search(client: MatrixClient, text: string): Found[] {
   const wanted = plain(text.trim());
   if (!wanted) return [];
   const found: Found[] = [];
-  const add = (id: string, name: string, archived: boolean, at: number) =>
-    plain(name).includes(wanted) && found.push({ id, name, archived, at });
   const place = placer(client);
   for (const room of client.getRooms()) {
     const entry = place(room);
-    if (entry) add(room.roomId, nameOf(client, room), entry.archived, entry.at);
+    if (!entry) continue;
+    const name = nameOf(client, room);
+    if (plainName(name).includes(wanted)) found.push({ id: room.roomId, name, archived: entry.archived, at: entry.at });
   }
   for (const one of places(beeperAccount(client), accountData(client), (id) => cold.has(id) || !!client.getRoom(id))) {
-    add(one.id, savedName(client, one.id, cold.get(one.id)!).name, one.archived, one.at);
+    const { name, plain: compared } = savedName(client, one.id, cold.get(one.id)!);
+    if (compared.includes(wanted)) found.push({ id: one.id, name, archived: one.archived, at: one.at });
   }
   return found.sort((a, b) => b.at - a.at);
 }
 
 /** What push needs to know of the chats that haven't been made: their names, and what mutes them. */
 export function coldRooms(client: MatrixClient) {
-  return [...cold].map(([roomId, one]) => ({ roomId, tags: one.tags, mute: one.mute, ...savedName(client, roomId, one) }));
+  return [...cold].map(([roomId, one]) => {
+    const { name, direct } = savedName(client, roomId, one);
+    return { roomId, tags: one.tags, mute: one.mute, name, direct };
+  });
 }

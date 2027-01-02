@@ -21,14 +21,26 @@ import { isBeeper } from "./rules/servers.ts";
 
 const beeperAccount = (client: MatrixClient) => isBeeper(client.getHomeserverUrl());
 
+/**
+ * A room's bridge, remembered against the state events it was parsed from: the list, a search
+ * and the snapshot each ask every made chat, and parsing is object-walking done again for an
+ * answer that only changes when those events are replaced, which is what is checked.
+ */
+const bridges = new WeakMap<Room, { events: MatrixEvent[]; bridge: Bridge | null }>();
+
 export function bridgeOf(room: Room): Bridge | null {
-  for (const type of BRIDGE_EVENT_TYPES) {
-    for (const event of room.currentState.getStateEvents(type)) {
-      const bridge = parseBridge(event.getContent(), event.getSender() ?? null);
-      if (bridge) return bridge;
-    }
+  const events = BRIDGE_EVENT_TYPES.flatMap((type) => room.currentState.getStateEvents(type));
+  const kept = bridges.get(room);
+  if (kept && kept.events.length === events.length && kept.events.every((event, i) => event === events[i])) {
+    return kept.bridge;
   }
-  return null;
+  let bridge: Bridge | null = null;
+  for (const event of events) {
+    bridge = parseBridge(event.getContent(), event.getSender() ?? null);
+    if (bridge) break;
+  }
+  bridges.set(room, { events, bridge });
+  return bridge;
 }
 
 /** The account of the room's bridge bot. */
@@ -96,12 +108,26 @@ export function isBridged(event: MatrixEvent, botId: string | null): boolean {
   return fromBridge(event.getSender()!, botId);
 }
 
-/** BRG-7: a relayed message shows the writer's own name. Whoever draws many passes the room's bridge bot, parsed once. */
-export function writerOf(room: Room, event: MatrixEvent, botId = botOf(room)): { name: string; text: string } {
+/**
+ * BRG-7: a relayed message shows the writer's own name. Whoever draws many passes the room's
+ * bridge bot, parsed once, and a map to remember senders' names in for that one draw: a chat is
+ * mostly a few people saying many things, and each name was looked up again per message.
+ */
+export function writerOf(
+  room: Room,
+  event: MatrixEvent,
+  botId = botOf(room),
+  names?: Map<string, string>,
+): { name: string; text: string } {
   const bridged = isBridged(event, botId);
   const extras = messageExtras(event.getContent(), bridged);
   const profile = extras.profile;
-  const name = profile?.name ?? personName(room, event.getSender()!);
+  const sender = event.getSender()!;
+  let name = profile?.name ?? names?.get(sender);
+  if (name === undefined) {
+    name = personName(room, sender);
+    names?.set(sender, name);
+  }
   let text = textOf(event, bridged, extras);
   if (profile?.inText && profile.name && text.startsWith(`${profile.name}: `)) text = text.slice(profile.name.length + 2);
   return { name, text };

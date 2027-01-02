@@ -10,6 +10,9 @@ let published = new Map<string, string>();
 const own = new Map<string, string>();
 let asked = false;
 let said: () => void = () => {};
+/** Bumped when the names change, so a name remembered elsewhere can tell it is stale. */
+let version = 0;
+export const contactVersion = (): number => version;
 
 /** The contact's name of a person, if they are known by one. Nothing is read before someone it could name is shown. */
 export function contactName(userId: string): string | undefined {
@@ -18,7 +21,7 @@ export function contactName(userId: string): string | undefined {
   if (!asked) {
     asked = true;
     // Not in the middle of drawing; and a phone without the service is left alone.
-    setTimeout(() => void readPhoneContacts().then((found) => found && said(), () => {}));
+    setTimeout(() => void readPhoneContacts().then((found) => found && (version++, said()), () => {}));
   }
   return own.get(address) ?? published.get(address);
 }
@@ -40,6 +43,7 @@ export function watchContacts(client: MatrixClient, changed: () => void): void {
     }
     if (turn !== latest || (!names && !published.size)) return;
     published = new Map(Object.entries(names ?? {}));
+    version++;
     changed();
   };
   const reload = () => void load().catch(() => {});

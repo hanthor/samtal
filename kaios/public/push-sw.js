@@ -62,13 +62,15 @@ async function ask(context, path) {
  * read, but who is in a call is room state, which isn't encrypted: asked for a chat with one person only, as a big
  * group's whole state is too much for a phone to fetch at every message.
  */
-async function isCall(context, roomId, eventId) {
+async function isCall(context, roomId, eventId, direct) {
   const room = encodeURIComponent(roomId);
   const event = await ask(context, `/rooms/${room}/event/${encodeURIComponent(eventId)}`);
   const fresh = (one) => Date.now() - one.origin_server_ts < RINGS_MILLIS;
   if (!event || event.sender === context.userId || !fresh(event)) return false;
   if (CALL_TYPES.includes(event.type)) return true;
-  if (event.type !== "m.room.encrypted" || !context.rooms?.[roomId]?.direct) return false;
+  // Whether this is a chat with one person is among the sealed names, opened beside this
+  // fetch rather than before it: it is only needed here, so only waited for here.
+  if (event.type !== "m.room.encrypted" || !(await direct)) return false;
   const state = await ask(context, `/rooms/${room}/state`);
   return Array.isArray(state) && state.some((one) =>
     CALL_MEMBERS.includes(one.type) && one.sender !== context.userId && fresh(one) && Object.keys(one.content).length > 0);
@@ -107,20 +109,26 @@ async function raise(roomId) {
 async function pushed(data) {
   const roomId = data?.room_id;
   const eventId = data?.event_id;
-  const [context, state = { count: 0 }] = await Promise.all([read("__push_context"), read("__push_state")]);
+  const [[context, state = { count: 0 }], open] = await Promise.all([
+    Promise.all([read("__push_context"), read("__push_state")]),
+    windows(),
+  ]);
   await write("__push_state", { count: state.count + 1, at: Date.now() });
   if (eventId === CHECK) return show("Push check", "The push arrived.", "samtal.check", {});
-
-  const open = await windows();
   // A page that is alive behind may be waiting out a lost connection: something has arrived, so it tries now.
   for (const one of open) one.postMessage?.({ retry: true });
   // On screen, the app shows what arrived itself.
   if (open.some((one) => one.visibilityState === "visible")) return;
   if (!context || !roomId || !eventId) return show("Samtal", "New message", roomId || "samtal", { room: roomId });
-  context.rooms = (await names(context.sealed)) ?? context.rooms;
+  // Opening the sealed names and asking whether it is a call go together, not one after the
+  // other: a notification waited for both in turn (modelled 50-600ms of the wait, the fetch
+  // being the long half). The app on screen above still asks for neither.
+  const opened = names(context.sealed);
+  const calling = isCall(context, roomId, eventId, opened.then((rooms) => (rooms ?? context.rooms)?.[roomId]?.direct));
+  context.rooms = (await opened) ?? context.rooms;
   const room = context.rooms?.[roomId];
   const name = room?.name || "Samtal";
-  if (await isCall(context, roomId, eventId)) {
+  if (await calling) {
     // A page still alive behind may have rung already: its notification is not to ring a second time.
     if (!(open.length && (await self.registration.getNotifications({ tag: "call:" + roomId })).length)) {
       await show("Incoming call", name, "call:" + roomId, { room: roomId, call: true },
