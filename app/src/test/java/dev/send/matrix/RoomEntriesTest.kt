@@ -1,8 +1,15 @@
 package dev.send.matrix
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.limitedParallelism
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +52,43 @@ class RoomEntriesTest {
         assertEquals(List(100) { it }, list)
         assertEquals(8, most)
         assertEquals(listOf(true, false), steps)
+    }
+
+    @Test
+    fun blockingConversionsOverlapOnTheirOwnDispatcherNotTheCallersOneThread() = runBlocking {
+        // The repository scope is one thread wide; a conversion that blocks in the SDK, as
+        // toMatrixRoom's FFI calls do, used to serialise its whole chunk on that thread however
+        // wide the chunk was in name. On a dispatcher of their own the eight of a chunk are all
+        // inside the conversion at once — the latch only opens when every one has arrived, so
+        // serial conversions would each wait it out alone and this would take the timeout eight
+        // times over. Modelled on the baseline account (2,777 conversations at ≈3.1 ms), that
+        // serial chunking is ≈8.6 s against ≈1.1 s eight wide, ≈2.2 s at half width.
+        val arrived = CountDownLatch(CONVERSION_AT_ONCE)
+        val caller = Executors.newSingleThreadExecutor { Thread(it, "repository") }.asCoroutineDispatcher()
+        val conversions = Dispatchers.IO.limitedParallelism(CONVERSION_AT_ONCE)
+        val list = mutableListOf<Int>()
+        val stepThreads = mutableListOf<String>()
+        try {
+            withContext(caller) {
+                List(CONVERSION_AT_ONCE) { it }.convertInSteps(
+                    convert = { room ->
+                        arrived.countDown()
+                        check(arrived.await(10, TimeUnit.SECONDS)) { "conversion $room waited alone" }
+                        room
+                    },
+                    dispatcher = conversions,
+                ) { rooms, more ->
+                    // Showing what is ready stays on the caller's thread, in order, as it always did.
+                    stepThreads += Thread.currentThread().name
+                    list += rooms
+                    assertFalse(more)
+                }
+            }
+        } finally {
+            caller.close()
+        }
+        assertEquals(List(CONVERSION_AT_ONCE) { it }, list)
+        assertEquals(listOf("repository"), stepThreads)
     }
 
     @Test

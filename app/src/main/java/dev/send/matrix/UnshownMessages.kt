@@ -115,7 +115,7 @@ internal fun messageFrame(item: TimelineItem, event: EventTimelineItem, ownUserI
         },
         senderName = BridgedContacts.name(event.sender, profile?.displayName?.takeIf { it.isNotBlank() }),
         senderAvatarUrl = BridgedContacts.picture(event.sender, profile?.avatarUrl),
-        readBy = event.readReceipts.filterKeys { it != ownUserId && it != event.sender }.mapValues { (_, receipt) -> receipt.timestamp?.toLong() ?: 0L },
+        readBy = readByOf(event.readReceipts, ownUserId, event.sender) { it.timestamp?.toLong() },
         key = item.uniqueId().id,
     )
 }

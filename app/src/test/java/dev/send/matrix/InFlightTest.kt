@@ -52,6 +52,26 @@ class InFlightTest {
     }
 
     @Test
+    fun workClaimedOnceIsNotClaimedAgainUntilItFailsOrIsCleared() {
+        // Bridge notes are fetched once a room and bridge bot while a collector holds the claim:
+        // overlapping collectors of one conversation fetch once between them, and a second room
+        // fetches its own.
+        val fetched = FetchedOnce<Pair<String, String>>()
+        assertEquals(true, fetched.claim("room" to "bot"))
+        repeat(9) { assertEquals(false, fetched.claim("room" to "bot")) }
+        assertEquals(true, fetched.claim("other" to "bot"))
+        assertEquals(true, fetched.claim("room" to "other-bot"))
+        // A fetch that did not land, or a collector that has left, frees the next entry to fetch
+        // again — notes that arrived while nobody was subscribed are only caught that way.
+        fetched.release("room" to "bot")
+        assertEquals(true, fetched.claim("room" to "bot"))
+        // Signing out drops the kept notes and their claims together.
+        fetched.clear()
+        assertEquals(true, fetched.claim("room" to "bot"))
+        assertEquals(true, fetched.claim("other" to "bot"))
+    }
+
+    @Test
     fun differentKeysLoadApart() = run {
         val requests = InFlight<String, String>()
         val loads = AtomicInteger()

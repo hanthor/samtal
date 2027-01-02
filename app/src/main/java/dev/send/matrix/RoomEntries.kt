@@ -1,5 +1,7 @@
 package dev.send.matrix
 
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -7,7 +9,19 @@ import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RoomListEntriesUpdate
 
 private const val FIRST_STEP = 40
-private const val AT_ONCE = 8
+
+/**
+ * Conversions in flight at once, and the width of the dispatcher they run on. The chunks below were
+ * always this wide in name, but they inherited the repository scope's one thread
+ * (`limitedParallelism(1)`), so a conversion that blocks in the SDK — `toMatrixRoom`'s FFI calls —
+ * serialised the whole chunk behind it: modelled on the baseline account, 2,777 conversations at
+ * ≈3.1 ms each is ≈8.6 s one at a time, against ≈1.1 s at a true eight wide (2.2 s allowing half
+ * the width to contention inside the SDK). The repository scope itself stays one thread wide —
+ * everything else on it is ordered by that — so conversions get a dispatcher of their own, capped
+ * at this width across every batch of an account, however many batches ask at once.
+ */
+internal const val CONVERSION_AT_ONCE = 8
+private const val AT_ONCE = CONVERSION_AT_ONCE
 
 /** Pages of conversations asked for beyond the ones shown, while the homeserver hasn't said how many there are. */
 private const val PAGES_AHEAD = 9
@@ -45,14 +59,27 @@ internal fun roomListPagesToAsk(target: Int, limit: Int, pageSize: Int): Int =
 /**
  * Turns the elements into what [convert] makes of them, a few at a time, and hands them to [step] in their order: few
  * first, so that there is something to show at once, then twice as many each time. [step] is told whether more follow.
+ *
+ * The conversions run on [dispatcher] where one is given, so a [convert] that blocks — the SDK's FFI
+ * calls do — overlaps with its chunk instead of serialising on the caller's thread; see
+ * [CONVERSION_AT_ONCE]. Only the conversions move: [step] still runs on the caller's thread, in
+ * order, after each step's conversions have all landed, so what [step] shows and the list it puts
+ * them in are ordered exactly as they were when the conversions ran beside it. Without a
+ * [dispatcher] the conversions inherit the caller's, as they always did.
  */
-internal suspend fun <A, B> List<A>.convertInSteps(convert: suspend (A) -> B, step: (converted: List<B>, more: Boolean) -> Unit) {
+internal suspend fun <A, B> List<A>.convertInSteps(
+    convert: suspend (A) -> B,
+    dispatcher: CoroutineDispatcher? = null,
+    step: (converted: List<B>, more: Boolean) -> Unit,
+) {
     var from = 0
     var size = FIRST_STEP
     while (from < this.size) {
         val until = minOf(from + size, this.size)
         val converted = ArrayList<B>(until - from)
-        for (some in subList(from, until).chunked(AT_ONCE)) converted += coroutineScope { some.map { async { convert(it) } }.awaitAll() }
+        for (some in subList(from, until).chunked(AT_ONCE)) {
+            converted += coroutineScope { some.map { async(dispatcher ?: EmptyCoroutineContext) { convert(it) } }.awaitAll() }
+        }
         step(converted, until < this.size)
         from = until
         size *= 2
@@ -61,11 +88,13 @@ internal suspend fun <A, B> List<A>.convertInSteps(convert: suspend (A) -> B, st
 
 /**
  * Timing for one batch of conversions, to tell whether the [AT_ONCE] at a time above actually overlap.
- * They run on the repository scope, which is one thread wide (`limitedParallelism(1)`): if a conversion
- * blocks that thread in the SDK, the batch takes the sum of its conversions, one at a time; if it suspends
- * waiting on the SDK, the intervals overlap and the sum is several times the wall time. Thread names alone
- * don't tell, since one-at-a-time work can hop between the IO pool's threads between tasks, so both the
- * starting and the finishing thread are kept. Logging only: nothing here changes what is converted or shown.
+ * Conversions now run on their own dispatcher, [CONVERSION_AT_ONCE] wide, off the repository scope's
+ * one thread — and this log is what would prove that wrong: if a conversion still serialises, whether
+ * on a lock inside the SDK or anywhere else, the batch takes the sum of its conversions and
+ * `parallelPermille` stays near 1000 with `mostAtOnce=1`; overlapping conversions sum to several
+ * times the wall time, up towards 8000 at the full width. Thread names alone don't tell, since
+ * one-at-a-time work can hop between the IO pool's threads between tasks, so both the starting and
+ * the finishing thread are kept. Logging only: nothing here changes what is converted or shown.
  */
 internal class ConversionProbe {
     private val intervals = mutableListOf<Pair<Long, Long>>()
@@ -328,10 +357,17 @@ internal class RefreshSoonCadence {
 
 /**
  * Applies the SDK's changes to a list of rooms, turning each into what the list holds with [convert]. [grown] is called
- * now and then while many are being added.
+ * now and then while many are being added. A batch being added converts on [dispatcher] (see [convertInSteps]); a
+ * single room arriving on its own still converts on the caller's thread — one room is one conversion, and keeping it
+ * beside the list it joins leaves the order of a diff exactly as the SDK sent it.
  */
-internal suspend fun <T> MutableList<T>.applyUpdates(updates: List<RoomListEntriesUpdate>, grown: () -> Unit = {}, convert: suspend (Room) -> T) {
-    suspend fun addRooms(rooms: List<Room>) = rooms.convertInSteps(convert) { converted, more ->
+internal suspend fun <T> MutableList<T>.applyUpdates(
+    updates: List<RoomListEntriesUpdate>,
+    grown: () -> Unit = {},
+    dispatcher: CoroutineDispatcher? = null,
+    convert: suspend (Room) -> T,
+) {
+    suspend fun addRooms(rooms: List<Room>) = rooms.convertInSteps(convert, dispatcher) { converted, more ->
         addAll(converted)
         if (more) grown()
     }
