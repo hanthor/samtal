@@ -50,14 +50,20 @@ internal class CallServiceContext(context: Context) : ContextWrapper(context.app
 
     override fun stopService(name: Intent): Boolean = synchronized(this) {
         cancelStopping()
-        if (!mustKeep(name)) return super.stopService(name)
+        // Once the service has shown its notification it stays shown, so that half of the question
+        // is asked only until it first answers no; after that only the leave is waited on, and the
+        // running-services call (an IPC, on the main thread) is not made again.
+        var startingPossible = isStarting(name)
+        if (!startingPossible && !MembershipSends.underWay) return super.stopService(name)
         val since = SystemClock.elapsedRealtime()
+        var looks = 0
         val later = object : Runnable {
             override fun run() {
                 synchronized(this@CallServiceContext) {
                     if (stopping !== this) return
-                    if (mustKeep(name) && SystemClock.elapsedRealtime() - since < GIVE_UP_AFTER_MS) {
-                        main.postDelayed(this, LOOK_AGAIN_MS)
+                    if (startingPossible) startingPossible = isStarting(name)
+                    if ((startingPossible || MembershipSends.underWay) && SystemClock.elapsedRealtime() - since < GIVE_UP_AFTER_MS) {
+                        main.postDelayed(this, callServiceLookAgainMs(looks++))
                     } else {
                         stopping = null
                         super@CallServiceContext.stopService(name)
@@ -66,7 +72,7 @@ internal class CallServiceContext(context: Context) : ContextWrapper(context.app
             }
         }
         stopping = later
-        main.postDelayed(later, LOOK_AGAIN_MS)
+        main.postDelayed(later, callServiceLookAgainMs(looks++))
         true
     }
 
@@ -75,17 +81,25 @@ internal class CallServiceContext(context: Context) : ContextWrapper(context.app
         stopping = null
     }
 
-    /** The service also stays until the others have been told of the leave: without it Android may end the app first. */
-    private fun mustKeep(service: Intent): Boolean = isStarting(service) || MembershipSends.underWay
-
-    /** Whether the service was started and hasn't shown its notification yet. */
+    /**
+     * Whether the service was started and hasn't shown its notification yet. The service also stays
+     * until the others have been told of the leave: without it Android may end the app first.
+     */
     @Suppress("DEPRECATION") // Still tells an app about its own services, and nothing else does.
     private fun isStarting(service: Intent): Boolean =
         getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE).any { it.service == service.component && !it.foreground }
 
     private companion object {
-        const val LOOK_AGAIN_MS = 50L
         /** Android has ended the app by then if the service never came. */
         const val GIVE_UP_AFTER_MS = 15_000L
     }
 }
+
+/**
+ * How long to wait before looking again at a service that may not be stopped yet: soon at first (it
+ * usually shows its notification, or the leave lands, within a blink), then backing off to twice a
+ * second. Looking every 50 ms for the whole give-up window woke the main thread 300 times a hang-up;
+ * this schedule looks about 33 times, at the price of the service lingering up to half a second
+ * longer once the wait is already a long one.
+ */
+internal fun callServiceLookAgainMs(looks: Int): Long = minOf(50L shl looks.coerceIn(0, 4), 500L)

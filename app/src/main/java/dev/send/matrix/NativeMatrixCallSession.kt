@@ -237,26 +237,35 @@ class NativeMatrixCallSession(
                 leave()
             }
             answeringRoomId = if (answering) roomId else null
-            // Before the room is read: a membership of ours left behind would count as a call going on.
-            leaveStaleCall(roomId, answering)
-            val (direct, ongoing) = withContext(Dispatchers.IO) { roomFacts(roomId) }
-            CallTimings.shared.reached("room read")
-            val rings = callRings(answering, direct, ongoing)
-            sessionScope.launch(Dispatchers.IO) { shareKeyForRing(roomId, rings) }
+            // The local reads before the call starts overlap instead of queueing: whether it is a
+            // 1:1 conversation and what Telecom will call it don't depend on the stale-membership
+            // clear, so they run beside it. Only "is a call going on" waits for the clear, as a
+            // membership of ours left behind would count as one.
+            val directRead = sessionScope.async(Dispatchers.IO) {
+                runCatching { client.getRoom(roomId)?.use { it.isDirect() } }.getOrNull()
+            }
             // Beside the rest, which takes longer; only the audio has to wait for Telecom.
             telecomStart = sessionScope.async {
-                val call = systemCall(roomId, video)
+                val call = systemCall(roomId, video, directRead)
                 // Hung up already: Telecom would keep it.
                 if (activeRoomId != roomId && _starting.value?.roomId != roomId) return@async false
                 telecom.start(call).also { CallTimings.shared.reached("Telecom has it") }
             }
+            leaveStaleCall(roomId, answering)
+            val direct = directRead.await()
+            val ongoing = if (direct == null) false else withContext(Dispatchers.IO) {
+                runCatching { client.getRoom(roomId)?.use { it.hasActiveRoomCall() } }.getOrNull() ?: false
+            }
+            CallTimings.shared.reached("room read")
+            val rings = callRings(answering, direct ?: true, ongoing)
+            sessionScope.launch(Dispatchers.IO) { shareKeyForRing(roomId, rings) }
             controller.startCall(
                 ElementCallData(
                     RoomId(roomId),
                     intent = if (video) MatrixRtcCallIntent.VIDEO else MatrixRtcCallIntent.AUDIO,
                     // Decides who is rung.
                     isStartingCall = rings,
-                    isDm = direct,
+                    isDm = direct ?: true,
                     skipsLobby = true,
                 ),
             )
@@ -287,10 +296,6 @@ class NativeMatrixCallSession(
         }.onFailure { Timber.w(it, "Couldn't take back a call membership left behind") }
     }
 
-    /** Whether the room is a 1:1 conversation, and whether a call is going on in it. */
-    private suspend fun roomFacts(roomId: String): Pair<Boolean, Boolean> =
-        runCatching { client.getRoom(roomId)?.use { it.isDirect() to it.hasActiveRoomCall() } }.getOrNull() ?: (true to false)
-
     private suspend fun shareKeyForRing(roomId: String, rings: Boolean) = shareRoomKeyAhead(
         rings,
         encrypted = { isEncrypted(roomId) },
@@ -307,14 +312,18 @@ class NativeMatrixCallSession(
         client.getRoom(roomId)?.use { room -> withTimeoutOrNull(ROOM_TIMEOUT_MS) { room.encryptionUpdates(ElementCallDispatchers.Default).first() } }
 
     /** The call as Android shows it: the other person in a 1:1 conversation, the group's name otherwise. */
-    private suspend fun systemCall(roomId: String, video: Boolean): SystemCall = withContext(Dispatchers.IO) {
+    private suspend fun systemCall(roomId: String, video: Boolean, direct: Deferred<Boolean?>): SystemCall = withContext(Dispatchers.IO) {
+        // Watches and cars show it, so it says no more than a notification may; hidden, the room
+        // needn't be read at all.
+        if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) {
+            return@withContext SystemCall(roomId, str(R.string.samtal_call), null, video, incoming = false, accountId = accountId)
+        }
         val room = runCatching { client.getRoom(roomId) }.getOrNull()
         room.use {
             val name = runCatching { room?.displayName() }.getOrNull()?.takeIf { it.isNotBlank() } ?: str(R.string.samtal_call)
-            val peer = runCatching { room?.takeIf { it.isDirect() }?.heroes()?.firstOrNull()?.userId }.getOrNull()
-            // Watches and cars show it, so it says no more than a notification may.
-            if (AppLock.rules(account).contentFor(roomId) == NotificationContent.Hidden) SystemCall(roomId, str(R.string.samtal_call), null, video, incoming = false, accountId = accountId)
-            else SystemCall(roomId, name, peer, video, incoming = false, accountId = accountId)
+            // The 1:1 read is already running beside the rest; it isn't made again here.
+            val peer = if (direct.await() == true) runCatching { room?.heroes()?.firstOrNull()?.userId }.getOrNull() else null
+            SystemCall(roomId, name, peer, video, incoming = false, accountId = accountId)
         }
     }
 

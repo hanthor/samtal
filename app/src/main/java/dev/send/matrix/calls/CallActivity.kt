@@ -1,6 +1,7 @@
 package dev.send.matrix.calls
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -41,6 +42,7 @@ import dev.send.matrix.R
 import dev.send.matrix.SendTheme
 import dev.send.matrix.accountId
 import dev.send.matrix.callEndNotice
+import dev.send.matrix.matrixDirect
 import dev.send.matrix.str
 import dev.send.matrix.video
 import dev.send.matrix.notifications.IncomingCalls
@@ -49,8 +51,12 @@ import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -133,6 +139,9 @@ class CallActivity : ComponentActivity(), AccountWindow {
         session?.screenVisible?.value = visible
     }
 
+    // The room flow's initial value is read once so the first frame already names the call; every
+    // change after that arrives through the flow.
+    @SuppressLint("StateFlowValueCalledInComposition")
     @androidx.compose.runtime.Composable
     private fun Call() {
         val session = session
@@ -150,19 +159,32 @@ class CallActivity : ComponentActivity(), AccountWindow {
                 flying += FlyingReaction(reaction.id, reaction.emoji, name)
             }
         }
-        val rooms by repository.joinedRooms.collectAsState()
         val verification by repository.verificationState.collectAsState()
         val refused = session?.refusedKeys?.collectAsState()?.value.orEmpty()
         val roomId = call?.callData?.roomId?.value ?: starting?.roomId
-        val room = rooms.firstOrNull { it.id == roomId }
+        // Only this call's room, and only what the screen shows of it: the whole list is republished
+        // whenever any of thousands of rooms changes, and collecting it redrew the call (and rebuilt
+        // its state) on every publish for the length of the call.
+        val room by remember(repository, roomId) {
+            repository.joinedRooms
+                .map { rooms -> rooms.firstOrNull { it.id == roomId } }
+                .distinctUntilChanged { old, new ->
+                    old?.id == new?.id && old?.name == new?.name && old?.avatarUrl == new?.avatarUrl && old?.matrixDirect == new?.matrixDirect
+                }
+                // The scan through thousands of rooms isn't main-thread work either.
+                .flowOn(Dispatchers.Default)
+        }.collectAsState(initial = repository.joinedRooms.value.firstOrNull { it.id == roomId })
         var last by remember { mutableStateOf<CallScreenState?>(null) }
         var outcome by remember { mutableStateOf<String?>(null) }
         var calledRoomId by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(session) { session?.notices?.collect { outcome = it } }
-        val current = when {
-            call != null -> callScreenState(call, room, reactions.map { it.emoji }, refused)
-            starting != null -> startingCallState(starting, room)
-            else -> null
+        val reactionEmoji = remember(reactions) { reactions.map { it.emoji } }
+        val current = remember(call, starting, room, reactionEmoji, refused) {
+            when {
+                call != null -> callScreenState(call, room, reactionEmoji, refused)
+                starting != null -> startingCallState(starting, room)
+                else -> null
+            }
         }
         LaunchedEffect(current) { if (current != null) last = current }
         LaunchedEffect(roomId) {

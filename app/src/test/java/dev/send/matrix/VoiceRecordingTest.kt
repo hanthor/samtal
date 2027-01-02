@@ -47,6 +47,7 @@ class VoiceRecordingTest {
 
     private class FakeCapture(private val clip: File) : VoiceCapture {
         var recording = false
+        var isPaused = false
         var suppressing: Boolean? = true
         private var samples = 0
         override val elapsedMillis: Long get() = if (recording) 1_000L + samples * 50L else 0L
@@ -60,6 +61,14 @@ class VoiceRecordingTest {
             (if (recording && elapsedMillis > 1_050) VoiceRecording(clip, elapsedMillis, List(40) { (it % 7) / 7f }) else null).also { recording = false }
         override fun cancel() {
             recording = false
+            isPaused = false
+        }
+        override val paused: Boolean get() = isPaused
+        override fun pause() {
+            isPaused = true
+        }
+        override fun resume() {
+            isPaused = false
         }
         override val noiseCancellation: Boolean? get() = suppressing
         override fun setNoiseCancellation(on: Boolean) {
@@ -165,7 +174,7 @@ class VoiceRecordingTest {
         frames(500)
         sent.clear()
         lock()
-        compose.onNodeWithText("Attach").assertIsNotEnabled()
+        compose.onNodeWithText("Pause").assertIsDisplayed()
         assertTrue(capture.recording)
         shot("voice-locked")
         compose.onNodeWithText("Noise cancellation ON").performClick()
@@ -189,6 +198,21 @@ class VoiceRecordingTest {
         compose.onNodeWithContentDescription("Send voice message").performClick()
         frames(300)
         assertEquals(listOf<String?>("\uD83E\uDD73"), sent.map { it.effect })
+    }
+
+    @Test
+    fun aLockedRecordingPausesAndResumes() {
+        lock()
+        compose.onNodeWithText("Pause").performClick()
+        frames(300)
+        assertTrue(capture.paused)
+        compose.onNodeWithText("Resume").assertIsDisplayed()
+        compose.onNodeWithText("Resume").performClick()
+        frames(300)
+        assertFalse(capture.paused)
+        compose.onNodeWithContentDescription("Stop recording").performClick()
+        frames(500)
+        compose.onNodeWithContentDescription("Play recording").assertIsDisplayed()
     }
 
     @Test

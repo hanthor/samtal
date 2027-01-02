@@ -463,6 +463,7 @@ internal fun ConversationScreen(
     val translations = phoneTranslations.takeUnless { chatSettings.translate == TranslateOffer.Never }
     val recorder = remember(voiceCapture) { voiceCapture ?: VoiceRecorder(context.applicationContext) }
     var recording by remember { mutableStateOf(false) }
+    var recordingPaused by remember { mutableStateOf(false) }
     var recordingLocked by remember { mutableStateOf(false) }
     /** The locked recording was attached to the composer (panel closed); the round button sends it. */
     var recordingAttached by remember { mutableStateOf(false) }
@@ -486,6 +487,12 @@ internal fun ConversationScreen(
     }
     val clipToDiscard by rememberUpdatedState(recordedClip)
     DisposableEffect(recorder) {
+        // The microphone readies off the main thread; if it can't start, the take ends with a hint.
+        recorder.setOnFailure { message ->
+            recording = false
+            recordingPaused = false
+            composerHint = message
+        }
         onDispose {
             recorder.cancel()
             clipToDiscard?.file?.delete()
@@ -493,9 +500,14 @@ internal fun ConversationScreen(
     }
     LaunchedEffect(recording) {
         while (recording) {
-            liveLevels.add(recorder.sampleAmplitude())
-            if (liveLevels.size > LIVE_LEVELS) liveLevels.removeAt(0)
+            // Paused, the waveform and timer hold still; the tick itself doesn't slow down.
+            if (!recordingPaused) {
+                liveLevels.add(recorder.sampleAmplitude())
+                if (liveLevels.size > LIVE_LEVELS) liveLevels.removeAt(0)
+            }
             recordingElapsed = recorder.elapsedMillis
+            // Known only once the microphone is actually running, a beat after the press.
+            noiseCancellation = recorder.noiseCancellation
             delay(100)
         }
     }
@@ -862,6 +874,7 @@ internal fun ConversationScreen(
         recordedClip?.file?.delete()
         recordedClip = null
         recording = false
+        recordingPaused = false
         recordingLocked = false
         recordingAttached = false
         cancellingRecording = false
@@ -871,6 +884,7 @@ internal fun ConversationScreen(
         playback.stop()
         recorder.start().also { started ->
             recording = started
+            recordingPaused = false
             cancellingRecording = false
             recordingElapsed = 0L
             liveLevels.clear()
@@ -918,6 +932,7 @@ internal fun ConversationScreen(
     fun stopLockedRecording(): Boolean {
         val clip = recorder.stop()
         recording = false
+        recordingPaused = false
         if (clip != null) {
             recordedClip = clip
             return true
@@ -1418,6 +1433,7 @@ internal fun ConversationScreen(
                                     level = { liveLevels.lastOrNull() ?: 0f },
                                     onFinish = { send ->
                                         recording = false
+                                        recordingPaused = false
                                         cancellingRecording = false
                                         if (send) {
                                             val clip = recorder.stop()
@@ -1447,6 +1463,11 @@ internal fun ConversationScreen(
                         ) {
                             LockedRecordingPanel(
                                 recording = recording,
+                                paused = recordingPaused,
+                                onPauseResume = {
+                                    if (recordingPaused) recorder.resume() else recorder.pause()
+                                    recordingPaused = recorder.paused
+                                },
                                 onStart = { startRecordingIfAllowed() },
                                 onCancel = ::closeRecorder,
                                 onDiscard = ::closeRecorder,
