@@ -5707,7 +5707,7 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             // A thousand at a time: the whole list is built either way, so small chunks only bought
             // more crossings into the SDK — a hundred of them in a ten-thousand-person room.
             // Bridge identifiers are not read here at all; see [bridgeIdentifiersFor].
-            fun readAll(ask: Boolean) = (if (ask) room.members() else room.membersNoSync()).use { iterator ->
+            suspend fun readAll(ask: Boolean) = (if (ask) room.members() else room.membersNoSync()).use { iterator ->
                 buildList {
                     while (true) {
                         val chunk = iterator.nextChunk(DETAILS_MEMBER_CHUNK)
