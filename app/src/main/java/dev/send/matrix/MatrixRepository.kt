@@ -1350,6 +1350,8 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
         val push = dev.send.matrix.notifications.PushRegistration.also { it.refreshStatus(accountContext) }.status.value
         listOf(
             StatusLine("Sync", if (syncStarted) _roomListServiceState.value.name.lowercase().replace('_', ' ') + (if (classicSync != null) ", classic" else "") else "not started"),
+            // Shadow count for a grace-period stop of the classic sync; see ClassicSync.askings.
+            StatusLine("Classic sync askings this session", classicSync?.askings?.toString() ?: "not classic"),
             StatusLine("Conversations and spaces on the server", roomsOnServer?.toString() ?: "not known yet"),
             StatusLine("Conversations on this device", "$joined, and $spaces spaces"),
             StatusLine("Of these, not encrypted", if (unknown == 0) "$unencrypted" else "$unencrypted, and $unknown not known yet"),
@@ -5697,16 +5699,15 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
             val info = room.roomInfo()
             val ownUserId = room.ownUserId()
             val bridge = roomMarks.current().bridge(roomId)
-            val iterator = try {
-                room.members()
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "Members of $roomId unavailable from the server; using the store", error)
-                room.membersNoSync()
-            }
+            // The store first. Where it provably holds everyone the room says is in it — the joined
+            // and invited counts match exactly — and sync is running to keep it that way, asking the
+            // homeserver for the members again is a network leg (megabytes in a big group) for the
+            // same list. Any doubt — counts unknown or short, sync not running — asks as before,
+            // and a failed asking falls back to the store list already read.
             // A thousand at a time: the whole list is built either way, so small chunks only bought
             // more crossings into the SDK — a hundred of them in a ten-thousand-person room.
             // Bridge identifiers are not read here at all; see [bridgeIdentifiersFor].
-            val members = iterator.use {
+            fun readAll(ask: Boolean) = (if (ask) room.members() else room.membersNoSync()).use { iterator ->
                 buildList {
                     while (true) {
                         val chunk = iterator.nextChunk(DETAILS_MEMBER_CHUNK)
@@ -5714,6 +5715,20 @@ class MatrixRepository(context: Context, internal val accountId: String = FIRST_
                         addAll(chunk)
                     }
                 }
+            }
+            val stored = readAll(ask = false)
+            val complete = membersComplete(
+                localJoined = stored.count { it.membership is MembershipState.Join },
+                localInvited = stored.count { it.membership is MembershipState.Invite },
+                expectedJoined = info.joinedMembersCount,
+                expectedInvited = info.invitedMembersCount,
+                syncRunning = _roomListServiceState.value == org.matrix.rustcomponents.sdk.RoomListServiceState.RUNNING,
+            )
+            val members = if (complete) stored else try {
+                readAll(ask = true)
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Members of $roomId unavailable from the server; using the store", error)
+                stored
             }
             val people = members.filter { (it.membership is MembershipState.Join || it.membership is MembershipState.Invite) && it.userId != bridge?.botId }
                 .map { member ->
@@ -6753,6 +6768,23 @@ private fun MutableList<LiveLocationShare>.applyUpdate(update: LiveLocationShare
         is LiveLocationShareUpdate.Truncate -> while (size > update.length.toInt()) removeAt(lastIndex)
     }
 }
+
+/**
+ * Whether the store's member list provably is the room's: the joined and invited counts it holds
+ * match the room's own exactly, the room says somebody is joined (a count of none is "not known
+ * yet", not an empty room), and sync is running to keep the store current. Only then may the
+ * details page skip asking the homeserver for the members; any doubt asks as before.
+ */
+internal fun membersComplete(
+    localJoined: Int,
+    localInvited: Int,
+    expectedJoined: ULong,
+    expectedInvited: ULong,
+    syncRunning: Boolean,
+): Boolean = syncRunning &&
+    expectedJoined > 0uL &&
+    localJoined.toULong() == expectedJoined &&
+    localInvited.toULong() == expectedInvited
 
 /** Of the rows [shown], the ones still without a newest message that haven't been tried: a few at a time. */
 internal fun roomsToBackfill(shown: List<String>, rooms: List<MatrixRoom>, tried: Set<String>): List<String> {

@@ -5,13 +5,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * How much of the conversation list is here yet, for what the list may honestly say.
@@ -104,11 +114,10 @@ internal fun draftAfterFailedSend(current: String, sent: String): String =
     if (current.isBlank()) sent else "$sent\n$current"
 
 /**
- * Tap → shown → first messages, for the log. Opening a conversation has no optimistic shell yet
- * (the tap waits for the gate, drafts, openRoom and the timeline before the screen changes), so
- * these are the numbers that shell has to beat, split at the screen change: tap→shown is the
- * wait with no feedback at all, shown→first-diff is the blank conversation. One open at a time;
- * a newer tap replaces an older one still waiting, as the opener itself does. No room is named.
+ * Tap → shown → first messages, for the log. The optimistic shell ([OpeningShell]) is what shows
+ * at the tap now, so tap→shown is the frame the shell lands in and shown→first-diff is the wait
+ * for the gate, drafts, openRoom and the timeline behind it. One open at a time; a newer tap
+ * replaces an older one still waiting, as the opener itself does. No room is named.
  */
 internal class OpenTimings(private val nowMs: () -> Long) {
     private var tapRoomId: String? = null
@@ -194,5 +203,110 @@ internal fun ConversationListLoadingFooter() {
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * The conversation a tap is opening, as its list row already knows it: name, picture and the
+ * draft waiting there, shown synchronously in the tap's own frame while the gate, drafts,
+ * openRoom and the timeline run behind it. Perceived speed (James): the feedback is immediate
+ * and the open/close transition is the usual one, only started at the tap instead of after the
+ * load — nothing is shortened, and the composer is a disabled placeholder, so nothing typed
+ * into the shell can be lost or sent to the wrong conversation.
+ *
+ * [token] tells one tap's shell from the next: a failure or a back press clears only its own
+ * shell, and a dismissed shell's open does not show the conversation after all.
+ */
+internal data class OpeningShell(
+    val roomId: String,
+    val name: String,
+    val avatarUrl: String?,
+    val draft: String,
+    val token: Long,
+)
+
+/**
+ * The shell for a tap on [room], or null where there must be none: a locked conversation the
+ * gate has not opened ([mayShow] false) shows nothing of itself — not even its name — before
+ * the unlock, exactly as without a shell.
+ */
+internal fun openingShellFor(room: MatrixRoom, mayShow: Boolean, draft: String, token: Long): OpeningShell? =
+    if (!mayShow) null else OpeningShell(room.id, room.name, room.avatarUrl, draft, token)
+
+/** After [token]'s open failed: its shell goes, a newer tap's shell stays. */
+internal fun shellAfterFailure(current: OpeningShell?, token: Long): OpeningShell? =
+    if (current?.token == token) null else current
+
+/** After [roomId] is on screen: its shell goes, another conversation's shell stays. */
+internal fun shellAfterShown(current: OpeningShell?, roomId: String): OpeningShell? =
+    if (current?.roomId == roomId) null else current
+
+/** Whether the open carrying [token] was backed out of while its shell showed. */
+internal fun shellWasDismissed(token: Long?, dismissedToken: Long): Boolean =
+    token != null && token == dismissedToken
+
+/**
+ * The shell itself: the conversation header as the row knows it (the avatar and name carry the
+ * shared-element keys, so they travel from the row as they do into the real header), the loading
+ * shapes where the messages will be, and the composer as a disabled placeholder holding the
+ * draft that waits there. Back leaves, as it does from the conversation.
+ */
+@Composable
+internal fun ConversationOpeningShell(shell: OpeningShell, sharedKey: String, onBack: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    // Back leaves the shell as it leaves the conversation, predictive gesture and all; the open
+    // behind it is dismissed with it and does not show the conversation after all.
+    val leaving = rememberPredictiveBack(onBack = onBack)
+    Column(Modifier.fillMaxSize().predictiveBack(leaving).background(colors.surfaceContainer)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.sendSharedElement(sharedAvatarKey(sharedKey))) {
+                Avatar(name = shell.name, size = 40.dp, url = shell.avatarUrl)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                shell.name,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).sendSharedBounds(sharedTitleKey(sharedKey)),
+            )
+        }
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(colors.surface)
+                .semantics { contentDescription = str(R.string.loading_messages) },
+        ) {
+            LoadingShapes(Modifier.align(Alignment.Center))
+        }
+        // The composer, not yet a composer: the shape and the waiting draft, nothing to type into.
+        Box(
+            Modifier.fillMaxWidth().background(colors.surface)
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp).padding(top = 6.dp, bottom = 8.dp),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(colors.surfaceContainerHighest)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                Text(
+                    shell.draft.ifBlank { str(R.string.message) },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (shell.draft.isBlank()) colors.onSurfaceVariant else colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

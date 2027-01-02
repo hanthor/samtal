@@ -46,6 +46,15 @@ internal class ClassicSync(
     /** When an answer last arrived; null until one has. */
     @Volatile private var lastArrivedAt: Long? = null
 
+    /**
+     * How many askings this session has made. Shadow instrumentation for stopping the classic
+     * sync after a grace period in the background where a verified pusher covers notifications:
+     * the count prices that stop (a 30-second long poll is about 960 askings over an eight-hour
+     * night) before anything is stopped. Nothing reads it but Developer options.
+     */
+    @Volatile var askings = 0
+        private set
+
     /** Whether it is running and an answer arrived within [withinMs]: it is keeping up, not stalled or waiting to restart. */
     fun arrivedWithin(withinMs: Long): Boolean =
         job?.isActive == true && lastArrivedAt?.let { now() - it <= withinMs } == true
@@ -59,6 +68,7 @@ internal class ClassicSync(
             var wait = 0L
             while (true) {
                 val began = now()
+                askings++
                 val namedRooms = try {
                     request(wait)
                 } catch (cancelled: CancellationException) {

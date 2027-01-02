@@ -109,4 +109,30 @@ class PerceivedSpeedTest {
         // An empty conversation has no first diff to log.
         assertNull(timings.firstMessages("!b:example.org", 0))
     }
+
+    @Test
+    fun aShellShowsWhatTheRowKnowsAndNothingForALockedConversation() {
+        val room = MatrixRoom("!a:example.org", "Ada", encrypted = true, direct = true, avatarUrl = "mxc://example.org/a")
+        val shell = openingShellFor(room, mayShow = true, draft = "half a thought", token = 7)
+        assertEquals(OpeningShell("!a:example.org", "Ada", "mxc://example.org/a", "half a thought", 7), shell)
+        // Locked and not yet unlocked: no shell, so not even the name shows before the gate.
+        assertNull(openingShellFor(room, mayShow = false, draft = "", token = 8))
+    }
+
+    @Test
+    fun onlyItsOwnTapClearsAShell() {
+        val first = OpeningShell("!a:example.org", "Ada", null, "", token = 1)
+        val second = OpeningShell("!b:example.org", "Bo", null, "", token = 2)
+        // The first tap failing does not clear the second tap's shell; its own failure does.
+        assertEquals(second, shellAfterFailure(second, token = 1))
+        assertNull(shellAfterFailure(first, token = 1))
+        // A conversation landing clears its own shell, not another's.
+        assertEquals(second, shellAfterShown(second, "!a:example.org"))
+        assertNull(shellAfterShown(first, "!a:example.org"))
+        // Backed out of: that tap's open is dismissed, another tap's is not, and an open
+        // without a shell (a notification) never is.
+        assertTrue(shellWasDismissed(token = 1, dismissedToken = 1))
+        assertFalse(shellWasDismissed(token = 2, dismissedToken = 1))
+        assertFalse(shellWasDismissed(token = null, dismissedToken = 1))
+    }
 }
