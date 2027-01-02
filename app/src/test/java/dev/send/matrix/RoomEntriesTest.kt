@@ -87,7 +87,9 @@ class RoomEntriesTest {
             caller.close()
         }
         assertEquals(List(CONVERSION_AT_ONCE) { it }, list)
-        assertEquals(listOf("repository"), stepThreads)
+        // The caller's thread, coroutine suffix and all — never a conversion thread.
+        assertEquals(1, stepThreads.size)
+        assertTrue(stepThreads.single(), stepThreads.single().startsWith("repository"))
     }
 
     @Test
