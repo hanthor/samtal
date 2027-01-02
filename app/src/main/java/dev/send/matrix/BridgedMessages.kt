@@ -108,6 +108,17 @@ internal data class MessageExtras(
 internal fun fromBridge(sender: String, botId: String?): Boolean =
     botId != null && ':' in botId && (sender == botId || sender.substringAfter(':', "") == botId.substringAfter(':'))
 
+/**
+ * Whether a message's extras could show anything, before its JSON is read to find them. Of somebody
+ * else's message that no bridge brought, only the previews of its links are believed
+ * ([MessageExtras.believed]), and a preview only shows beside a web link: one the message was sent
+ * with ([links]) or one in its [text] as shown. With neither, reading the JSON can only produce
+ * extras that are then thrown away, which is most messages in most conversations.
+ */
+internal fun extrasWorthReading(own: Boolean, fromBridge: Boolean, text: String, links: List<TextLink>): Boolean =
+    own || fromBridge || links.any { it.url.startsWith("http://", ignoreCase = true) || it.url.startsWith("https://", ignoreCase = true) } ||
+        mayContainLink(text)
+
 private val EXTRA_KEYS = listOf(PER_MESSAGE_PROFILE, ACTION_MESSAGE, LINK_PREVIEWS, UNRESOLVED_MEDIA, VIEW_LIMITED)
 
 /** Reads the extras of a message from the [event] with its latest text. What makes no sense is left out by itself. */

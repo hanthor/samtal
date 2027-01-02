@@ -336,7 +336,9 @@ internal fun ConversationScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
     var selectedId by remember { mutableStateOf<String?>(null) }
-    val selected = selectedId?.let { id -> messages.firstOrNull { it.id == id } }
+    // Scans of the whole loaded conversation are remembered on it: the screen recomposes for every
+    // keystroke and typing change, and none of these answers change until the messages do.
+    val selected = remember(messages, selectedId) { selectedId?.let { id -> messages.firstOrNull { it.id == id } } }
     var expandedTimeId by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var replyingTo by remember { mutableStateOf<MatrixMessage?>(null) }
@@ -631,7 +633,7 @@ internal fun ConversationScreen(
     }
 
     // Newest first, as the list is laid out bottom-up; the typing bubble sits below the newest message.
-    val reversed = messages.asReversed()
+    val reversed = remember(messages) { messages.asReversed() }
     val typingShown = typingUsers.isNotEmpty()
     // At the newest message (the list's start) a new bubble or typing dots scroll into view as they arrive.
     val listState = rememberTopAnchoredListState(if (typingShown) "typing" else reversed.firstOrNull()?.key)
@@ -685,11 +687,13 @@ internal fun ConversationScreen(
     LaunchedEffect(awayFromNewest) { onAtNewest(!awayFromNewest) }
     var newestWhenLeft by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(awayFromNewest) { newestWhenLeft = if (awayFromNewest) reversed.firstOrNull()?.id else null }
-    val newSinceLeft = newestWhenLeft?.let { anchor ->
-        val newer = reversed.indexOfFirst { it.id == anchor }
-        if (newer <= 0) 0 else reversed.subList(0, newer).count { !it.own && it.call == null }
-    } ?: 0
-    val newestOwnId = reversed.firstOrNull { it.own }?.id
+    val newSinceLeft = remember(messages, newestWhenLeft) {
+        newestWhenLeft?.let { anchor ->
+            val newer = reversed.indexOfFirst { it.id == anchor }
+            if (newer <= 0) 0 else reversed.subList(0, newer).count { !it.own && it.call == null }
+        } ?: 0
+    }
+    val newestOwnId = remember(messages) { reversed.firstOrNull { it.own }?.id }
     var lastOwnId by remember { mutableStateOf(newestOwnId) }
     LaunchedEffect(newestOwnId) {
         if (newestOwnId != lastOwnId) {
@@ -735,9 +739,11 @@ internal fun ConversationScreen(
     }
 
     // In-conversation search over the loaded timeline, newest match first.
-    val matches = if (searching && query.isNotBlank()) {
-        reversed.filter { !it.deleted && it.call == null && it.text.contains(query, ignoreCase = true) }.map { it.id }
-    } else emptyList()
+    val matches = remember(messages, searching, query) {
+        if (searching && query.isNotBlank()) {
+            reversed.filter { !it.deleted && it.call == null && it.text.contains(query, ignoreCase = true) }.map { it.id }
+        } else emptyList()
+    }
     val currentMatch = matches.getOrNull(matchPosition)
     LaunchedEffect(query) { matchPosition = 0 }
     LaunchedEffect(currentMatch) {
@@ -1027,8 +1033,8 @@ internal fun ConversationScreen(
         topBar = { Box(backdrop) {
             when {
                 multiSelected.isNotEmpty() -> {
-                    val picked = messages.filter { it.id in multiSelected }
-                    val pickedActions = picked.map { actionsFor(it, features) }
+                    val picked = remember(messages, multiSelected) { messages.filter { it.id in multiSelected } }
+                    val pickedActions = remember(picked, features) { picked.map { actionsFor(it, features) } }
                     MessageSelectionBar(
                         count = picked.size,
                         onClose = { multiSelected = emptyList() },
