@@ -56,8 +56,8 @@ class MemoryStorageTest {
         // the display 2.59 Mpx, so the decode holds the display's count and no more.
         val (width, height) = wallpaperDecodeSize(1800, 2400, 1080, 2400)
         assertTrue(width.toLong() * height <= 1080L * 2400)
-        assertEquals(1395, width)
-        assertEquals(1860, height)
+        assertEquals(1394, width)
+        assertEquals(1859, height)
         // Already smaller than the display: itself, never upscaled.
         assertEquals(800 to 600, wallpaperDecodeSize(800, 600, 1080, 2400))
         assertEquals(0 to 600, wallpaperDecodeSize(0, 600, 1080, 2400))
