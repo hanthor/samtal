@@ -39,7 +39,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -309,6 +312,24 @@ class GooglePushTest {
         answerUnregistrations()
         await("registered anew") { registrations().size > asked }
         assertTrue(registrations().last().getStringExtra("token") != first)
+    }
+
+    @Test
+    fun waitingForAnEndpointIsSignalledNotPolled() {
+        // The periodic check used to re-read the preferences every 500 ms for up to 90 s per account.
+        // It now sleeps until the endpoint is gained or refused; a refusal ends the wait at once.
+        prefs().edit().putString("stale_endpoint", ENDPOINT).remove("endpoint").remove("error").commit()
+        assertTrue(PushRegistration.awaitsEndpoint(app))
+        runBlocking {
+            val waiting = async(Dispatchers.Default) { PushRegistration.awaitEndpoint(app) }
+            Thread.sleep(200)
+            assertTrue("still waiting", waiting.isActive)
+            PushRegistration.onRegistrationFailed(app, FailedReason.NETWORK)
+            withTimeout(5_000) { waiting.await() }
+        }
+        assertFalse(PushRegistration.awaitsEndpoint(app))
+        // Not waiting at all returns at once.
+        runBlocking { withTimeout(5_000) { PushRegistration.awaitEndpoint(app) } }
     }
 
     @Test

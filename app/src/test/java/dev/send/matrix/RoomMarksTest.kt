@@ -233,6 +233,24 @@ class RoomMarksTest {
     }
 
     @Test
+    fun aFailingAccountIsAskedLessAndLessOftenToo() {
+        // Failures used to start the wait over: some 59 askings an hour per account, each over every
+        // conversation, for as long as the homeserver kept failing. They now back off like a quiet
+        // account, settling at one asking every eight minutes (about 7.5 an hour).
+        var wait = 60_000L
+        val pauses = List(5) {
+            val (pause, next) = marksFollowStep(wait, MarksPoll.Failed)
+            wait = next
+            pause
+        }
+        assertEquals(listOf(60_000L, 120_000L, 240_000L, 480_000L, 480_000L), pauses)
+        // A change, or the main sync holding the asking back, still starts over at once.
+        assertEquals(60_000L to 60_000L, marksFollowStep(wait, MarksPoll.Changed))
+        assertEquals(60_000L to 60_000L, marksFollowStep(wait, MarksPoll.HeldBack))
+        assertEquals(480_000L to 480_000L, marksFollowStep(wait, MarksPoll.Unchanged))
+    }
+
+    @Test
     fun aPositionInTheOtherSyncIsNotUsedForTheClassicOne() = runBlocking {
         val asked = mutableListOf<String>()
         saved = JSONObject().put("version", 6).put("pos", "7").put("marks", JSONObject()).toString()

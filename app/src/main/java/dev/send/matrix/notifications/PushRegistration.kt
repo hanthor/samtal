@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -123,6 +124,14 @@ internal object PushRegistration {
     /** How messages of the account on screen arrive. */
     val status: StateFlow<PushStatus> = _status.asStateFlow()
 
+    /**
+     * Bumped whenever an endpoint is gained, given up or refused, so that [awaitEndpoint] sleeps until then
+     * instead of asking the preferences twice a second for up to ninety seconds per account.
+     */
+    private val endpointChanges = MutableStateFlow(0L)
+
+    private fun endpointChanged() = endpointChanges.update { it + 1 }
+
     /** UnifiedPush distributors to choose from (package names); Send's own stands for Google Play services. */
     fun distributors(context: Context): List<String> =
         UnifiedPush.getDistributors(context).filter { !GooglePush.isOwn(context, it) || GooglePush.gateway != null }.sortedBy { GooglePush.isOwn(context, it) }
@@ -189,6 +198,7 @@ internal object PushRegistration {
             val payload = if (google) GooglePush.payload(checkNotNull(keys) { str(R.string.the_push_registration_came_without_keys) }) else null
             repository.setHttpPusher(endpoint, gateway, payload)
             prefs.edit().putString(KEY_ENDPOINT, endpoint).putString(KEY_GATEWAY, gateway).remove(KEY_ERROR).remove(KEY_STALE).commit()
+            endpointChanged()
             updateBackgroundSync(context)
             if (previous != null && previous != endpoint) {
                 try {
@@ -221,6 +231,7 @@ internal object PushRegistration {
             }
         }
         prefs(context).edit().remove(KEY_ENDPOINT).remove(KEY_STALE).remove(KEY_GATEWAY).remove(KEY_ERROR).commit()
+        endpointChanged()
         updateBackgroundSync(context)
         refreshStatus(context)
     }
@@ -246,6 +257,7 @@ internal object PushRegistration {
             remove(KEY_GATEWAY)
             putString(KEY_ERROR, message)
         }.commit()
+        endpointChanged()
     }
 
     /** Before a server-side sign-out: deletes this device's pusher while the session still works. */
@@ -266,6 +278,7 @@ internal object PushRegistration {
         if (UnifiedPush.getAckDistributor(context) != null) UnifiedPush.unregister(context.applicationContext, instanceOf(context.accountId()), keys(context))
         val background = devicePrefs(context).getBoolean(KEY_BACKGROUND, false)
         prefs(context).edit().clear().commit()
+        endpointChanged()
         devicePrefs(context).edit().putBoolean(KEY_BACKGROUND, background).commit()
         updateBackgroundSync(context)
         refreshStatus(context)
@@ -328,6 +341,22 @@ internal object PushRegistration {
         prefs(context).getString(KEY_ENDPOINT, null) == null && prefs(context).getString(KEY_STALE, null) != null &&
             prefs(context).getString(KEY_ERROR, null) == null
 
+    /**
+     * Sleeps until the account no longer [awaitsEndpoint] — the endpoint arrived, was refused, or the account
+     * was signed out. Signalled by [endpointChanged] at every write that can end the wait, so nothing is
+     * polled: this used to re-read the preferences every 500 ms for up to 90 s per account (180 readings to
+     * learn what one signal says), and still noticed the endpoint up to half a second late.
+     */
+    internal suspend fun awaitEndpoint(context: Context) {
+        while (true) {
+            // Read before checking: a change in between is either seen by the check, or has already
+            // moved the count past [seen], so the wait below ends at once and checks again.
+            val seen = endpointChanges.value
+            if (!awaitsEndpoint(context)) return
+            endpointChanges.first { it != seen }
+        }
+    }
+
     private suspend fun listed(context: Context, endpoint: String): Boolean? = try {
         pusherListed(context, endpoint)
     } catch (cancelled: CancellationException) {
@@ -376,6 +405,7 @@ internal object PushRegistration {
         UnifiedPush.saveDistributor(context, distributor)
         val prefs = prefs(context)
         prefs.getString(KEY_ENDPOINT, null)?.let { prefs.edit().putString(KEY_STALE, it).remove(KEY_ENDPOINT).commit() }
+        endpointChanged()
     }
 
     /** Before anything that unregisters [account] from Google: registering again has to wait for the answer. */
@@ -632,7 +662,7 @@ class PushCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
             if (!repository.restore()) return
             val account = repository.accountContext
             PushRegistration.recheck(account)
-            withTimeoutOrNull(ENDPOINT_WAIT_MS) { while (PushRegistration.awaitsEndpoint(account)) delay(ENDPOINT_POLL_MS) }
+            withTimeoutOrNull(ENDPOINT_WAIT_MS) { PushRegistration.awaitEndpoint(account) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -642,7 +672,6 @@ class PushCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     private companion object {
         const val ENDPOINT_WAIT_MS = 90_000L
-        const val ENDPOINT_POLL_MS = 500L
     }
 }
 

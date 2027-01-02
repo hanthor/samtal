@@ -104,6 +104,18 @@ class ScheduledTickerTest {
     }
 
     @Test
+    fun handingOverRetriesBackOffToFiveMinutes() {
+        // Every 5 s for as long as the app stayed open was 720 tries an hour per account; backing off
+        // settles at 12 an hour. The first retry is still after the old tick, so a brief failure is
+        // retried as promptly as before.
+        assertEquals(ScheduledMessages.FOREGROUND_TICK_MS, ScheduledMessages.foregroundRetryDelayMs(0))
+        assertEquals(
+            listOf(5L, 10L, 20L, 40L, 80L, 160L, 300L, 300L),
+            (0..7).map { ScheduledMessages.foregroundRetryDelayMs(it) / 1000 },
+        )
+    }
+
+    @Test
     fun aDueMessageThatCannotBeHandedOverIsRetriedOnTheTickNotInASpin() {
         val queue = Queue(failing = true)
         val store = start(queue)
