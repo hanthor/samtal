@@ -38,7 +38,7 @@ import type { Outbox } from "./outbox.ts";
 import type { Message } from "./snapshot.ts";
 import { el, hint, isShowing, kaios, labels, redraw, retitle, type Screen, show, showLast } from "./ui";
 import { wipe } from "./vault.ts";
-import { coldCount, fill, grow, listing, search, want, watchWindow } from "./window.ts";
+import { fill, grow, listing, search, want, watchWindow } from "./window.ts";
 
 /** How many rows are drawn at once: an account on Beeper can have thousands of chats. */
 const ROWS = 40;
@@ -237,27 +237,34 @@ export async function open(session: Session, first?: First): Promise<void> {
   // Many events arrive at once during a sync; one redraw covers them.
   let pending = false;
   let cost = 0;
-  const changed = () => {
+  const changed = (roomId?: string) => {
+    // A chat on the screen shows nothing of another chat, and a hidden app shows nothing at
+    // all: most of a busy sync is other chats, and redrawing for them only kept the keys
+    // waiting (modelled: over 90% of in-chat redraws). Coming back redraws, below; the list
+    // of chats, which shows them all, still redraws for any of them. What has no room (the
+    // account's own data, the contacts) can change what any screen shows, so it redraws.
+    if (document.hidden || (reading && roomId && roomId !== reading)) return;
     if (pending) return;
     pending = true;
     // With thousands of chats a redraw costs enough that a busy sync mustn't ask for one after another.
     setTimeout(() => {
       pending = false;
+      if (document.hidden) return;
       const began = performance.now();
       onChange?.();
       cost = performance.now() - began;
     }, Math.min(2000, Math.max(200, cost * 10)));
   };
-  client.on(RoomEvent.Timeline, changed);
-  client.on(RoomEvent.Name, changed);
-  client.on(RoomEvent.Receipt, changed);
-  client.on(RoomEvent.LocalEchoUpdated, changed);
-  client.on(RoomEvent.Redaction, changed);
-  client.on(MatrixEventEvent.Decrypted, changed);
-  client.on(RoomEvent.Tags, changed);
-  client.on(RoomEvent.AccountData, changed);
-  client.on(ClientEvent.AccountData, changed);
-  client.on(RoomEvent.MyMembership, changed);
+  client.on(RoomEvent.Timeline, (_event, room) => changed(room?.roomId));
+  client.on(RoomEvent.Name, (room) => changed(room.roomId));
+  client.on(RoomEvent.Receipt, (_event, room) => changed(room.roomId));
+  client.on(RoomEvent.LocalEchoUpdated, (_event, room) => changed(room.roomId));
+  client.on(RoomEvent.Redaction, (_event, room) => changed(room.roomId));
+  client.on(MatrixEventEvent.Decrypted, (event) => changed(event.getRoomId()));
+  client.on(RoomEvent.Tags, (_event, room) => changed(room.roomId));
+  client.on(RoomEvent.AccountData, (_event, room) => changed(room.roomId));
+  client.on(ClientEvent.AccountData, () => changed());
+  client.on(RoomEvent.MyMembership, (room) => changed(room.roomId));
   watchContacts(client, changed);
   watchWindow(client, changed);
   notify(client, { reading: () => reading, open: openRoom });
@@ -273,7 +280,7 @@ export async function open(session: Session, first?: First): Promise<void> {
   void syncPush(client);
   // Coming back to the app reads what is on the screen.
   document.addEventListener("visibilitychange", () => !document.hidden && onChange?.());
-  queue.onChange(() => (reading ? onChange?.() : changed()));
+  queue.onChange(() => !document.hidden && (reading ? onChange?.() : changed()));
   flush = sendQueued(client, queue);
   keepSnapshot(client);
   const verified = await isVerified(client);
@@ -560,8 +567,11 @@ function find(text = "", picking?: Picking): void {
   let later: ReturnType<typeof setTimeout> | undefined;
   input.oninput = () => {
     clearTimeout(later);
-    // With thousands of chats, not at every letter.
-    later = setTimeout(draw, coldCount() > 500 ? 300 : 50);
+    // Names and places are remembered (window.ts), so a search is cheap enough to answer a
+    // letter almost as it is typed, however many chats are cold: 50ms, not the 300ms a scan
+    // of thousands of cold chats once needed. The first letter of a launch still works the
+    // names out once.
+    later = setTimeout(draw, 50);
   };
   const back = picking?.back ?? (() => chats());
   show({
@@ -713,8 +723,10 @@ function chat(
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.id;
     const scrolled = list.scrollTop;
-    // The room's bridge, parsed once for the draw, not once per message in it.
+    // The room's bridge, parsed once for the draw, not once per message in it; senders' names
+    // remembered for the draw likewise.
     const botId = botOf(room);
+    const names = new Map<string, string>();
     const reports = deliveries(room, botId);
     const myId = client.getUserId();
     media.clear();
@@ -725,11 +737,12 @@ function chat(
       composing.delete(room.roomId);
       if (mode.edit) input.value = mode.before ?? "";
     }
+    const answering = target && !target.isRedacted() && !mode!.edit ? writerOf(room, target, botId, names) : undefined;
     about.textContent =
       target && !target.isRedacted()
         ? mode!.edit
           ? `✎ Editing: ${plainText(room, target)}`
-          : `↩ ${writerOf(room, target, botId).name}: ${writerOf(room, target, botId).text}`
+          : `↩ ${answering!.name}: ${answering!.text}`
         : "";
     about.hidden = !about.textContent;
     retitle(screen, nameOf(client, room));
@@ -745,7 +758,7 @@ function chat(
       ...kept.slice(0, Math.max(joins, 0)).map(savedBubble),
       ...events.map((event) => {
         const mine = event.getSender() === myId;
-        const writer = writerOf(room, event, botId);
+        const writer = writerOf(room, event, botId, names);
         const who = mine ? "" : writer.name;
         const time = clockTime(event.getTs());
         const report = mine ? reports[event.getId()!] : undefined;
@@ -758,7 +771,7 @@ function chat(
         const node = el("div", { className: mine ? "msg mine" : "msg", tabIndex: -1 }, writer.text);
         if (event.replyEventId && !event.isRedacted()) {
           const original = quotedIn(room, event.replyEventId);
-          const said = original ? writerOf(room, original, botId) : undefined;
+          const said = original ? writerOf(room, original, botId, names) : undefined;
           node.prepend(el("span", { className: "quote" }, said ? `${said.name}: ${said.text}` : "Reply to an earlier message"));
         }
         const edited = event.replacingEvent() && !event.isRedacted() ? " · edited" : "";
